@@ -1,8 +1,8 @@
 ---
-interface Props {id:string;label:string;text:string;link?:{href:string;label:string}}
-const {id,label,text,link}=Astro.props;
+interface Props {id:string;label:string;text:string;fitContent?:boolean;link?:{href:string;label:string}}
+const {id,label,text,link,fitContent}=Astro.props;
 ---
-<span class="business-field-help" data-business-popover data-popover-kind="reference"><button type="button" class="business-reference-trigger" data-popover-trigger aria-label={label} aria-describedby={id} aria-expanded="false"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v7M12 6.5v1"/></svg></button><span id={id} popover="auto" data-popover-panel role={link ? "region" : "tooltip"} aria-label={link ? label : undefined}>{text}{link&&<a class="business-field-help-link" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>}</span></span>
+<span class="business-field-help" data-business-popover data-popover-kind="reference" data-popover-fit={fitContent ? "" : undefined}><button type="button" class="business-reference-trigger" data-popover-trigger aria-label={label} aria-describedby={id} aria-expanded="false"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v7M12 6.5v1"/></svg></button><span id={id} popover="auto" data-popover-panel role={link ? "region" : "tooltip"} aria-label={link ? label : undefined}>{text}{link&&<a class="business-field-help-link" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>}</span></span>
 <script>import '../scripts/business-popover';</script>
 <style>
   .business-field-help-link{margin-inline-start:8px;text-decoration:underline;text-underline-offset:2px}

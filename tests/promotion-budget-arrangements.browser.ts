@@ -148,6 +148,25 @@ async function fillDaily(form:any, values:Record<string,string>={}) {
     if(await field.isVisible() && await field.isEnabled()) await field.fill(values[name]??'0');
   }
 }
+async function checkMeetingHelpWidth(tip:any) {
+  const geometry=await tip.evaluate((panel:HTMLElement)=>{
+    const panelBox=panel.getBoundingClientRect();
+    const range=document.createRange();
+    range.selectNodeContents(panel);
+    const content=range.getBoundingClientRect();
+    const style=getComputedStyle(panel);
+    return {
+      left:panelBox.left, right:panelBox.right, viewportWidth:innerWidth,
+      leftSpace:content.left-panelBox.left, rightSpace:panelBox.right-content.right,
+      leftInset:parseFloat(style.paddingLeft)+parseFloat(style.borderLeftWidth),
+      rightInset:parseFloat(style.paddingRight)+parseFloat(style.borderRightWidth),
+    };
+  });
+  assert.ok(geometry.left >= 11 && geometry.right <= geometry.viewportWidth-11,'例会说明须在视口内 '+JSON.stringify(geometry));
+  assert.ok(Math.abs(geometry.leftSpace-geometry.leftInset) <= 1 && Math.abs(geometry.rightSpace-geometry.rightInset) <= 1,
+    '例会说明只保留正常内边距，右边不留额外空白 '+JSON.stringify(geometry));
+}
+
 async function checkMeetingHelp() {
   const trigger=page.getByRole('button',{name:'例会决定说明',exact:true}).first();
   const parent=trigger.locator('..');
@@ -159,6 +178,7 @@ async function checkMeetingHelp() {
   assert.match(await tip.innerText(),/例会决定/);
   const link=tip.getByRole('link',{name:'查看例会',exact:true});
   assert.equal(await link.getAttribute('href'),'/business/meeting-review');
+  await checkMeetingHelpWidth(tip);
   await screenshot(trigger,'16-meeting-decision-help',tip);
   await page.mouse.move(8,8);
   await tip.waitFor({state:'hidden'});
@@ -175,6 +195,24 @@ async function checkMeetingHelp() {
   await meetingPage.close();
   await page.keyboard.press('Escape');
   await tip.waitFor({state:'hidden'});
+
+  const desktop=page.viewportSize()!;
+  await page.setViewportSize({width:390,height:desktop.height});
+  await trigger.scrollIntoViewIfNeeded();
+  await trigger.evaluate((node:HTMLElement)=>{
+    const table=node.closest<HTMLElement>('.review-entry-scroll')!;
+    table.scrollLeft+=node.getBoundingClientRect().right-table.getBoundingClientRect().right+8;
+  });
+  const anchor=await trigger.boundingBox();
+  assert.ok(anchor && anchor.x > 320,'窄屏测试把例会信息图标滚动到靠右位置');
+  await trigger.hover();
+  await tip.waitFor({state:'visible'});
+  await checkMeetingHelpWidth(tip);
+  await screenshot(trigger,'16b-meeting-decision-help-390',tip);
+  await page.keyboard.press('Escape');
+  await tip.waitFor({state:'hidden'});
+  await page.setViewportSize(desktop);
+  await settleBusinessUI(page);
 }
 async function save(form:any, target:string, codes:number[]= [200]) {
   const response=page.waitForResponse((r:any)=>r.url().endsWith(target)&&['POST','PATCH'].includes(r.request().method()));

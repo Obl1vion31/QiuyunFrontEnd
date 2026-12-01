@@ -11,9 +11,14 @@ function initialize(){
     const scrollBoundary=trigger.closest<HTMLElement>('[data-popover-scroll-boundary]')?.getBoundingClientRect();
     if(anchor.bottom<0||anchor.top>innerHeight||!trigger.getClientRects().length||scrollBoundary&&(anchor.bottom<=scrollBoundary.top||anchor.top>=scrollBoundary.bottom)){active.hidePopover();return;}
     const info=group.dataset.popoverKind==='reference',menu=group.dataset.popoverKind==='actions';
-    const width=Math.min(menu?176:info?Math.min(340,card?card.width-32:340):card?card.width-32:340,innerWidth-24),below=innerHeight-anchor.bottom-20,above=anchor.top-20;
+    const widthLimit=Math.min(menu?176:info?Math.min(340,card?card.width-32:340):card?card.width-32:340,innerWidth-24);
+    const fitContent=group.hasAttribute('data-popover-fit');
+    active.style.width=fitContent?'max-content':widthLimit+'px';
+    if(fitContent)active.style.maxWidth=widthLimit+'px';
+    const below=innerHeight-anchor.bottom-20,above=anchor.top-20;
     const up=below<160&&above>below,available=Math.max(0,up?above:below);
-    active.style.width=width+'px';active.style.maxHeight=Math.min(360,available)+'px';
+    active.style.maxHeight=Math.min(360,available)+'px';
+    const width=fitContent?active.getBoundingClientRect().width:widthLimit;
     const left=card?(info?Math.max(card.left+16,Math.min(anchor.left,card.right-16-width)):card.left+16):anchor.left;
     active.style.left=Math.max(12,Math.min(left,innerWidth-width-12))+'px';
     active.style.top=(up?Math.max(12,anchor.top-8-active.getBoundingClientRect().height):anchor.bottom+8)+'px';
