@@ -107,6 +107,8 @@ async function screenshot(target:any, filename:string, related?:any) {
   const right = Math.min(width,Math.ceil(Math.max(box.x+box.width,context?context.x+context.width:0)+12));
   const bottom = Math.min(height,Math.ceil(Math.max(box.y+box.height,context?context.y+context.height:0)+12));
   assert.ok(right>x && bottom>y,filename + ' 截图范围有效');
+  const rowBox = await target.evaluate((element: Element) => element.closest('.review-metric-row')?.getBoundingClientRect().bottom ?? null);
+  assert.ok(rowBox === null || box.y+box.height <= rowBox+1, filename + ' 预算栏不得被下一行遮挡');
   await page.screenshot({path:resolve(folder,filename+'.png'),clip:{x,y,width:right-x,height:bottom-y},animations:'disabled'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }

@@ -61,7 +61,7 @@
 .review-pilot-api-mark,.review-pilot-manual-mark{display:inline-flex;align-items:center;justify-content:center;height:20px;box-sizing:border-box;padding:0 6px;border-radius:4px;font:400 12px/18px var(--console-font)}
 .review-pilot-api-mark{background:#315fd6;color:#fff}
 .review-pilot-manual-mark{border:1px solid #cbd4df;color:#566475;background:#f7f9fc}
-#daily-table .review-metric-row.review-pilot-grid{position:relative;isolation:isolate;grid-template-rows:88px;row-gap:0;min-height:88px;padding-block:0}
+#daily-table .review-metric-row.review-pilot-grid{position:relative;isolation:isolate;grid-template-rows:minmax(88px,auto);row-gap:0;min-height:88px;padding-block:0}
 .review-metric-row.review-pilot-grid::before,.review-metric-row.review-pilot-grid::after{content:"";grid-row:1;align-self:stretch;z-index:0;pointer-events:none}
 .review-metric-row.review-pilot-grid::before{grid-column:4/10;background:#f2f7ff}
 .review-metric-row.review-pilot-grid::after{grid-column:10/12;background:#f7f9fc}
@@ -100,6 +100,7 @@
 #daily-table .review-pilot-grid [data-review-field^=actual] input{width:calc(100% - 24px);margin-inline:12px;text-align:center}
 #daily-table .review-pilot-grid [data-review-field^=actual] input:disabled{background:#eef2f6;border:1px solid #dfe5ed;color:var(--console-ink);cursor:default}
 #daily-table .review-pilot-grid .review-decision select{width:calc(100% - 16px);margin-inline:8px}
+.review-pilot-grid .review-decision>.promotion-budget-choice{margin-inline:8px}
 #daily-table .review-pilot-grid .review-decision select:disabled{background:#f6f8fa;border-style:solid;border-color:#dfe5ed;color:#465563}
 .review-pilot-grid [data-restore-juguang]{position:absolute;right:8px;top:42px;z-index:2}
 .review-pilot-grid[data-editing=false] [data-restore-juguang]{visibility:hidden}
