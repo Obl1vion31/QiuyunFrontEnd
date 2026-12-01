@@ -18,13 +18,17 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement) {
   const details=testing
     ? [['测试预算',testPlan],['测试上限',testCap],['整帖预算',totalCap]]
     : scaling ? [['放量预算',scaleCap],['整帖余额',totalRemainder]] : [];
-  const text=details.filter(([,value])=>value).map(([label,value])=>label+' '+showMoney(Number(value))).join(' · ');
+  const facts=details.filter(([,value])=>value).map(([label,value])=>{
+    const item=document.createElement('span');
+    item.textContent=label+' '+showMoney(Number(value));
+    return item;
+  });
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  panel.hidden=!showScaling&&!text;
+  panel.hidden=!showScaling&&!facts.length;
   panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
   panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!.disabled=!showScaling;
-  current.hidden=!text;
-  current.textContent=text;
+  current.hidden=!facts.length;
+  current.replaceChildren(...facts);
 }
 
 function initializeBudgetEditors() {

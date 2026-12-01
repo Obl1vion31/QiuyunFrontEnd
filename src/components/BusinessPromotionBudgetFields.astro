@@ -13,6 +13,7 @@ const {budget}=Astro.props as {budget:PromotionBudget};
 <style is:global>
   .promotion-budget-choice{grid-column:1/-1;flex:1 0 100%;min-width:0}
   .promotion-budget-choice label{display:grid;gap:4px;min-width:0}
-  .promotion-budget-choice small{display:block;color:var(--console-muted);font-size:var(--console-caption)}
+  .promotion-budget-choice [data-budget-current]{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--console-muted);font-size:var(--console-caption)}
+  .promotion-budget-choice [data-budget-current] span{white-space:nowrap;font-variant-numeric:tabular-nums}
   .promotion-budget-choice [hidden],.promotion-budget-choice[hidden]{display:none!important}
 </style>
