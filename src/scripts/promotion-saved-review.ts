@@ -5,6 +5,7 @@ import {openStateBubble} from './promotion-daily-form';
 import {preparePromotionEditor,registerPromotionEditor} from './promotion-editor-lifecycle';
 import {promotionNextOptions} from '../db/promotion-successors.mjs';
 import {nextDateKey} from '../db/promotion-rules.mjs';
+import {promotionBudgetSubmission,syncPromotionBudgetChoice,syncPromotionBudgetData} from './promotion-budget';
 
 const metricNames=['spend','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'];
 const controls=(form:HTMLFormElement)=>[...form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('input[name],select[name],textarea[name]')];
@@ -45,10 +46,11 @@ function initialize(){
    const options=promotionNextOptions(day.value);select.replaceChildren();if(options.length){select.add(new Option('请选择',''));for(const o of options)select.add(new Option(o.label,o.value));}else select.add(new Option('无需后续动作',day.value));
    select.value=[...select.options].some(o=>o.value===wanted)?wanted:options.length?'':day.value;select.required=true;
   };
-  const changed=()=>{const current=values(form);form.dataset.dirty=String(form.dataset.editing==='true'&&(metricNames.some(name=>current[name]===''||Number(current[name])!==Number(baseline[name]))||current.dayStatus!==baseline.dayStatus||current.reviewDecision!==baseline.reviewDecision||(form.hasAttribute('data-juguang-pilot')&&['impressionCount','clickCount','juguangOverrideReason'].some(name=>current[name]!==baseline[name]))));cost();unsaved();};
+  const changed=()=>{const current=promotionBudgetSubmission(form,values(form));form.dataset.dirty=String(form.dataset.editing==='true'&&(metricNames.some(name=>current[name]===''||Number(current[name])!==Number(baseline[name]))||current.dayStatus!==baseline.dayStatus||current.reviewDecision!==baseline.reviewDecision||!!current.testBudget||!!current.scaleBudget||(form.hasAttribute('data-juguang-pilot')&&['impressionCount','clickCount','juguangOverrideReason'].some(name=>current[name]!==baseline[name]))));cost();unsaved();};
   const render=()=>{
    const editing=form.dataset.editing==='true';
    for(const field of controls(form)){if(field.type==='hidden')continue;field.disabled=!editing||busy;if(field instanceof HTMLInputElement)field.tabIndex=editing&&!busy?0:-1;}
+   syncPromotionBudgetChoice(form,!editing||busy);
    for(const button of form.querySelectorAll<HTMLButtonElement>('[data-meeting-change]'))button.disabled=!editing||busy;
    dayTrigger.disabled=!editing||busy||!JSON.parse(form.dataset.statusEditOptions??'[]').length;
    again.hidden=editing;again.disabled=busy;submit.hidden=!editing;submit.disabled=busy;cancel.hidden=!editing;cancel.disabled=busy;
@@ -62,7 +64,7 @@ function initialize(){
   form.addEventListener('business:saved-context-updated',event=>{
    const source=(event as CustomEvent).detail.form as HTMLFormElement,currentDecision=(form.elements.namedItem('reviewDecision') as HTMLSelectElement).value;
    for(const key of ['actualStatus','currentStage','statusEditOptions','defaultZero'])form.dataset[key]=source.dataset[key];
-   form.className=source.className;
+   form.className=source.className;syncPromotionBudgetData(form,source);
    const fresh=values(source);for(const key of ['dayStatus','actualStatusSnapshot','dailyStatus','stageTypeSnapshot']){baseline[key]=fresh[key];(form.elements.namedItem(key) as HTMLInputElement).value=fresh[key];}
    baseline.reviewDecision=fresh.reviewDecision;nextChoices(currentDecision);if(!(form.elements.namedItem('reviewDecision') as HTMLInputElement).value)output.textContent='当日状态已更新，请重新选择次日安排。';
    dayTrigger.replaceChildren(...[...source.querySelector('[data-toggle-day-state]')!.childNodes].map(n=>n.cloneNode(true)));render();
@@ -72,15 +74,15 @@ function initialize(){
    day.value=baseline.dayStatus;nextChoices(baseline.reviewDecision);for(const field of controls(form))if(field.name in baseline)field.value=baseline[field.name];form.dataset.editing='false';output.textContent='';form.dispatchEvent(new CustomEvent('business:juguang-reset'));render();
    if(stale)try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{output.textContent='重新读取失败，请刷新后重试。';}else again.focus({preventScroll:true});
   });
-  form.addEventListener('change',()=>{requestKey=randomRequestKey();output.textContent='';render();});form.addEventListener('input',()=>{requestKey=randomRequestKey();output.textContent='';changed();});
+  form.addEventListener('change',()=>{requestKey=randomRequestKey();output.textContent='';render();});form.addEventListener('input',()=>{requestKey=randomRequestKey();output.textContent='';syncPromotionBudgetChoice(form,busy);changed();});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(busy||saved||!form.reportValidity()||!await preparePromotionEditor('saved-next'))return;
    if(form.dataset.dirty!=='true'&&form.dataset.juguangPending!=='true'){form.dataset.editing='false';render();again.focus();return;}
-   const current=values(form),nextChanged=current.reviewDecision!==baseline.reviewDecision;
+   const current=promotionBudgetSubmission(form,values(form)),nextChanged=current.reviewDecision!==baseline.reviewDecision;
    busy=true;awaitingReason=nextChanged;render();output.textContent='';
    try{
     if(nextChanged){const select=form.elements.namedItem('reviewDecision') as HTMLSelectElement,before=promotionNextOptions(day.value).find(o=>o.value===baseline.reviewDecision)?.label??baseline.reviewDecision;const answer=await askReason(submit,nextDateKey(current.metricDate),before,select.selectedOptions[0]?.textContent??current.reviewDecision,reasonDraft,text=>reasonDraft=text);if(answer===null)return;reason.value=answer;}
-    awaitingReason=false;render();const payload=values(form);Object.assign(payload,{requestKey,fingerprint:form.dataset.fingerprint??'',changeDayStatus:'true',dailyWorkspace:'true'});
+    awaitingReason=false;render();const payload={...current,reason:reason.value};Object.assign(payload,{requestKey,fingerprint:form.dataset.fingerprint??'',changeDayStatus:'true',dailyWorkspace:'true'});
     const send=()=>{const data=new FormData();for(const [name,value]of Object.entries(payload))data.set(name,value);return fetch('/api/promotion-daily/'+form.dataset.savedReview,{method:'PATCH',headers:{Accept:'application/json'},body:data});};
     let response=await send(),result=await response.json();
     if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认每日复盘更正',confirmLabel:'确认更正'})){output.textContent='已取消更正，输入已保留。';return;}Object.assign(payload,{confirmDayContext:'true',contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}

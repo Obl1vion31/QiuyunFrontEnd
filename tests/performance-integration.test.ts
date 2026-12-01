@@ -98,9 +98,10 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
 
     const versionOne = eq(s.operationsPerformanceVersion.version, 1);
     const [stored] = await db.select().from(s.operationsPerformanceVersion).where(versionOne);
-    const {promotionBudgets, requiresBudgetEntry, ...priorRules} = stored.snapshot.rules;
-    assert.deepEqual(promotionBudgets, {pureTesting: 800, continuousTesting: 200, continuousTotal: 1000});
+    const {requiresBudgetEntry, ...priorRules} = stored.snapshot.rules;
+    assert.equal(stored.snapshot.rules.promotionBudgets, undefined);
     assert.equal(requiresBudgetEntry, true);
+    const promotionBudgets = {pureTesting: 800, continuousTesting: 200, continuousTotal: 1000};
     await db.update(s.operationsPerformanceVersion).set({
       snapshot: {...stored.snapshot, rules: {...priorRules, promotionBudgets, version: 2}},
     }).where(versionOne);
@@ -109,7 +110,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(previousVersion.rules.requiresBudgetEntry, undefined);
     assert.deepEqual(previousVersion.rules.promotionBudgets, promotionBudgets);
     const oldRows = stored.snapshot.rows.map(row => ({
-      ...row, sources: row.sources.filter(item => row.kind !== 'budget' || item.label !== '测试计划'),
+      ...row, sources: row.sources.filter(item => row.kind !== 'budget' || item.label !== '测试预算'),
     }));
     await db.update(s.operationsPerformanceVersion).set({
       snapshot: {...stored.snapshot, rows: oldRows, rules: {...priorRules, version: 1}},
@@ -128,7 +129,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
 });
 
 
-test('旧预算保留参考，日常按实填额度检查缺项和超支', async () => {
+test('历史保留已登记预算，日常按实填额度检查缺项和超支', async () => {
   const pg = new PGlite();
   try {
     await migrateFixture(pg);
@@ -218,25 +219,25 @@ test('旧预算保留参考，日常按实填额度检查缺项和超支', async
     const budget = (rows: Awaited<ReturnType<typeof readBudgetRows>>, post: Awaited<ReturnType<typeof promote>>) => rows.get('budget:' + post.post.id)!;
     const source = (row: ReturnType<typeof budget>, label: string) => row.sources.find(item => item.label === label)?.value;
     assert.equal(budget(november, pure).status, 'ready');
-    assert.equal(source(budget(november, pure), '测试计划'), 1500, '已有实填金额不由参考预算覆盖');
-    assert.equal(source(budget(november, pure), '测试上限'), 1800);
+    assert.equal(source(budget(november, pure), '测试预算'), 1500, '已有实填金额不由参考预算覆盖');
+    assert.equal(source(budget(november, pure), '测试上限'), undefined);
     assert.equal(source(budget(november, pure), '整帖总额'), undefined);
     assert.equal(budget(november, continuous).status, 'ready');
-    assert.equal(source(budget(november, continuous), '参考测试计划'), 200);
-    assert.equal(source(budget(november, continuous), '参考测试上限'), 240);
-    assert.equal(source(budget(november, continuous), '参考整帖总额'), 1000);
+    assert.equal(source(budget(november, continuous), '测试预算'), undefined);
+    assert.equal(source(budget(november, continuous), '整帖总额'), undefined);
+    assert.ok(budget(november, continuous).sources.every(item => !item.label.includes('参考')));
     assert.equal(budget(november, missingTest).status, 'ready', '启用前的消耗不按参考预算列为超支');
     assert.equal(budget(november, missingTest).observed, 241);
     assert.equal(budget(november, legacy).status, 'ready');
     assert.equal(budget(november, legacy).observed, 1200);
-    assert.equal(source(budget(november, legacy), '参考测试上限'), 960);
+    assert.equal(source(budget(november, legacy), '测试预算'), undefined);
     assert.equal(budget(november, oldApproval).status, 'pending', '当时已有明确批准额度的历史超支仍可核对');
-    assert.equal(source(budget(november, oldApproval), '测试上限'), 1200);
+    assert.equal(source(budget(november, oldApproval), '测试预算'), 1000);
     assert.equal(budget(november, afterNovemberApproval).status, 'ready', '未来审批不能把旧普通登记变成历史批准额度');
-    assert.equal(source(budget(november, afterNovemberApproval), '测试上限'), 960);
+    assert.equal(source(budget(november, afterNovemberApproval), '测试预算'), 800);
     const december = await readBudgetRows('2026-12');
     assert.equal(budget(december, flatRecord).status, 'ready', '数据库的旧实填预算即使未保留历史也要读取');
-    assert.equal(source(budget(december, flatRecord), '测试计划'), 500);
+    assert.equal(source(budget(december, flatRecord), '测试预算'), 500);
     assert.equal(budget(december, pure).status, 'ready', '累计消耗等于实填额度上限时没有超支');
     assert.equal(budget(december, continuous).status, 'ready', '启用前已经发布的持续复盘帖不补审整帖预算');
     assert.equal(source(budget(december, continuous), '累计消耗'), 1000.01);
@@ -244,14 +245,14 @@ test('旧预算保留参考，日常按实填额度检查缺项和超支', async
     assert.equal(budget(december, missingTest).status, 'pending');
     assert.match(budget(december, missingTest).warning!, /尚未登记测试预算/);
     assert.doesNotMatch(budget(december, missingTest).warning!, /尚未登记整帖预算/);
-    assert.equal(source(budget(december, missingTest), '测试计划'), undefined);
+    assert.equal(source(budget(december, missingTest), '测试预算'), undefined);
     assert.equal(budget(december, missingTotal).status, 'pending');
     assert.match(budget(december, missingTotal).warning!, /尚未登记整帖预算/);
     assert.equal(budget(december, continuousRecorded).status, 'ready', '已保存预算按实际业务日适用');
-    assert.equal(source(budget(december, continuousRecorded), '测试上限'), 240);
+    assert.equal(source(budget(december, continuousRecorded), '测试预算'), 200);
     assert.equal(budget(december, adjusted).status, 'pending', '增额前的当月消耗按当时额度核对');
     assert.match(budget(december, adjusted).warning!, /超过当日适用额度/);
-    assert.equal(source(budget(december, adjusted), '测试上限'), 1200);
+    assert.equal(source(budget(december, adjusted), '测试预算'), 1000);
     const january = await readBudgetRows('2027-01');
     assert.equal(budget(january, pure).status, 'pending', '同一原帖跨月累计用完额度后再花才提示');
     assert.equal(budget(january, continuous).status, 'ready', '本月零消耗不新增核对');

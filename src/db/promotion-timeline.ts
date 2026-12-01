@@ -1,5 +1,5 @@
 import {assertPromotionBudgetCanStart,promotionBudgetIdentity,readPromotionBudgets,savePromotionBudget} from './promotion-budget';
-import {budgetAmountInput} from './promotion-budget-rules';
+import {budgetAmountInput,promotionBudgetStartsOn} from './promotion-budget-rules';
 import {requestUsedMessage,staleRecordMessage} from './business-messages';
 import {effectiveCategoryName} from './content-config';
 import {readVersionNotes} from './note-identities';
@@ -119,7 +119,18 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     await lockPromotionWorkflow(tx);
     const schedule=await lockSchedule(tx,input.scheduleId);
     const [repeat]=await tx.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.requestKey,input.requestKey));
-    if(repeat){if(repeat.scheduleId!==schedule.id||repeat.changedById!==actor.id||input.action==='status'&&(repeat.action!=='status'||repeat.businessDate!==input.reviewDate||repeat.reason!==input.reason||!(repeat.after.decisions as Array<{businessDate:string;actualStatus?:string}>|undefined)?.some(c=>c.businessDate===input.reviewDate&&c.actualStatus===input.targetStatus)))throw new WorkflowError(requestUsedMessage);return {ok:true,businessDate:repeat.businessDate,repeated:true};}
+    const decisionRequest={
+      target:input.target,targetStatus:input.targetStatus??null,nextDecision:input.nextDecision??null,rangeId:input.rangeId??null,
+      waitingThrough:input.waitingThrough,reason:input.reason,testBudget:input.testBudget??null,scaleBudget:input.scaleBudget??null,
+    };
+    if(repeat){
+      const recorded=repeat.after.decisionRequest as typeof decisionRequest|undefined;
+      const changed=recorded&&Object.entries(decisionRequest).some(([key,value])=>recorded[key as keyof typeof recorded]!==value);
+      if(repeat.scheduleId!==schedule.id||repeat.changedById!==actor.id||repeat.action!==input.action||repeat.businessDate!==input.reviewDate||
+         changed||!recorded&&input.action==='status'&&(repeat.reason!==input.reason||!(repeat.after.decisions as Array<{businessDate:string;actualStatus?:string}>|undefined)?.some(c=>c.businessDate===input.reviewDate&&c.actualStatus===input.targetStatus)))
+        throw new WorkflowError(requestUsedMessage);
+      return {ok:true,businessDate:repeat.businessDate,repeated:true};
+    }
     if(!schedule.isPromoted||!schedule.actualPublishAt)throw new WorkflowError('只能处理已发布的推广帖。',422);
     const before=await promotionSnapshot(tx,schedule.id),fingerprint=timelineFingerprint(before);
     if(!before.campaigns.length&&schedule.promotionStatus!=='awaiting_promotion')throw new WorkflowError('该帖已有历史推广状态，不能作为首次安排重新开始。');
@@ -151,7 +162,8 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       if(!input.targetStatus||!edit.options.some(option=>option.value===input.targetStatus))throw new WorkflowError('请选择原状态允许衔接的后继状态，或恢复该日原状态。',422);
       const targetStage=promotionStatusStage(input.targetStatus)??edit.originalStage;
       if(!targetStage)throw new WorkflowError('已结束活动不能修改为进行中。');
-      if(date>=today&&input.targetStatus!==edit.currentStatus&&['testing','scaling'].includes(input.targetStatus)&&!before.metrics.some(m=>m.campaignId===campaign!.id&&m.metricDate===date))
+      const currentEntry=date>=previousDateKey(today)&&date>=promotionBudgetStartsOn;
+      if(currentEntry&&input.targetStatus!==edit.currentStatus&&['testing','scaling'].includes(input.targetStatus)&&!before.metrics.some(m=>m.campaignId===campaign!.id&&m.metricDate===date))
         await checkBudget(targetStage as 'testing'|'scaling',date);
       await tx.insert(s.operationsPromotionDayDecision).values({campaignId:campaign.id,businessDate:date,stageType:targetStage as 'testing'|'scaling',actualStatus:input.targetStatus,reason:input.reason}).onConflictDoUpdate({target:[s.operationsPromotionDayDecision.campaignId,s.operationsPromotionDayDecision.businessDate],set:{stageType:targetStage as 'testing'|'scaling',actualStatus:input.targetStatus,reason:input.reason}});
       for(const metric of before.metrics.filter(m=>m.campaignId===campaign!.id&&m.metricDate===date&&m.recordKind!=='test_residual')){
@@ -266,7 +278,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     }
     await syncContinuousCheckpoints(tx,schedule.id,actor.username,now);
     const after=await promotionSnapshot(tx,schedule.id);
-    await tx.insert(s.operationsPromotionTimelineAudit).values({scheduleId:schedule.id,requestKey:input.requestKey,businessDate:date,action:input.action,reason:input.reason||'首次推广安排',before,after,changedById:actor.id,changedByLabel:actor.username,createdAt:now});
+    await tx.insert(s.operationsPromotionTimelineAudit).values({scheduleId:schedule.id,requestKey:input.requestKey,businessDate:date,action:input.action,reason:input.reason||'首次推广安排',before,after:{...after,decisionRequest},changedById:actor.id,changedByLabel:actor.username,createdAt:now});
     return {ok:true,businessDate:date,archived,fingerprint:timelineFingerprint(after)};
   });}catch(error){if(error instanceof PromotionHistoryPreview)return {confirmationRequired:true as const,impact:error.impact};throw error;}
 }

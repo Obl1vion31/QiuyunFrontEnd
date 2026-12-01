@@ -214,7 +214,7 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 3 版/);
+  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 4 版/);
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));
@@ -267,7 +267,7 @@ try {
   await totalBudget.waitFor();
   assert.equal(await totalBudget.inputValue(), '');
   assert.equal(await totalBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
-  assert.match(await publication.locator('[data-publication-budget]').innerText(), /参考金额.*1,000/);
+  assert.doesNotMatch(await publication.locator('[data-publication-budget]').innerText(), /参考金额/);
   await fillBusinessDateTime(employeePage, 'actualPublishAt', '2026-12-02T10:00');
   await publication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/111111111111111111111411');
   await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
@@ -299,18 +299,26 @@ try {
     assert.equal(result.status(), 200, await result.text());
     await panel.waitFor({state: 'hidden'});
   };
-  for (const {post, input, cap, image} of [
-    {post: promotion, input: '800', cap: '960', image: '02-employee-pure-test'},
-    {post: publicationCase, input: '200', cap: '240', image: '03-employee-continuous-test'},
+  for (const {post, input, image} of [
+    {post: promotion, input: '800', image: '02-employee-pure-test'},
+    {post: publicationCase, input: '200', image: '03-employee-continuous-test'},
   ]) {
     const panel = await openArrangement(post.schedule.id, 'start_testing');
     const testBudget = panel.locator('[name=testBudget]');
     await testBudget.waitFor();
     assert.equal(await testBudget.inputValue(), '');
     assert.equal(await testBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
-    assert.match(await panel.locator('[data-budget-testing]').innerText(), new RegExp('参考金额.*' + input));
     await testBudget.fill(input);
-    assert.match(await panel.locator('[data-budget-current]').innerText(), new RegExp('测试上限.*' + cap));
+    assert.doesNotMatch(await panel.innerText(), /参考金额|测试上限.*¥/);
+    const help = panel.getByRole('button', {name: '测试预算上限说明', exact: true});
+    await help.focus();
+    const explanation = panel.locator('[data-popover-panel]:popover-open');
+    await explanation.waitFor({state: 'visible'});
+    assert.match(await explanation.innerText(), /20%/);
+    await employeePage.keyboard.press('Escape');
+    await explanation.waitFor({state: 'hidden'});
+    assert.equal(await panel.isVisible(), true);
+    assert.equal(await testBudget.inputValue(), input);
     await captureEmployeeForm(panel, image);
     await saveArrangement(panel);
     assert.equal((await storedAmounts(post.content.id)).testPlanFen, Number(input) * 100);

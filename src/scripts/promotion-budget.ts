@@ -1,48 +1,106 @@
 import type {PromotionBudget} from '../db/promotion-budget';
-import {calculatePromotionBudget,promotionBudgetStartsOn} from '../db/promotion-budget-rules';
-import {nextDateKey} from '../db/promotion-rules.mjs';
+import {promotionDecisionBudget,promotionBudgetStartsOn} from '../db/promotion-budget-rules';
+import {nextDateKey,previousDateKey,shanghaiDateKey} from '../db/promotion-rules.mjs';
+import {meetingNextDecision} from '../db/meeting-decision-rules.mjs';
 import {businessConfirm} from './business-dialog';
 import {saveResultUnknownMessage} from '../db/business-messages';
 
 const showMoney=(fen:number)=>'¥'+(fen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
 
-export function syncPromotionBudgetChoice(form:HTMLFormElement) {
+export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const panel=form.querySelector<HTMLElement>('[data-promotion-budget-choice]');
   if (!panel) return;
-  const action=form.elements.namedItem('action') as HTMLInputElement|null;
-  const next=form.elements.namedItem('nextDecision') as HTMLInputElement|null;
-  const day=(form.elements.namedItem('reviewDate') as HTMLInputElement|null)?.value;
-  const effective=action?.value==='start_testing'||action?.value==='start_scaling'?action.value:next?.value;
-  const effectiveOn=day&&['next','plan'].includes(action?.value??'')?nextDateKey(day):day;
-  const active=form.dataset.pendingDue!=='false';
-  const testing=active&&['start_testing','restart_testing','test_continue'].includes(effective??'');
-  const scaling=active&&['start_scaling','scaling_continue'].includes(effective??'');
-  const {testPlan,testCap,scaleCap,totalCap,totalRemainder}=panel.dataset;
-  const showTesting=testing&&!testPlan&&Boolean(effectiveOn&&effectiveOn>=promotionBudgetStartsOn);
+  const value=(name:string)=>(form.elements.namedItem(name) as HTMLInputElement|null)?.value;
+  const metricDate=value('metricDate'),day=metricDate??value('reviewDate');
+  const action=value('action');
+  const next=metricDate?value('reviewDecision'):value('nextDecision');
+  const timelineDecision=action==='start_testing'||action==='start_scaling'?action:next;
+  const meeting=form.hasAttribute('data-meeting-change-form');
+  const dayState=form.hasAttribute('data-day-state-form');
+  const correction=meeting||dayState;
+  const currentStatus=correction?form.dataset.actualStatus:value('actualStatusSnapshot');
+  const target=value('targetStatus');
+  let decision=timelineDecision;
+  if(meeting) decision=currentStatus&&target&&target!==form.dataset.expectedTarget?meetingNextDecision(currentStatus,target)??undefined:undefined;
+  if(dayState) decision=target===currentStatus?undefined:target==='testing'?'start_testing':target==='scaling'?'start_scaling':undefined;
+  const nextDay=!!metricDate||action==='next'||action==='plan';
+  const effectiveOn=correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
+  const now=form.dataset.serverNow??form.closest<HTMLElement>('[data-promotion-pending-body]')?.dataset.serverNow;
+  const today=shanghaiDateKey(now?new Date(now):new Date());
+  const firstEditableDay=dayState?previousDateKey(today):today;
+  const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn&&
+    (!(metricDate||correction)||effectiveOn>=firstEditableDay)&&(!dayState||effectiveOn>=promotionBudgetStartsOn);
+  const status=currentStatus??(!meeting&&decision==='scaling_continue'?'scaling_paused':undefined);
+  const transition=active?promotionDecisionBudget(decision,status):null;
+  const testing=transition?.stage==='testing'&&transition.canSetBudget;
+  const scaling=transition?.stage==='scaling'&&transition.canSetBudget;
+  const {testPlan,scaleCap,totalCap,totalRemainder}=panel.dataset;
+  const showTesting=testing&&!testPlan&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
   const showScaling=scaling&&!scaleCap;
   const testInput=panel.querySelector<HTMLInputElement>('input[name=testBudget]')!;
   const scaleInput=panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!;
-  testInput.disabled=!showTesting;
+  testInput.disabled=!showTesting||locked||testInput.hasAttribute('data-lock-disabled');
   testInput.required=showTesting;
-  scaleInput.disabled=!showScaling;
+  scaleInput.disabled=!showScaling||locked||scaleInput.hasAttribute('data-lock-disabled');
   panel.querySelector<HTMLElement>('[data-budget-testing]')!.hidden=!showTesting;
   panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
-  const typedPlan=showTesting&&testInput.validity.valid?Math.round(testInput.valueAsNumber*100):null;
-  const previewCap=typedPlan===null?null:calculatePromotionBudget(
-    {testPlanFen:typedPlan,scaleCapFen:null,totalCapFen:null},{testSpentFen:0,scaleSpentFen:0,totalSpentFen:0},
-  ).testCapFen;
-  const details=testing
-    ? [['测试预算',testPlan],['测试上限',previewCap===null?testCap:String(previewCap)],['整帖预算',totalCap]]
-    : scaling ? [['放量预算',scaleCap],['整帖余额',totalRemainder]] : [];
-  const facts=details.filter(([,value])=>value).map(([label,value])=>{
+  const savedTest=panel.querySelector<HTMLElement>('[data-budget-saved-test]')!;
+  savedTest.hidden=!(testing&&testPlan);
+  savedTest.querySelector('[data-budget-saved-test-value]')!.textContent=savedTest.hidden?'':'测试预算 '+showMoney(Number(testPlan));
+  const details=testing?[['整帖预算',totalCap]]:scaling?[['放量预算',scaleCap],['整帖余额',totalRemainder]]:[];
+  const facts=details.filter(([,amount])=>amount).map(([label,amount])=>{
     const item=document.createElement('span');
-    item.textContent=label+' '+showMoney(Number(value));
+    item.textContent=label+' '+showMoney(Number(amount));
     return item;
   });
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  panel.hidden=!showTesting&&!showScaling&&!facts.length;
-  current.hidden=!facts.length;
-  current.replaceChildren(...facts);
+  current.hidden=savedTest.hidden&&!facts.length;
+  current.querySelector('[data-budget-current-facts]')!.replaceChildren(...facts);
+  panel.hidden=!showTesting&&!showScaling&&current.hidden;
+}
+
+export function promotionBudgetSubmission(form:HTMLFormElement, values:Record<string,string>) {
+  const result={...values};
+  for (const name of ['testBudget','scaleBudget']) {
+    const input=form.elements.namedItem(name) as HTMLInputElement|null;
+    if (!input||input.disabled) delete result[name];
+  }
+  return result;
+}
+
+function budgetChoice(scope:ParentNode) {
+  return scope.querySelector<HTMLElement>('[data-promotion-budget-choice]')??
+    scope.querySelector<HTMLTemplateElement>('[data-promotion-budget-template]')?.content.querySelector<HTMLElement>('[data-promotion-budget-choice]');
+}
+
+export function clonePromotionBudgetChoice(source:HTMLFormElement) {
+  const choice=budgetChoice(source)?.cloneNode(true) as HTMLElement|undefined;
+  if(!choice)return;
+  const suffix=crypto.randomUUID();
+  for(const node of choice.querySelectorAll<HTMLElement>('[id]')){
+    const previousId=node.id;
+    node.id=previousId+'-'+suffix;
+    choice.querySelectorAll<HTMLElement>(`[for="${CSS.escape(previousId)}"],[aria-describedby="${CSS.escape(previousId)}"]`).forEach(element=>{
+      if(element.hasAttribute('for'))element.setAttribute('for',node.id);
+      if(element.hasAttribute('aria-describedby'))element.setAttribute('aria-describedby',node.id);
+    });
+  }
+  choice.querySelectorAll<HTMLInputElement>('input').forEach(input=>{input.value='';});
+  choice.querySelectorAll('[data-popover-trigger]').forEach(trigger=>trigger.setAttribute('aria-expanded','false'));
+  choice.hidden=true;
+  return choice;
+}
+
+export function syncPromotionBudgetData(form:HTMLFormElement, source:ParentNode) {
+  const current=budgetChoice(form),fresh=budgetChoice(source);
+  if (!current||!fresh) return false;
+  let changed=false;
+  for (const key of ['testPlan','scaleCap','totalCap','totalRemainder']) {
+    if (current.dataset[key]===fresh.dataset[key]) continue;
+    current.dataset[key]=fresh.dataset[key]??'';
+    changed=true;
+  }
+  return changed;
 }
 
 function initializeBudgetEditors() {
@@ -83,7 +141,6 @@ function initializeBudgetEditors() {
         const scope=panel.closest('[data-timeline-row]');
         scope?.querySelectorAll<HTMLElement>('[data-promotion-budget-choice]').forEach(choice=>{
           choice.dataset.testPlan=String(budget.testPlanFen??'');
-          choice.dataset.testCap=String(budget.testCapFen??'');
           choice.dataset.scaleCap=String(budget.scaleCapFen??'');
           choice.dataset.totalCap=String(budget.totalCapFen??'');
           choice.dataset.totalRemainder=String(budget.totalRemainingFen??'');

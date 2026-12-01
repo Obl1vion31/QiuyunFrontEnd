@@ -1,6 +1,7 @@
-import {syncPromotionBudgetChoice} from './promotion-budget';
+import {syncPromotionBudgetChoice,syncPromotionBudgetData} from './promotion-budget';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {promotionNextOptions} from '../db/promotion-successors.mjs';
+import {shanghaiDateKey} from '../db/promotion-rules.mjs';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
 import {businessConfirm} from './business-dialog';
 import {getInspector} from './business-inspector';
@@ -61,6 +62,9 @@ function replacePromotionRow(old:Element,next:Element){
 function reconcileDailySchedule(scheduleId:string,fresh:Document){
  const body=document.querySelector<HTMLElement>('[data-promotion-pending-body]'),source=fresh.querySelector<HTMLElement>('[data-promotion-pending-body]');
  if(!body||!source)return;
+ const dateOf=(value?:string)=>value?shanghaiDateKey(new Date(value)):undefined;
+ const dateChanged=dateOf(body.dataset.serverNow)!==dateOf(source.dataset.serverNow);
+ body.dataset.serverNow=source.dataset.serverNow;
  const focused=document.activeElement instanceof HTMLElement&&body.contains(document.activeElement)?document.activeElement:null;
  const selector=`[data-review-record][data-review-post="${CSS.escape(scheduleId)}"]`;
  const existing=new Map([...body.querySelectorAll<HTMLElement>(selector)].map(row=>[row.dataset.reviewRecord!,row]));
@@ -87,6 +91,7 @@ function reconcileDailySchedule(scheduleId:string,fresh:Document){
    live=old;
    for(const [key,value]of Object.entries(next.dataset))live.dataset[key]=value;
    const changed=oldForm.dataset.actualStatus!==nextForm.dataset.actualStatus;
+   const budgetChanged=syncPromotionBudgetData(oldForm,nextForm);
    const oldDecision=oldForm.querySelector('.review-decision'),nextDecision=nextForm.querySelector('.review-decision');
    const meetingChanged=!!(nextDecision?.querySelector('[data-meeting-change]')||oldDecision?.querySelector('[data-meeting-change]'));
    if(meetingChanged&&nextDecision)oldDecision?.replaceWith(nextDecision.cloneNode(true));
@@ -101,7 +106,7 @@ function reconcileDailySchedule(scheduleId:string,fresh:Document){
     if(decision&&newDecision){const value=decision.value;decision.replaceChildren(...Array.from(newDecision.options).map(option=>option.cloneNode(true)));decision.value=Array.from(decision.options).some(option=>option.value===value)?value:'';}
     else {const replacement=nextForm.querySelector('.review-decision');if(replacement)oldForm.querySelector('.review-decision')?.replaceWith(replacement.cloneNode(true));}
     oldForm.dispatchEvent(new Event('business:metric-context-updated'));
-   }else if(meetingChanged)oldForm.dispatchEvent(new Event('business:metric-context-updated'));
+   }else if(meetingChanged||budgetChanged||dateChanged)oldForm.dispatchEvent(new Event('business:metric-context-updated'));
   }else if(old?.querySelector('[data-initial-row] form[data-dirty=true]')){live=old;}else if(old){live=replacePromotionRow(old,next);}else live=next.cloneNode(true) as HTMLElement;
   existing.delete(key);
   if(live.parentElement!==container)container.append(live);
@@ -132,7 +137,7 @@ function reconcileDailySchedule(scheduleId:string,fresh:Document){
  }
  // 其他帖的已保存行跨午夜移出时，排序可能移动原输入；同一节点的焦点仍留在原处。
  if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
- body.dataset.serverNow=source.dataset.serverNow;body.dataset.dueCount=source.dataset.dueCount;body.dataset.savedCount=source.dataset.savedCount;
+ body.dataset.dueCount=source.dataset.dueCount;body.dataset.savedCount=source.dataset.savedCount;
  const savedCount=document.querySelector<HTMLElement>('[data-promotion-saved-count]');if(savedCount){savedCount.textContent=` · 已保存 ${source.dataset.savedCount??0} 项`;savedCount.hidden=source.dataset.savedCount==='0';}
 }
 /** 仅替换本篇业务行；其他帖子输入、公共表头、工具栏与滚动保持原样。 */
@@ -169,7 +174,7 @@ function initialize(){
    if(opening)target?.querySelector<HTMLElement>('input:not([type=hidden]),select,[tabindex]')?.focus({preventScroll:true});
   };
   row.addEventListener('click',event=>{const button=(event.target as Element).closest<HTMLButtonElement>('[data-pending-toggle]');if(button)toggle(button.dataset.pendingToggle!);});
-  row.addEventListener('keydown',event=>{if(row.closest('[data-inspector]'))return;if(event.key!=='Escape'||!(event.target as Element).closest('[data-pending-panel]'))return;event.preventDefault();const panel=(event.target as Element).closest<HTMLElement>('[data-pending-panel]')!;toggle(panel.dataset.pendingPanel!);row.querySelector<HTMLButtonElement>(`[data-pending-toggle="${panel.dataset.pendingPanel}"]`)?.focus();});
+  row.addEventListener('keydown',event=>{if(row.closest('[data-inspector]'))return;if(event.defaultPrevented||event.key!=='Escape'||document.querySelector('[data-popover-panel]:popover-open')||!(event.target as Element).closest('[data-pending-panel]'))return;event.preventDefault();const panel=(event.target as Element).closest<HTMLElement>('[data-pending-panel]')!;toggle(panel.dataset.pendingPanel!);row.querySelector<HTMLButtonElement>(`[data-pending-toggle="${panel.dataset.pendingPanel}"]`)?.focus();});
  });
  document.querySelectorAll<HTMLFormElement>('[data-timeline-form]:not([data-ready])').forEach(form=>{
  form.dataset.ready='true';const requestKey=crypto.randomUUID();

@@ -1,0 +1,9 @@
+---
+import BusinessFieldHelp from './BusinessFieldHelp.astro';
+interface Props {id?:string}
+const {id='test-budget-limit-'+crypto.randomUUID()}=Astro.props;
+---
+<BusinessFieldHelp id={id} label="测试预算上限说明" text="测试消耗最多可比所填预算高 20%。到上限后请在聚光停投。"/>
+<style is:global>
+  .promotion-budget-label{display:flex;align-items:center;gap:4px;min-width:0}
+</style>

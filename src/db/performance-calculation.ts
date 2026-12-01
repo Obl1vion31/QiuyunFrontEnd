@@ -1,4 +1,3 @@
-import {presetPromotionBudget} from './promotion-budget-rules';
 import type {PerformanceDecision, PerformanceResult, PerformanceRow, PerformanceRules} from './performance-types';
 
 export const baseFen = 400000;
@@ -14,15 +13,8 @@ export const legacyPerformanceRules: PerformanceRules = {
   baseAmount: yuan(baseFen), promotionBase: yuan(promotionFen), nonPromotionBase: yuan(nonPromotionFen),
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
-const pureBudget = presetPromotionBudget('promotion_only');
-const continuousBudget = presetPromotionBudget('promotion_then_continuous');
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 3, requiresBudgetEntry: true,
-  promotionBudgets: {
-    pureTesting: yuan(pureBudget.testPlanFen!),
-    continuousTesting: yuan(continuousBudget.testPlanFen!),
-    continuousTotal: yuan(continuousBudget.totalCapFen!),
-  },
+  ...legacyPerformanceRules, version: 4, requiresBudgetEntry: true,
 };
 
 interface Observation {

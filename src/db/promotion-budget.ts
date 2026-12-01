@@ -3,7 +3,7 @@ import type {OperationsUser} from '../auth/permissions';
 import {requireAdmin} from '../auth/permissions';
 import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
-import {calculatePromotionBudget,promotionBudgetFields,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
+import {calculatePromotionBudget,promotionDecisionBudget,promotionBudgetFields,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
 import {WorkflowError,StaleWriteError,type Transaction} from './schedule-workflow';
 import {operationsContent,operationsContentSchedule,operationsContentVersion,operationsPromotionCampaign,operationsPromotionDailyMetric} from './schema';
 
@@ -120,9 +120,21 @@ export async function assertPromotionBudgetCanStart(db:Reader, contentId:string,
 }
 
 export async function assertPromotionDecisionBudget(db:Reader, scheduleId:string, action:string, effectiveOn:string, currentStatus?:string) {
-  const testing=action==='restart_testing'||action==='test_continue'&&currentStatus==='test_paused';
-  const scaling=action==='start_scaling'||action==='scaling_continue'&&currentStatus==='scaling_paused';
-  if (effectiveOn < promotionBudgetStartsOn || !testing&&!scaling) return;
+  const decision = promotionDecisionBudget(action,currentStatus);
+  if (effectiveOn < promotionBudgetStartsOn || !decision?.canSetBudget) return;
   const {contentId} = await promotionBudgetIdentity(db,scheduleId);
-  await assertPromotionBudgetCanStart(db,contentId,testing?'testing':'scaling',effectiveOn);
+  await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan);
+}
+
+/** 新登记的预算随次日安排一起保存，继续执行已开始的阶段只检查余额。 */
+export async function savePromotionDecisionBudget(db:Transaction, input:{
+  contentId:string; action:string; currentStatus?:string; effectiveOn:string;
+  testBudget?:number; scaleBudget?:number;
+}, actor:OperationsUser, now:Date) {
+  const {contentId,action,currentStatus,effectiveOn,testBudget,scaleBudget} = input;
+  const decision = promotionDecisionBudget(action,currentStatus);
+  if (effectiveOn < promotionBudgetStartsOn || !decision) return;
+  if (decision.canSetBudget)
+    await savePromotionBudget(db,contentId,decision.stage==='testing'?{testPlanFen:testBudget}:{scaleCapFen:scaleBudget},actor,{now,effectiveOn});
+  await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan);
 }

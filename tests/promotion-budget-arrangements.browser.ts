@@ -1,0 +1,311 @@
+import assert from 'node:assert/strict';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {eq} from 'drizzle-orm';
+import * as schema from '../src/db/schema';
+import {changePromotionTimeline, timelineSchema} from '../src/db/promotion-timeline';
+import {admin, employee} from './auth.fixture';
+import {startPostgresFixture} from './postgres.fixture';
+import {respondToBusinessConfirm, settleBusinessUI} from './business-confirm.helper';
+
+const folder = resolve(process.env.PROMOTION_BUDGET_ARRANGEMENTS_DIR ?? '.tools/test-artifacts/budget-arrangements');
+await mkdir(folder, {recursive:true});
+const today = '2026-12-03', yesterday = '2026-12-02', before = '2026-12-01';
+const clockFile = resolve(folder, 'clock.txt');
+const now = new Date(today + 'T12:00:00+08:00');
+await writeFile(clockFile, now.toISOString());
+const fixture = await startPostgresFixture({clockFile, entry:process.env.PERFORMANCE_SERVER_ENTRY, accounts:[admin,employee]});
+const {db,baseURL} = fixture;
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE!);
+const browser = await chromium.launch({headless:true, executablePath:process.env.PERFORMANCE_CHROMIUM});
+const worker = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',locale:'zh-CN',timezoneId:'Asia/Shanghai'});
+const page = await worker.newPage();
+page.setDefaultTimeout(14000);
+const errors: string[] = [];
+page.on('pageerror', (error: Error) => errors.push(error.message));
+
+type Case = Awaited<ReturnType<typeof post>>;
+type State = 'testing' | 'test_paused' | 'test_pending' | 'scaling' | 'scaling_paused';
+let sequence = 0;
+const time = (date: string) => new Date(date+'T10:00:00+08:00');
+const empty = {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+async function post(title: string, publishedOn = yesterday) {
+  const note = (++sequence).toString(16).padStart(24, 'b');
+  const [content] = await db.insert(schema.operationsContent).values({operationType:'promotion_only',platformNoteId:note}).returning();
+  const [version] = await db.insert(schema.operationsContentVersion).values({
+    contentId:content.id, contentName:title, versionNumber:0, workType:'new', subjectId:'tmua',categoryId:'small-class-or-tutoring',
+    projectDocUrl:'https://fixture.example.test/project',
+  }).returning();
+  const [schedule] = await db.insert(schema.operationsContentSchedule).values({
+    contentVersionId:version.id, plannedPublishAt:time(publishedOn), actualPublishAt:time(publishedOn),
+    publicationUrl:'https://www.xiaohongshu.com/explore/'+note, isPromoted:true, completionStatus:'on_time',
+    promotionStatus:'awaiting_promotion',
+  }).returning();
+  return {content,schedule};
+}
+async function saveFixtureBudget(item: Case, plan: number) {
+  const amount = {...empty,testPlanFen:plan};
+  await db.insert(schema.operationsPromotionBudget).values({
+    contentId:item.content.id,...amount,revision:1,updatedAt:time(before),
+    history:[{actorId:'fixture',at:time(before).toISOString(),effectiveOn:before,reason:'',before:empty,after:amount}],
+  });
+}
+async function dailyCase(title: string, state: State, withBudget = false, saved = false) {
+  const inactive = state.endsWith('paused') || state === 'test_pending';
+  const stage = state.startsWith('scaling') ? 'scaling' : 'testing';
+  const startedOn = inactive ? before : yesterday;
+  const item = await post(title, startedOn);
+  await db.update(schema.operationsContentSchedule).set({promotionStatus:state}).where(eq(schema.operationsContentSchedule.id,item.schedule.id));
+  const [campaign] = await db.insert(schema.operationsPromotionCampaign).values({
+    scheduleId:item.schedule.id,startedOn,dailyReviewEnabledOn:startedOn,initialStage:stage,currentStage:stage,currentStatus:state,
+  }).returning();
+  await db.insert(schema.operationsPromotionStage).values({
+    campaignId:campaign.id,stageType:stage,startedOn,endedOn:inactive?before:null,outcome:inactive?'paused':null,
+  });
+  if (inactive) {
+    await db.insert(schema.operationsPromotionDayDecision).values({
+      campaignId:campaign.id,businessDate:yesterday,stageType:stage,actualStatus:state,reason:'示例当日状态',
+    });
+    await db.insert(schema.operationsPromotionDailyMetric).values({
+      campaignId:campaign.id,metricDate:before,stageTypeSnapshot:stage,actualStatusSnapshot:stage,sourceStageStartedOn:before,
+      dailyStatus:'active',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+      reviewDecision:state==='test_pending'?'test_pending':stage==='testing'?'test_pause':'scaling_pause',
+    });
+  }
+  if (saved) await db.insert(schema.operationsPromotionDailyMetric).values({
+    campaignId:campaign.id,metricDate:yesterday,stageTypeSnapshot:stage,actualStatusSnapshot:state,sourceStageStartedOn:startedOn,
+    dailyStatus:'active',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+    reviewDecision:stage==='testing'?'test_continue':'scaling_continue',
+  });
+  if (withBudget) await saveFixtureBudget(item, 74_000);
+  return {...item,campaign};
+}
+async function budget(item:Case) {
+  return (await db.select().from(schema.operationsPromotionBudget).where(eq(schema.operationsPromotionBudget.contentId,item.content.id)))[0];
+}
+const widget = (form:any) => form.locator('[data-promotion-budget-choice]');
+const testing = (form:any) => widget(form).locator('[name=testBudget]');
+const scaling = (form:any) => widget(form).locator('[name=scaleBudget]');
+const normalForm = (item: Case) => page.locator('form[data-metric-form][data-schedule-id="'+item.schedule.id+'"]');
+const initialRow = (item: Case) => page.locator('[data-initial-row][data-timeline-row="'+item.schedule.id+'"]');
+const savedForm = (item: Case) => page.locator('form[data-saved-review][data-schedule-id="'+item.schedule.id+'"]');
+
+async function openWorkspace() {
+  await page.goto(baseURL+'/business/daily-promotion-review');
+  await settleBusinessUI(page);
+}
+async function screenshot(target:any, filename:string, related?:any) {
+  await target.scrollIntoViewIfNeeded();
+  await settleBusinessUI(page);
+  const box = await target.boundingBox();
+  const context = related ? await related.boundingBox() : null;
+  assert.ok(box && (!related || context), filename + ' 目标须可见');
+  const {width,height}=page.viewportSize()!;
+  assert.ok(box.y >= 0 && box.y+box.height <= height, filename + ' 字段需完整可见');
+  const x = Math.max(0,Math.floor(Math.min(box.x,context?.x??box.x)-12));
+  const y = Math.max(0,Math.floor(Math.min(box.y,context?.y??box.y)-12));
+  const right = Math.min(width,Math.ceil(Math.max(box.x+box.width,context?context.x+context.width:0)+12));
+  const bottom = Math.min(height,Math.ceil(Math.max(box.y+box.height,context?context.y+context.height:0)+12));
+  assert.ok(right>x && bottom>y,filename + ' 截图范围有效');
+  const scroll = await page.evaluate(() => ({x:scrollX,y:scrollY}));
+  await page.screenshot({path:resolve(folder,filename+'.png'),clip:{x:x+scroll.x,y:y+scroll.y,width:right-x,height:bottom-y},animations:'disabled'});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+}
+async function checkTest(form:any, amount:string) {
+  const field=testing(form);
+  await field.waitFor({state:'visible'});
+  assert.equal(await field.inputValue(),'');
+  assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
+  await field.fill(amount);
+  assert.doesNotMatch(await widget(form).innerText(),/参考金额|测试上限\s*¥/);
+}
+async function checkScale(form:any) {
+  const field=scaling(form);
+  await field.waitFor({state:'visible'});
+  assert.equal(await field.inputValue(),'');
+  assert.equal(await field.evaluate((input:HTMLInputElement)=>input.required),false);
+}
+async function checkNoEntry(form: any) {
+  assert.equal(await testing(form).isVisible(),false);
+  assert.equal(await scaling(form).isVisible(),false);
+}
+async function fillDaily(form:any) {
+  for(const name of ['spend','impressionCount','clickCount','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount']){
+    const field=form.locator('input[name='+name+']');
+    if(await field.isVisible() && await field.isEnabled()) await field.fill('0');
+  }
+}
+async function save(form:any, target:string, codes:number[]= [200]) {
+  const response=page.waitForResponse((r:any)=>r.url().endsWith(target)&&['POST','PATCH'].includes(r.request().method()));
+  await form.locator('[type=submit]:visible').click();
+  const received=await response;
+  assert.ok(codes.includes(received.status()),await received.text());
+  return received;
+}
+
+try {
+  assert.equal((await worker.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:employee})).status(),200);
+  const [staff]=await db.select({id:schema.authUser.id}).from(schema.authUser).where(eq(schema.authUser.username,employee.username));
+  const actor={id:staff.id,username:employee.username,role:'employee' as const};
+
+  const waitTest=await post('示例 · 待定后首次开始测试');
+  const waitScale=await post('示例 · 次日直接放量');
+  for (const item of [waitTest,waitScale]) await db.insert(schema.operationsPromotionStartPlan).values({scheduleId:item.schedule.id});
+  await openWorkspace();
+  const initial=initialRow(waitTest).locator('form.review-initial-next');
+  await initial.locator('[name=nextDecision]').selectOption('wait_continue');
+  await checkNoEntry(initial);
+  await initial.locator('[name=nextDecision]').selectOption('start_testing');
+  await checkTest(initial,'725');
+  const help=initial.getByRole('button',{name:'测试预算上限说明',exact:true});
+  await initial.locator('[type=submit]').scrollIntoViewIfNeeded();
+  await help.hover();
+  const tooltip=initial.locator('[data-popover-panel]:popover-open');
+  await tooltip.waitFor({state:'visible'});
+  assert.match(await tooltip.innerText(),/20%/);
+  await screenshot(initial.locator('.review-budget-decision'),'05-initial-next-testing',tooltip);
+  await save(initial,'/api/promotion-timeline');
+  assert.equal((await budget(waitTest)).testPlanFen,72_500);
+  assert.equal((await budget(waitTest)).history[0].effectiveOn,today);
+  const initialScale=initialRow(waitScale).locator('form.review-initial-next');
+  await initialScale.locator('[name=nextDecision]').selectOption('start_scaling');
+  await checkScale(initialScale);
+  await initialScale.locator('[type=submit]').scrollIntoViewIfNeeded();
+  await screenshot(initialScale.locator('.review-budget-decision'),'06-initial-next-scaling',initialScale.locator('[type=submit]'));
+  await save(initialScale,'/api/promotion-timeline');
+  assert.equal(await budget(waitScale),undefined);
+
+  const retry=await dailyCase('示例 · 测试结束待定后重测','test_pending');
+  const resume=await dailyCase('示例 · 暂停后恢复测试','test_paused');
+  const active=await dailyCase('示例 · 测试转放量','testing',true);
+  const saved=await dailyCase('示例 · 更正已保存次日安排','testing',true,true);
+  const scaleResume=await dailyCase('示例 · 放量暂停后恢复','scaling_paused');
+  await openWorkspace();
+
+  const retryForm=normalForm(retry);
+  await fillDaily(retryForm);
+  await retryForm.locator('[name=reviewDecision]').selectOption('restart_testing');
+  await checkTest(retryForm,'610');
+  await screenshot(retryForm.locator('.review-decision'),'07-daily-next-retest');
+  await save(retryForm,'/api/promotion-daily',[201]);
+  assert.equal((await budget(retry)).testPlanFen,61_000);
+  assert.equal((await budget(retry)).history[0].effectiveOn,today);
+
+  const resumed=normalForm(resume);
+  await fillDaily(resumed);
+  await resumed.locator('[name=reviewDecision]').selectOption('test_continue');
+  await checkTest(resumed,'780');
+  await screenshot(resumed.locator('.review-decision'),'08-daily-next-resume-test');
+
+  const scales=normalForm(active);
+  await fillDaily(scales);
+  for(const action of ['test_continue','test_pause','test_pending','test_discarded']) {
+    await scales.locator('[name=reviewDecision]').selectOption(action);
+    await checkNoEntry(scales);
+    if(action==='test_continue') await screenshot(scales.locator('.review-decision'),'09-daily-next-continue');
+  }
+  await scales.locator('[name=reviewDecision]').selectOption('start_scaling');
+  await checkScale(scales);
+  await scaling(scales).fill('460');
+  await screenshot(scales.locator('.review-decision'),'10-daily-next-scaling');
+
+  const resumable=normalForm(scaleResume);
+  for(const action of ['wait_continue','formal_discarded','ended']) {
+    await resumable.locator('[name=reviewDecision]').selectOption(action);
+    await checkNoEntry(resumable);
+  }
+  await resumable.locator('[name=reviewDecision]').selectOption('scaling_continue');
+  await checkScale(resumable);
+  await screenshot(resumable.locator('.review-decision'),'11-daily-next-resume-scaling');
+
+  for (const form of [resumed,scales,resumable]) await fillDaily(form);
+  const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
+  await page.locator('[data-save-all]').click();
+  const batch=await lastRes;
+  assert.equal(batch.status(),201,await batch.text());
+  assert.equal((await budget(resume)).testPlanFen,78_000);
+  assert.equal((await budget(active)).scaleCapFen,46_000);
+  assert.equal(await budget(scaleResume),undefined);
+
+  const correction=savedForm(saved);
+  await correction.locator('[data-continue-review]').click();
+  await correction.locator('[name=reviewDecision]').selectOption('start_scaling');
+  await checkScale(correction);
+  await scaling(correction).fill('380');
+  await screenshot(correction.locator('.review-decision'),'12-correct-saved-next');
+  const dateMetric=(await db.select({id:schema.operationsPromotionDailyMetric.id}).from(schema.operationsPromotionDailyMetric).where(eq(schema.operationsPromotionDailyMetric.campaignId,saved.campaign.id)))[0];
+  const endpoint='/api/promotion-daily/'+dateMetric.id;
+  await correction.locator('[data-save-saved]').click();
+  const reason=page.locator('[data-saved-reason]:visible');
+  await reason.locator('[name=reason]').fill('示例核对次日安排');
+  const confirmed=page.waitForResponse((r:any)=>r.url().endsWith(endpoint)&&r.request().method()==='PATCH'&&r.status()===200);
+  await reason.locator('[type=submit]').click();
+  await respondToBusinessConfirm(page,true);
+  assert.equal((await confirmed).status(),200);
+  assert.equal((await budget(saved)).scaleCapFen,38_000);
+
+  const held=await post('示例 · 待定区间到期安排','2026-11-30');
+  const legacy={scheduleId:held.schedule.id,reviewDate:'2026-11-30'};
+  await changePromotionTimeline(db,timelineSchema.parse({...legacy,action:'start_testing'}),actor,now);
+  await changePromotionTimeline(db,timelineSchema.parse({...legacy,action:'pause',reason:'示例待定'}),actor,now);
+  await openWorkspace();
+  const heldCard=page.locator('[data-lifecycle-schedule="'+held.schedule.id+'"]');
+  await heldCard.locator('header [data-inspector-key]').click();
+  const range=page.locator('[data-inspector] form.timeline-next-form:visible').filter({has:page.locator('select[name=nextDecision]')});
+  await range.locator('[name=nextDecision]').selectOption('restart_testing');
+  await checkTest(range,'810');
+  assert.equal(await range.locator('option[value=test_continue]').count(),0);
+  await screenshot(range,'13-held-next-retest');
+  await save(range,'/api/promotion-timeline');
+  assert.equal((await budget(held)).testPlanFen,81_000);
+  await page.locator('[data-inspector] [data-close-inspector]:visible').click();
+
+  const fromMeeting=await dailyCase('示例 · 更正例会次日放量','testing',true);
+  const [meeting]=await db.insert(schema.operationsReviewMeeting).values({
+    name:'示例周例会',periodStart:'2026-11-24',periodEnd:'2026-11-30',meetingAt:time(yesterday),
+    createdByLabel:employee.username,status:'completed',currentVersionNumber:2,
+  }).returning();
+  await db.insert(schema.operationsReviewMeetingVersion).values({
+    meetingId:meeting.id,versionNumber:2,changeSummary:'示例会后安排',finalizedByLabel:employee.username,createdAt:time(yesterday),
+    snapshot:{schemaVersion:4,finalizationStage:'post',decisionEffectiveOn:today,generated:{meetingDecisions:[{
+      id:meeting.id+':'+fromMeeting.campaign.id+':'+today,campaignId:fromMeeting.campaign.id,scheduleId:fromMeeting.schedule.id,
+      effectiveOn:today,targetStatus:'test_discarded',stageType:'testing',meetingId:meeting.id,versionNumber:2,label:'示例周例会',
+    }]}},
+  });
+  await openWorkspace();
+  await normalForm(fromMeeting).locator('[data-meeting-change]').click();
+  const meetingChange=page.locator('[data-meeting-change-form]:visible');
+  await meetingChange.locator('[name=targetStatus]').selectOption('scaling');
+  await checkScale(meetingChange);
+  await scaling(meetingChange).fill('365');
+  await meetingChange.locator('[name=reason]').fill('示例核对后调整放量');
+  await screenshot(meetingChange,'14-meeting-next-change');
+  await save(meetingChange,'/api/meeting-decisions');
+  assert.equal((await budget(fromMeeting)).scaleCapFen,36_500);
+
+  const sameDay=await dailyCase('示例 · 更正当日恢复测试','test_paused');
+  await openWorkspace();
+  await normalForm(sameDay).locator('[data-toggle-day-state]').click();
+  const sameDayForm=page.locator('[data-day-state-form]:visible');
+  await sameDayForm.locator('[name=targetStatus]').selectOption('testing');
+  await checkTest(sameDayForm,'790');
+  await sameDayForm.locator('[name=reason]').fill('示例 · 核对实际恢复日期');
+  await screenshot(sameDayForm,'15-same-day-status-recovery');
+  const onDay=await save(sameDayForm,'/api/promotion-timeline',[200,409]);
+  if(onDay.status()===409){
+    const replay=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-timeline')&&r.request().method()==='POST'&&r.status()===200);
+    await respondToBusinessConfirm(page,true);
+    assert.equal((await replay).status(),200);
+  }
+  assert.equal((await budget(sameDay)).testPlanFen,79_000);
+  assert.equal((await budget(sameDay)).history[0].effectiveOn,yesterday);
+  assert.deepEqual(errors,[]);
+  console.log('员工当日与次日预算验收通过：首次待定、提前安排、复盘重测、恢复、放量、批量保存、已存更正和待定区间。');
+} catch(error) {
+  await page.screenshot({path:resolve(folder,'debug.png')}).catch(()=>{});
+  console.error(fixture.logs().slice(-2600));
+  throw error;
+} finally {
+  await browser.close();
+  await fixture.stop();
+}

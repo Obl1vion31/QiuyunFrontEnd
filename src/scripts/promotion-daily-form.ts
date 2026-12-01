@@ -8,6 +8,7 @@ import {readBusiness} from './business-read';
 import {businessConfirm} from './business-dialog';
 import {randomRequestKey,refreshPromotionSchedule} from './promotion-timeline';
 import {promotionActualLabels,promotionSuccessorOptions} from '../db/promotion-successors.mjs';
+import {clonePromotionBudgetChoice,promotionBudgetSubmission,syncPromotionBudgetChoice,syncPromotionBudgetData} from './promotion-budget';
 
 type Values=Record<string,string>;
 type Draft={values:Values;dirty:boolean;busy:boolean;message:string;requestKey:string;views:Set<HTMLFormElement>;success?:boolean;decisionBeforeTerminal?:string};
@@ -39,6 +40,11 @@ function updateBubble(state:StateDraft){
  state.form.dataset.dirty=String(!state.saved&&!!(state.target||state.reason));
  state.form.classList.toggle('is-saved',state.saved);
  for(const field of fields(state.form))field.disabled=state.saved||state.busy;
+ state.form.dataset.actualStatus=state.owner.dataset.actualStatus??'';
+ state.form.dataset.effectiveOn=(state.owner.elements.namedItem('metricDate') as HTMLInputElement).value;
+ state.form.dataset.serverNow=state.owner.closest<HTMLElement>('[data-promotion-pending-body]')?.dataset.serverNow??'';
+ syncPromotionBudgetData(state.form,state.owner);
+ syncPromotionBudgetChoice(state.form,state.saved||state.busy);
  const again=state.form.querySelector<HTMLButtonElement>('[data-state-again]');if(again){again.hidden=!(state.saved&&statusOptions(state.owner).length);again.disabled=state.busy;}const cancel=state.form.querySelector<HTMLButtonElement>('[data-state-cancel]');if(cancel)cancel.textContent=state.saved?'关闭':'取消';
  const button=state.form.querySelector<HTMLButtonElement>('[type=submit]')!;button.disabled=state.saved||state.busy;button.textContent=state.saved?'已保存':state.busy?'正在保存…':'保存变更';
  const caption=state.trigger.querySelector<HTMLElement>('[data-state-caption]');if(caption)caption.textContent=state.saved?'修改':state.target||state.reason?'未保存':'修改';
@@ -58,17 +64,20 @@ export async function openStateBubble(owner:HTMLFormElement){
  const targetLabel=document.createElement('label');targetLabel.textContent='实际状态';const select=document.createElement('select');select.name='targetStatus';select.required=true;select.setAttribute('aria-label','实际状态');select.add(new Option('请选择更新状态',''));for(const option of statusOptions(owner))select.add(new Option(option.label,option.value));targetLabel.append(select);
  const reasonLabel=document.createElement('label');reasonLabel.textContent='跟进原因';const reason=document.createElement('textarea');reason.name='reason';reason.required=true;reason.maxLength=2000;reason.rows=2;reason.setAttribute('aria-label','跟进原因');reasonLabel.append(reason);
  const preview=document.createElement('div');preview.className='review-state-preview';preview.dataset.statePreview='';
- const message=document.createElement('p');message.dataset.stateMessage='';message.setAttribute('role','status');body.append(before,targetLabel,reasonLabel,preview,message);
+ const message=document.createElement('p');message.dataset.stateMessage='';message.setAttribute('role','status');body.append(before,targetLabel);const choice=clonePromotionBudgetChoice(owner);if(choice)body.append(choice);body.append(reasonLabel,preview,message);
  const footer=document.createElement('footer'),cancel=document.createElement('button'),submit=document.createElement('button');cancel.type='button';cancel.dataset.stateCancel='';cancel.className='business-action-secondary';cancel.textContent='取消';submit.type='submit';submit.className='business-action-primary';submit.textContent='保存变更';const again=document.createElement('button');again.type='button';again.className='business-action-secondary';again.dataset.stateAgain='';again.textContent='再次修改';again.hidden=true;footer.append(cancel,again,submit);form.append(header,body,footer);document.body.append(form);
  const current:StateDraft={key,form,owner,trigger,original,fingerprint:owner.dataset.fingerprint??'',target:'',reason:'',saved:false,busy:false,requestKey:randomRequestKey()};stateDrafts.set(key,current);
  again.addEventListener('click',()=>{const owner=current.owner;current.form.remove();stateDrafts.delete(key);openStateBubble(owner);});
  close.addEventListener('click',()=>void dismissStateBubble(current));
  cancel.addEventListener('click',()=>void dismissStateBubble(current));
- form.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();void dismissStateBubble(current);}});
- const changed=()=>{current.target=select.value;current.reason=reason.value;message.textContent='';updateBubble(current);};form.addEventListener('input',changed);form.addEventListener('change',changed);
+ form.addEventListener('keydown',event=>{if(event.key==='Escape'&&!form.querySelector('[data-popover-panel]:popover-open')){event.preventDefault();event.stopPropagation();void dismissStateBubble(current);}});
+ const changed=()=>{current.target=select.value;current.reason=reason.value;current.requestKey=randomRequestKey();message.textContent='';updateBubble(current);positionBubble(current);};form.addEventListener('input',changed);form.addEventListener('change',changed);
  form.addEventListener('submit',async event=>{
-  event.preventDefault();if(current.busy||current.saved||!form.reportValidity())return;current.busy=true;updateBubble(current);message.textContent='正在保存…';
-  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:(current.owner.elements.namedItem('metricDate') as HTMLInputElement).value,action:'status',targetStatus:current.target,reason:current.reason,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
+  event.preventDefault();if(current.busy||current.saved||!form.reportValidity())return;
+  const amounts=new FormData(form);
+  const testBudget=amounts.get('testBudget')??undefined,scaleBudget=amounts.get('scaleBudget')??undefined;
+  current.busy=true;updateBubble(current);message.textContent='正在保存…';
+  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,scaleBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
   const send=()=>fetch('/api/promotion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   try{let response=await send(),result=await response.json();if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认当日安排',confirmLabel:'确认修改当天'})){message.textContent='';return;}Object.assign(payload,{confirmDayContext:true,contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}if(result.confirmationRequired&&await businessConfirm(promotionHistoryImpactMessage(result.impact),{title:'确认历史影响',confirmLabel:'确认更正'})){payload.confirmImpact=true;response=await send();result=await response.json();}
    if(!response.ok){message.textContent=result.message??'保存失败，输入已保留。';return;}
@@ -103,6 +112,7 @@ function initialize(){
   const button=form.querySelector<HTMLButtonElement>('[type=submit]')!;button.disabled=draft.busy||button.hasAttribute('data-lock-disabled');button.textContent=draft.success?'已完成':draft.busy?'正在保存…':'完成复盘';button.toggleAttribute('data-success',!!draft.success);
   form.querySelector<HTMLElement>('[data-form-message]')!.textContent=draft.message;
   for(const field of fields(form))if(field.type!=='hidden')field.disabled=draft.busy||field.hasAttribute('data-lock-disabled');for(const trigger of form.querySelectorAll<HTMLButtonElement>('[data-note-id-trigger]'))trigger.disabled=draft.busy||trigger.hasAttribute('data-lock-disabled');const stateTrigger=form.querySelector<HTMLButtonElement>('[data-toggle-day-state]');if(stateTrigger)stateTrigger.disabled=draft.busy||stateTrigger.hasAttribute('data-lock-disabled')||!statusOptions(form).length;
+  syncPromotionBudgetChoice(form,draft.busy);
   const note=draft.values.platformNoteId??'',stored=!!form.dataset.noteId;
   const reference=form.querySelector<HTMLElement>('[data-reference-note-id]');if(reference)reference.textContent=note||'未填写';
   const copy=form.querySelector<HTMLButtonElement>('[data-copy-note-id]');if(copy)copy.hidden=!note;
@@ -143,9 +153,10 @@ function initialize(){
     state.message='请先补填笔记 ID，数值已保留。';sync(state);openNoteId(form);return;
    }
    if(!form.reportValidity())return;
+   const submitted=promotionBudgetSubmission(form,state.values);
    state.busy=true;state.message='正在保存…';sync(state);
    try{
-    const data=new FormData();for(const [name,value]of Object.entries(state.values))data.set(name,value);data.set('requestKey',state.requestKey);data.set('fingerprint',form.dataset.fingerprint??'');
+    const data=new FormData();for(const [name,value]of Object.entries(submitted))data.set(name,value);data.set('requestKey',state.requestKey);data.set('fingerprint',form.dataset.fingerprint??'');
     const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}});
     const result=await response.json();if(!response.ok){state.message=result.message??'保存失败，请重试。';return;}
     state.dirty=false;state.success=true;state.message='复盘已完成';sync(state);
@@ -172,7 +183,7 @@ function initialize(){
    if(!form.checkValidity()){draft.message='请完整填写本行指标和次日安排。';sync(draft);if(!invalid){form.scrollIntoView({block:'nearest'});form.reportValidity();}invalid=true;}
   }
   if(invalid)return;
-  const rows=forms.map(form=>({...drafts.get(formKey(form))!.values,requestKey:drafts.get(formKey(form))!.requestKey,fingerprint:form.dataset.fingerprint}));
+  const rows=forms.map(form=>({...promotionBudgetSubmission(form,drafts.get(formKey(form))!.values),requestKey:drafts.get(formKey(form))!.requestKey,fingerprint:form.dataset.fingerprint}));
   batch.disabled=true;batch.textContent='正在保存…';for(const form of forms){const draft=drafts.get(formKey(form))!;draft.busy=true;draft.message='正在整批保存…';sync(draft);}
   let saved=false;
   try{const response=await fetch('/api/promotion-daily/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});const result=await response.json();

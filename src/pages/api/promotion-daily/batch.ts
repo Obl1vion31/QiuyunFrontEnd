@@ -1,3 +1,4 @@
+import {permissionErrorResponse} from '../../../auth/permissions';
 import {unsafeSubmissionMessage,staleRecordMessage} from '../../../db/business-messages';
 import {validationMessage} from '../../../db/validation-messages';
 import {StaleWriteError} from '../../../db/schedule-workflow';
@@ -85,6 +86,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
                 code?: string;
             };
         };
+        const denied=permissionErrorResponse(error);if(denied)return denied;
         if (error instanceof WorkflowError)
             return Response.json({ message: error.message, key: currentKey,...(error.code?{code:error.code}:{}) }, { status: error.status });
         if ((pg.code ?? pg.cause?.code) === '23505')

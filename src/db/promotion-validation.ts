@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { budgetAmountInput } from './promotion-budget-rules';
 import { optionalPlatformNoteIdSchema } from './platform-note-id';
 
 const dateKey = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, '日期格式无效').refine(value=>{const date=new Date(`${value}T00:00:00Z`);return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;},'日期无效');
@@ -6,6 +7,11 @@ const presentNumber=(value:unknown)=>value==null||typeof value==='string'&&!valu
 const nonNegativeInteger = z.preprocess(presentNumber,z.coerce.number().int('人数必须是整数').min(0, '人数不能小于 0').max(2147483647,'人数过大'));
 const optionalTrafficCount=z.preprocess(value=>value===''?null:value,z.coerce.number().int('流量必须是整数').min(0,'流量不能小于 0').max(2147483647,'流量过大').nullable().optional());
 const juguangFields={impressionCount:optionalTrafficCount,clickCount:optionalTrafficCount,juguangReceipt:z.string().max(12000).optional(),juguangOverrideReason:z.string().trim().max(500,'覆盖原因不能超过 500 字').optional()};
+
+const promotionBudgetFields = {testBudget:budgetAmountInput,scaleBudget:budgetAmountInput};
+const promotionBudgetFieldsFromForm = (form:FormData) => ({
+  testBudget:form.get('testBudget')??undefined,scaleBudget:form.get('scaleBudget')??undefined,
+});
 
 const promotionDailyMetricFields = {
   dailyStatus: z.enum(['active', 'waiting_action']),
@@ -31,6 +37,7 @@ const promotionDailyMetricFields = {
 };
 
 export const promotionDailySchema = z.object({
+  ...promotionBudgetFields,
   campaignId: z.uuid('推广活动无效'),
   requestKey:z.uuid().optional(),fingerprint:z.string().optional(),
   metricDate: dateKey,
@@ -40,6 +47,7 @@ export const promotionDailySchema = z.object({
 });
 
 export const promotionDailyInputFromForm = (form: FormData) => ({
+  ...promotionBudgetFieldsFromForm(form),
   campaignId: form.get('campaignId'),
   requestKey:form.get('requestKey')||undefined,fingerprint:form.get('fingerprint')||undefined,
   metricDate: form.get('metricDate'),
@@ -62,6 +70,7 @@ export const promotionDailyInputFromForm = (form: FormData) => ({
 });
 
 export const promotionDailyUpdateSchema = z.object({
+  ...promotionBudgetFields,
   ...promotionDailyMetricFields,
   ...juguangFields,
   dayStatus:promotionDailyMetricFields.actualStatusSnapshot,
@@ -76,6 +85,7 @@ export const promotionDailyUpdateSchema = z.object({
 });
 
 export const promotionDailyUpdateInputFromForm = (form: FormData) => ({
+  ...promotionBudgetFieldsFromForm(form),
   impressionCount:form.has('impressionCount')?form.get('impressionCount'):undefined,
   clickCount:form.has('clickCount')?form.get('clickCount'):undefined,
   juguangReceipt:form.get('juguangReceipt')||undefined,

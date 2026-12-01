@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
-import {budgetAmountInput,calculatePromotionBudget,presetPromotionBudget,promotionBudgetType,resolvePromotionBudget} from '../src/db/promotion-budget-rules';
+import {budgetAmountInput,calculatePromotionBudget,promotionBudgetType,promotionDecisionBudget,resolvePromotionBudget} from '../src/db/promotion-budget-rules';
 import {assertPromotionBudgetCanStart,readPromotionBudget,savePromotionBudget} from '../src/db/promotion-budget';
-import {changePromotionTimeline,promotionSnapshot,timelineSchema} from '../src/db/promotion-timeline';
+import {changePromotionTimeline,promotionSnapshot,timelineFingerprint,timelineSchema} from '../src/db/promotion-timeline';
+import {requestUsedMessage} from '../src/db/business-messages';
+import {meetingNextDecision} from '../src/db/meeting-decision-rules.mjs';
+import {saveHistoricalPromotionDay} from '../src/db/promotion-day-edit';
+import {promotionDailySchema,promotionDailyInputFromForm,promotionDailyUpdateInputFromForm,promotionDailyUpdateSchema} from '../src/db/promotion-validation';
+import {requireDailySaved,writePromotionDaily} from '../src/db/promotion-daily-write';
 import {registerPublication} from '../src/db/publication-workflow';
 import {publicationSchema} from '../src/db/validation';
 import {eq} from 'drizzle-orm';
@@ -28,10 +34,22 @@ test('测试上限按计划的 120%，余额同时受分阶段和整帖额度约
   assert.equal(optional.scaleRemainingFen,null);
 });
 
-test('建议金额保持参考，实际额度按首次登记的业务日和调额时点读取', () => {
+test('例会更正与日度安排按同一阶段判断预算字段', () => {
+  for (const [status,target,stage,canSetBudget,requireTestPlan] of [
+    ['test_pending','restart_testing','testing',true,true],
+    ['test_paused','testing','testing',true,true],
+    ['testing','testing','testing',false,false],
+    ['testing','scaling','scaling',true,false],
+    ['scaling_paused','scaling','scaling',true,false],
+    ['scaling','scaling','scaling',false,false],
+  ] as const) {
+    assert.deepEqual(promotionDecisionBudget(meetingNextDecision(status,target)??undefined,status),{stage,canSetBudget,requireTestPlan});
+  }
+  assert.equal(promotionDecisionBudget(meetingNextDecision('test_pending','test_discarded')??undefined,'test_pending'),null);
+});
+
+test('实际额度按首次登记的业务日和调额时点读取', () => {
   const empty={testPlanFen:null,scaleCapFen:null,totalCapFen:null};
-  assert.deepEqual(presetPromotionBudget('promotion_only'),{...empty,testPlanFen:80_000});
-  assert.deepEqual(presetPromotionBudget('promotion_then_continuous'),{...empty,testPlanFen:20_000,totalCapFen:100_000});
   assert.deepEqual(resolvePromotionBudget('promotion_only'),empty);
   assert.deepEqual(resolvePromotionBudget('promotion_then_continuous'),empty);
   assert.deepEqual(resolvePromotionBudget(promotionBudgetType(null,true)),empty);
@@ -151,6 +169,7 @@ test('持续复盘登记整帖预算，员工首次测试须填实际金额并�
       const start=timelineSchema.parse({...input,testBudget:continuous?'250':'900'});
       await changePromotionTimeline(db,start,employee,now);
       await changePromotionTimeline(db,start,employee,now);
+      await assert.rejects(changePromotionTimeline(db,{...start,testBudget:1},employee,now),{message:requestUsedMessage});
       const budget=await readPromotionBudget(db,content.id);
       assert.equal(budget.testPlanFen,continuous?25_000:90_000);
       assert.equal(budget.testCapFen,continuous?30_000:108_000);
@@ -180,5 +199,156 @@ test('持续复盘登记整帖预算，员工首次测试须填实际金额并�
     assert.equal(legacyBudget.history[0].effectiveOn,'2026-12-01');
     assert.equal(legacyBudget.testPlanFen,80_000);
     assert.equal((await promotionSnapshot(db,legacySchedule.id)).ranges[0].nextEffectiveOn,'2026-12-01');
+  } finally { await pg.close(); }
+});
+
+test('首次待定的次日开始与日度次日安排共用实填预算，缺项或超额时整笔回滚', async () => {
+  const pg=new PGlite();
+  try {
+    await migrateFixture(pg);
+    const db=drizzle(pg,{schema});
+    const employee={id:'next-budget-employee',username:'隔离员工',role:'employee' as const};
+    const now=new Date('2026-12-07T10:00:00+08:00');
+    const date='2026-12-06', tomorrow='2026-12-07';
+    const publishedAt=new Date(date+'T10:00:00+08:00');
+    const seed=async (status?:'testing'|'test_paused'|'test_pending'|'scaling'|'scaling_paused')=>{
+      const noteId=randomUUID().replaceAll('-','').slice(0,24);
+      const [content]=await db.insert(schema.operationsContent).values({operationType:'promotion_only',platformNoteId:noteId}).returning();
+      const [version]=await db.insert(schema.operationsContentVersion).values({
+        contentId:content.id,contentName:'次日安排隔离样例',subjectId:'tmua',categoryId:'promotional-handout',versionNumber:0,workType:'new',
+      }).returning();
+      const [schedule]=await db.insert(schema.operationsContentSchedule).values({
+        contentVersionId:version.id,plannedPublishAt:publishedAt,actualPublishAt:publishedAt,isPromoted:true,
+        promotionStatus:status??'awaiting_promotion',completionStatus:'on_time',
+      }).returning();
+      const stage=status?.startsWith('scaling')?'scaling':'testing';
+      const [campaign]=status?await db.insert(schema.operationsPromotionCampaign).values({
+        scheduleId:schedule.id,startedOn:date,dailyReviewEnabledOn:date,initialStage:stage,currentStage:stage,currentStatus:status,
+      }).returning():[];
+      if(campaign&&status!==stage)await db.insert(schema.operationsPromotionDayDecision).values({
+        campaignId:campaign.id,businessDate:date,stageType:stage,actualStatus:status,
+      });
+      return {content,schedule,campaign,stage,status,noteId};
+    };
+    const values=async (row:Awaited<ReturnType<typeof seed>>, reviewDecision:string, budgets:Record<string,string>={})=>({
+      campaignId:row.campaign!.id,platformNoteId:row.noteId,requestKey:randomUUID(),metricDate:date,
+      fingerprint:timelineFingerprint(await promotionSnapshot(db,row.schedule.id)),
+      dailyStatus:row.status===row.stage?'active':'waiting_action',stageTypeSnapshot:row.stage,actualStatusSnapshot:row.status,
+      recordKind:'regular',spend:'0',platformOpenCount:'0',actualOpenCount:'0',platformLeadCount:'0',actualLeadCount:'0',reviewDecision,...budgets,
+    });
+    const multipart=(data:Record<string,string|undefined>)=>{
+      const form=new FormData();
+      for(const [name,value] of Object.entries(data))if(value!==undefined)form.set(name,value);
+      return form;
+    };
+    const persist = (tx: Parameters<Parameters<typeof db.transaction>[0]>[0],data:ReturnType<typeof promotionDailySchema.parse>) =>
+      writePromotionDaily(tx,data,employee,false,'',now).then(requireDailySaved);
+    const single = (data:Record<string,string|undefined>) =>
+      db.transaction(tx=>persist(tx,promotionDailySchema.parse(promotionDailyInputFromForm(multipart(data)))));
+    const budget=(row:Awaited<ReturnType<typeof seed>>)=>readPromotionBudget(db,row.content.id);
+    const snapshot=(row:Awaited<ReturnType<typeof seed>>)=>promotionSnapshot(db,row.schedule.id);
+
+    const waiting=await seed();
+    const origin={scheduleId:waiting.schedule.id,reviewDate:date};
+    await changePromotionTimeline(db,timelineSchema.parse({...origin,action:'wait'}),employee,now);
+    const initial=timelineSchema.parse({...origin,action:'plan',nextDecision:'start_testing'});
+    await assert.rejects(changePromotionTimeline(db,initial,employee,now),/填写实际测试预算/);
+    assert.equal((await snapshot(waiting)).campaigns.length,0);
+    await changePromotionTimeline(db,{...initial,testBudget:28_999},employee,now);
+    await changePromotionTimeline(db,{...initial,testBudget:28_999},employee,now);
+    await assert.rejects(changePromotionTimeline(db,{...initial,nextDecision:'start_scaling'},employee,now),{message:requestUsedMessage});
+    assert.equal((await budget(waiting)).testPlanFen,28_999);
+    assert.equal((await snapshot(waiting)).campaigns[0].startedOn,tomorrow);
+
+    const actual=await seed('test_paused');
+    const sameDay=timelineSchema.parse({scheduleId:actual.schedule.id,reviewDate:date,action:'status',targetStatus:'testing',reason:'隔离恢复测试'});
+    await assert.rejects(changePromotionTimeline(db,sameDay,employee,now),/填写实际测试预算/);
+    assert.equal((await snapshot(actual)).decisions.find(row=>row.businessDate===date)?.actualStatus,'test_paused');
+    await changePromotionTimeline(db,{...sameDay,testBudget:19_000},employee,now);
+    await changePromotionTimeline(db,{...sameDay,testBudget:19_000},employee,now);
+    await assert.rejects(changePromotionTimeline(db,{...sameDay,testBudget:20_000},employee,now),{message:requestUsedMessage});
+    assert.equal((await budget(actual)).testPlanFen,19_000);
+    assert.equal((await snapshot(actual)).decisions.find(row=>row.businessDate===date)?.actualStatus,'testing');
+
+    const oldActual=await seed('test_paused');
+    await changePromotionTimeline(db,{...sameDay,scheduleId:oldActual.schedule.id,requestKey:randomUUID()},employee,new Date('2026-12-08T10:00:00+08:00'));
+    assert.equal((await budget(oldActual)).testPlanFen,null);
+    assert.equal((await snapshot(oldActual)).decisions.find(row=>row.businessDate===date)?.actualStatus,'testing');
+
+    const paused=await seed('test_paused');
+    const restart=await seed('test_pending');
+    const pauseBody=await values(paused,'test_continue',{testBudget:'289.99'});
+    const restartWithout=await values(restart,'restart_testing');
+    // 一键保存与逐条保存均调用同一个写入，失败项也不能留下前一行金额。
+    await assert.rejects(db.transaction(async tx=>{
+      await persist(tx,promotionDailySchema.parse(pauseBody));
+      await persist(tx,promotionDailySchema.parse(restartWithout));
+    }),/填写实际测试预算/);
+    for(const row of [paused,restart]){
+      assert.equal((await budget(row)).testPlanFen,null);
+      assert.equal((await snapshot(row)).metrics.length,0);
+    }
+    const [savePause,saveRestart]=await db.transaction(async tx=>[
+      await persist(tx,promotionDailySchema.parse(pauseBody)),
+      await persist(tx,promotionDailySchema.parse({...restartWithout,testBudget:'400'})),
+    ]);
+    assert.equal(savePause.nextStatus,'testing');
+    assert.equal(saveRestart.nextStatus,'testing');
+    assert.deepEqual(await single(pauseBody),savePause);
+    await assert.rejects(single({...pauseBody,testBudget:'300'}),{message:requestUsedMessage});
+    assert.equal((await budget(paused)).testPlanFen,28_999);
+    const [entered]=await db.select().from(schema.operationsPromotionBudget).where(eq(schema.operationsPromotionBudget.contentId,paused.content.id));
+    assert.equal(entered.history.length,1);
+    assert.equal(entered.history[0].effectiveOn,tomorrow);
+    assert.equal(entered.history[0].at,now.toISOString());
+
+    const used=await seed('test_paused');
+    await db.transaction(tx=>savePromotionBudget(tx,used.content.id,{testPlanFen:12_000},employee,{now,effectiveOn:date}));
+    await single(await values(used,'test_continue'));
+    assert.equal((await budget(used)).revision,1);
+
+    const testing=await seed('testing');
+    const forScale=await values(testing,'start_scaling',{scaleBudget:'103.08'});
+    await single(forScale);
+    assert.equal((await budget(testing)).scaleCapFen,10_308);
+    assert.equal((await budget(testing)).testPlanFen,null);
+
+    const scalePause=await seed('scaling_paused');
+    await single(await values(scalePause,'scaling_continue'));
+    assert.equal((await budget(scalePause)).scaleCapFen,null);
+    assert.equal((await snapshot(scalePause)).campaigns[0].currentStatus,'scaling');
+
+    const finished=await seed('testing');
+    await single(await values(finished,'test_discarded',{testBudget:'200',scaleBudget:'100'}));
+    assert.equal((await budget(finished)).revision,0);
+    const limit=await seed('testing');
+    await db.transaction(tx=>savePromotionBudget(tx,limit.content.id,{testPlanFen:10_000},employee,{now,effectiveOn:date}));
+    const atLimit={...await values(limit,'test_continue'),spend:'120'};
+    await assert.rejects(single(atLimit),/达到投放预算上限/);
+    assert.equal((await snapshot(limit)).metrics.length,0);
+    await single({...atLimit,reviewDecision:'test_pause'});
+    assert.equal((await budget(limit)).testSpentFen,12_000);
+
+    const corrected=await seed('test_paused');
+    const previous=await single(await values(corrected,'wait_continue'));
+    const edit=async (testBudget?:string)=>{
+      const form=promotionDailyUpdateSchema.parse(promotionDailyUpdateInputFromForm(multipart({
+        ...await values(corrected,'test_continue',{changeDayStatus:'true',dailyWorkspace:'true'}),
+        testBudget,dayStatus:'test_paused',reason:'恢复实际测试',
+      })));
+      const request={metricId:previous.id,targetStatus:form.dayStatus!,nextDecision:form.reviewDecision,reason:form.reason,
+        requestKey:form.requestKey,fingerprint:form.fingerprint,testBudget:form.testBudget,scaleBudget:form.scaleBudget};
+      const verify=await saveHistoricalPromotionDay(db,request,employee,now);
+      assert.ok('contextRequired' in verify);
+      return {...request,confirmDayContext:true,contextFingerprint:verify.contextFingerprint};
+    };
+    await assert.rejects(saveHistoricalPromotionDay(db,await edit(),employee,now),/填写实际测试预算/);
+    assert.equal((await snapshot(corrected)).metrics[0].reviewDecision,'wait_continue');
+    const savedEdit=await edit('345.67');
+    await saveHistoricalPromotionDay(db,savedEdit,employee,now);
+    await saveHistoricalPromotionDay(db,savedEdit,employee,now);
+    await assert.rejects(saveHistoricalPromotionDay(db,{...savedEdit,testBudget:5},employee,now),{message:requestUsedMessage});
+    assert.equal((await budget(corrected)).testPlanFen,34_567);
+    assert.equal((await snapshot(corrected)).metrics[0].reviewDecision,'test_continue');
   } finally { await pg.close(); }
 });

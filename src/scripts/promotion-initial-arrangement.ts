@@ -71,7 +71,7 @@ function initialize(){
   form.addEventListener('business:timeline-saved',()=>void dismiss(false));
  });
 }
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&deadline&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopImmediatePropagation();closeDeadline();return;}if(event.key==='Escape'&&active&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopImmediatePropagation();void dismiss();}},true);
+document.addEventListener('keydown',event=>{if(event.defaultPrevented||document.querySelector('[data-popover-panel]:popover-open'))return;if(event.key==='Escape'&&deadline&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopImmediatePropagation();closeDeadline();return;}if(event.key==='Escape'&&active&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopImmediatePropagation();void dismiss();}},true);
 document.addEventListener('pointerdown',event=>{if(deadline&&!deadline.contains(event.target as Node)&&!deadline.closest('form')?.querySelector('[data-deadline-trigger]')?.contains(event.target as Node))closeDeadline(false);if(active&&!closing&&!active.contains(event.target as Node)&&!triggerFor(active)?.contains(event.target as Node)&&!document.querySelector('dialog[open]'))void dismiss();});
 window.addEventListener('scroll',position,true);window.addEventListener('resize',position);window.visualViewport?.addEventListener('resize',position);
 document.addEventListener('astro:before-swap',()=>{closeDeadline(false);active=undefined;});

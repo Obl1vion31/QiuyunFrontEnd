@@ -2,7 +2,6 @@
 import BusinessScheduleDependency from '../../components/BusinessScheduleDependency.astro';
 import {readScheduleDependencies} from '../../db/schedule-dependency';
 import {readPromotionBudgetRecords} from '../../db/promotion-budget';
-import {presetPromotionBudget} from '../../db/promotion-budget-rules';
 import {effectiveCategoryName} from '../../db/content-config';
 import {scheduleWriteVersion} from '../../db/schedule-write-version';
 import {contentRevisionStates,type ContentVersionReference} from '../../db/content-version-rules';
@@ -209,7 +208,6 @@ const calendarCells = Array.from({ length: Math.ceil((firstWeekday + daysInMonth
   const key = valid ? `${selectedMonth}-${String(day).padStart(2, '0')}` : '';
   return { day, key, valid, rows: valid ? activeRows.filter((row) => dayKey(row.plannedPublishAt) === key) : [] };
 });
-const continuousBudgetReference=presetPromotionBudget('promotion_then_continuous').totalCapFen!;
 const revisionStates=contentRevisionStates(versionHistory,rows.map(row=>({id:row.versionId,contentId:row.contentId,versionNumber:row.versionNumber})));
 const clientRows = rows.map((row) => {
   const revisionState=revisionStates.get(row.contentId)!;
@@ -459,8 +457,8 @@ const clientCategories=subjectCategories;
           <div class="field field-wide"><label for="publicationProjectDocUrl">项目文档链接 <b data-publication-doc-required>*</b></label><input id="publicationProjectDocUrl" name="projectDocUrl" type="url" placeholder="https://" required/></div>
           <div class="field" data-publication-budget hidden>
             <label for="publicationTotalBudget">整帖总预算（元）<b data-publication-budget-required aria-hidden="true">*</b></label>
-            <input id="publicationTotalBudget" name="totalBudget" type="number" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby="publication-budget-reference publication-budget-error" disabled/>
-            <em id="publication-budget-reference">参考金额 ¥{(continuousBudgetReference/100).toLocaleString('zh-CN',{minimumFractionDigits:2})}<span data-publication-budget-supplement hidden> · 可补记</span></em>
+            <input id="publicationTotalBudget" name="totalBudget" type="number" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby="publication-budget-supplement publication-budget-error" disabled/>
+            <em id="publication-budget-supplement" data-publication-budget-supplement hidden>可补记</em>
             <small id="publication-budget-error" data-publication-error="totalBudget" aria-live="polite"></small>
           </div>
           <div class="field field-wide" data-publication-review-plan><BusinessNonPromotionPlanFields prefix="publication-review"/></div>

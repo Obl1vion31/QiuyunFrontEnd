@@ -18,7 +18,7 @@ import {promotionTotals} from '../src/db/promotion-overview';
 import {readWeeklyMaterial} from '../src/db/meeting-weekly-material';
 import {meetingNextDecision} from '../src/db/meeting-decision-rules.mjs';
 const pg=new PGlite(),db=drizzle(pg,{schema:s});before(()=>migrateFixture(pg));after(()=>pg.close());
-const actor={id:'retest-admin',username:'隔离管理员'};
+const actor={id:'retest-admin',username:'隔离管理员',role:'admin' as const};
 test('字典追加幂等、分类复用并关联当前学科；动态排期校验不再依赖种子',async()=>{
  const subject=await appendTaxonomy(db,{kind:'subject',name:'隔离新学科'});assert.ok(subject.subjectCategoryMappings.some(m=>m.subjectId===subject.item.id&&m.categoryId==='temporary'));
  const repeat=await appendTaxonomy(db,{kind:'subject',name:' 隔离新学科 '});assert.equal(repeat.created,false);assert.equal(repeat.item.id,subject.item.id);

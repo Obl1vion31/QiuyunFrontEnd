@@ -5,7 +5,7 @@ import {type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
 import {WorkflowError,StaleWriteError} from './schedule-workflow';
 import {lockPromotionWorkflow,readPromotionContext} from './promotion-pauses';
-import {assertPromotionDecisionBudget} from './promotion-budget';
+import {promotionBudgetIdentity,savePromotionDecisionBudget} from './promotion-budget';
 import {promotionSnapshot,timelineFingerprint} from './promotion-timeline';
 import {promotionMetricStatus,promotionStateOn,promotionReplayOptions} from './promotion-state.mjs';
 import {previousDateKey,nextDateKey,shanghaiDateKey,replayPromotionHistory} from './promotion-rules.mjs';
@@ -22,7 +22,7 @@ export type DayValues=JuguangDailyInput&{actualOpenCount:number;actualLeadCount:
 export interface HistoricalDayInput {
  metricId:string;targetStatus:string;requestKey?:string;fingerprint?:string;
  confirmDayContext?:boolean;contextFingerprint?:string;values?:DayValues;reason?:string;nextDecision?:string;
- sessionId?:string;
+ testBudget?:number;scaleBudget?:number;sessionId?:string;
 }
 const label=(status:string|null)=>status?promotionActualLabels[status]??status:'尚未开始推广';
 export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDayInput,actor:OperationsUser,now=new Date()){
@@ -34,7 +34,7 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
   await tx.execute(sql`select id from operations_promotion_campaign where id = ${metric.campaignId} for update`);
   const [campaign]=await tx.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.id,metric.campaignId));
   if(!campaign)throw new WorkflowError('没有找到这篇帖子的推广活动。',404);
-  const signature=JSON.stringify({metricId:input.metricId,targetStatus:input.targetStatus,values:input.values??null,reason:input.reason??'',...(input.nextDecision!==undefined?{nextDecision:input.nextDecision}:{})});
+  const signature=JSON.stringify({metricId:input.metricId,targetStatus:input.targetStatus,values:input.values??null,reason:input.reason??'',...(input.nextDecision!==undefined?{nextDecision:input.nextDecision,testBudget:input.testBudget,scaleBudget:input.scaleBudget}:{})});
   const requestKey=input.requestKey??randomUUID();
   const [repeat]=await tx.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.requestKey,requestKey));
   if(repeat){
@@ -90,7 +90,11 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    }
   }
   const [saved]=await tx.update(s.operationsPromotionDailyMetric).set({...values,...(statusChanged?{actualStatusSnapshot:target,dailyStatus:['testing','scaling'].includes(target)?'active':'waiting_action',stageTypeSnapshot:targetStage}:{}),...(statusChanged||workspace?{reviewDecision:bridge}:{}),updatedAt:new Date(Math.max(now.getTime(),metric.updatedAt.getTime()+1))}).where(eq(s.operationsPromotionDailyMetric.id,metric.id)).returning();
-  if(nextChanged&&!next.recorded&&next.date>=shanghaiDateKey(now))await assertPromotionDecisionBudget(tx,campaign.scheduleId,input.nextDecision!,next.date,target);
+  if(workspace&&(nextChanged||input.testBudget!==undefined||input.scaleBudget!==undefined)&&!next.recorded&&next.date>=shanghaiDateKey(now)){
+   const {contentId}=await promotionBudgetIdentity(tx,campaign.scheduleId);
+   await savePromotionDecisionBudget(tx,{contentId,action:input.nextDecision!,currentStatus:target,effectiveOn:next.date,
+     testBudget:input.testBudget,scaleBudget:input.scaleBudget},actor,now);
+  }
   if(statusChanged||nextChanged){
    const fresh=await readPromotionContext(tx),facts=await tx.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,campaign.id)).orderBy(asc(s.operationsPromotionDailyMetric.metricDate));
    const through=[shanghaiDateKey(now),...facts.map(m=>nextDateKey(m.metricDate)),...fresh.stateChanges.filter(c=>c.campaignId===campaign.id).map(c=>c.businessDate),...fresh.waitRanges.filter(r=>r.campaignId===campaign.id).flatMap(r=>r.nextEffectiveOn?[r.nextEffectiveOn]:[r.endedOn])].sort().at(-1)!;

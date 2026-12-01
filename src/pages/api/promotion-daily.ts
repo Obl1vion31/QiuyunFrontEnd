@@ -1,4 +1,5 @@
 import {validationMessage} from '../../db/validation-messages';
+import {permissionErrorResponse} from '../../auth/permissions';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {effectiveCategoryName} from '../../db/content-config';
 import {writePromotionDaily} from '../../db/promotion-daily-write';
@@ -160,6 +161,7 @@ export const POST: APIRoute = async ({ request, url,locals }) => {
     }
     return Response.json({ ok: true, id: saved.id, nextStatus: saved.nextStatus }, { status: 201 });
   } catch (error) {
+    const denied=permissionErrorResponse(error);if(denied)return denied;
     if (error instanceof WorkflowError) return Response.json({ message: error.message,...(error.code?{code:error.code}:{}) }, { status: error.status });
     const postgresError = error as { code?: string;cause?:{code?:string} };
     if ((postgresError.code??postgresError.cause?.code) === '23505') {

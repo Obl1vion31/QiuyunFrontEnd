@@ -9,6 +9,18 @@ const optionalPositiveYuan = z.string().trim().regex(/^\d{1,7}(?:\.\d{1,2})?$/, 
 export const budgetAmountInput = z.preprocess(value => value === '' ? undefined : value, optionalPositiveYuan.optional());
 export const nullableBudgetAmountInput = z.preprocess(value => value === '' ? null : value, optionalPositiveYuan.nullable().optional());
 
+export function promotionDecisionBudget(action: string | undefined, currentStatus?: string) {
+  if (action === 'start_testing' || action === 'restart_testing' || action === 'test_continue' && currentStatus === 'test_paused')
+    return {stage:'testing', canSetBudget:true, requireTestPlan:true} as const;
+  if (action === 'start_scaling' || action === 'scaling_continue' && currentStatus === 'scaling_paused')
+    return {stage:'scaling', canSetBudget:true, requireTestPlan:false} as const;
+  if (action === 'test_continue' && currentStatus === 'testing')
+    return {stage:'testing', canSetBudget:false, requireTestPlan:false} as const;
+  if (action === 'scaling_continue' && currentStatus === 'scaling')
+    return {stage:'scaling', canSetBudget:false, requireTestPlan:false} as const;
+  return null;
+}
+
 export type BudgetAmounts = { testPlanFen: number | null; scaleCapFen: number | null; totalCapFen: number | null };
 export type PromotionSpend = { testSpentFen: number; scaleSpentFen: number; totalSpentFen: number };
 export type PromotionBudgetChange = { at: string; effectiveOn?: string; reason: string; before: BudgetAmounts; after: BudgetAmounts };
@@ -16,12 +28,6 @@ export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen
 
 export function promotionBudgetType(operationType: OperationType | null | undefined, historicallyPromoted: boolean) {
   return operationType ?? (historicallyPromoted ? 'promotion_only' : null);
-}
-
-export function presetPromotionBudget(operationType: OperationType | null | undefined): BudgetAmounts {
-  if (operationType === 'promotion_then_continuous') return {testPlanFen:20_000,scaleCapFen:null,totalCapFen:100_000};
-  if (operationType === 'promotion_only') return {testPlanFen:80_000,scaleCapFen:null,totalCapFen:null};
-  return {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
 }
 
 /** 按业务生效日期还原实际登记金额，保留历史上没有调额理由的初次登记。 */
