@@ -90,10 +90,10 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    }
   }
   const [saved]=await tx.update(s.operationsPromotionDailyMetric).set({...values,...(statusChanged?{actualStatusSnapshot:target,dailyStatus:['testing','scaling'].includes(target)?'active':'waiting_action',stageTypeSnapshot:targetStage}:{}),...(statusChanged||workspace?{reviewDecision:bridge}:{}),updatedAt:new Date(Math.max(now.getTime(),metric.updatedAt.getTime()+1))}).where(eq(s.operationsPromotionDailyMetric.id,metric.id)).returning();
-  if(workspace&&(nextChanged||input.testBudget!==undefined||input.scaleBudget!==undefined)&&!next.recorded&&next.date>=shanghaiDateKey(now)){
+  if(workspace&&(nextChanged||input.testBudget!==undefined)&&!next.recorded&&next.date>=shanghaiDateKey(now)){
    const {contentId}=await promotionBudgetIdentity(tx,campaign.scheduleId);
    await savePromotionDecisionBudget(tx,{contentId,action:input.nextDecision!,currentStatus:target,effectiveOn:next.date,
-     testBudget:input.testBudget,scaleBudget:input.scaleBudget},actor,now);
+     testBudget:input.testBudget},actor,now);
   }
   if(statusChanged||nextChanged){
    const fresh=await readPromotionContext(tx),facts=await tx.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,campaign.id)).orderBy(asc(s.operationsPromotionDailyMetric.metricDate));

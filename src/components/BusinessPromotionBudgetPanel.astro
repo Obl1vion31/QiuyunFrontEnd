@@ -10,9 +10,7 @@ const items=[
   {label:'测试预算',name:'testPlanFen',value:budget.testPlanFen,empty:'—'},
   {label:'测试已消耗',name:'testSpentFen',value:budget.testSpentFen},
   {label:'测试余额',name:'testRemainingFen',value:budget.testRemainingFen,empty:'—'},
-  {label:'单独放量预算',name:'scaleCapFen',value:budget.scaleCapFen,empty:'未设'},
   {label:'放量已消耗',name:'scaleSpentFen',value:budget.scaleSpentFen},
-  {label:'放量可用余额',name:'scaleRemainingFen',value:budget.scaleRemainingFen,empty:'未设'},
   ...(continuous?[
     {label:'整帖总预算',name:'totalCapFen',value:budget.totalCapFen,empty:'—'},
     {label:'整帖已消耗',name:'totalSpentFen',value:budget.totalSpentFen},
@@ -28,7 +26,6 @@ const items=[
     <summary>调整额度</summary>
     <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
       <div class="promotion-budget-edit-test"><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>测试预算（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.testPlanFen)}/></div>
-      <label>放量预算（元，可选）<input type="number" name="scaleBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.scaleCapFen)}/></label>
       {continuous&&<label>整帖总预算（元）<input type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.totalCapFen)}/></label>}
       <label class="promotion-budget-note">调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>
       <button type="submit" class="business-action-primary">确认调整</button><output role="status"/>

@@ -4,15 +4,14 @@ let active:HTMLFormElement|undefined,closing:Promise<boolean>|undefined;
 let deadline:HTMLElement|undefined;
 const triggerFor=(form:HTMLFormElement)=>form.closest('[data-initial-row]')?.querySelector<HTMLButtonElement>('[data-initial-toggle]');
 const unsaved=()=>{document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));};
-function positionPanel(panel:HTMLElement,trigger:HTMLElement,width:number){
- const anchor=trigger.getBoundingClientRect();width=Math.min(width,innerWidth-24);panel.style.width=width+'px';
- const height=panel.getBoundingClientRect().height,below=anchor.bottom+8;
+function positionPanel(panel:HTMLElement,trigger:HTMLElement){
+ const anchor=trigger.getBoundingClientRect(),{width,height}=panel.getBoundingClientRect(),below=anchor.bottom+8;
  panel.style.left=Math.max(12,Math.min(anchor.left,innerWidth-width-12))+'px';
  panel.style.top=Math.max(12,Math.min(below+height<=innerHeight-12?below:anchor.top-height-8,innerHeight-height-12))+'px';
 }
 function position(){
- if(active?.isConnected&&!active.hidden){const trigger=triggerFor(active);if(trigger)positionPanel(active,trigger,340);}
- if(deadline?.isConnected&&!deadline.hidden){const trigger=deadline.closest('form')?.querySelector<HTMLElement>('[data-deadline-trigger]');if(trigger)positionPanel(deadline,trigger,280);}
+ if(active?.isConnected&&!active.hidden){const trigger=triggerFor(active);if(trigger)positionPanel(active,trigger);}
+ if(deadline?.isConnected&&!deadline.hidden){const trigger=deadline.closest('form')?.querySelector<HTMLElement>('[data-deadline-trigger]');if(trigger)positionPanel(deadline,trigger);}
 }
 function closeDeadline(focus=true){
  if(!deadline)return;const panel=deadline,trigger=panel.closest('form')?.querySelector<HTMLButtonElement>('[data-deadline-trigger]');

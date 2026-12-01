@@ -46,7 +46,7 @@ function initialize(){
    const options=promotionNextOptions(day.value);select.replaceChildren();if(options.length){select.add(new Option('请选择',''));for(const o of options)select.add(new Option(o.label,o.value));}else select.add(new Option('无需后续动作',day.value));
    select.value=[...select.options].some(o=>o.value===wanted)?wanted:options.length?'':day.value;select.required=true;
   };
-  const changed=()=>{const current=promotionBudgetSubmission(form,values(form));form.dataset.dirty=String(form.dataset.editing==='true'&&(metricNames.some(name=>current[name]===''||Number(current[name])!==Number(baseline[name]))||current.dayStatus!==baseline.dayStatus||current.reviewDecision!==baseline.reviewDecision||!!current.testBudget||!!current.scaleBudget||(form.hasAttribute('data-juguang-pilot')&&['impressionCount','clickCount','juguangOverrideReason'].some(name=>current[name]!==baseline[name]))));cost();unsaved();};
+  const changed=()=>{const current=promotionBudgetSubmission(form,values(form));form.dataset.dirty=String(form.dataset.editing==='true'&&(metricNames.some(name=>current[name]===''||Number(current[name])!==Number(baseline[name]))||current.dayStatus!==baseline.dayStatus||current.reviewDecision!==baseline.reviewDecision||!!current.testBudget||(form.hasAttribute('data-juguang-pilot')&&['impressionCount','clickCount','juguangOverrideReason'].some(name=>current[name]!==baseline[name]))));cost();unsaved();};
   const render=()=>{
    const editing=form.dataset.editing==='true';
    for(const field of controls(form)){if(field.type==='hidden')continue;field.disabled=!editing||busy;if(field instanceof HTMLInputElement)field.tabIndex=editing&&!busy?0:-1;}

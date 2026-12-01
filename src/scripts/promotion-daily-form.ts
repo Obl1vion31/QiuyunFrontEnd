@@ -24,7 +24,7 @@ const setUnsaved=()=>{document.documentElement.dataset.unsaved=String(!!document
 const label=(status:string)=>promotionActualLabels[status]??status;
 const statusOptions=(owner:HTMLFormElement):Array<{value:string;label:string}>=>owner.dataset.statusEditOptions?JSON.parse(owner.dataset.statusEditOptions):promotionSuccessorOptions(owner.dataset.actualStatus!);
 function positionBubble(state:StateDraft){
- const bubble=state.form,rect=state.trigger.getBoundingClientRect(),width=Math.min(340,innerWidth-24),height=bubble.getBoundingClientRect().height;
+ const bubble=state.form,rect=state.trigger.getBoundingClientRect(),{width,height}=bubble.getBoundingClientRect();
  let left=rect.right+12,top=rect.top-12;
  if(left+width>innerWidth-12)left=rect.left-width-12;
  if(left<12){left=Math.max(12,Math.min(rect.left,innerWidth-width-12));top=rect.bottom+10;}
@@ -57,14 +57,15 @@ export async function openStateBubble(owner:HTMLFormElement){
  let state=stateDrafts.get(key);
  if(state?.saved){state.form.remove();stateDrafts.delete(key);state=undefined;}
  if(state){state.owner=owner;state.trigger=trigger;if(!state.form.hidden){await dismissStateBubble(state);return;}state.form.hidden=false;trigger.setAttribute('aria-expanded',String(!state.form.hidden));if(!state.form.hidden){positionBubble(state);state.form.querySelector<HTMLSelectElement>('select')?.focus({preventScroll:true});}return;}
- const form=document.createElement('form');form.dataset.collaborationResource=`schedule:${owner.dataset.scheduleId}`;form.dataset.collaborationLabel=owner.dataset.collaborationLabel??'当日状态';form.className='business-form review-state-bubble';form.dataset.dayStateForm=key;form.setAttribute('aria-label','修改当日状态');
+ const form=document.createElement('form');form.dataset.collaborationResource=`schedule:${owner.dataset.scheduleId}`;form.dataset.collaborationLabel=owner.dataset.collaborationLabel??'当日状态';form.className='business-form review-state-bubble review-day-state-bubble';form.dataset.dayStateForm=key;form.setAttribute('aria-label','修改当日状态');
  const header=document.createElement('header'),heading=document.createElement('strong'),close=document.createElement('button');heading.textContent='修改当日状态';close.type='button';close.className='review-state-close';close.setAttribute('aria-label','关闭状态气泡');close.textContent='×';header.append(heading,close);
  const body=document.createElement('div');body.className='review-bubble-body';
  const original=owner.dataset.actualStatus!,before=document.createElement('div');before.className='review-state-before';const beforeCaption=document.createElement('span'),beforeValue=document.createElement('strong');beforeCaption.textContent='原状态';beforeValue.textContent=label(original);before.append(beforeCaption,beforeValue);
  const targetLabel=document.createElement('label');targetLabel.textContent='实际状态';const select=document.createElement('select');select.name='targetStatus';select.required=true;select.setAttribute('aria-label','实际状态');select.add(new Option('请选择更新状态',''));for(const option of statusOptions(owner))select.add(new Option(option.label,option.value));targetLabel.append(select);
  const reasonLabel=document.createElement('label');reasonLabel.textContent='跟进原因';const reason=document.createElement('textarea');reason.name='reason';reason.required=true;reason.maxLength=2000;reason.rows=2;reason.setAttribute('aria-label','跟进原因');reasonLabel.append(reason);
  const preview=document.createElement('div');preview.className='review-state-preview';preview.dataset.statePreview='';
- const message=document.createElement('p');message.dataset.stateMessage='';message.setAttribute('role','status');body.append(before,targetLabel);const choice=clonePromotionBudgetChoice(owner);if(choice)body.append(choice);body.append(reasonLabel,preview,message);
+ const pair=document.createElement('div');pair.className='promotion-budget-pair';pair.append(targetLabel);const choice=clonePromotionBudgetChoice(owner);if(choice)pair.append(choice);
+ const message=document.createElement('p');message.dataset.stateMessage='';message.setAttribute('role','status');body.append(before,pair,reasonLabel,preview,message);
  const footer=document.createElement('footer'),cancel=document.createElement('button'),submit=document.createElement('button');cancel.type='button';cancel.dataset.stateCancel='';cancel.className='business-action-secondary';cancel.textContent='取消';submit.type='submit';submit.className='business-action-primary';submit.textContent='保存变更';const again=document.createElement('button');again.type='button';again.className='business-action-secondary';again.dataset.stateAgain='';again.textContent='再次修改';again.hidden=true;footer.append(cancel,again,submit);form.append(header,body,footer);document.body.append(form);
  const current:StateDraft={key,form,owner,trigger,original,fingerprint:owner.dataset.fingerprint??'',target:'',reason:'',saved:false,busy:false,requestKey:randomRequestKey()};stateDrafts.set(key,current);
  again.addEventListener('click',()=>{const owner=current.owner;current.form.remove();stateDrafts.delete(key);openStateBubble(owner);});
@@ -75,9 +76,9 @@ export async function openStateBubble(owner:HTMLFormElement){
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(current.busy||current.saved||!form.reportValidity())return;
   const amounts=new FormData(form);
-  const testBudget=amounts.get('testBudget')??undefined,scaleBudget=amounts.get('scaleBudget')??undefined;
+  const testBudget=amounts.get('testBudget')??undefined;
   current.busy=true;updateBubble(current);message.textContent='正在保存…';
-  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,scaleBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
+  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
   const send=()=>fetch('/api/promotion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   try{let response=await send(),result=await response.json();if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认当日安排',confirmLabel:'确认修改当天'})){message.textContent='';return;}Object.assign(payload,{confirmDayContext:true,contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}if(result.confirmationRequired&&await businessConfirm(promotionHistoryImpactMessage(result.impact),{title:'确认历史影响',confirmLabel:'确认更正'})){payload.confirmImpact=true;response=await send();result=await response.json();}
    if(!response.ok){message.textContent=result.message??'保存失败，输入已保留。';return;}

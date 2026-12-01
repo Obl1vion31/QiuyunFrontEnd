@@ -8,6 +8,7 @@ const nonNegativeInteger = z.preprocess(presentNumber,z.coerce.number().int('人
 const optionalTrafficCount=z.preprocess(value=>value===''?null:value,z.coerce.number().int('流量必须是整数').min(0,'流量不能小于 0').max(2147483647,'流量过大').nullable().optional());
 const juguangFields={impressionCount:optionalTrafficCount,clickCount:optionalTrafficCount,juguangReceipt:z.string().max(12000).optional(),juguangOverrideReason:z.string().trim().max(500,'覆盖原因不能超过 500 字').optional()};
 
+// 识别旧部署的重复请求仍需读取 scaleBudget，它不再写入业务预算。
 const promotionBudgetFields = {testBudget:budgetAmountInput,scaleBudget:budgetAmountInput};
 const promotionBudgetFieldsFromForm = (form:FormData) => ({
   testBudget:form.get('testBudget')??undefined,scaleBudget:form.get('scaleBudget')??undefined,

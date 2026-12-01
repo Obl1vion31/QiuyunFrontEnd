@@ -302,7 +302,7 @@ async function budgetRows(
           !!publishedAt && shanghaiDateKey(publishedAt) >= promotionBudgetStartsOn;
       }
       const relevant = calculatePromotionBudget(amounts, totals);
-      const remaining = testing ? relevant.testRemainingFen : relevant.scaleRemainingFen;
+      const remaining = testing ? relevant.testRemainingFen : relevant.totalRemainingFen;
       over ||= remaining !== null && remaining < 0;
     }
     const budgetAt = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1).toISOString();
@@ -318,7 +318,7 @@ async function budgetRows(
     const amount = agreementApplies && checked && decision.extraAmount && decision.decisionEvidence && decision.agreementScope
       ? Math.min(spent, fen(decision.extraAmount)) : 0;
     const planned = [
-      ['测试预算', budget.testPlanFen], ['放量额度', budget.scaleCapFen], ['整帖总额', budget.totalCapFen],
+      ['测试预算', budget.testPlanFen], ['整帖总额', budget.totalCapFen],
       ['累计测试', totals.testSpentFen], ['累计放量', totals.scaleSpentFen], ['累计消耗', totals.totalSpentFen],
     ] as const;
     return {

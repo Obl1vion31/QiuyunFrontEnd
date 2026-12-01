@@ -18,24 +18,24 @@ import {readScheduleDependency,saveScheduleDependency} from '../src/db/schedule-
 import * as schema from '../src/db/schema';
 import {migrateFixture} from './migrate-fixture';
 
-test('测试上限按计划的 120%，余额同时受分阶段和整帖额度约束', () => {
+test('测试上限按计划的 120%，测试和放量共用整帖额度', () => {
   assert.equal(budgetAmountInput.parse('1000'),100_000);
   assert.equal(budgetAmountInput.parse(''),undefined);
   for (const invalid of ['0','-30','12.345','10000000']) assert.equal(budgetAmountInput.safeParse(invalid).success,false);
   const spend={testSpentFen:90_000,scaleSpentFen:25_000,totalSpentFen:115_000};
-  const budget=calculatePromotionBudget({testPlanFen:100_000,scaleCapFen:60_000,totalCapFen:130_000},spend);
+  const budget=calculatePromotionBudget({testPlanFen:100_000,scaleCapFen:5_000,totalCapFen:130_000},spend);
   assert.equal(budget.testCapFen,120_000);
   assert.equal(budget.testRemainingFen,15_000);
-  assert.equal(budget.scaleRemainingFen,15_000);
+  assert.ok(!('scaleCapFen' in budget), '历史放量额度不进入现行预算');
   assert.equal(budget.totalRemainingFen,15_000);
   const optional=calculatePromotionBudget({testPlanFen:100_001,scaleCapFen:null,totalCapFen:null},spend);
   assert.equal(optional.testCapFen,120_001);
   assert.equal(optional.testRemainingFen,30_001);
-  assert.equal(optional.scaleRemainingFen,null);
+  assert.equal(optional.totalRemainingFen,null);
 });
 
 test('例会更正与日度安排按同一阶段判断预算字段', () => {
-  for (const [status,target,stage,canSetBudget,requireTestPlan] of [
+  for (const [status,target,stage,startsStage,requireTestPlan] of [
     ['test_pending','restart_testing','testing',true,true],
     ['test_paused','testing','testing',true,true],
     ['testing','testing','testing',false,false],
@@ -43,7 +43,7 @@ test('例会更正与日度安排按同一阶段判断预算字段', () => {
     ['scaling_paused','scaling','scaling',true,false],
     ['scaling','scaling','scaling',false,false],
   ] as const) {
-    assert.deepEqual(promotionDecisionBudget(meetingNextDecision(status,target)??undefined,status),{stage,canSetBudget,requireTestPlan});
+    assert.deepEqual(promotionDecisionBudget(meetingNextDecision(status,target)??undefined,status),{stage,startsStage,requireTestPlan});
   }
   assert.equal(promotionDecisionBudget(meetingNextDecision('test_pending','test_discarded')??undefined,'test_pending'),null);
 });
@@ -110,11 +110,15 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
     assert.deepEqual(await db.select().from(schema.operationsPromotionBudget),[]);
 
     await assertPromotionBudgetCanStart(db,content.id,'testing','2026-11-30');
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,totalCapFen:140_000,scaleCapFen:60_000},employee));
+    const initial={testPlanFen:100_000,totalCapFen:140_000,scaleCapFen:5_000};
+    await db.insert(schema.operationsPromotionBudget).values({contentId:content.id,...initial,history:[{
+      actorId:employee.id,at:'2026-11-30T00:00:00.000Z',reason:'',
+      before:{testPlanFen:null,totalCapFen:null,scaleCapFen:null},after:initial,
+    }]});
     await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},employee,{expectedRevision:1,reason:'隔离测试'})),/管理员/);
     await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
     const budget=await readPromotionBudget(db,content.id);
-    assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.testRemainingFen,budget.scaleRemainingFen],[120_000,10_000,0,10_000]);
+    assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.testRemainingFen,budget.totalRemainingFen],[120_000,10_000,0,10_000]);
     await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
     await assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01');
     await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:1,reason:'复测额度已批准'}));
@@ -125,6 +129,10 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
     assert.equal(stored.history[1].actorId,admin.id);
     assert.deepEqual([stored.history[1].before.testPlanFen,stored.history[1].after.testPlanFen],[100_000,110_000]);
     assert.equal(stored.history[2].after.testPlanFen,null);
+    assert.equal(stored.scaleCapFen,5_000);
+    assert.equal(stored.history[2].after.scaleCapFen,5_000);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{totalCapFen:130_000},admin,{expectedRevision:3,reason:'按整帖支出复核额度'}));
+    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01'),/已达到投放预算上限/);
 
     const dependencyRequiredBy=new Date('2026-11-24T02:00:00Z');
     const dependencyProposedAt=new Date('2026-11-23T02:00:00Z');
@@ -310,12 +318,12 @@ test('首次待定的次日开始与日度次日安排共用实填预算，缺�
     const testing=await seed('testing');
     const forScale=await values(testing,'start_scaling',{scaleBudget:'103.08'});
     await single(forScale);
-    assert.equal((await budget(testing)).scaleCapFen,10_308);
+    assert.equal((await budget(testing)).revision,0, '旧客户端的放量预算不登记');
     assert.equal((await budget(testing)).testPlanFen,null);
 
     const scalePause=await seed('scaling_paused');
     await single(await values(scalePause,'scaling_continue'));
-    assert.equal((await budget(scalePause)).scaleCapFen,null);
+    assert.equal((await budget(scalePause)).revision,0);
     assert.equal((await snapshot(scalePause)).campaigns[0].currentStatus,'scaling');
 
     const finished=await seed('testing');

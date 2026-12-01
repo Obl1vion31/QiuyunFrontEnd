@@ -18,6 +18,7 @@ export const prerender=false;
 const schema=z.object({
  id:z.string().min(1).max(160),targetStatus:z.string(),expectedTargetStatus:z.string(),expectedVersionNumber:z.number().int().min(0),
  reason:z.string().trim().min(1,'请填写修改理由').max(500),requestKey:z.uuid(),
+ // scaleBudget 仅用于核对旧请求留下的审计指纹。
  testBudget:budgetAmountInput,scaleBudget:budgetAmountInput,
 });
 export const POST:APIRoute=async({request,url,locals})=>{
@@ -51,9 +52,9 @@ export const POST:APIRoute=async({request,url,locals})=>{
   const next=currentStatus&&meetingNextDecision(currentStatus,targetStatus);
   if(!next)throw new WorkflowError('请选择当前阶段允许的下一步。',422);
   if(decision.effectiveOn>=promotionBudgetStartsOn && promotionDecisionBudget(next,currentStatus) &&
-     (targetStatus!==expectedTargetStatus || testBudget!==undefined || scaleBudget!==undefined)){
+     (targetStatus!==expectedTargetStatus || testBudget!==undefined)){
    const {contentId}=await promotionBudgetIdentity(tx,decision.scheduleId);
-   await savePromotionDecisionBudget(tx,{contentId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget,scaleBudget},locals.user!,now);
+   await savePromotionDecisionBudget(tx,{contentId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget},locals.user!,now);
   }
   const [priorMetric]=await tx.select().from(metrics).where(and(eq(metrics.campaignId,decision.campaignId),eq(metrics.metricDate,day.toISOString().slice(0,10))));
   if(priorMetric)await tx.update(metrics).set({reviewDecision:next,updatedAt:new Date()}).where(eq(metrics.id,priorMetric.id));

@@ -101,6 +101,17 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     const {requiresBudgetEntry, ...priorRules} = stored.snapshot.rules;
     assert.equal(stored.snapshot.rules.promotionBudgets, undefined);
     assert.equal(requiresBudgetEntry, true);
+    const versionFourRows = stored.snapshot.rows.map(row => row.kind === 'budget' ? {
+      ...row, sources: [...row.sources, {id: 'budget:放量额度', label: '放量额度', value: 300}],
+    } : row);
+    await db.update(s.operationsPerformanceVersion).set({
+      snapshot: {...stored.snapshot, rows: versionFourRows, rules: {...stored.snapshot.rules, version: 4}},
+    }).where(versionOne);
+    const versionFour = await readPerformance(db, supervisor, '2027-01', operator.id, readNow, 1);
+    assert.equal(versionFour.rules.version, 4);
+    assert.deepEqual(versionFour.rows, versionFourRows);
+    assert.equal(versionFour.result!.total, 6950);
+
     const promotionBudgets = {pureTesting: 800, continuousTesting: 200, continuousTotal: 1000};
     await db.update(s.operationsPerformanceVersion).set({
       snapshot: {...stored.snapshot, rules: {...priorRules, promotionBudgets, version: 2}},
@@ -167,7 +178,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const testEntry = {...original, testPlanFen: 80000};
     const budgets = {...original, testPlanFen: 100000};
     const publicationEntry = {...original, totalCapFen: 100000};
-    const continuousEntry = {...publicationEntry, testPlanFen: 20000};
+    const continuousEntry = {...publicationEntry, testPlanFen: 20000, scaleCapFen: 20000};
     await db.insert(s.operationsPromotionBudget).values([
       {contentId: pure.post.id, ...pureEntry,
         history: [{at: date('2026-11-01T10:00:00').toISOString(), actorId: operator.id, reason: '',
@@ -205,7 +216,8 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
       spend(missingTest, '2026-11-04', '241.00'), spend(missingTest, '2026-12-05', '0.01'),
       spend(missingTotal, '2026-12-03', '50.00', 'scaling'),
       spend(continuousRecorded, '2026-12-03', '240.00'),
-      spend(continuousRecorded, '2027-01-02', '760.00', 'scaling'), spend(continuousRecorded, '2027-01-03', '0.01', 'scaling'),
+      spend(continuousRecorded, '2026-12-04', '500.00', 'scaling'),
+      spend(continuousRecorded, '2027-01-02', '260.00', 'scaling'), spend(continuousRecorded, '2027-01-03', '0.01', 'scaling'),
       spend(legacy, '2026-11-06', '1200.00'),
       spend(adjusted, '2026-12-12', '980.00'), spend(adjusted, '2027-01-04', '100.00'),
       spend(oldApproval, '2026-11-12', '1200.01'),
@@ -248,8 +260,9 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(source(budget(december, missingTest), '测试预算'), undefined);
     assert.equal(budget(december, missingTotal).status, 'pending');
     assert.match(budget(december, missingTotal).warning!, /尚未登记整帖预算/);
-    assert.equal(budget(december, continuousRecorded).status, 'ready', '已保存预算按实际业务日适用');
+    assert.equal(budget(december, continuousRecorded).status, 'ready', '实际业务日启用测试和整帖预算，历史单独放量额度不参与');
     assert.equal(source(budget(december, continuousRecorded), '测试预算'), 200);
+    assert.equal(source(budget(december, continuousRecorded), '放量额度'), undefined);
     assert.equal(budget(december, adjusted).status, 'pending', '增额前的当月消耗按当时额度核对');
     assert.match(budget(december, adjusted).warning!, /超过当日适用额度/);
     assert.equal(source(budget(december, adjusted), '测试预算'), 1000);

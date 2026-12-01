@@ -40,7 +40,7 @@
 .review-entry-head>[data-juguang-column]{display:none}
 #daily-table .review-entry-scroll:not(:has([data-juguang-pilot]))>.review-pilot-head{display:none}
 .review-entry-scroll:has([data-juguang-pilot])>.review-entry-head{display:none}
-#daily-table .review-pilot-grid{box-sizing:border-box;display:grid;grid-template-columns:72px 192px 80px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) minmax(96px,1.2fr) minmax(96px,1.2fr) minmax(152px,1.6fr) minmax(176px,1.7fr) 120px;column-gap:0;align-items:center;width:100%;min-width:1480px;padding-inline:0}
+#daily-table .review-pilot-grid{box-sizing:border-box;display:grid;grid-template-columns:72px 192px 80px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) minmax(96px,1.2fr) minmax(96px,1.2fr) minmax(152px,1.6fr) minmax(252px,1.7fr) 120px;column-gap:0;align-items:center;width:100%;min-width:1556px;padding-inline:0}
 .review-pilot-head{height:82px;grid-template-rows:80px;border-block:1px solid var(--console-line);background:#fafcfe;color:var(--console-muted);font:400 13px/20px var(--console-font)}
 .review-pilot-head>.review-pilot-date{grid-column:1}
 .review-pilot-head>.review-pilot-identity{grid-column:2}
@@ -86,6 +86,8 @@
 .review-pilot-grid .review-version-line{gap:5px}
 .review-pilot-grid>.review-day-state>strong{display:inline-flex;align-items:center;min-height:28px;box-sizing:border-box;padding:4px 9px;border-radius:6px;background:var(--day-soft);font-weight:500}
 .review-pilot-grid[data-actual-status=scaling]>.review-day-state>strong{background:#e9f5ed;color:#28684f}
+.review-pilot-grid[data-actual-status=test_pending]>.review-day-state{padding-inline:2px}
+.review-pilot-grid[data-actual-status=test_pending]>.review-day-state>strong{padding-inline:2px;font-size:12px}
 .review-pilot-grid[data-editing=false] [data-state-caption]{display:none}
 .review-metric-row.review-pilot-grid .juguang-inline{display:contents}
 .review-pilot-grid .juguang-inline>[data-juguang-field],.review-pilot-grid .juguang-inline>.juguang-rate{position:relative;display:block;min-width:0;z-index:1}
@@ -99,8 +101,7 @@
 #daily-table .review-pilot-grid .juguang-rate output{justify-content:center;background:none;padding:8px;border-radius:0;font-weight:500}
 #daily-table .review-pilot-grid [data-review-field^=actual] input{width:calc(100% - 24px);margin-inline:12px;text-align:center}
 #daily-table .review-pilot-grid [data-review-field^=actual] input:disabled{background:#eef2f6;border:1px solid #dfe5ed;color:var(--console-ink);cursor:default}
-#daily-table .review-pilot-grid .review-decision select{width:calc(100% - 16px);margin-inline:8px}
-.review-pilot-grid .review-decision>.promotion-budget-choice{margin-inline:8px}
+#daily-table .review-pilot-grid .review-decision{margin-inline:8px}
 #daily-table .review-pilot-grid .review-decision select:disabled{background:#f6f8fa;border-style:solid;border-color:#dfe5ed;color:#465563}
 .review-pilot-grid [data-restore-juguang]{position:absolute;right:8px;top:42px;z-index:2}
 .review-pilot-grid[data-editing=false] [data-restore-juguang]{visibility:hidden}

@@ -133,7 +133,7 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
     if (!residual && effectiveOn >= today) {
         await savePromotionDecisionBudget(transaction,{
             contentId:campaign.contentId,action:data.reviewDecision,currentStatus:actualStatus??undefined,
-            effectiveOn,testBudget:data.testBudget,scaleBudget:data.scaleBudget,
+            effectiveOn,testBudget:data.testBudget,
         },actor,now);
     }
     const audit = async (nextStatus: string) => { if (data.requestKey)

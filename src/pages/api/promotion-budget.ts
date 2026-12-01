@@ -11,7 +11,7 @@ import {workflowErrorResponse} from '../../db/workflow-api';
 
 export const prerender=false;
 const input=z.object({scheduleId:z.uuid(),revision:z.number().int().min(0),
-  testBudget:nullableBudgetAmountInput,scaleBudget:nullableBudgetAmountInput,totalBudget:nullableBudgetAmountInput,
+  testBudget:nullableBudgetAmountInput,totalBudget:nullableBudgetAmountInput,
   reason:z.string().trim().min(1,'请填写额度确认或调整原因。').max(500),
 });
 
@@ -29,7 +29,7 @@ export const POST:APIRoute=async ({request,url,locals})=>{
       if (data.totalBudget != null && identity.operationType!=='promotion_then_continuous')
         throw new WorkflowError('整帖总预算只适用于推广后持续复盘帖。',422);
       await savePromotionBudget(tx,identity.contentId,
-        {testPlanFen:data.testBudget,scaleCapFen:data.scaleBudget,totalCapFen:data.totalBudget},
+        {testPlanFen:data.testBudget,totalCapFen:data.totalBudget},
         locals.user!,{expectedRevision:data.revision,reason:data.reason});
       return readPromotionBudget(tx,identity.contentId);
     });

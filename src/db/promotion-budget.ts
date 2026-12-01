@@ -3,11 +3,13 @@ import type {OperationsUser} from '../auth/permissions';
 import {requireAdmin} from '../auth/permissions';
 import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
-import {calculatePromotionBudget,promotionDecisionBudget,promotionBudgetFields,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
+import {calculatePromotionBudget,promotionDecisionBudget,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
 import {WorkflowError,StaleWriteError,type Transaction} from './schedule-workflow';
 import {operationsContent,operationsContentSchedule,operationsContentVersion,operationsPromotionCampaign,operationsPromotionDailyMetric} from './schema';
 
 type Reader = Database | Transaction;
+const editableBudgetFields = ['testPlanFen', 'totalCapFen'] as const;
+type EditableBudgetAmounts = Pick<BudgetAmounts, typeof editableBudgetFields[number]>;
 
 export async function readPromotionBudgetRecords(db: Reader, contentIds: string[]) {
   const ids = [...new Set(contentIds)];
@@ -81,15 +83,15 @@ export function budgetHistory(row: typeof operationsPromotionBudget.$inferSelect
 }
 
 /** 与推广工作流的事务锁一起使用，批准后的额度变更保留完整旧值和原因。 */
-export async function savePromotionBudget(db: Transaction, contentId: string, amounts:Partial<BudgetAmounts>, actor:OperationsUser,
+export async function savePromotionBudget(db: Transaction, contentId: string, amounts:Partial<EditableBudgetAmounts>, actor:OperationsUser,
   options:{expectedRevision?:number; reason?:string; now?:Date; effectiveOn?:string} = {}) {
-  if (!promotionBudgetFields.some(field => amounts[field] !== undefined)) return;
+  if (!editableBudgetFields.some(field => amounts[field] !== undefined)) return;
   const [row] = await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
   if (options.expectedRevision !== undefined && options.expectedRevision !== (row?.revision ?? 0))
     throw new StaleWriteError('预算已被更新，请重新打开并核对最新金额。');
 
   const previous = promotionBudgetOverrides(budgetHistory(row));
-  const changes = promotionBudgetFields.filter(field => amounts[field] !== undefined && amounts[field] !== previous[field]);
+  const changes = editableBudgetFields.filter(field => amounts[field] !== undefined && amounts[field] !== previous[field]);
   if (!changes.length) return;
   const reason = options.reason?.trim() || '';
   const adjusts = changes.some(field => previous[field] !== null);
@@ -114,14 +116,14 @@ export async function assertPromotionBudgetCanStart(db:Reader, contentId:string,
   const budget = await readPromotionBudget(db,contentId);
   if (requireTestPlan && stage === 'testing' && budget.testPlanFen === null)
     throw new WorkflowError('请先在推广安排中填写实际测试预算。',422);
-  const remaining = stage === 'testing' ? budget.testRemainingFen : budget.scaleRemainingFen;
+  const remaining = stage === 'testing' ? budget.testRemainingFen : budget.totalRemainingFen;
   if (remaining !== null && remaining <= 0)
     throw new WorkflowError('已达到投放预算上限，请先在聚光停投。继续投放前请由管理员确认新的额度。',422);
 }
 
 export async function assertPromotionDecisionBudget(db:Reader, scheduleId:string, action:string, effectiveOn:string, currentStatus?:string) {
   const decision = promotionDecisionBudget(action,currentStatus);
-  if (effectiveOn < promotionBudgetStartsOn || !decision?.canSetBudget) return;
+  if (effectiveOn < promotionBudgetStartsOn || !decision?.startsStage) return;
   const {contentId} = await promotionBudgetIdentity(db,scheduleId);
   await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan);
 }
@@ -129,12 +131,12 @@ export async function assertPromotionDecisionBudget(db:Reader, scheduleId:string
 /** 新登记的预算随次日安排一起保存，继续执行已开始的阶段只检查余额。 */
 export async function savePromotionDecisionBudget(db:Transaction, input:{
   contentId:string; action:string; currentStatus?:string; effectiveOn:string;
-  testBudget?:number; scaleBudget?:number;
+  testBudget?:number;
 }, actor:OperationsUser, now:Date) {
-  const {contentId,action,currentStatus,effectiveOn,testBudget,scaleBudget} = input;
+  const {contentId,action,currentStatus,effectiveOn,testBudget} = input;
   const decision = promotionDecisionBudget(action,currentStatus);
   if (effectiveOn < promotionBudgetStartsOn || !decision) return;
-  if (decision.canSetBudget)
-    await savePromotionBudget(db,contentId,decision.stage==='testing'?{testPlanFen:testBudget}:{scaleCapFen:scaleBudget},actor,{now,effectiveOn});
+  if (decision.startsStage && decision.stage === 'testing')
+    await savePromotionBudget(db,contentId,{testPlanFen:testBudget},actor,{now,effectiveOn});
   await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan);
 }

@@ -11,13 +11,13 @@ export const nullableBudgetAmountInput = z.preprocess(value => value === '' ? nu
 
 export function promotionDecisionBudget(action: string | undefined, currentStatus?: string) {
   if (action === 'start_testing' || action === 'restart_testing' || action === 'test_continue' && currentStatus === 'test_paused')
-    return {stage:'testing', canSetBudget:true, requireTestPlan:true} as const;
+    return {stage:'testing', startsStage:true, requireTestPlan:true} as const;
   if (action === 'start_scaling' || action === 'scaling_continue' && currentStatus === 'scaling_paused')
-    return {stage:'scaling', canSetBudget:true, requireTestPlan:false} as const;
+    return {stage:'scaling', startsStage:true, requireTestPlan:false} as const;
   if (action === 'test_continue' && currentStatus === 'testing')
-    return {stage:'testing', canSetBudget:false, requireTestPlan:false} as const;
+    return {stage:'testing', startsStage:false, requireTestPlan:false} as const;
   if (action === 'scaling_continue' && currentStatus === 'scaling')
-    return {stage:'scaling', canSetBudget:false, requireTestPlan:false} as const;
+    return {stage:'scaling', startsStage:false, requireTestPlan:false} as const;
   return null;
 }
 
@@ -52,15 +52,15 @@ export function resolvePromotionBudget(operationType: OperationType | null | und
 const least = (first: number | null, second: number | null) =>
   first === null ? second : second === null ? first : Math.min(first, second);
 
-export function calculatePromotionBudget(amounts: BudgetAmounts, spend: PromotionSpend) {
-  const totalRemainingFen = amounts.totalCapFen === null ? null : amounts.totalCapFen - spend.totalSpentFen;
-  const testCapFen = amounts.testPlanFen === null ? null : Math.floor(amounts.testPlanFen * 120 / 100);
+export function calculatePromotionBudget({testPlanFen,totalCapFen}: BudgetAmounts, spend: PromotionSpend) {
+  const totalRemainingFen = totalCapFen === null ? null : totalCapFen - spend.totalSpentFen;
+  const testCapFen = testPlanFen === null ? null : Math.floor(testPlanFen * 120 / 100);
   return {
-    ...amounts,
+    testPlanFen,
+    totalCapFen,
     ...spend,
     testCapFen,
     testRemainingFen: least(testCapFen === null ? null : testCapFen - spend.testSpentFen, totalRemainingFen),
-    scaleRemainingFen: least(amounts.scaleCapFen === null ? null : amounts.scaleCapFen - spend.scaleSpentFen, totalRemainingFen),
     totalRemainingFen,
   };
 }

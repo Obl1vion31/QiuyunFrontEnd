@@ -30,41 +30,28 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const firstEditableDay=dayState?previousDateKey(today):today;
   const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn&&
     (!(metricDate||correction)||effectiveOn>=firstEditableDay)&&(!dayState||effectiveOn>=promotionBudgetStartsOn);
-  const status=currentStatus??(!meeting&&decision==='scaling_continue'?'scaling_paused':undefined);
-  const transition=active?promotionDecisionBudget(decision,status):null;
-  const testing=transition?.stage==='testing'&&transition.canSetBudget;
-  const scaling=transition?.stage==='scaling'&&transition.canSetBudget;
-  const {testPlan,scaleCap,totalCap,totalRemainder}=panel.dataset;
+  const transition=active?promotionDecisionBudget(decision,currentStatus):null;
+  const testing=transition?.stage==='testing'&&transition.startsStage;
+  const {testPlan,totalCap}=panel.dataset;
   const showTesting=testing&&!testPlan&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
-  const showScaling=scaling&&!scaleCap;
   const testInput=panel.querySelector<HTMLInputElement>('input[name=testBudget]')!;
-  const scaleInput=panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!;
   testInput.disabled=!showTesting||locked||testInput.hasAttribute('data-lock-disabled');
   testInput.required=showTesting;
-  scaleInput.disabled=!showScaling||locked||scaleInput.hasAttribute('data-lock-disabled');
   panel.querySelector<HTMLElement>('[data-budget-testing]')!.hidden=!showTesting;
-  panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
   const savedTest=panel.querySelector<HTMLElement>('[data-budget-saved-test]')!;
   savedTest.hidden=!(testing&&testPlan);
   savedTest.querySelector('[data-budget-saved-test-value]')!.textContent=savedTest.hidden?'':'测试预算 '+showMoney(Number(testPlan));
-  const details=testing?[['整帖预算',totalCap]]:scaling?[['放量预算',scaleCap],['整帖余额',totalRemainder]]:[];
-  const facts=details.filter(([,amount])=>amount).map(([label,amount])=>{
-    const item=document.createElement('span');
-    item.textContent=label+' '+showMoney(Number(amount));
-    return item;
-  });
+  const total=testing&&totalCap?'整帖预算 '+showMoney(Number(totalCap)):'';
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  current.hidden=savedTest.hidden&&!facts.length;
-  current.querySelector('[data-budget-current-facts]')!.replaceChildren(...facts);
-  panel.hidden=!showTesting&&!showScaling&&current.hidden;
+  current.hidden=savedTest.hidden&&!total;
+  current.querySelector('[data-budget-current-facts]')!.textContent=total;
+  panel.hidden=!showTesting&&current.hidden;
 }
 
 export function promotionBudgetSubmission(form:HTMLFormElement, values:Record<string,string>) {
   const result={...values};
-  for (const name of ['testBudget','scaleBudget']) {
-    const input=form.elements.namedItem(name) as HTMLInputElement|null;
-    if (!input||input.disabled) delete result[name];
-  }
+  const input=form.elements.namedItem('testBudget') as HTMLInputElement|null;
+  if (!input||input.disabled) delete result.testBudget;
   return result;
 }
 
@@ -95,7 +82,7 @@ export function syncPromotionBudgetData(form:HTMLFormElement, source:ParentNode)
   const current=budgetChoice(form),fresh=budgetChoice(source);
   if (!current||!fresh) return false;
   let changed=false;
-  for (const key of ['testPlan','scaleCap','totalCap','totalRemainder']) {
+  for (const key of ['testPlan','totalCap']) {
     if (current.dataset[key]===fresh.dataset[key]) continue;
     current.dataset[key]=fresh.dataset[key]??'';
     changed=true;
@@ -133,17 +120,15 @@ function initializeBudgetEditors() {
           node.textContent=value===null?node.dataset.budgetEmpty??'—':showMoney(value);
           node.toggleAttribute('data-budget-exceeded',value!==null&&value<0);
         });
-        panel.querySelector<HTMLElement>('[data-budget-limit]')!.hidden=![budget.testRemainingFen,budget.scaleRemainingFen,budget.totalRemainingFen].some(value=>value!==null&&value<=0);
-        for (const [name,key] of [['testBudget','testPlanFen'],['scaleBudget','scaleCapFen'],['totalBudget','totalCapFen']] as const) {
+        panel.querySelector<HTMLElement>('[data-budget-limit]')!.hidden=![budget.testRemainingFen,budget.totalRemainingFen].some(value=>value!==null&&value<=0);
+        for (const [name,key] of [['testBudget','testPlanFen'],['totalBudget','totalCapFen']] as const) {
           const control=form.elements.namedItem(name) as HTMLInputElement|null;
           if (control) control.value=budget[key]===null?'':(budget[key]/100).toFixed(2);
         }
         const scope=panel.closest('[data-timeline-row]');
         scope?.querySelectorAll<HTMLElement>('[data-promotion-budget-choice]').forEach(choice=>{
           choice.dataset.testPlan=String(budget.testPlanFen??'');
-          choice.dataset.scaleCap=String(budget.scaleCapFen??'');
           choice.dataset.totalCap=String(budget.totalCapFen??'');
-          choice.dataset.totalRemainder=String(budget.totalRemainingFen??'');
           const owningForm=choice.closest('form');
           if (owningForm) syncPromotionBudgetChoice(owningForm);
         });

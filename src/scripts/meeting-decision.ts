@@ -24,7 +24,7 @@ function syncBudgetContext(form:HTMLFormElement,trigger:HTMLButtonElement) {
 }
 function position(draft:ArrangementDraft){
  const trigger=findTrigger(draft);if(!trigger)return;draft.trigger=trigger;
- const rect=trigger.getBoundingClientRect(),width=Math.min(340,innerWidth-24),height=draft.form.getBoundingClientRect().height;
+ const rect=trigger.getBoundingClientRect(),{width,height}=draft.form.getBoundingClientRect();
  draft.form.style.left=`${Math.max(12,Math.min(rect.right-width,innerWidth-width-12))}px`;
  const below=rect.bottom+8;
  draft.form.style.top=`${Math.max(12,Math.min(below+height<=innerHeight-12?below:rect.top-height-8,innerHeight-height-12))}px`;
@@ -72,11 +72,11 @@ async function open(trigger:HTMLButtonElement){
   if(active&&active.id===trigger.dataset.decisionId){active.trigger.setAttribute('aria-expanded','false');active.trigger=trigger;position(active);active.form.querySelector<HTMLElement>('select:not(:disabled),[data-meeting-close]')?.focus({preventScroll:true});return;}
   if(!await dismissMeetingDecision(false)||!await preparePromotionEditor('meeting'))return;
   const form=document.createElement('form');form.className='business-form review-state-bubble review-arrangement-bubble';form.dataset.meetingChangeForm=trigger.dataset.decisionId;form.dataset.collaborationResource=`schedule:${trigger.dataset.schedule}`;form.dataset.collaborationLabel=trigger.closest<HTMLElement>('[data-collaboration-resource]')?.dataset.collaborationLabel??'次日安排';form.setAttribute('role','dialog');form.setAttribute('aria-label','修改次日安排');
-  form.innerHTML='<header><strong>修改次日安排</strong><button type="button" class="review-state-close" data-meeting-close aria-label="关闭安排修改">×</button></header><div class="review-bubble-body"><div class="review-state-before"><span>原安排</span><strong data-original-arrangement></strong></div><div class="review-state-before"><span>生效日期</span><time data-arrangement-date></time></div><label>新安排<select name="targetStatus" data-meeting-target aria-label="新安排"><option value="">请选择新安排</option></select></label><label>修改理由<textarea name="reason" data-meeting-reason aria-label="修改理由" rows="2" maxlength="500"></textarea></label><output role="status" data-state-message></output><button type="button" class="business-action-secondary" data-meeting-refresh hidden>重新读取</button></div><footer><button type="button" class="business-action-secondary" data-meeting-close>取消</button><button type="button" class="business-action-secondary" data-meeting-again hidden>再次修改</button><button type="submit" class="business-action-primary" data-save-meeting-change>保存修改</button></footer>';
+  form.innerHTML='<header><strong>修改次日安排</strong><button type="button" class="review-state-close" data-meeting-close aria-label="关闭安排修改">×</button></header><div class="review-bubble-body"><div class="review-state-before"><span>原安排</span><strong data-original-arrangement></strong></div><div class="review-state-before"><span>生效日期</span><time data-arrangement-date></time></div><div class="promotion-budget-pair"><label>新安排<select name="targetStatus" data-meeting-target aria-label="新安排"><option value="">请选择新安排</option></select></label></div><label>修改理由<textarea name="reason" data-meeting-reason aria-label="修改理由" rows="2" maxlength="500"></textarea></label><output role="status" data-state-message></output><button type="button" class="business-action-secondary" data-meeting-refresh hidden>重新读取</button></div><footer><button type="button" class="business-action-secondary" data-meeting-close>取消</button><button type="button" class="business-action-secondary" data-meeting-again hidden>再次修改</button><button type="submit" class="business-action-primary" data-save-meeting-change>保存修改</button></footer>';
   const select=form.querySelector<HTMLSelectElement>('select')!,reason=form.querySelector<HTMLTextAreaElement>('textarea')!,out=form.querySelector<HTMLOutputElement>('output')!,retry=form.querySelector<HTMLButtonElement>('[data-meeting-refresh]')!;
   const owner=trigger.closest<HTMLFormElement>('form');
   const choice=owner&&clonePromotionBudgetChoice(owner);
-  if(choice)reason.closest('label')!.before(choice);
+  if(choice)select.closest('label')!.parentElement!.append(choice);
   syncBudgetContext(form,trigger);
   for(const option of JSON.parse(trigger.dataset.meetingOptions!) as Array<{value:string;label:string}>)select.add(new Option(option.label,option.value));
   form.querySelector('[data-original-arrangement]')!.textContent=trigger.parentElement!.querySelector('[data-meeting-result]')!.textContent;
@@ -94,10 +94,10 @@ async function open(trigger:HTMLButtonElement){
    if(!reason.value.trim()){out.textContent='请填写修改理由。';reason.focus({preventScroll:true});position(draft);return;}
    if(!select.value){out.textContent='请选择新安排。';select.focus({preventScroll:true});position(draft);return;}
    const amounts=new FormData(form);
-   const testBudget=amounts.get('testBudget')??undefined,scaleBudget=amounts.get('scaleBudget')??undefined;
+   const testBudget=amounts.get('testBudget')??undefined;
    draft.busy=true;sync(draft);out.textContent='正在保存…';
    try{
-    const response=await fetch('/api/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,expectedTargetStatus:draft.expected,expectedVersionNumber:draft.version,targetStatus:draft.target,reason:draft.reason.trim(),testBudget,scaleBudget,requestKey:draft.requestKey})});
+    const response=await fetch('/api/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,expectedTargetStatus:draft.expected,expectedVersionNumber:draft.version,targetStatus:draft.target,reason:draft.reason.trim(),testBudget,requestKey:draft.requestKey})});
     let result:{message?:string};try{result=await response.json();}catch{throw new Error(saveResultUnknownMessage);}
     if(!response.ok)throw new Error(result.message??'保存失败，输入已保留。');
     draft.saved=true;sync(draft);out.textContent='安排已修改';form.querySelector('footer [data-meeting-close]')!.textContent='关闭';

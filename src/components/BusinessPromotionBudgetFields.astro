@@ -6,8 +6,7 @@ const testBudgetId='test-budget-'+crypto.randomUUID();
 const testHelpId=testBudgetId+'-help';
 ---
 <div class="promotion-budget-choice" data-promotion-budget-choice hidden
-  data-test-plan={budget.testPlanFen ?? ''} data-scale-cap={budget.scaleCapFen ?? ''}
-  data-total-cap={budget.totalCapFen ?? ''} data-total-remainder={budget.totalRemainingFen ?? ''}>
+  data-test-plan={budget.testPlanFen ?? ''} data-total-cap={budget.totalCapFen ?? ''}>
   <div data-budget-testing hidden>
     <div class="promotion-budget-label">
       <label for={testBudgetId}>测试预算（元）<b class="promotion-budget-required" aria-hidden="true">*</b></label>
@@ -15,22 +14,26 @@ const testHelpId=testBudgetId+'-help';
     </div>
     <input id={testBudgetId} type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby={testHelpId} disabled/>
   </div>
-  <label data-budget-scaling hidden>放量预算（元，可选）
-    <input type="number" name="scaleBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" disabled/>
-  </label>
   <small data-budget-current hidden>
     <span class="promotion-budget-label" data-budget-saved-test hidden><span data-budget-saved-test-value></span><BusinessPromotionBudgetHelp/></span>
     <span data-budget-current-facts></span>
   </small>
 </div>
 <style is:global>
-  .promotion-budget-choice{grid-column:1/-1;flex:1 0 100%;min-width:0}
-  .promotion-budget-choice label,.promotion-budget-choice [data-budget-testing]{display:grid;gap:4px;min-width:0}
-  .promotion-budget-choice .promotion-budget-label label{display:inline}
+  .promotion-budget-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-width:0}
+  .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(108px,.78fr)}
+  .business-form.business-form .promotion-budget-pair>label,.business-form .promotion-budget-choice [data-budget-testing]{display:grid;gap:4px;min-width:0}
+  .business-form.business-form .promotion-budget-pair>label,.business-form .promotion-budget-choice .promotion-budget-label label{color:var(--console-ink);font:500 12px/18px var(--console-font)}
+  .business-form .promotion-budget-choice .promotion-budget-label label{display:inline}
+  .promotion-budget-choice{min-width:0}
+  .promotion-budget-choice .promotion-budget-label{gap:2px;min-height:18px;white-space:nowrap}
+  .promotion-budget-choice .business-field-help .business-reference-trigger{width:18px;height:18px;padding:1px}
+  .promotion-budget-choice input[name=testBudget]{font-variant-numeric:tabular-nums;appearance:textfield}
+  .promotion-budget-choice input[name=testBudget]::-webkit-inner-spin-button,.promotion-budget-choice input[name=testBudget]::-webkit-outer-spin-button{appearance:none;margin:0}
   .promotion-budget-choice small{color:var(--console-muted);font-size:var(--console-caption)}
-  .promotion-budget-required{margin-inline-start:4px;color:var(--console-danger,#9c453c)}
-  .promotion-budget-choice :is([data-budget-current],[data-budget-current-facts]){display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
-  .promotion-budget-choice [data-budget-current]{margin-block-start:3px}
-  .promotion-budget-choice :is([data-budget-saved-test-value],[data-budget-current-facts] span){white-space:nowrap;font-variant-numeric:tabular-nums}
+  .promotion-budget-required{margin-inline-start:2px;color:var(--console-danger,#9c453c)}
+  .promotion-budget-choice :is([data-budget-current],[data-budget-current-facts]){display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+  .promotion-budget-choice [data-budget-current]{margin-block-start:2px}
+  .promotion-budget-choice :is([data-budget-saved-test-value],[data-budget-current-facts]){white-space:normal;font-variant-numeric:tabular-nums}
   .promotion-budget-choice [hidden],.promotion-budget-choice[hidden]{display:none!important}
 </style>

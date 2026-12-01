@@ -216,7 +216,7 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 4 版/);
+  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 5 版/);
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));
@@ -368,7 +368,9 @@ try {
       await arrangements.locator(':scope > summary').click();
     }
     const row = employeePage.locator('[data-initial-row][data-timeline-row="' + id + '"]');
-    await row.locator('[data-initial-toggle]').click();
+    const toggle = row.locator('[data-initial-toggle]');
+    assert.match(await toggle.innerText(),/尚未开始/);
+    await toggle.click();
     const panel = row.locator('[data-initial-panel]');
     await panel.getByLabel('当日安排', {exact: true}).selectOption(action);
     return panel;
@@ -390,6 +392,26 @@ try {
     assert.equal(await testBudget.inputValue(), '');
     assert.equal(await testBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
     await testBudget.fill(input);
+    const checkPopupLayout = async () => {
+      const popupBox = await panel.boundingBox();
+      const decisionBox = await panel.getByLabel('当日安排', {exact:true}).boundingBox();
+      const budgetBox = await testBudget.boundingBox();
+      assert.ok(popupBox && decisionBox && budgetBox);
+      assert.ok(popupBox.width <= 324 && popupBox.x >= 0 && popupBox.x + popupBox.width <= employeePage.viewportSize()!.width + 1);
+      assert.ok(decisionBox.x + decisionBox.width + 3 <= budgetBox.x);
+      assert.ok(Math.abs((decisionBox.y+decisionBox.height/2)-(budgetBox.y+budgetBox.height/2)) <= 2,
+        '测试预算与当日安排中线对齐 '+JSON.stringify({popupBox,decisionBox,budgetBox}));
+    };
+    await captureEmployeeForm(panel,image);
+    await checkPopupLayout();
+    if(post === promotion){
+      await employeePage.setViewportSize({width:390,height:844});
+      await settleBusinessUI(employeePage);
+      await checkPopupLayout();
+      await captureEmployeeForm(panel,'02b-employee-pure-test-390');
+      await employeePage.setViewportSize({width:1440,height:920});
+      await settleBusinessUI(employeePage);
+    }
     assert.doesNotMatch(await panel.innerText(), /参考金额|测试上限.*¥/);
     const help = panel.getByRole('button', {name: '测试预算上限说明', exact: true});
     await help.focus();
@@ -406,11 +428,9 @@ try {
   }
 
   const scalePanel = await openArrangement(directScale.schedule.id, 'start_scaling');
-  const scaleBudget = scalePanel.locator('[name=scaleBudget]');
-  await scaleBudget.waitFor();
-  assert.equal(await scaleBudget.inputValue(), '');
-  assert.equal(await scaleBudget.evaluate((element: HTMLInputElement) => element.required), false);
-  await captureEmployeeForm(scalePanel, '04-employee-optional-scale');
+  assert.equal(await scalePanel.locator('[name=scaleBudget]').count(),0);
+  assert.equal(await scalePanel.locator('[name=testBudget]').isVisible(),false);
+  await captureEmployeeForm(scalePanel, '04-employee-scale-without-budget');
   await saveArrangement(scalePanel);
   assert.equal(await storedAmounts(directScale.content.id), undefined);
   assert.deepEqual(errors, []);

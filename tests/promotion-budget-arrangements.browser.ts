@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {eq} from 'drizzle-orm';
+import {and, eq} from 'drizzle-orm';
 import * as schema from '../src/db/schema';
 import {changePromotionTimeline, timelineSchema} from '../src/db/promotion-timeline';
 import {admin, employee} from './auth.fixture';
@@ -18,7 +18,7 @@ const fixture = await startPostgresFixture({clockFile, entry:process.env.PERFORM
 const {db,baseURL} = fixture;
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE!);
 const browser = await chromium.launch({headless:true, executablePath:process.env.PERFORMANCE_CHROMIUM});
-const worker = await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',locale:'zh-CN',timezoneId:'Asia/Shanghai'});
+const worker = await browser.newContext({viewport:{width:1920,height:1000},reducedMotion:'reduce',locale:'zh-CN',timezoneId:'Asia/Shanghai'});
 const page = await worker.newPage();
 page.setDefaultTimeout(14000);
 const errors: string[] = [];
@@ -43,8 +43,8 @@ async function post(title: string, publishedOn = yesterday) {
   }).returning();
   return {content,schedule};
 }
-async function saveFixtureBudget(item: Case, plan: number) {
-  const amount = {...empty,testPlanFen:plan};
+async function saveFixtureBudget(item: Case, plan: number, scaleCapFen:number|null=null) {
+  const amount = {...empty,testPlanFen:plan,scaleCapFen};
   await db.insert(schema.operationsPromotionBudget).values({
     contentId:item.content.id,...amount,revision:1,updatedAt:time(before),
     history:[{actorId:'fixture',at:time(before).toISOString(),effectiveOn:before,reason:'',before:empty,after:amount}],
@@ -74,8 +74,8 @@ async function dailyCase(title: string, state: State, withBudget = false, saved 
   }
   if (saved) await db.insert(schema.operationsPromotionDailyMetric).values({
     campaignId:campaign.id,metricDate:yesterday,stageTypeSnapshot:stage,actualStatusSnapshot:state,sourceStageStartedOn:startedOn,
-    dailyStatus:'active',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
-    reviewDecision:stage==='testing'?'test_continue':'scaling_continue',
+    dailyStatus:inactive?'waiting_action':'active',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+    reviewDecision:inactive?'wait_continue':stage==='testing'?'test_continue':'scaling_continue',
   });
   if (withBudget) await saveFixtureBudget(item, 74_000);
   return {...item,campaign};
@@ -85,7 +85,8 @@ async function budget(item:Case) {
 }
 const widget = (form:any) => form.locator('[data-promotion-budget-choice]');
 const testing = (form:any) => widget(form).locator('[name=testBudget]');
-const scaling = (form:any) => widget(form).locator('[name=scaleBudget]');
+const decision = (form:any) => form.locator('select:is([name=action],[name=nextDecision],[name=reviewDecision],[name=targetStatus]):visible');
+const geometry: Array<{caseName:string;select:any;budget:any}> = [];
 const normalForm = (item: Case) => page.locator('form[data-metric-form][data-schedule-id="'+item.schedule.id+'"]');
 const initialRow = (item: Case) => page.locator('[data-initial-row][data-timeline-row="'+item.schedule.id+'"]');
 const savedForm = (item: Case) => page.locator('form[data-saved-review][data-schedule-id="'+item.schedule.id+'"]');
@@ -112,29 +113,68 @@ async function screenshot(target:any, filename:string, related?:any) {
   await page.screenshot({path:resolve(folder,filename+'.png'),clip:{x,y,width:right-x,height:bottom-y},animations:'disabled'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }
-async function checkTest(form:any, amount:string) {
+async function checkAligned(form:any, field:any, caseName:string) {
+  const select = await decision(form).boundingBox();
+  const budget = await field.boundingBox();
+  assert.ok(select && budget, caseName + ' 安排和预算须同时可见');
+  assert.ok(budget.x >= select.x + select.width+3, caseName + ' 预算在安排右侧');
+  assert.ok(Math.abs((select.y+select.height/2)-(budget.y+budget.height/2)) <= 2, caseName + ' 安排与预算中线对齐');
+  assert.ok(budget.x+budget.width-select.x <= 306, caseName + ' 安排与预算保持紧凑');
+  assert.ok(select.width>=104 && budget.width>=64, caseName + ' 控件保留可填宽度');
+  if(await form.evaluate((node:HTMLElement)=>node.matches('[data-metric-form],[data-saved-review],.review-initial-next'))){
+    const inDecisionCell=await field.evaluate((node:HTMLElement)=>!!node.closest('.review-decision')
+      ?.querySelector('select:is([name=nextDecision],[name=reviewDecision])'));
+    assert.equal(inDecisionCell,true,caseName+' 预算仍属于原安排列');
+  }
+  geometry.push({caseName,select,budget});
+}
+async function checkTest(form:any, amount:string, caseName:string) {
   const field=testing(form);
   await field.waitFor({state:'visible'});
   assert.equal(await field.inputValue(),'');
   assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
   await field.fill(amount);
+  await checkAligned(form,field,caseName);
   assert.doesNotMatch(await widget(form).innerText(),/参考金额|测试上限\s*¥/);
-}
-async function checkScale(form:any) {
-  const field=scaling(form);
-  await field.waitFor({state:'visible'});
-  assert.equal(await field.inputValue(),'');
-  assert.equal(await field.evaluate((input:HTMLInputElement)=>input.required),false);
 }
 async function checkNoEntry(form: any) {
   assert.equal(await testing(form).isVisible(),false);
-  assert.equal(await scaling(form).isVisible(),false);
+  assert.equal(await form.locator('[name=scaleBudget]').count(),0);
+  assert.doesNotMatch(await form.innerText(),/放量预算/);
 }
-async function fillDaily(form:any) {
+async function fillDaily(form:any, values:Record<string,string>={}) {
   for(const name of ['spend','impressionCount','clickCount','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount']){
     const field=form.locator('input[name='+name+']');
-    if(await field.isVisible() && await field.isEnabled()) await field.fill('0');
+    if(await field.isVisible() && await field.isEnabled()) await field.fill(values[name]??'0');
   }
+}
+async function checkMeetingHelp() {
+  const trigger=page.getByRole('button',{name:'例会决定说明',exact:true}).first();
+  const parent=trigger.locator('..');
+  const tip=parent.locator('[data-popover-panel]');
+  assert.doesNotMatch(await parent.innerText(),/例会决定/);
+  assert.equal(await tip.isVisible(),false);
+  await trigger.hover();
+  await tip.waitFor({state:'visible'});
+  assert.match(await tip.innerText(),/例会决定/);
+  const link=tip.getByRole('link',{name:'查看例会',exact:true});
+  assert.equal(await link.getAttribute('href'),'/business/meeting-review');
+  await screenshot(trigger,'16-meeting-decision-help',tip);
+  await page.mouse.move(8,8);
+  await tip.waitFor({state:'hidden'});
+  await trigger.focus();
+  await tip.waitFor({state:'visible'});
+  await page.keyboard.press('Escape');
+  await tip.waitFor({state:'hidden'});
+  await trigger.click();
+  await tip.waitFor({state:'visible'});
+  const meetingPageRequest=worker.waitForEvent('page');
+  await link.click();
+  const meetingPage=await meetingPageRequest;
+  await meetingPage.waitForURL(/\/business\/meeting-review/);
+  await meetingPage.close();
+  await page.keyboard.press('Escape');
+  await tip.waitFor({state:'hidden'});
 }
 async function save(form:any, target:string, codes:number[]= [200]) {
   const response=page.waitForResponse((r:any)=>r.url().endsWith(target)&&['POST','PATCH'].includes(r.request().method()));
@@ -142,6 +182,24 @@ async function save(form:any, target:string, codes:number[]= [200]) {
   const received=await response;
   assert.ok(codes.includes(received.status()),await received.text());
   return received;
+}
+async function saveCorrection(form:any,campaignId:string,reasonText:string) {
+  const [record]=await db.select({id:schema.operationsPromotionDailyMetric.id}).from(schema.operationsPromotionDailyMetric)
+    .where(and(eq(schema.operationsPromotionDailyMetric.campaignId,campaignId),eq(schema.operationsPromotionDailyMetric.metricDate,yesterday)));
+  const request=(r:any)=>r.url().endsWith('/api/promotion-daily/'+record.id)&&r.request().method()==='PATCH';
+  await form.locator('[data-save-saved]').click();
+  const reason=page.locator('[data-saved-reason]:visible');
+  await reason.locator('[name=reason]').fill(reasonText);
+  const first=page.waitForResponse(request);
+  await reason.locator('[type=submit]').click();
+  let response=await first;
+  if((await response.json()).contextRequired){
+    const confirmed=page.waitForResponse(request);
+    await respondToBusinessConfirm(page,true);
+    response=await confirmed;
+  }
+  assert.equal(response.status(),200,await response.text());
+  await form.locator('[data-continue-review]').waitFor({state:'visible'});
 }
 
 try {
@@ -157,7 +215,8 @@ try {
   await initial.locator('[name=nextDecision]').selectOption('wait_continue');
   await checkNoEntry(initial);
   await initial.locator('[name=nextDecision]').selectOption('start_testing');
-  await checkTest(initial,'725');
+  await checkTest(initial,'725','首次待定后次日开始测试');
+  await screenshot(initialRow(waitTest),'05a-initial-next-testing-row');
   const help=initial.getByRole('button',{name:'测试预算上限说明',exact:true});
   await initial.locator('[type=submit]').scrollIntoViewIfNeeded();
   await help.hover();
@@ -165,12 +224,14 @@ try {
   await tooltip.waitFor({state:'visible'});
   assert.match(await tooltip.innerText(),/20%/);
   await screenshot(initial.locator('.review-budget-decision'),'05-initial-next-testing',tooltip);
+  await page.mouse.move(8,8);
+  await tooltip.waitFor({state:'hidden'});
   await save(initial,'/api/promotion-timeline');
   assert.equal((await budget(waitTest)).testPlanFen,72_500);
   assert.equal((await budget(waitTest)).history[0].effectiveOn,today);
   const initialScale=initialRow(waitScale).locator('form.review-initial-next');
   await initialScale.locator('[name=nextDecision]').selectOption('start_scaling');
-  await checkScale(initialScale);
+  await checkNoEntry(initialScale);
   await initialScale.locator('[type=submit]').scrollIntoViewIfNeeded();
   await screenshot(initialScale.locator('.review-budget-decision'),'06-initial-next-scaling',initialScale.locator('[type=submit]'));
   await save(initialScale,'/api/promotion-timeline');
@@ -179,35 +240,36 @@ try {
   const retry=await dailyCase('示例 · 测试结束待定后重测','test_pending');
   const resume=await dailyCase('示例 · 暂停后恢复测试','test_paused');
   const active=await dailyCase('示例 · 测试转放量','testing',true);
-  const saved=await dailyCase('示例 · 更正已保存次日安排','testing',true,true);
+  const saved=await dailyCase('示例 · 更正已保存次日安排','testing',false,true);
+  await saveFixtureBudget(saved,74_000,38_000);
+  const savedRetest=await dailyCase('示例 · 更正已保存次日为重测','test_pending',false,true);
   const scaleResume=await dailyCase('示例 · 放量暂停后恢复','scaling_paused');
   await openWorkspace();
 
+  await checkMeetingHelp();
   const retryForm=normalForm(retry);
+  const retryHeight=(await retryForm.boundingBox())!.height;
   await fillDaily(retryForm);
   await retryForm.locator('[name=reviewDecision]').selectOption('restart_testing');
-  await checkTest(retryForm,'610');
+  await checkTest(retryForm,'610','复盘次日重新开始测试');
+  assert.equal((await retryForm.boundingBox())!.height,retryHeight);
   await screenshot(retryForm.locator('.review-decision'),'07-daily-next-retest');
-  await save(retryForm,'/api/promotion-daily',[201]);
-  assert.equal((await budget(retry)).testPlanFen,61_000);
-  assert.equal((await budget(retry)).history[0].effectiveOn,today);
 
   const resumed=normalForm(resume);
   await fillDaily(resumed);
   await resumed.locator('[name=reviewDecision]').selectOption('test_continue');
-  await checkTest(resumed,'780');
+  await checkTest(resumed,'780','复盘次日恢复测试');
   await screenshot(resumed.locator('.review-decision'),'08-daily-next-resume-test');
 
   const scales=normalForm(active);
-  await fillDaily(scales);
+  await fillDaily(scales,{spend:'428.5',platformOpenCount:'22',actualOpenCount:'16',platformLeadCount:'9',actualLeadCount:'6'});
   for(const action of ['test_continue','test_pause','test_pending','test_discarded']) {
     await scales.locator('[name=reviewDecision]').selectOption(action);
     await checkNoEntry(scales);
     if(action==='test_continue') await screenshot(scales.locator('.review-decision'),'09-daily-next-continue');
   }
   await scales.locator('[name=reviewDecision]').selectOption('start_scaling');
-  await checkScale(scales);
-  await scaling(scales).fill('460');
+  await checkNoEntry(scales);
   await screenshot(scales.locator('.review-decision'),'10-daily-next-scaling');
 
   const resumable=normalForm(scaleResume);
@@ -216,34 +278,65 @@ try {
     await checkNoEntry(resumable);
   }
   await resumable.locator('[name=reviewDecision]').selectOption('scaling_continue');
-  await checkScale(resumable);
+  await checkNoEntry(resumable);
   await screenshot(resumable.locator('.review-decision'),'11-daily-next-resume-scaling');
 
-  for (const form of [resumed,scales,resumable]) await fillDaily(form);
+  const wholeTable=page.locator('[data-review-container=ready]');
+  assert.match(await wholeTable.innerText(),/聚光投放数据/);
+  assert.match(await wholeTable.innerText(),/业务实际/);
+  assert.match(await wholeTable.innerText(),/实际成本/);
+  const tableBounds=await wholeTable.evaluate((node:HTMLElement)=>({visible:node.clientWidth,total:node.scrollWidth}));
+  assert.ok(tableBounds.total<=tableBounds.visible+1,'1920 截图应完整显示全部指标和保存列 '+JSON.stringify(tableBounds));
+  const originalMetrics=['spend','impressionCount','clickCount','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'];
+  for(const name of originalMetrics) assert.equal(await scales.locator('[name='+name+']').isVisible(),true);
+  await wholeTable.evaluate((node:HTMLElement)=>{node.scrollLeft=0;});
+  await retryForm.scrollIntoViewIfNeeded();
+  await settleBusinessUI(page);
+  await wholeTable.screenshot({path:resolve(folder,'17-daily-table-1920.png'),animations:'disabled'});
+  await page.screenshot({path:resolve(folder,'17b-daily-page-1920.png'),animations:'disabled'});
+  for (const width of [1440,1024]) {
+    await page.setViewportSize({width,height:1000});
+    await decision(resumed).scrollIntoViewIfNeeded();
+    await checkAligned(resumed,testing(resumed),'复盘同排 '+width);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  }
+  await page.setViewportSize({width:1920,height:1000});
+  await settleBusinessUI(page);
+
+  await save(retryForm,'/api/promotion-daily',[201]);
+  assert.equal((await budget(retry)).testPlanFen,61_000);
+  assert.equal((await budget(retry)).history[0].effectiveOn,today);
+  for (const form of [resumed,resumable]) await fillDaily(form);
   const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
   const batch=await lastRes;
   assert.equal(batch.status(),201,await batch.text());
   assert.equal((await budget(resume)).testPlanFen,78_000);
-  assert.equal((await budget(active)).scaleCapFen,46_000);
+  assert.equal((await budget(active)).scaleCapFen,null);
+  assert.equal((await budget(active)).testPlanFen,74_000);
   assert.equal(await budget(scaleResume),undefined);
+  for (const [item, expected] of [[active,'start_scaling'],[scaleResume,'scaling_continue']] as const) {
+    const [metric]=await db.select({decision:schema.operationsPromotionDailyMetric.reviewDecision}).from(schema.operationsPromotionDailyMetric)
+      .where(and(eq(schema.operationsPromotionDailyMetric.campaignId,item.campaign.id),eq(schema.operationsPromotionDailyMetric.metricDate,yesterday)));
+    assert.equal(metric.decision,expected);
+  }
 
   const correction=savedForm(saved);
   await correction.locator('[data-continue-review]').click();
   await correction.locator('[name=reviewDecision]').selectOption('start_scaling');
-  await checkScale(correction);
-  await scaling(correction).fill('380');
+  await checkNoEntry(correction);
   await screenshot(correction.locator('.review-decision'),'12-correct-saved-next');
-  const dateMetric=(await db.select({id:schema.operationsPromotionDailyMetric.id}).from(schema.operationsPromotionDailyMetric).where(eq(schema.operationsPromotionDailyMetric.campaignId,saved.campaign.id)))[0];
-  const endpoint='/api/promotion-daily/'+dateMetric.id;
-  await correction.locator('[data-save-saved]').click();
-  const reason=page.locator('[data-saved-reason]:visible');
-  await reason.locator('[name=reason]').fill('示例核对次日安排');
-  const confirmed=page.waitForResponse((r:any)=>r.url().endsWith(endpoint)&&r.request().method()==='PATCH'&&r.status()===200);
-  await reason.locator('[type=submit]').click();
-  await respondToBusinessConfirm(page,true);
-  assert.equal((await confirmed).status(),200);
+  await saveCorrection(correction,saved.campaign.id,'示例核对次日安排');
   assert.equal((await budget(saved)).scaleCapFen,38_000);
+  assert.equal((await budget(saved)).testPlanFen,74_000);
+
+  const retestCorrection=savedForm(savedRetest);
+  await retestCorrection.locator('[data-continue-review]').click();
+  await retestCorrection.locator('[name=reviewDecision]').selectOption('restart_testing');
+  await checkTest(retestCorrection,'685','已保存复盘更正为次日重测');
+  await screenshot(retestCorrection.locator('.review-decision'),'12b-correct-saved-retest');
+  await saveCorrection(retestCorrection,savedRetest.campaign.id,'示例更正为次日重新开始测试');
+  assert.equal((await budget(savedRetest)).testPlanFen,68_500);
 
   const held=await post('示例 · 待定区间到期安排','2026-11-30');
   const legacy={scheduleId:held.schedule.id,reviewDate:'2026-11-30'};
@@ -254,7 +347,7 @@ try {
   await heldCard.locator('header [data-inspector-key]').click();
   const range=page.locator('[data-inspector] form.timeline-next-form:visible').filter({has:page.locator('select[name=nextDecision]')});
   await range.locator('[name=nextDecision]').selectOption('restart_testing');
-  await checkTest(range,'810');
+  await checkTest(range,'810','待定区间到期后重测');
   assert.equal(await range.locator('option[value=test_continue]').count(),0);
   await screenshot(range,'13-held-next-retest');
   await save(range,'/api/promotion-timeline');
@@ -262,34 +355,49 @@ try {
   await page.locator('[data-inspector] [data-close-inspector]:visible').click();
 
   const fromMeeting=await dailyCase('示例 · 更正例会次日放量','testing',true);
+  const meetingRetest=await dailyCase('示例 · 更正例会次日重测','test_pending');
   const [meeting]=await db.insert(schema.operationsReviewMeeting).values({
     name:'示例周例会',periodStart:'2026-11-24',periodEnd:'2026-11-30',meetingAt:time(yesterday),
     createdByLabel:employee.username,status:'completed',currentVersionNumber:2,
   }).returning();
   await db.insert(schema.operationsReviewMeetingVersion).values({
     meetingId:meeting.id,versionNumber:2,changeSummary:'示例会后安排',finalizedByLabel:employee.username,createdAt:time(yesterday),
-    snapshot:{schemaVersion:4,finalizationStage:'post',decisionEffectiveOn:today,generated:{meetingDecisions:[{
-      id:meeting.id+':'+fromMeeting.campaign.id+':'+today,campaignId:fromMeeting.campaign.id,scheduleId:fromMeeting.schedule.id,
+    snapshot:{schemaVersion:4,finalizationStage:'post',decisionEffectiveOn:today,generated:{meetingDecisions:[fromMeeting,meetingRetest].map(item=>({
+      id:meeting.id+':'+item.campaign.id+':'+today,campaignId:item.campaign.id,scheduleId:item.schedule.id,
       effectiveOn:today,targetStatus:'test_discarded',stageType:'testing',meetingId:meeting.id,versionNumber:2,label:'示例周例会',
-    }]}},
+    }))}},
   });
   await openWorkspace();
   await normalForm(fromMeeting).locator('[data-meeting-change]').click();
   const meetingChange=page.locator('[data-meeting-change-form]:visible');
   await meetingChange.locator('[name=targetStatus]').selectOption('scaling');
-  await checkScale(meetingChange);
-  await scaling(meetingChange).fill('365');
+  await checkNoEntry(meetingChange);
   await meetingChange.locator('[name=reason]').fill('示例核对后调整放量');
   await screenshot(meetingChange,'14-meeting-next-change');
   await save(meetingChange,'/api/meeting-decisions');
-  assert.equal((await budget(fromMeeting)).scaleCapFen,36_500);
+  assert.equal((await budget(fromMeeting)).scaleCapFen,null);
+  assert.equal((await budget(fromMeeting)).testPlanFen,74_000);
+
+  await openWorkspace();
+  await normalForm(meetingRetest).locator('[data-meeting-change]').click();
+  const meetingRetestForm=page.locator('[data-meeting-change-form]:visible');
+  await meetingRetestForm.locator('[name=targetStatus]').selectOption('restart_testing');
+  await checkTest(meetingRetestForm,'825','例会更正为次日重测');
+  await meetingRetestForm.locator('[name=reason]').fill('示例核对后调整为重新开测');
+  const meetingBox=await meetingRetestForm.boundingBox();
+  assert.ok(meetingBox && meetingBox.width<=324,'例会更正浮层保持窄宽');
+  await screenshot(meetingRetestForm,'14b-meeting-retest');
+  await save(meetingRetestForm,'/api/meeting-decisions');
+  assert.equal((await budget(meetingRetest)).testPlanFen,82_500);
 
   const sameDay=await dailyCase('示例 · 更正当日恢复测试','test_paused');
   await openWorkspace();
   await normalForm(sameDay).locator('[data-toggle-day-state]').click();
   const sameDayForm=page.locator('[data-day-state-form]:visible');
   await sameDayForm.locator('[name=targetStatus]').selectOption('testing');
-  await checkTest(sameDayForm,'790');
+  await checkTest(sameDayForm,'790','更正当日恢复测试');
+  const sameDayBox=await sameDayForm.boundingBox();
+  assert.ok(sameDayBox && sameDayBox.width<=324,'当日更正浮层保持窄宽');
   await sameDayForm.locator('[name=reason]').fill('示例 · 核对实际恢复日期');
   await screenshot(sameDayForm,'15-same-day-status-recovery');
   const onDay=await save(sameDayForm,'/api/promotion-timeline',[200,409]);
@@ -301,7 +409,8 @@ try {
   assert.equal((await budget(sameDay)).testPlanFen,79_000);
   assert.equal((await budget(sameDay)).history[0].effectiveOn,yesterday);
   assert.deepEqual(errors,[]);
-  console.log('员工当日与次日预算验收通过：首次待定、提前安排、复盘重测、恢复、放量、批量保存、已存更正和待定区间。');
+  await writeFile(resolve(folder,'layout.json'),JSON.stringify(geometry,null,2)+'\n');
+  console.log('员工推广安排验收通过：同排测试预算、放量无预算、单条与批量保存、已存更正、例会与待定区间。');
 } catch(error) {
   await page.screenshot({path:resolve(folder,'debug.png')}).catch(()=>{});
   console.error(fixture.logs().slice(-2600));

@@ -1,1 +1,13 @@
-<span class="review-decision-heading">次日安排<small>（*指<a class="review-meeting-source" href="/business/meeting-review" target="_blank" rel="noopener noreferrer">例会决定</a>）</small></span>
+---
+import BusinessFieldHelp from './BusinessFieldHelp.astro';
+
+const id = 'meeting-arrangement-help-' + crypto.randomUUID();
+---
+<span class="review-decision-heading">
+  <span>次日安排</span>
+  <BusinessFieldHelp id={id} label="例会决定说明" text="带 * 的安排由例会决定。" link={{href:'/business/meeting-review',label:'查看例会'}}/>
+</span>
+
+<style>
+  .review-decision-heading{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
+</style>
