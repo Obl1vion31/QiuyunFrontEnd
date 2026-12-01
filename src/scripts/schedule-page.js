@@ -143,6 +143,7 @@ function initialize(){
 
 
       const field = (name) => form.elements.namedItem(name);
+      const dependencyPairs=[['dependencyRequiredBy','最晚提需求'],['dependencyProposedAt','实际提需求'],['dependencyFollowUpAt','催办'],['dependencyEscalatedAt','报风险']];
       const configureDateTime = (control, configuration) => control.closest('[data-datetime-field]').dispatchEvent(new CustomEvent('business:datetime-configure',{bubbles:true,detail:configuration}));
       const setInspectorText = (selector, value) => {
         const node = inspector.querySelector(selector);
@@ -164,6 +165,16 @@ function initialize(){
         setInspectorText('[data-inspector-completion]', record.actualPublishAt?record.completionLabel:record.publicationLabel);
         setInspectorText('[data-inspector-delay-label]',record.delayLabel);inspector.querySelector('[data-inspector-delay-label]').hidden=!record.delayLabel;
         inspector.querySelector('[data-inspector-completion-row]').hidden=false;
+        const dependency=inspector.querySelector('[data-inspector-dependency]');
+        const facts=dependency.querySelector('[data-dependency-facts]');
+        facts.replaceChildren();
+        for(const [name,label] of dependencyPairs){
+          if(!record[name])continue;
+          const row=document.createElement('div');const term=document.createElement('dt');const value=document.createElement('dd');
+          term.textContent=label;value.textContent=record[name].replace('T',' ');row.append(term,value);facts.append(row);
+        }
+        dependency.open=false;dependency.hidden=!facts.childElementCount&&!record.dependencyNote;
+        const note=dependency.querySelector('[data-dependency-note]');note.textContent=record.dependencyNote??'';note.hidden=!record.dependencyNote;
         setInspectorText('[data-inspector-revision-summary]', record.revisionSummary);
         const revisionSection = inspector.querySelector('[data-inspector-revision-section]');
         revisionSection.hidden = record.workType !== 'revision';
@@ -314,6 +325,13 @@ function initialize(){
           sourceStatus.textContent = `保存后来源版本：${closing}`;
           sourcePreview.append(sourceTitle, sourceStatus);
         }
+        const dependencyFields=form.querySelector('[data-schedule-dependency-fields]');
+        dependencyFields.open=false;
+        const canEditDependency=nextMode!=='edit'||mayOperate('schedule.edit');
+        dependencyFields.hidden=!canEditDependency;
+        dependencyFields.querySelectorAll('input,textarea').forEach(control=>control.disabled=!canEditDependency);
+        if(nextMode==='revision'){field('dependencyRevision').value='0';field('dependencyNote').value='';}
+        for(const [name] of dependencyPairs)configureDateTime(field(name),{value:nextMode==='edit'?field(name).value:'',disabled:!canEditDependency,readOnly:false});
         configureDateTime(field('plannedPublishAt'),{value:field('plannedPublishAt').value,readOnly:false});
         if(selectedDate)configureDateTime(field('plannedPublishAt'),{value:`${selectedDate}T${field('plannedPublishAt').value.split('T')[1]||'09:00'}`});
         field('expectedPlanRevision').value = record?.planRevision ?? '';field('expectedWriteVersion').value=record?.writeVersion??'';
@@ -394,7 +412,23 @@ function initialize(){
         publicationStatus.value = actual ? delayed ? '延期发布' : '按时发布' : '待登记';
         publicationStatus.className = `status-preview ${delayed ? 'completion-delayed' : ''}`;
       };
+      const syncPublicationBudget = (record) => {
+        publicationControl('totalBudget').value=record?.totalBudget??'';
+        publicationControl('budgetRevision').value=record?.budgetRevision??0;
+        publicationControl('budgetReason').value='';
+      };
       const updatePublicationFields = () => {
+        const showBudget=activeRecord?.operationType==='promotion_then_continuous';
+        const budget=publicationControl('totalBudget');
+        const original=activeRecord?.totalBudget??'';
+        const changingBudget=showBudget&&Boolean(original)&&Number(original)!==Number(budget.value);
+        publicationForm.querySelector('[data-publication-budget]').hidden=!showBudget;
+        budget.disabled=!showBudget;
+        budget.readOnly=Boolean(original)&&actorRole!=='admin';
+        publicationControl('budgetRevision').disabled=!showBudget;
+        publicationForm.querySelector('[data-publication-budget-reason]').hidden=!changingBudget;
+        publicationControl('budgetReason').disabled=!changingBudget;
+        publicationControl('budgetReason').required=changingBudget;
         const requiresMomentsConfirmation=Boolean(activeRecord?.syncToMoments&&!activeRecord?.actualPublishAt);
         const moments=publicationForm.querySelector('[data-publication-moments]');moments.hidden=!requiresMomentsConfirmation;
         for(const name of ['momentsSentConfirmed','momentsRequestSentConfirmed']){const control=publicationControl(name);control.disabled=!requiresMomentsConfirmation;control.required=requiresMomentsConfirmation;}
@@ -425,6 +459,7 @@ function initialize(){
         configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});
         publicationControl('projectDocUrl').value=record.projectDocUrl||'';publicationControl('publicationUrl').value=record.publicationUrl||'';
         publicationControl('expectedWriteVersion').value=record.writeVersion;publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;
+        syncPublicationBudget(record);
         resetPublicationNote(publicationForm,record.isPromoted&&record.workType==='revision'&&!record.actualPublishAt);
         updatePublicationFields();publicationChanges.capture();showView('publication');
         publicationControl(record.actualPublishAt?'publicationUrl':'actualPublishDate').focus({preventScroll:true});
@@ -435,8 +470,8 @@ function initialize(){
         const response=await fetch(location.href,{cache:'no-store',headers:{Accept:'text/html'}});if(!response.ok)throw new Error('读取最新排期失败，请重试。');
         const fresh=new DOMParser().parseFromString(await response.text(),'text/html');const record=JSON.parse(fresh.querySelector('[data-schedule-records]').textContent).find(row=>row.id===activeRecord?.id);if(!record)throw new Error('记录已变化，请重新打开。');
         if((dirty||publicationDirty)&&(record.planRevision!==activeRecord.planRevision||record.publicationRevision!==activeRecord.publicationRevision))throw new Error('排期已有新的保存内容，当前输入已保留。请核对后重新打开该记录。');
-        Object.assign(activeRecord,record);if(event.target===form&&!dirty)setRecordValues(activeRecord);
-        if(event.target===publicationForm&&!publicationDirty){publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;publicationControl('publicationUrl').value=record.publicationUrl||'';configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});publicationControl('projectDocUrl').value=record.projectDocUrl||'';updatePublicationFields();}
+        Object.assign(activeRecord,record);if(event.target===form&&!dirty){setRecordValues(activeRecord);for(const [name] of dependencyPairs)configureDateTime(field(name),{value:field(name).value});}
+        if(event.target===publicationForm&&!publicationDirty){publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;publicationControl('publicationUrl').value=record.publicationUrl||'';configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});publicationControl('projectDocUrl').value=record.projectDocUrl||'';syncPublicationBudget(record);updatePublicationFields();}
       })());
       form.addEventListener('business:edit-reclaimed',refreshReclaimed);publicationForm.addEventListener('business:edit-reclaimed',refreshReclaimed);
       inspectorPublication?.addEventListener('click', () => openPublication(activeRecord));
@@ -485,6 +520,15 @@ function initialize(){
         if(savedTarget)return;
         clearErrors();
 
+        for(const [name,label] of dependencyPairs){
+          const group=field(name).closest('[data-datetime-field]');
+          const date=group.querySelector('[data-datetime-date]'),time=group.querySelector('[data-datetime-time]');
+          if(date.disabled||Boolean(date.value)===Boolean(time.value))continue;
+          form.querySelector('[data-schedule-dependency-fields]').open=true;
+          message.textContent=`请填好${label}的日期和时间。`;
+          (date.value?time:date).focus();
+          return;
+        }
         if(!form.reportValidity())return;
         submitButton.disabled = true;
         submitButton.textContent = '正在保存…';

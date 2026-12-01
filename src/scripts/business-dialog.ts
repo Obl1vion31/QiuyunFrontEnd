@@ -53,7 +53,7 @@ window.__businessHistoryPop=event=>{
   if(restoringHistory){restoringHistory=false;event.stopImmediatePropagation();return true;}
   const pane=document.querySelector<HTMLElement>('[data-inspector-ready=true]');
   const localOnly=()=>{
-    if(!pane?.dataset.inspectorParameter||document.querySelector('[data-meeting-change-form][data-dirty=true]'))return false;
+    if(!pane?.dataset.inspectorParameter||document.querySelector(':is([data-meeting-change-form],[data-guard-local-history])[data-dirty=true]'))return false;
     // 只读详情选择可保留页内草稿；已打开的编辑弹层仍由原离开保护接管。
     if(document.querySelector('dialog[open]:not([data-business-confirm]):not([data-inspector-modal])'))return false;
     const previous=new URL(historyLocation),next=new URL(destination);

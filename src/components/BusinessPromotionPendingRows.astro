@@ -1,4 +1,5 @@
 ---
+import BusinessPromotionBudgetFields from './BusinessPromotionBudgetFields.astro';
 import BusinessPostReferences from './BusinessPostReferences.astro';
 import type {PromotionTimelineRow} from '../db/promotion-pending';
 import {pendingPromotionPeriod} from '../db/promotion-pending';
@@ -20,14 +21,14 @@ const items=rows.map(row=>({row,period:pendingPromotionPeriod(row,now,preview)})
      <form class="business-form timeline-next-form review-next-form" data-timeline-form data-pending-due={String(period.due)} data-fingerprint={row.fingerprint}>
       <input type="hidden" name="scheduleId" value={row.scheduleId}/><input type="hidden" name="reviewDate" value={period.endedOn}/><input type="hidden" name="action" value={period.range?'next':'plan'}/>{period.range&&<input type="hidden" name="rangeId" value={period.range.id}/>}
       <label class="review-arrangement"><span><time datetime={period.reviewOn}>{period.reviewOn}</time> 的安排</span><select name="nextDecision" required disabled={!period.due} title={!period.due?'到期后可填写':undefined}><option value="">请选择</option>{!period.range?<><option value="start_testing">开始测试</option><option value="start_scaling">直接放量</option></>:period.range.stageType==='testing'?<><option value="test_continue">恢复测试</option><option value="restart_testing">重新开始测试</option><option value="start_scaling">开始放量</option><option value="test_discarded">测试淘汰</option></>:<><option value="scaling_continue">恢复推广</option><option value="formal_discarded">放量淘汰</option><option value="ended">推广结束</option></>}</select></label>
-      <button type="submit" class="business-action-primary" disabled={!period.due}>保存</button><output role="alert"/>
+      <BusinessPromotionBudgetFields budget={row.budget}/><button type="submit" class="business-action-primary" disabled={!period.due}>保存</button><output role="alert"/>
      </form>
      {editable&&<button type="button" class="business-action-secondary review-arrangement-trigger" data-pending-toggle="arrangement" aria-controls={editorId} aria-expanded="false">修改安排</button>}
     </>:<form class="business-form timeline-inline-form review-initial-form" data-timeline-form data-pending-first data-optional-wait data-fingerprint={row.fingerprint}>
      <input type="hidden" name="scheduleId" value={row.scheduleId}/><input type="hidden" name="target" value="initial"/><input type="hidden" name="reviewDate" value={row.date}/>
      <label class="review-arrangement"><span><time datetime={row.date}>{row.date}</time> 的安排</span><select name="action" aria-label="当日安排" required><option value="">请选择</option><option value="wait">待定</option><option value="start_testing">开始测试</option><option value="start_scaling">直接放量</option></select></label>
      <label data-timeline-through hidden>待定至（可不选）<input type="date" name="waitingThrough" min={row.date} disabled/></label>
-     <button type="submit" class="business-action-primary">保存当日安排</button><output role="alert"/>
+     <BusinessPromotionBudgetFields budget={row.budget}/><button type="submit" class="business-action-primary">保存当日安排</button><output role="alert"/>
     </form>}
    </header>
    {period&&editable&&<section class="review-row-panel" data-pending-panel="arrangement" id={editorId} hidden aria-label="修改安排">
@@ -37,7 +38,7 @@ const items=rows.map(row=>({row,period:pendingPromotionPeriod(row,now,preview)})
      <label>安排<select name="action" required><option value={waitAction}>继续{period.state}</option>{period.range?.stageType!=='scaling'&&<option value="start_testing">{period.range?'恢复测试':'开始测试'}</option>}<option value="start_scaling">{period.range?'放量／恢复推广':'直接放量'}</option></select></label>
      <label data-timeline-through>{period.untilLabel}（含当天）<input type="date" name="waitingThrough" value={row.waitingThrough??(period.range?period.endedOn:undefined)} min={period.startedOn} required={!!period.range}/></label>
      <label data-edit-start-field hidden>实际{period.range?'恢复':'开始'}日期<input type="date" data-edit-start value={preview?today:period.endedOn<yesterday?period.endedOn:yesterday} min={row.publishedOn} max={today} disabled/></label>
-     <label class="review-reason">修改原因<input name="reason" maxlength="500" required/></label><button type="submit" class="business-action-primary">保存修改</button><output role="alert"/>
+     <BusinessPromotionBudgetFields budget={row.budget}/><label class="review-reason">修改原因<input name="reason" maxlength="500" required/></label><button type="submit" class="business-action-primary">保存修改</button><output role="alert"/>
     </form>
    </section>}
   </article>;

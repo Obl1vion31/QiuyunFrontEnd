@@ -1,4 +1,5 @@
 import {unsafeSubmissionMessage} from '../../db/business-messages';
+import {saveScheduleDependency} from '../../db/schedule-dependency';
 import {saveContentRole} from '../../db/content-role-workflow';
 import {monthlyScheduleInput,claimMonthlySchedule} from '../../db/monthly-plans';
 import {workflowErrorResponse} from '../../db/workflow-api';
@@ -64,6 +65,7 @@ export const POST: APIRoute = async ({ request, redirect, url, locals }) => {
       }).returning({ id: operationsContentSchedule.id });
       await saveOperationSetup(transaction,schedule.id,result.data,locals.user!.username);
       await saveContentRole(transaction,schedule.id,result.data,locals.user!.username);
+      await saveScheduleDependency(transaction,schedule.id,result.data.plannedPublishAt,result.data,locals.user!);
       await claimMonthlySchedule(transaction,monthlyScheduleInput(form),schedule.id,locals.user!.username,true);
       return schedule;
     });

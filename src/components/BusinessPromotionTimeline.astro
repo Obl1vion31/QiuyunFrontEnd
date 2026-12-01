@@ -1,4 +1,6 @@
 ---
+import BusinessPromotionBudgetFields from './BusinessPromotionBudgetFields.astro';
+import BusinessPromotionBudgetPanel from './BusinessPromotionBudgetPanel.astro';
 import BusinessPromotionPendingRows from './BusinessPromotionPendingRows.astro';
 import {isPendingPromotionRow} from '../db/promotion-pending';
 import {desc,inArray} from 'drizzle-orm';
@@ -35,7 +37,7 @@ const displayRows=visible.map(row=>{
   const editable=row.isPromoted&&(!!row.campaign||row.canArrangeInitial);
   return {row,range,date,waiting,end,nextDue,label,editable};
 });
-const renderedRows=embedded?displayRows.filter(({row,editable,nextDue,waiting})=>(!businessDate&&(nextDue||waiting||editable&&!row.campaign))||auditRows.some(a=>a.scheduleId===row.scheduleId)):displayRows;
+const renderedRows=embedded?displayRows.filter(({row,editable,nextDue,waiting})=>(!businessDate&&(row.isPromoted||nextDue||waiting||editable&&!row.campaign))||auditRows.some(a=>a.scheduleId===row.scheduleId)):displayRows;
 if(!history)displayRows.sort((a,b)=>a.date.localeCompare(b.date));
 
 const historyName=unifiedHistory?await readHistoryPeople(getDb()):undefined;
@@ -46,6 +48,7 @@ const historyName=unifiedHistory?await readHistoryPeople(getDb()):undefined;
  {history&&!embedded&&<h2>推广安排与状态历史</h2>}
  {renderedRows.map(({row,range,date,waiting,end,nextDue,label,editable})=><article class:list={[{"timeline-daily-row":!history}]} data-timeline-row={row.scheduleId} data-promotion-status={row.campaign?.currentStatus??row.promotionStatus} data-promotion-label={row.campaign?promotionLabels[row.campaign.currentStatus==='waiting_action'?(row.campaign.currentStage==='testing'?'test_pending':'promotion_paused'):row.campaign.currentStatus]:promotionLabels[row.promotionStatus]??row.promotionStatus}>
    {!embedded&&<header><div class="timeline-identity"><strong>{row.contentName}</strong><span>V{row.versionNumber} · {row.subjectName}</span></div><time>{date}</time><mark>{label}{waiting&&<small>{end?`至 ${end}（含当天）`:'未设截止日'}</small>}</mark></header>}
+   {!businessDate&&row.isPromoted&&<BusinessPromotionBudgetPanel scheduleId={row.scheduleId} budget={row.budget} continuous={row.operationType==='promotion_then_continuous'}/>}
    {row.plan?.plannedOn&&!row.campaign&&<p>{row.plan.plannedOn} 计划{row.plan.plannedStage==='scaling'?'放量':'测试'}，请确认当天实际状态。</p>}
    {editable&&!row.campaign&&!waiting&&!businessDate&&<details>
     <summary>选择首次安排</summary>
@@ -55,6 +58,7 @@ const historyName=unifiedHistory?await readHistoryPeople(getDb()):undefined;
      <label>业务日期<input type="date" name="reviewDate" value={date} min={row.publishedOn} max={today} required/></label>
      <label>当日状态<select name="action" required><option value="">请选择</option>{!row.campaign&&<option value="wait" selected={waiting}>待定（未开始推广）</option>}<option value="start_testing">{row.campaign?'测试／恢复测试':'开始测试'}</option><option value="start_scaling">{row.campaign?'放量／恢复推广':'直接放量'}</option></select></label>
      {!row.campaign&&<label data-timeline-through>待定至（可不选）<input type="date" name="waitingThrough" value={end??undefined} min={row.publishedOn}/></label>}
+     <BusinessPromotionBudgetFields budget={row.budget}/>
      <label class="timeline-reason">{history||row.campaign?'更正原因':'原因（选填）'}<textarea name="reason" maxlength="2000" rows="2" required={history||!!row.campaign}/></label>
      <button type="submit" class="business-action-primary">保存当日安排</button><output role="alert"/>
     </form>
@@ -62,7 +66,7 @@ const historyName=unifiedHistory?await readHistoryPeople(getDb()):undefined;
    {nextDue&&!businessDate&&<form class="business-form timeline-next-form" data-timeline-form data-optional-wait={!range} data-fingerprint={row.fingerprint}>
     <input type="hidden" name="scheduleId" value={row.scheduleId}/><input type="hidden" name="reviewDate" value={end??date}/><input type="hidden" name="action" value={range?'next':'plan'}/>{range&&<input type="hidden" name="rangeId" value={range.id}/>}
     <label>{end??date} 的下一步<select name="nextDecision" required><option value="">请选择</option>{!range?<><option value="wait_continue">继续待定</option><option value="start_testing">开始测试</option><option value="start_scaling">直接放量</option></>:range.stageType==='testing'?<><option value="test_continue">恢复测试</option><option value="restart_testing">重新开始测试</option><option value="start_scaling">开始放量</option><option value="test_discarded">测试淘汰</option></>:<><option value="scaling_continue">恢复推广</option><option value="formal_discarded">放量淘汰</option><option value="ended">推广结束</option></>}</select></label>
-    {!range&&<label data-timeline-through hidden>待定至（可不选）<input type="date" name="waitingThrough" min={nextDateKey(end??date)} disabled/></label>}<button type="submit" class="business-action-primary">保存下一步</button><output role="alert"/>
+    {!range&&<label data-timeline-through hidden>待定至（可不选）<input type="date" name="waitingThrough" min={nextDateKey(end??date)} disabled/></label>}<BusinessPromotionBudgetFields budget={row.budget}/><button type="submit" class="business-action-primary">保存下一步</button><output role="alert"/>
    </form>}
    {waiting&&editable&&!businessDate&&<details><summary>调整待定截止日</summary><form class="business-form timeline-next-form" data-timeline-form data-optional-wait={!range} data-fingerprint={row.fingerprint}>
     <input type="hidden" name="scheduleId" value={row.scheduleId}/><input type="hidden" name="reviewDate" value={range?end!:row.publishedOn}/><input type="hidden" name="action" value={range?'next':'wait'}/>{range&&<><input type="hidden" name="rangeId" value={range.id}/><input type="hidden" name="nextDecision" value="wait_continue"/></>}

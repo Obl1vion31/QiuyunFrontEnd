@@ -1,0 +1,45 @@
+---
+import type {PromotionBudget} from '../db/promotion-budget';
+const {scheduleId,budget,continuous} = Astro.props as {scheduleId:string;budget:PromotionBudget;continuous:boolean};
+const money=(value:number|null)=>value===null?'—':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
+const input=(value:number|null)=>value===null?'':(value/100).toFixed(2);
+const admin=Astro.locals.user?.role==='admin';
+const items=[
+  {label:'测试上限',name:'testCapFen',value:budget.testCapFen,empty:'待登记'},
+  {label:'测试已消耗',name:'testSpentFen',value:budget.testSpentFen},
+  {label:'测试余额',name:'testRemainingFen',value:budget.testRemainingFen,empty:'待登记'},
+  {label:'单独放量预算',name:'scaleCapFen',value:budget.scaleCapFen,empty:'未设'},
+  {label:'放量已消耗',name:'scaleSpentFen',value:budget.scaleSpentFen},
+  {label:'放量可用余额',name:'scaleRemainingFen',value:budget.scaleRemainingFen,empty:'未设'},
+  ...(continuous?[
+    {label:'整帖总预算',name:'totalCapFen',value:budget.totalCapFen,empty:'待登记'},
+    {label:'整帖已消耗',name:'totalSpentFen',value:budget.totalSpentFen},
+    {label:'整帖余额',name:'totalRemainingFen',value:budget.totalRemainingFen,empty:'待登记'}
+  ]:[]),
+];
+---
+<details class="promotion-budget-panel" data-promotion-budget-panel data-content-budget-schedule={scheduleId}>
+  <summary>投放预算</summary>
+  <dl>{items.map(({label,name,value,empty})=><div><dt>{label}</dt><dd data-budget-value={name} data-budget-empty={empty} data-budget-exceeded={value!==null&&value<0?true:undefined}>{value===null?empty:money(value)}</dd></div>)}</dl>
+  <p class="promotion-budget-limit" data-budget-limit hidden={!items.some(item=>item.name.endsWith('RemainingFen')&&item.value!==null&&item.value<=0)}>余额已用完的阶段请在聚光停投。</p>
+  {admin&&<form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
+    <label>测试计划预算（元）<input type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.testPlanFen)}/></label>
+    <label>放量预算（元，可选）<input type="number" name="scaleBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.scaleCapFen)}/></label>
+    {continuous&&<label>整帖总预算（元，可选）<input type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.totalCapFen)}/></label>}
+    <label class="promotion-budget-note">确认或调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>
+    <button type="submit" class="business-action-primary">确认预算</button><output role="status"/>
+  </form>}
+</details>
+<script>import '../scripts/promotion-budget';</script>
+<style is:global>
+  .promotion-budget-panel{margin-top:10px}
+  .promotion-budget-panel summary{cursor:pointer}
+  .promotion-budget-panel dl,.promotion-budget-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:10px 0}
+  .promotion-budget-panel dl div{min-width:0}
+  .promotion-budget-panel dt{font:400 var(--console-caption)/1.4 var(--console-font);color:var(--console-muted)}
+  .promotion-budget-panel dd{margin:3px 0 0;font-variant-numeric:tabular-nums}
+  .promotion-budget-panel dd[data-budget-exceeded],.promotion-budget-limit{color:var(--console-danger,#9c372f)}
+  .promotion-budget-edit .promotion-budget-note,.promotion-budget-edit output{grid-column:1/-1}
+  .promotion-budget-edit button{justify-self:start}
+  .promotion-budget-edit output:empty{display:none}
+</style>

@@ -1,0 +1,118 @@
+export type PerformanceKind = 'promotion' | 'non_promotion' | 'delay' | 'budget';
+export type PerformanceAttribution = 'operator' | 'external' | 'mixed';
+export type PerformanceMetric = 'default' | 'click' | 'reading' | 'both';
+
+export interface PerformanceDecision {
+  note: string;
+  rate?: number;
+  excludedSourceIds?: string[];
+  excluded?: boolean;
+  metric?: PerformanceMetric;
+  group?: string;
+  leadTarget?: number;
+  attribution?: PerformanceAttribution;
+  decisionEvidence?: string;
+  extraAmount?: number;
+  agreementScope?: string;
+  emptyRun?: boolean;
+  confirmed?: boolean;
+}
+
+export interface PerformanceSource {
+  id: string;
+  label: string;
+  value: number | null;
+  excluded?: boolean;
+  detail?: string;
+}
+
+export interface PerformanceRow {
+  id: string;
+  scheduleId: string;
+  scheduleMonth?: string;
+  title: string;
+  kind: PerformanceKind;
+  date: string;
+  group: string;
+  metric: string;
+  observed: number | null;
+  emptyRunEligible?: boolean;
+  benchmark: number | null;
+  proposedRate: number | null;
+  finalRate: number | null;
+  amount: number;
+  status: 'ready' | 'pending' | 'excluded';
+  note: string;
+  sources: PerformanceSource[];
+  comparisonGroups?: string[];
+  dependencyDeadline?: string;
+  missing?: boolean;
+  warning?: string;
+  decision?: PerformanceDecision;
+  change?: {before: number | null; after: number | null};
+}
+
+export interface PerformanceAgreement {
+  effectiveMonth: string;
+  reference: string;
+}
+
+export interface PerformanceResult {
+  beforeDeductions: number;
+  promotionRate: number;
+  nonPromotionRate: number;
+  promotionAmount: number;
+  nonPromotionAmount: number;
+  delayCount: number;
+  delayAmount: number;
+  overspendAmount: number;
+  total: number;
+  zeroDelivery: boolean;
+}
+
+export interface PerformanceRules {
+  version: number;
+  priorFixedAmount: number;
+  priorAgreementLabel: string;
+  baseAmount: number;
+  promotionBase: number;
+  nonPromotionBase: number;
+  perDelay: number;
+  promotionRates: readonly number[];
+  nonPromotionRates: readonly number[];
+}
+
+export interface PerformanceSnapshot {
+  rules: PerformanceRules;
+  month: string;
+  agreement: PerformanceAgreement | null;
+  agreementApplies: boolean;
+  result: PerformanceResult;
+  proposedResult: PerformanceResult;
+  rows: PerformanceRow[];
+}
+
+export interface PerformanceWorkspace {
+  month: string;
+  rules: PerformanceRules;
+  staff: string;
+  staffOptions: Array<{id: string; label: string}>;
+  canReview: boolean;
+  revision: number;
+  basis?: string;
+  viewingVersion?: number;
+  status: 'draft' | 'confirmed';
+  agreement: PerformanceAgreement | null;
+  agreementApplies: boolean;
+  history: Array<{version: number; confirmedAt: string; reviewedBy: string; total: number}>;
+  result: PerformanceResult | null;
+  proposedResult: PerformanceResult | null;
+  rows: PerformanceRow[];
+  decisions: Record<string, PerformanceDecision>;
+  canFinalize: boolean;
+  scopeNote?: string;
+}
+
+export type PerformanceSubmission =
+  | {action: 'preview' | 'save' | 'finalize' | 'reopen'; month: string; staff: string; revision: number; basis?: string; decisions?: Record<string, PerformanceDecision>}
+  | {action: 'agreement'; month: string; staff: string; revision: number; basis?: string; agreement: PerformanceAgreement};

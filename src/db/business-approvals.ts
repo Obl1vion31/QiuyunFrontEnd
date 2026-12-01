@@ -23,6 +23,8 @@ import {workflowErrorResponse} from './workflow-api';
 import {lockPromotionWorkflow} from './promotion-pauses';
 import {extractPublicationLink} from './publication-link.mjs';
 import {updateAnnualPlanSchema} from './annual-plan';
+import {readScheduleDependency,scheduleDependencyChanged,type ScheduleDependencyInput} from './schedule-dependency';
+import {readPromotionBudgetRecords} from './promotion-budget';
 import {editScheduleInputFromForm,publicationSchema,publicationInputFromForm} from './validation';
 type Context=Pick<APIContext,'request'|'url'|'locals'>;
 type Write={module:'annual'|'schedule';target:string;operations:BusinessOperation[];values:Record<string,unknown>};
@@ -87,6 +89,7 @@ async function describe(db:Database,request:Request):Promise<Write>{
       const [version]=await db.select().from(s.operationsContentVersion).where(eq(s.operationsContentVersion.id,current.contentVersionId));
       const [identity]=await db.select({contentRole:s.operationsContent.contentRole}).from(s.operationsContent).where(eq(s.operationsContent.id,version.contentId));if(values.contentRole!==undefined&&rolesForCategory(String(values.categoryId??'')).length&&(values.contentRole||null)!==identity.contentRole&&!operations.includes('schedule.edit'))operations.push('schedule.edit');
       if(await operationSetupChanged(db,version.contentId,values as {operationType?:OperationType})&&!operations.includes('schedule.edit'))operations.push('schedule.edit');
+      if(await scheduleDependencyChanged(db,current.id,values as ScheduleDependencyInput)&&!operations.includes('schedule.edit'))operations.push('schedule.edit');
       if(values.finalReviewOn!==undefined&&(values.finalReviewOn||null)!==current.finalReviewOn&&!operations.includes('schedule.edit'))operations.push('schedule.edit');
       if(['contentName','subjectId','categoryId','projectDocUrl'].some(key=>(values[key]||null)!==(version[key as keyof typeof version]||null))||current.isPromoted!==checked(values.isPromoted)||current.syncToMoments!==checked(values.syncToMoments))operations.push('schedule.edit');
       if(current.isPromoted&&!checked(values.isPromoted)){
@@ -125,8 +128,10 @@ async function snapshot(db:Database,write:Write,ignoreProposalId?:string):Promis
   const [content]=await db.select().from(s.operationsContent).where(eq(s.operationsContent.id,version.contentId));
   const customNodes=await db.select().from(s.operationsNonPromotionCustomCheckpoint).where(eq(s.operationsNonPromotionCustomCheckpoint.contentId,version.contentId));
   const legacyShape=(row:Record<string,unknown>)=>Object.fromEntries(Object.entries(row).filter(([key,value])=>!(value==null&&['customCheckpointId','exposureCountSnapshot','readCountSnapshot'].includes(key))));
+  const [dependency,budgetRows]=await Promise.all([readScheduleDependency(db,id),readPromotionBudgetRecords(db,[version.contentId])]);
+  const budget=budgetRows.get(version.contentId);
   const noteIdentity=write.operations.includes('schedule.publish')?await publicationNoteContext(db,id):undefined;
-  return {schedule:withoutLegacyDelay(schedule),versions,campaigns,...(noteIdentity?.required?{noteIdentity}:{}),
+  return {schedule:withoutLegacyDelay(schedule),versions,campaigns,...(dependency?{dependency}:{}),...(budget?{budget}:{}),...(noteIdentity?.required?{noteIdentity}:{}),
     ...(content.operationType?{operationType:content.operationType}:{}),...(content.contentRole?{contentRole:content.contentRole}:{}),...(reviewPlan?{reviewPlan:Object.fromEntries(Object.entries(reviewPlan).filter(([k,v])=>!(k==='draftDueOn'&&v==null)))}:{}),...(customNodes.length?{customReviewNodes:customNodes}:{}),
     ...(momentsConfirmation?{momentsConfirmation}:{}),
     ...(startPlans.length?{startPlans}:{}),...(dayDecisions.length?{dayDecisions}:{}),

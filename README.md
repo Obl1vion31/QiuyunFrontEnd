@@ -103,6 +103,8 @@ Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。
 
 ## 日常使用与发布
 
+- 绩效与报酬在工作台按人、按月核算。管理员处理延期、投放异常、指标和对照，再终审保存版本。员工可以查看本人适用规则和已确认明细。新规则先试算，报酬按双方生效协议结算。
+
 小红书聚光接入先完成应用创建及管理员授权；正式回调地址为 `/api/integrations/xiaohongshu/callback`，当前仅申请 `report_service` 报表读取权限。服务端凭据配置、授权入口和安全边界见 [接入说明](src/integrations/README.md)。现有业务复盘仍按原入口保存。
 
 周／月例会新生成PDF统一使用A4竖版，保留完整数据、中文文字与版本页码；已有同一冻结内容的横版归档继续复用。浏览器直接打印会展开冻结依据，结束后恢复原折叠与滚动。

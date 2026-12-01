@@ -1,0 +1,80 @@
+---
+import BusinessConsoleFonts from '../../components/BusinessConsoleFonts.astro';
+import BusinessConsoleFrame from '../../components/BusinessConsoleFrame.astro';
+import BusinessConsoleToolbar from '../../components/BusinessConsoleToolbar.astro';
+import BusinessInspector from '../../components/BusinessInspector.astro';
+import BusinessPerformance from '../../components/BusinessPerformance';
+import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
+import SiteIcons from '../../components/SiteIcons.astro';
+import { getDb } from '../../db/client';
+import { parsePerformanceVersion, performanceMonth, readPerformance } from '../../db/performance';
+import { WorkflowError } from '../../db/schedule-workflow';
+import type { PerformanceWorkspace } from '../../db/performance-types';
+import '../../styles/business-performance.css';
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/login');
+const params = Astro.url.searchParams;
+const staff = params.get('staff') || undefined;
+if (user.role !== 'admin' && staff && staff !== user.id) {
+  return new Response('无权查看他人的绩效记录。', { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
+}
+const monthParam = params.get('month');
+const month = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : performanceMonth();
+const versionParam = params.get('version');
+let workspace: PerformanceWorkspace | null = null;
+let failureMessage = '请重新打开本月核算。';
+let unavailableVersion = false;
+try {
+  const version = parsePerformanceVersion(versionParam);
+  workspace = await readPerformance(getDb(), user, month, staff, undefined, version);
+} catch (error) {
+  if (error instanceof WorkflowError) {
+    Astro.response.status = error.status;
+    failureMessage = error.message;
+    unavailableVersion = versionParam !== null && (error.status === 404 || error.status === 422);
+  } else {
+    Astro.response.status = 503;
+    console.error('performance workspace read failed');
+  }
+}
+const views = [
+  { value: 'monthly', label: '月度核算' },
+  ...(workspace?.canReview && workspace.viewingVersion === undefined ? [{ value: 'review', label: '待核对' }] : []),
+  { value: 'rules', label: '适用规则' },
+];
+const requestedView = params.get('view');
+const view = views.some(item => item.value === requestedView) ? requestedView! : 'monthly';
+const retryUrl = new URL(Astro.url);
+retryUrl.searchParams.delete('review');
+if (unavailableVersion) retryUrl.searchParams.delete('version');
+---
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>绩效与报酬 · 内容工作台</title>
+  <SiteIcons />
+  <BusinessConsoleFonts />
+</head>
+<body>
+  <BusinessConsoleFrame active="performance">
+    <BusinessConsoleToolbar title="绩效与报酬" layout="title" />
+    <main class="business-console-content performance-content">
+      {workspace ? <>
+        <BusinessPerformance client:load initial={workspace} initialView={view}>
+          <BusinessViewSwitch label="绩效视图" name="performanceView" value={view} items={views} />
+        </BusinessPerformance>
+        <BusinessInspector modal id="performance-review-inspector" parameter="review" label="绩效核对详情" />
+      </> : <section class="performance-surface performance-empty" role="alert">
+        <h1>{unavailableVersion ? '无法查看这个版本' : '绩效数据读取失败'}</h1>
+        <p>{failureMessage}</p>
+        <a class="performance-history-link" href={retryUrl.pathname + retryUrl.search}>{unavailableVersion ? '返回本月核算' : '重新读取'}</a>
+      </section>}
+    </main>
+  </BusinessConsoleFrame>
+</body>
+</html>

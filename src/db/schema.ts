@@ -1105,3 +1105,6 @@ export const operationsMonthlyPlanAssignment = pgTable('operations_monthly_plan_
   firstSubmittedAt:timestamp('first_submitted_at',{withTimezone:true}), history:jsonb('history').$type<PlanAssignmentHistory[]>().notNull().default([]),
   updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow(),
 },table=>[uniqueIndex('operations_monthly_plan_item_assignment_idx').on(table.planId,table.itemId),uniqueIndex('operations_monthly_plan_schedule_assignment_idx').on(table.planId,table.scheduleId)]);
+
+export * from './promotion-budget-schema';
+export {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';

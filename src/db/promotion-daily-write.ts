@@ -1,3 +1,4 @@
+import {assertPromotionBudgetCanStart} from './promotion-budget';
 import {requestUsedMessage,staleRecordMessage} from './business-messages';
 import {juguangDailyChanges} from '../integrations/juguang-daily';
 import {StaleWriteError} from './schedule-workflow';
@@ -128,6 +129,12 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
         note: data.note ?? null,
         reviewedAt:now,updatedAt:now,
     }).returning({ id: operationsPromotionDailyMetric.id });
+    const effectiveOn=nextDateKey(data.metricDate);
+    const decisionStage=['test_continue','restart_testing'].includes(data.reviewDecision)?'testing':['scaling_continue','start_scaling'].includes(data.reviewDecision)?'scaling':null;
+    if (!residual&&decisionStage&&effectiveOn>=today) {
+        const startsStage=data.reviewDecision==='restart_testing'||data.reviewDecision==='start_scaling'||actualStatus==='test_paused'||actualStatus==='scaling_paused';
+        await assertPromotionBudgetCanStart(transaction,campaign.contentId,decisionStage,effectiveOn,startsStage);
+    }
     const audit = async (nextStatus: string) => { if (data.requestKey)
         await transaction.insert(operationsPromotionTimelineAudit).values({ scheduleId: campaign.scheduleId, requestKey: data.requestKey, businessDate: data.metricDate, action: residual ? 'test_residual' : 'daily_review', reason: data.note || '完成每日复盘', before: before ?? {}, after: { ...await promotionSnapshot(transaction, campaign.scheduleId), metricId: metric.id, nextStatus, requestPlatformNoteId:data.platformNoteId??campaign.platformNoteId }, changedById: actor.id, changedByLabel: actor.username }); };
     if (residual) {

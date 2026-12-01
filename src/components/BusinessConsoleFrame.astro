@@ -16,7 +16,7 @@ import {effectiveBusinessPermissions} from '../auth/business-permissions';
 import {defaultBusinessPermissions} from '../auth/business-capabilities';
 import type {SidebarCounts} from '../db/business-notifications';
 import type {View as SalesView} from '../sales-trial/model';
-type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization';
+type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization' | 'performance';
 interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView }
 const { active,notifications,salesView } = Astro.props;
 let permissions=defaultBusinessPermissions();

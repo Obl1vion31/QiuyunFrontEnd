@@ -5,6 +5,7 @@ import {workflowErrorResponse} from '../../../../../db/workflow-api';
 import {validReviewDate} from '../../../../../db/non-promotion-nodes';
 import {isPromotionType} from '../../../../../db/operation-types';
 import {readPostSchemas} from '../../../../../db/taxonomy-store';
+import {saveScheduleDependency} from '../../../../../db/schedule-dependency';
 import type { APIRoute } from 'astro';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { getDb } from '../../../../../db/client';
@@ -26,7 +27,7 @@ import {
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ params, request, url }) => {
+export const POST: APIRoute = async ({ locals, params, request, url }) => {
   const origin = request.headers.get('origin');
   if (!origin || origin !== url.origin) return new Response(unsafeSubmissionMessage, { status: 403 });
   if (!params.sourceVersionId) return Response.json({ message: '缺少来源版本。' }, { status: 400 });
@@ -156,6 +157,7 @@ export const POST: APIRoute = async ({ params, request, url }) => {
         completionStatus: 'pending',
         delayReason: null,
       }).returning({ id: operationsContentSchedule.id });
+      await saveScheduleDependency(transaction,schedule.id,result.data.plannedPublishAt,result.data,locals.user!);
       await transaction.update(operationsContent).set({ updatedAt: new Date() })
         .where(eq(operationsContent.id, source.contentId));
       return { kind: 'created' as const, scheduleId: schedule.id, versionNumber: nextVersionNumber };

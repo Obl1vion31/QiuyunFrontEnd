@@ -7,7 +7,7 @@ import QiuyunMark from './QiuyunMark';
 import type {SidebarCounts} from '../db/business-notifications';
 import { isAdmin } from '../auth/permissions';
 import { isStatView, salesHref, type View as SalesView } from '../sales-trial/model';
-type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization';
+type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization' | 'performance';
 interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView }
 const { active,notifications,salesView } = Astro.props;
 const settingsHref=Astro.locals.user?.role==='employee'?'/business/settings?view=guide':'/business/settings';
@@ -67,7 +67,7 @@ const salesModules = [
     </nav>
     <div class="business-sidebar__foot">
       <div class="business-sidebar__account"><BusinessAccountMenu /></div>
-      <a class="business-sidebar__hub" href="/business/operations-schedule" data-astro-prefetch="false">切换至内容工作台</a>
+      <a class="business-sidebar__hub" href="/business/operations-schedule" data-workspace-switch="content" data-astro-prefetch="false">切换至内容工作台</a>
       <a class="business-sidebar__hub" href="/" data-astro-reload><span aria-hidden="true">←</span> 返回总枢纽</a>
     </div>
   </> : <>
@@ -91,13 +91,13 @@ const salesModules = [
     </section>)}
 
     <section class="business-sidebar__group"><h2>系统</h2><div>
-    {isAdmin(Astro.locals.user) && <a href={salesHref()} data-module-href={salesHref()} data-astro-prefetch="false">
-      <svg class="business-sidebar__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><Fragment set:html={iconPaths.review} /></svg>
-      <strong>销售工作台</strong>
-    </a>}
     <a class:list={{active: active === 'organization'}} href="/organization" data-module-id="organization" data-module-href="/organization" data-astro-prefetch="false" aria-current={active === 'organization' ? 'page' : undefined}>
       <svg class="business-sidebar__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg>
       <strong>组织与人员</strong>
+    </a>
+    <a class:list={['business-sidebar__performance', {active: active === 'performance'}]} href="/business/performance" data-module-id="performance" data-module-href="/business/performance" data-astro-prefetch="false" aria-current={active === 'performance' ? 'page' : undefined}>
+      <svg class="business-sidebar__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Zm2.5 12 2.4-3 2.1 1.5 2.4-3.5M8 7.5h8"/></svg>
+      <strong>绩效与报酬</strong>
     </a>
     <a class:list={['business-sidebar__settings', { active: active === 'settings' }]} href={settingsHref} data-module-id="settings" data-module-href={settingsHref} data-astro-prefetch="false" aria-current={active === 'settings' ? 'page' : undefined}>
       <svg class="business-sidebar__icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><Fragment set:html={iconPaths.settings} /></svg>
@@ -108,7 +108,7 @@ const salesModules = [
   <div class="business-sidebar__foot">
     <BusinessAssistantEntry />
     <div class="business-sidebar__account"><BusinessAccountMenu /></div>
-
+    {isAdmin(Astro.locals.user) && <a class="business-sidebar__hub" href={salesHref()} data-workspace-switch="sales" data-astro-prefetch="false">切换至销售工作台</a>}
     <a class="business-sidebar__hub" href="/" data-astro-reload><span aria-hidden="true">←</span> 返回总枢纽</a>
   </div>
   </>}
@@ -230,10 +230,9 @@ const salesModules = [
   .business-sidebar__icon{width:18px;height:18px;display:block;overflow:visible}.business-sidebar__nav strong,.business-sidebar__settings strong{overflow:hidden;font-size:14px;line-height:20px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
   .business-sidebar__planned{grid-template-columns:18px minmax(0,1fr) auto;margin-top:-2px;color:#87918c;cursor:not-allowed}.business-sidebar__planned strong{font-size:.76rem;font-weight:500}.business-sidebar__planned small{padding:3px 6px;border:1px solid #c9d1cc;border-radius:999px;color:#79837e;font-size:var(--console-caption);line-height:1}
   .business-sidebar__brand,.business-sidebar__foot{flex:none}.business-sidebar__foot{display:grid;gap:5px;margin-top:auto;padding-top:16px}.business-sidebar__account{margin-top:12px;padding-top:10px;border-top:1px solid #c9d1cc}.business-sidebar__settings{width:100%}.business-sidebar__hub{padding:9px 10px;border-radius:8px;color:#68736d;font-size:var(--console-caption);text-decoration:none}.business-sidebar__hub:hover{color:#17211c;background:#dce3de}
-  @media(max-width:900px){.business-sidebar{position:fixed;inset:auto 0 0;width:100%;height:66px;display:block;padding:6px 8px;color:#17211c;background:#f7f8f5f2;border:0;border-top:1px solid #c9d1cc;backdrop-filter:blur(18px) saturate(135%)}.business-sidebar__brand,.business-sidebar__group h2,.business-sidebar__planned,.business-sidebar__hub{display:none}.business-sidebar__nav .business-sidebar__monthly{display:none}.business-sidebar__nav{height:100%;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}.business-sidebar__group{display:contents}.business-sidebar__group>div{display:contents}.business-sidebar__nav a,.business-sidebar__settings{min-height:0;height:54px;display:grid;grid-template-columns:1fr;place-items:center;align-content:center;gap:3px;padding:3px 2px;border-radius:9px;text-align:center}.business-sidebar__nav a:hover,.business-sidebar__settings:hover{background:transparent}.business-sidebar__nav a:active,.business-sidebar__settings:active{transform:scale(.96);background:#dce3de}.business-sidebar__nav a.active,.business-sidebar__settings.active{background:#dce5ff}.business-sidebar__nav strong,.business-sidebar__settings strong{max-width:100%;font-size:.58rem}.business-sidebar__icon{width:20px;height:20px}.business-sidebar__foot{display:none}}
+  @media(max-width:900px){.business-sidebar{position:fixed;inset:auto 0 0;width:100%;height:66px;display:block;padding:6px 8px;color:#17211c;background:#f7f8f5f2;border:0;border-top:1px solid #c9d1cc;backdrop-filter:blur(18px) saturate(135%)}.business-sidebar__brand,.business-sidebar__group h2,.business-sidebar__planned,.business-sidebar__hub{display:none}.business-sidebar__nav :is(.business-sidebar__monthly,.business-sidebar__performance){display:none}.business-sidebar__nav{height:100%;display:grid;grid-template-columns:repeat(7,minmax(47px,1fr));grid-template-rows:54px;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;align-content:stretch}.business-sidebar__group{display:contents}.business-sidebar__group>div{display:contents}.business-sidebar__nav a,.business-sidebar__settings{min-height:0;height:54px;display:grid;grid-template-columns:1fr;place-items:center;align-content:center;gap:3px;padding:3px 2px;border-radius:9px;text-align:center}.business-sidebar__nav a:hover,.business-sidebar__settings:hover{background:transparent}.business-sidebar__nav a:active,.business-sidebar__settings:active{transform:scale(.96);background:#dce3de}.business-sidebar__nav a.active,.business-sidebar__settings.active{background:#dce5ff}.business-sidebar__nav strong,.business-sidebar__settings strong{max-width:100%;font-size:.58rem}.business-sidebar__icon{width:20px;height:20px}.business-sidebar__foot{display:none}}
   @media(prefers-reduced-motion:reduce){.business-sidebar__nav a,.business-sidebar__settings{transition:none}.business-sidebar__nav a:active,.business-sidebar__settings:active{transform:none}}
   @media(prefers-reduced-transparency:reduce){.business-sidebar{backdrop-filter:none;background:#f7f8f5}}
-  @media(max-width:900px){.business-sidebar__nav{overflow:visible;align-content:stretch}}
   @media(max-width:900px){.business-sidebar[data-sales-sidebar] .business-sidebar__nav{grid-template-columns:repeat(3,1fr)}}
 </style>
 

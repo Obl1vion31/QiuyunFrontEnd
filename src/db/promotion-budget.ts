@@ -1,0 +1,112 @@
+import {eq,inArray,sql} from 'drizzle-orm';
+import type {OperationsUser} from '../auth/permissions';
+import {requireAdmin} from '../auth/permissions';
+import type {Database} from './client';
+import {operationsPromotionBudget} from './promotion-budget-schema';
+import {calculatePromotionBudget,promotionBudgetStartsOn,type BudgetAmounts} from './promotion-budget-rules';
+import {WorkflowError,StaleWriteError,type Transaction} from './schedule-workflow';
+import {operationsContent,operationsContentSchedule,operationsContentVersion,operationsPromotionCampaign,operationsPromotionDailyMetric} from './schema';
+
+type Reader = Database | Transaction;
+const fields = ['testPlanFen','scaleCapFen','totalCapFen'] as const;
+const empty:BudgetAmounts = {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+
+export async function readPromotionBudgetRecords(db: Reader, contentIds: string[]) {
+  const ids = [...new Set(contentIds)];
+  if (!ids.length) return new Map<string,typeof operationsPromotionBudget.$inferSelect>();
+  const rows = await db.select().from(operationsPromotionBudget).where(inArray(operationsPromotionBudget.contentId,ids));
+  return new Map(rows.map(row => [row.contentId,row]));
+}
+
+export async function readPromotionBudgets(db: Reader, contentIds: string[]) {
+  const ids = [...new Set(contentIds)];
+  if (!ids.length) return new Map<string,PromotionBudget>();
+  const metrics = operationsPromotionDailyMetric;
+  const versions = operationsContentVersion;
+  const [configured,sums] = await Promise.all([
+    readPromotionBudgetRecords(db,ids),
+    db.select({contentId:versions.contentId,
+      testSpentFen:sql<number>`coalesce(sum(${metrics.spend}) filter (where ${metrics.stageTypeSnapshot} = 'testing'), 0) * 100`.mapWith(Number),
+      scaleSpentFen:sql<number>`coalesce(sum(${metrics.spend}) filter (where ${metrics.stageTypeSnapshot} = 'scaling'), 0) * 100`.mapWith(Number),
+      totalSpentFen:sql<number>`coalesce(sum(${metrics.spend}), 0) * 100`.mapWith(Number),
+    }).from(metrics)
+      .innerJoin(operationsPromotionCampaign,eq(metrics.campaignId,operationsPromotionCampaign.id))
+      .innerJoin(operationsContentSchedule,eq(operationsPromotionCampaign.scheduleId,operationsContentSchedule.id))
+      .innerJoin(versions,eq(operationsContentSchedule.contentVersionId,versions.id))
+      .where(inArray(versions.contentId,ids)).groupBy(versions.contentId),
+  ]);
+  const spendByContent = new Map(sums.map(row => [row.contentId,row]));
+  return new Map(ids.map(id => {
+    const row = configured.get(id);
+    const spend = spendByContent.get(id);
+    const totals = calculatePromotionBudget(row ?? empty,{
+      testSpentFen:spend?.testSpentFen ?? 0,
+      scaleSpentFen:spend?.scaleSpentFen ?? 0,
+      totalSpentFen:spend?.totalSpentFen ?? 0,
+    });
+    return [id,{...totals,revision:row?.revision ?? 0}] as const;
+  }));
+}
+
+export type PromotionBudget = ReturnType<typeof calculatePromotionBudget> & {revision:number};
+
+export async function readPromotionBudget(db: Reader, contentId: string) {
+  return (await readPromotionBudgets(db,[contentId])).get(contentId)!;
+}
+
+export async function promotionBudgetIdentity(db:Reader,scheduleId:string) {
+  const [row] = await db.select({
+    contentId:operationsContent.id,operationType:operationsContent.operationType,
+    promoted:operationsContentSchedule.isPromoted,cancelledAt:operationsContentSchedule.cancelledAt,
+  }).from(operationsContentSchedule)
+    .innerJoin(operationsContentVersion,eq(operationsContentSchedule.contentVersionId,operationsContentVersion.id))
+    .innerJoin(operationsContent,eq(operationsContentVersion.contentId,operationsContent.id))
+    .where(eq(operationsContentSchedule.id,scheduleId)).limit(1);
+  if (!row) throw new WorkflowError('没有找到这条排期。',404);
+  return row;
+}
+
+/** 与推广工作流的事务锁一起使用，批准后的额度变更保留完整旧值和原因。 */
+export async function savePromotionBudget(db: Transaction, contentId: string, amounts:Partial<BudgetAmounts>, actor:OperationsUser,
+  options:{expectedRevision?:number; reason?:string; now?:Date} = {}) {
+  if (!fields.some(field => amounts[field] !== undefined)) return;
+  const [row] = await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
+  const previous = {testPlanFen:row?.testPlanFen ?? null,scaleCapFen:row?.scaleCapFen ?? null,totalCapFen:row?.totalCapFen ?? null};
+  const changes = fields.filter(field => amounts[field] !== undefined && amounts[field] !== previous[field]);
+  if (!changes.length) return;
+  if (options.expectedRevision !== undefined && options.expectedRevision !== (row?.revision ?? 0))
+    throw new StaleWriteError('预算已被更新，请重新打开并核对最新金额。');
+  const reason = options.reason?.trim() || '';
+  if (changes.some(field => previous[field] !== null)) {
+    requireAdmin(actor);
+    if (!reason) throw new WorkflowError('请填写预算调整原因。',422);
+    if (options.expectedRevision === undefined) throw new WorkflowError('请在投放预算中核对原金额后调整。',422);
+  }
+  const after = {...previous};
+  for (const field of changes) after[field] = amounts[field]!;
+  const now = options.now ?? new Date();
+  const updated = {
+    ...after,revision:(row?.revision ?? 0) + 1,updatedAt:now,
+    history:[...row?.history ?? [],{actorId:actor.id,at:now.toISOString(),reason,before:previous,after}],
+  };
+  await db.insert(operationsPromotionBudget).values({contentId,...updated})
+    .onConflictDoUpdate({target:operationsPromotionBudget.contentId,set:updated});
+}
+
+export async function assertPromotionBudgetCanStart(db:Reader, contentId:string, stage:'testing'|'scaling', businessDate:string, requireTestPlan=true) {
+  if (businessDate < promotionBudgetStartsOn) return;
+  const budget = await readPromotionBudget(db,contentId);
+  if (requireTestPlan && stage === 'testing' && budget.testPlanFen === null)
+    throw new WorkflowError('请先为这篇帖子登记测试期预算。',422);
+  const remaining = stage === 'testing' ? budget.testRemainingFen : budget.scaleRemainingFen;
+  if (remaining !== null && remaining <= 0)
+    throw new WorkflowError('已达到投放预算上限，请先在聚光停投。继续投放前请由管理员确认新的额度。',422);
+}
+
+export async function assertPromotionDecisionBudget(db:Reader, scheduleId:string, action:string, effectiveOn:string, currentStatus?:string) {
+  const testing=action==='restart_testing'||action==='test_continue'&&currentStatus==='test_paused';
+  const scaling=action==='start_scaling'||action==='scaling_continue'&&currentStatus==='scaling_paused';
+  if (effectiveOn < promotionBudgetStartsOn || !testing&&!scaling) return;
+  const {contentId} = await promotionBudgetIdentity(db,scheduleId);
+  await assertPromotionBudgetCanStart(db,contentId,testing?'testing':'scaling',effectiveOn);
+}

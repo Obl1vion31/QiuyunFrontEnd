@@ -1,3 +1,4 @@
+import {savePromotionBudget} from './promotion-budget';
 import {staleRecordMessage} from './business-messages';
 import {StaleWriteError} from './schedule-workflow';
 import {confirmPublicationNote} from './note-identities';
@@ -47,6 +48,8 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     }
     const [version]=await tx.select().from(versions).where(eq(versions.id,schedule.contentVersionId));
     const [content]=await tx.select().from(contents).where(eq(contents.id,version.contentId));
+    if(input.totalBudget != null && content.operationType !== 'promotion_then_continuous')
+      throw new WorkflowError('只有推广后持续复盘帖可登记整帖总预算。',422);
     const projectDocUrl=input.projectDocUrl||version.projectDocUrl;
     if(!schedule.actualPublishAt&&!projectDocUrl)throw new WorkflowError('首次实发登记请补充项目文档链接。',422);
     const campaignRows=await tx.select({id:campaigns.id}).from(campaigns).where(eq(campaigns.scheduleId,id));
@@ -71,6 +74,8 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     const previousConfirmation=workflow.publicationHistory[0]?.after.momentsConfirmation;
     const momentsConfirmation=requiresMomentsConfirmation?{momentsSent:true as const,requestSent:true as const}:previousConfirmation;
     const before={actualPublishAt:schedule.actualPublishAt?.toISOString()??null,publicationUrl:schedule.publicationUrl,projectDocUrl:version.projectDocUrl,...(previousConfirmation?{momentsConfirmation:previousConfirmation}:{})};
+    if(content.operationType==='promotion_then_continuous')
+      await savePromotionBudget(tx,content.id,{totalCapFen:input.totalBudget},actor,{expectedRevision:input.budgetRevision,reason:input.budgetReason,now});
     const noteLink=await confirmPublicationNote(tx,id,actual,input,resolved);
     const after={actualPublishAt:actual.toISOString(),publicationUrl,projectDocUrl,...(momentsConfirmation?{momentsConfirmation}:{}),...(noteLink?{noteLink}:{})};
     if(JSON.stringify(before)===JSON.stringify(after)){

@@ -1,5 +1,6 @@
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {StaleWriteError} from '../../../db/schedule-workflow';
+import {saveScheduleDependency,scheduleDependencyChanged} from '../../../db/schedule-dependency';
 import {saveContentRole} from '../../../db/content-role-workflow';
 import {monthlyScheduleInput,claimMonthlySchedule} from '../../../db/monthly-plans';
 import {saveOperationSetup} from '../../../db/operation-setup';
@@ -206,6 +207,10 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
       }
       await saveOperationSetup(transaction,saved.id,result.data,locals.user!.username,()=>requireBusinessOperation(transaction,locals.user!,'schedule.edit'));
       await saveContentRole(transaction,saved.id,result.data,locals.user!.username);
+      if(await scheduleDependencyChanged(transaction,saved.id,result.data)){
+        await requireBusinessOperation(transaction,locals.user!,'schedule.edit');
+        await saveScheduleDependency(transaction,saved.id,result.data.plannedPublishAt,result.data,locals.user!);
+      }
       await claimMonthlySchedule(transaction,monthlyScheduleInput(form),saved.id,locals.user!.username);
       return saved;
     });

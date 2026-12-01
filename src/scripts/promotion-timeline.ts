@@ -1,3 +1,4 @@
+import {syncPromotionBudgetChoice} from './promotion-budget';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {promotionNextOptions} from '../db/promotion-successors.mjs';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
@@ -185,6 +186,7 @@ function initialize(){
    const next=form.querySelector<HTMLInputElement>('[data-edit-wait-decision]');if(next)next.disabled=!waiting;
    (form.elements.namedItem('reason') as HTMLInputElement).maxLength=waiting?500:2000;
   }
+  syncPromotionBudgetChoice(form);
  };
  sync();form.addEventListener('change',sync);form.addEventListener('input',()=>{sync();form.dataset.dirty='true';document.documentElement.dataset.unsaved='true';const pane=form.closest<HTMLElement>('[data-inspector]');if(pane)pane.dataset.dirty='true';});
  form.addEventListener('submit',async event=>{event.preventDefault();if(form.dataset.pendingDue==='false'||form.dataset.saving==='true')return;const out=form.querySelector('output')!,button=form.querySelector<HTMLButtonElement>('button[type=submit]')!;

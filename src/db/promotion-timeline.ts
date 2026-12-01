@@ -1,3 +1,5 @@
+import {assertPromotionBudgetCanStart,promotionBudgetIdentity,readPromotionBudgets,savePromotionBudget} from './promotion-budget';
+import {budgetAmountInput} from './promotion-budget-rules';
 import {requestUsedMessage,staleRecordMessage} from './business-messages';
 import {effectiveCategoryName} from './content-config';
 import {readVersionNotes} from './note-identities';
@@ -22,6 +24,7 @@ import {readMeetingDecisions} from './meeting-decisions';
 
 export const timelineSchema = z.object({
   scheduleId: z.uuid(), reviewDate: businessDate,
+  testBudget:budgetAmountInput,scaleBudget:budgetAmountInput,
   action: z.enum(['wait','start_testing','start_scaling','plan','pause','next','status']),
   targetStatus:z.enum(['testing','test_paused','test_pending','scaling','scaling_paused','test_discarded','formal_discarded','ended']).optional(),
   target: z.enum(['initial','day']).default('day'),
@@ -91,17 +94,17 @@ export async function readPromotionQueueRows(db:Reader,now:Date,context:Promise<
 
 export async function readPromotionTimeline(db: Reader, now = new Date(), onlySchedule?: string, existingContext?: Awaited<ReturnType<typeof readPromotionContext>>) {
   const [rows, plans, context, schedules, allMetrics, allStages] = await Promise.all([
-    db.select({...promotionQueueColumns,versionId:s.operationsContentVersion.id,contentId:s.operationsContentVersion.contentId,platformNoteId:s.operationsContent.platformNoteId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),projectDocUrl:s.operationsContentVersion.projectDocUrl,versionNumber:s.operationsContentVersion.versionNumber,subjectName:s.operationsSubject.name,plannedPublishAt:s.operationsContentSchedule.plannedPublishAt,publicationUrl:s.operationsContentSchedule.publicationUrl}).from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsSubject,eq(s.operationsContentVersion.subjectId,s.operationsSubject.id)).innerJoin(s.operationsContent,eq(s.operationsContentVersion.contentId,s.operationsContent.id)).leftJoin(s.operationsCategory,eq(s.operationsContentVersion.categoryId,s.operationsCategory.id)).where(onlySchedule?eq(s.operationsContentSchedule.id,onlySchedule):undefined).orderBy(asc(s.operationsContentSchedule.actualPublishAt)),
+    db.select({...promotionQueueColumns,versionId:s.operationsContentVersion.id,contentId:s.operationsContentVersion.contentId,operationType:s.operationsContent.operationType,platformNoteId:s.operationsContent.platformNoteId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),projectDocUrl:s.operationsContentVersion.projectDocUrl,versionNumber:s.operationsContentVersion.versionNumber,subjectName:s.operationsSubject.name,plannedPublishAt:s.operationsContentSchedule.plannedPublishAt,publicationUrl:s.operationsContentSchedule.publicationUrl}).from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsSubject,eq(s.operationsContentVersion.subjectId,s.operationsSubject.id)).innerJoin(s.operationsContent,eq(s.operationsContentVersion.contentId,s.operationsContent.id)).leftJoin(s.operationsCategory,eq(s.operationsContentVersion.categoryId,s.operationsCategory.id)).where(onlySchedule?eq(s.operationsContentSchedule.id,onlySchedule):undefined).orderBy(asc(s.operationsContentSchedule.actualPublishAt)),
     db.select().from(s.operationsPromotionStartPlan), existingContext??readPromotionContext(db), db.select().from(s.operationsContentSchedule), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)), db.select().from(s.operationsPromotionStage).orderBy(asc(s.operationsPromotionStage.startedOn)),
   ]);
   const today=shanghaiDateKey(now);
-  const noteStates=await readVersionNotes(db,rows.map(row=>row.versionId));
+  const [noteStates,budgets]=await Promise.all([readVersionNotes(db,rows.map(row=>row.versionId)),readPromotionBudgets(db,rows.map(row=>row.contentId))]);
   return promotionQueueRows(rows,plans,context,now).map(row=>{
     const noteIdPeriods=noteStates.get(row.versionId)!.periods;
     const platformNoteId=noteIdOn(noteIdPeriods,today);
     const owned=context.campaigns.filter(c=>c.scheduleId===row.scheduleId),ids=new Set(owned.map(c=>c.id));
     const snapshot={schedule:withoutLegacyDelay(schedules.find(record=>record.id===row.scheduleId)!),plan:row.plan,campaigns:owned,metrics:allMetrics.filter(m=>ids.has(m.campaignId)),ranges:context.waitRanges.filter(r=>ids.has(r.campaignId)),stages:allStages.filter(r=>ids.has(r.campaignId)),decisions:context.stateChanges.filter(r=>ids.has(r.campaignId)),holds:context.holds.filter(r=>ids.has(r.campaignId))};
-    return {...row,publicationUrl:noteLinkOn(noteIdPeriods,today,row.publicationUrl),platformNoteId,noteIdPeriods,noteIdFingerprint:noteStates.get(row.versionId)!.fingerprint,
+    return {...row,budget:budgets.get(row.contentId)!,publicationUrl:noteLinkOn(noteIdPeriods,today,row.publicationUrl),platformNoteId,noteIdPeriods,noteIdFingerprint:noteStates.get(row.versionId)!.fingerprint,
       hasMetrics:snapshot.metrics.length>0,fingerprint:timelineFingerprint(snapshot)};
   });
 }
@@ -125,6 +128,12 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     const publishedOn=shanghaiDateKey(schedule.actualPublishAt),today=shanghaiDateKey(now),date=input.reviewDate;
     if(date<publishedOn)throw new WorkflowError('业务日期不能早于实际发布日期。',422);
     if(date>today&&input.action!=='plan'&&input.action!=='wait'&&!(input.action==='next'&&input.nextDecision==='wait_continue'))throw new WorkflowError('未来日期只能保存安排，不能确认实际投放。',422);
+    const checkBudget=async(stage:'testing'|'scaling',startDate:string)=>{
+      const {contentId}=await promotionBudgetIdentity(tx,schedule.id);
+      const amounts=stage==='testing'?{testPlanFen:input.testBudget}:{scaleCapFen:input.scaleBudget};
+      await savePromotionBudget(tx,contentId,amounts,actor,{now});
+      await assertPromotionBudgetCanStart(tx,contentId,stage,startDate);
+    };
     let campaign=before.campaigns.at(-1);
     const context=await readPromotionContext(tx);
     const removedRanges=new Set<string>();
@@ -143,6 +152,8 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       if(!input.targetStatus||!edit.options.some(option=>option.value===input.targetStatus))throw new WorkflowError('请选择原状态允许衔接的后继状态，或恢复该日原状态。',422);
       const targetStage=promotionStatusStage(input.targetStatus)??edit.originalStage;
       if(!targetStage)throw new WorkflowError('已结束活动不能修改为进行中。');
+      if(date>=today&&input.targetStatus!==edit.currentStatus&&['testing','scaling'].includes(input.targetStatus)&&!before.metrics.some(m=>m.campaignId===campaign!.id&&m.metricDate===date))
+        await checkBudget(targetStage as 'testing'|'scaling',date);
       await tx.insert(s.operationsPromotionDayDecision).values({campaignId:campaign.id,businessDate:date,stageType:targetStage as 'testing'|'scaling',actualStatus:input.targetStatus,reason:input.reason}).onConflictDoUpdate({target:[s.operationsPromotionDayDecision.campaignId,s.operationsPromotionDayDecision.businessDate],set:{stageType:targetStage as 'testing'|'scaling',actualStatus:input.targetStatus,reason:input.reason}});
       for(const metric of before.metrics.filter(m=>m.campaignId===campaign!.id&&m.metricDate===date&&m.recordKind!=='test_residual')){
         const legal=promotionNextOptions(input.targetStatus);
@@ -173,6 +184,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
         if(plannedOn>today)throw new WorkflowError('请在次日开放后处理该日安排。',422);
         await guardPromotionStart(tx,plannedOn,now);
         const stage=input.nextDecision==='start_scaling'?'scaling':'testing';
+        await checkBudget(stage,plannedOn);
         await savePlan({waitingThrough:date,plannedOn,plannedStage:stage});
         await tx.update(s.operationsContentSchedule).set({promotionDeferredThrough:date,updatedAt:now}).where(eq(s.operationsContentSchedule.id,schedule.id));
         [campaign]=await tx.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:plannedOn,initialStage:stage,currentStage:stage,currentStatus:stage}).returning();
@@ -183,6 +195,8 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       await guardPromotionStart(tx,date,now);
       const stage=input.action==='start_scaling'?'scaling':'testing';
       const initialChanged=!campaign||date<=campaign.startedOn||input.target==='initial';
+      const correctingRecordedStart=campaign&&initialChanged&&before.metrics.some(m=>m.campaignId===campaign!.id&&m.recordKind!=='test_residual');
+      if(!correctingRecordedStart) await checkBudget(stage,date);
       if(!campaign){
         if(date>publishedOn&&!(existingPlan&&!waitingThrough)&&(!waitingThrough||waitingThrough<previousDateKey(date)))throw new WorkflowError(`请先明确 ${publishedOn} 至 ${previousDateKey(date)} 的待定安排。`);
         [campaign]=await tx.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:date,initialStage:stage,currentStage:stage,currentStatus:stage}).returning();
@@ -219,7 +233,10 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
         if(before.ranges.some(r=>r.campaignId===campaign!.id&&r.startedOn<=end&&(!r.nextEffectiveOn||r.nextEffectiveOn>date)))throw new WorkflowError('该日期已有待定安排，请编辑原区间。');
         const next=input.nextDecision&&input.nextDecision!=='wait_continue'?input.nextDecision:null;
         if(next&&!(state.currentStage==='testing'?['restart_testing','start_scaling','test_discarded']:['scaling_continue','formal_discarded','ended']).includes(next))throw new WorkflowError('下一步与原阶段不匹配。',422);
-        if(next&&['test_continue','restart_testing','start_scaling','scaling_continue'].includes(next))await guardPromotionStart(tx,nextDateKey(end),now);
+        if(next&&['test_continue','restart_testing','start_scaling','scaling_continue'].includes(next)){
+          await guardPromotionStart(tx,nextDateKey(end),now);
+          await checkBudget(next==='restart_testing'||next==='test_continue'?'testing':'scaling',nextDateKey(end));
+        }
         await tx.insert(s.operationsPromotionWaitRange).values({campaignId:campaign.id,requestKey:input.requestKey,startedOn:date,endedOn:end,stageType:state.currentStage,reason:input.reason,nextDecision:next,nextEffectiveOn:next?nextDateKey(end):null,updatedByLabel:actor.username,updatedAt:now});
       }else{
         const range=before.ranges.find(r=>r.id===input.rangeId&&r.campaignId===campaign!.id);
@@ -230,7 +247,10 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
           await tx.update(s.operationsPromotionWaitRange).set({endedOn:input.waitingThrough,nextDecision:null,nextEffectiveOn:null,revision:range.revision+1,updatedByLabel:actor.username,updatedAt:now}).where(eq(s.operationsPromotionWaitRange.id,range.id));
         }else{
           if(!(range.stageType==='testing'?['restart_testing','start_scaling','test_discarded']:['scaling_continue','formal_discarded','ended']).includes(next))throw new WorkflowError('下一步与阶段不匹配。',422);
-          if(['test_continue','restart_testing','start_scaling','scaling_continue'].includes(next))await guardPromotionStart(tx,nextDateKey(date),now);
+          if(['test_continue','restart_testing','start_scaling','scaling_continue'].includes(next)){
+            await guardPromotionStart(tx,nextDateKey(date),now);
+            await checkBudget(next==='restart_testing'||next==='test_continue'?'testing':'scaling',nextDateKey(date));
+          }
           await tx.update(s.operationsPromotionWaitRange).set({nextDecision:next,nextEffectiveOn:nextDateKey(date),revision:range.revision+1,updatedByLabel:actor.username,updatedAt:now}).where(eq(s.operationsPromotionWaitRange.id,range.id));
         }
       }

@@ -14,6 +14,7 @@ import {meetingNonPromotionSelections} from '../../../db/meeting-non-promotion';
 import {meetingFinalizationIssue} from '../../../db/meeting-finalization';
 import {reconcileClickRateRanges,refreshedMeetingName,hasMeetingIssueContent} from '../../../db/meeting-card-rules';
 import {lockPromotionWorkflow} from '../../../db/promotion-pauses';
+import {assertPromotionDecisionBudget} from '../../../db/promotion-budget';
 import {shanghaiDateKey} from '../../../db/promotion-rules.mjs';
 import {nextDateKey} from '../../../db/promotion-rules.mjs';
 import {promotionStateOn} from '../../../db/promotion-state.mjs';
@@ -133,7 +134,9 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
           const state=promotionStateOn(campaign,context,today);
           if(!state?.currentStage)continue;
           const targetStatus=draft.promotionDecisions?.[card.campaignId]??state.currentStatus;
-          if(!meetingNextDecision(state.currentStatus,targetStatus))throw new WorkflowError(card.contentName+' 的下一步与当前状态不匹配，请刷新核对。',422);
+          const next=meetingNextDecision(state.currentStatus,targetStatus);
+          if(!next)throw new WorkflowError(card.contentName+' 的下一步与当前状态不匹配，请刷新核对。',422);
+          await assertPromotionDecisionBudget(transaction,card.scheduleId,next,effectiveOn,state.currentStatus);
           if(context.metrics.some(m=>m.campaignId===card.campaignId&&m.metricDate>=effectiveOn))throw new WorkflowError('生效日期已有指标，请通过历史更正入口处理。');
           const conflict=context.meetingDecisions.find(d=>d.campaignId===card.campaignId&&d.effectiveOn===effectiveOn&&d.meetingId!==meeting.id);
           if(conflict)throw new WorkflowError('该日已有其他例会决定，请核对来源后更正。');

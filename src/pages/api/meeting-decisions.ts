@@ -7,6 +7,7 @@ import {getDb} from '../../db/client';
 import {lockPromotionWorkflow,readPromotionContext} from '../../db/promotion-pauses';
 import {promotionStateOn,promotionReplayOptions} from '../../db/promotion-state.mjs';
 import {meetingNextDecision} from '../../db/meeting-decision-rules.mjs';
+import {assertPromotionDecisionBudget} from '../../db/promotion-budget';
 import {shanghaiDateKey,replayPromotionHistory} from '../../db/promotion-rules.mjs';
 import {WorkflowError} from '../../db/schedule-workflow';
 import {workflowErrorResponse} from '../../db/workflow-api';
@@ -32,6 +33,7 @@ export const POST:APIRoute=async({request,url,locals})=>{
   const state=promotionStateOn(campaign,context,day.toISOString().slice(0,10));
   const next=state&&meetingNextDecision(state.currentStatus,parsed.data.targetStatus);
   if(!next)throw new WorkflowError('请选择当前阶段允许的下一步。',422);
+  if(parsed.data.targetStatus!==parsed.data.expectedTargetStatus)await assertPromotionDecisionBudget(tx,decision.scheduleId,next,decision.effectiveOn,state?.currentStatus);
   const [priorMetric]=await tx.select().from(metrics).where(and(eq(metrics.campaignId,decision.campaignId),eq(metrics.metricDate,day.toISOString().slice(0,10))));
   if(priorMetric)await tx.update(metrics).set({reviewDecision:next,updatedAt:new Date()}).where(eq(metrics.id,priorMetric.id));
   await tx.insert(audits).values({scheduleId:decision.scheduleId,requestKey:parsed.data.requestKey,businessDate:decision.effectiveOn,action:'meeting_decision_correction',reason:parsed.data.reason,before:{meetingDecision:decision,previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:priorMetric.reviewDecision}:null},after:{meetingDecision:{...decision,targetStatus:parsed.data.targetStatus==='restart_testing'?'testing':parsed.data.targetStatus,action:parsed.data.targetStatus==='restart_testing'?'restart_testing':undefined},previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:next}:null},changedById:locals.user!.id,changedByLabel:locals.operationsUser||'unknown'});

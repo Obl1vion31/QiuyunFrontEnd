@@ -66,6 +66,10 @@
 | `test:promotion-day` | `test:promotion-chain`指向它 |
 | `test:weekly` | 已含`test:meeting-discussion`；只改版本讨论可直接选后者 |
 
+### 绩效与预算
+
+从独立工作树运行绩效与预算的相关规则测试，再用实际发布包执行 `node --import tsx tests/performance.browser.ts`。用 `PERFORMANCE_SERVER_ENTRY` 指定包的本机入口，并用 `TEST_POSTGRES_URL` 接入本机隔离 PostgreSQL 检查并发写入。通过 `PERFORMANCE_EVIDENCE_DIR` 把截图写入本轮任务目录，并用 `PLAYWRIGHT_MODULE` 指定项目已有浏览器工具。浏览器使用隔离库与测试账号，验证员工仅能查看本人确认结果、管理端终审、金额与跨月去重，以及两个工作台切换。0058 迁移测试重建上一版结构后实际执行新 SQL，核对新表为空和既有事实保持。正式 11 月数据仅作只读试算。
+
 ## 专项目录（按需选择）
 
 `promotion-continuation.test.ts`验证持续复盘资格、节点T+1、跳过恢复、历史口径和版本生效；`promotion-continuation.browser.ts`用实际包与隔离PostgreSQL验证生命线、原入口真实保存、付费累计保持、无新增日度行、完成与新版切换。使用`CONTINUATION_ENTRY`、`CONTINUATION_DIR`、`TEST_POSTGRES_URL`及已有Playwright；`CONTINUATION_BEFORE=1`只复现原版遗漏，不作为修复通过。桌面1920／1440／1024，手机仅溢出与入口。

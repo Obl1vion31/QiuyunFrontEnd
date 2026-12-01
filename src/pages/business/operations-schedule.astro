@@ -1,4 +1,7 @@
 ---
+import BusinessScheduleDependency from '../../components/BusinessScheduleDependency.astro';
+import {readScheduleDependencies} from '../../db/schedule-dependency';
+import {readPromotionBudgetRecords} from '../../db/promotion-budget';
 import {effectiveCategoryName} from '../../db/content-config';
 import {scheduleWriteVersion} from '../../db/schedule-write-version';
 import {contentRevisionStates,type ContentVersionReference} from '../../db/content-version-rules';
@@ -127,6 +130,8 @@ let rows: Array<{
   syncToMoments: boolean; isPromoted: boolean; promotionStatus: string; plannedPublishAt: Date; actualPublishAt: Date | null;
   completionStatus: string; planRevision: number; delayThresholdHours:number; publicationUrl:string|null;publicationRevision:number;
 }> = [];
+let dependencies:Awaited<ReturnType<typeof readScheduleDependencies>>=new Map();
+let budgets:Awaited<ReturnType<typeof readPromotionBudgetRecords>>=new Map();
 const databaseStartedAt = performance.now();
 try {
   const database = getDb();
@@ -164,6 +169,7 @@ try {
   readPromotionContext(database),
   database.select({id:operationsContentVersion.id,contentId:operationsContentVersion.contentId,versionNumber:operationsContentVersion.versionNumber}).from(operationsContentVersion),
   ]) as [typeof rows, Awaited<ReturnType<typeof teamScheduleNotifications>>, typeof campaignRows, typeof promotionContext,typeof versionHistory ];
+  [dependencies,budgets]=await Promise.all([readScheduleDependencies(database,rows.map(row=>row.id)),readPromotionBudgetRecords(database,rows.filter(row=>row.operationType==='promotion_then_continuous').map(row=>row.contentId))]);
 } catch (error) {
   console.error('operations schedule query failed', error);
   databaseError = '数据库暂时不可用。请检查开发库连接和最新迁移后重试。';
@@ -205,10 +211,15 @@ const calendarCells = Array.from({ length: Math.ceil((firstWeekday + daysInMonth
 const revisionStates=contentRevisionStates(versionHistory,rows.map(row=>({id:row.versionId,contentId:row.contentId,versionNumber:row.versionNumber})));
 const clientRows = rows.map((row) => {
   const revisionState=revisionStates.get(row.contentId)!;
+  const dependency=dependencies.get(row.id),budget=budgets.get(row.contentId);
   const child = rows.find((candidate) => candidate.sourceVersionId === row.versionId);
   const source = row.sourceVersionId ? rows.find((candidate) => candidate.versionId === row.sourceVersionId) : undefined;
   return {
     ...row, requiresPlanApproval:false,
+    dependencyRevision:dependency?.revision??0,dependencyRequiredBy:inputDateTime(dependency?.requiredBy??null),
+    dependencyProposedAt:inputDateTime(dependency?.proposedAt??null),dependencyFollowUpAt:inputDateTime(dependency?.followUpAt??null),
+    dependencyEscalatedAt:inputDateTime(dependency?.escalatedAt??null),dependencyNote:dependency?.note??'',
+    budgetRevision:budget?.revision??0,totalBudget:budget?.totalCapFen==null?'':(budget.totalCapFen/100).toFixed(2),
     publicationState:publishingState(row),publicationLabel:publicationLabels[publishingState(row)],allowEmptyPublicationLink:mayKeepEmptyPublicationLink(row),
     plannedPublishAt: inputDateTime(row.plannedPublishAt),
     actualPublishAt: inputDateTime(row.actualPublishAt),
@@ -357,6 +368,7 @@ const clientCategories=subjectCategories;
                   <div data-inspector-completion-row><dt>发布状态</dt><dd data-inspector-completion></dd></div>
                 </dl>
                 <p class="inspector-delay-label" data-inspector-delay-label hidden></p>
+                <details class="schedule-detail-section" data-inspector-dependency hidden><summary>提需求记录</summary><dl class="detail-list" data-dependency-facts></dl><p data-dependency-note></p></details>
                 <section class="inspector-section schedule-workflow-panel" data-schedule-workflow aria-label="当前待处理" hidden></section>
                 <BusinessResourceLinks dynamic name="当前帖子"/>
                 <section class="non-plan-panel schedule-detail-section" data-review-plan-panel hidden aria-label="复盘计划">
@@ -405,6 +417,7 @@ const clientCategories=subjectCategories;
             </div>
           </fieldset>
 
+          <BusinessScheduleDependency/>
           <BusinessDateTimeFields name="plannedPublishAt" dateName="plannedPublishDate" timeName="plannedPublishTime" dateLabel="应发日期" timeLabel="应发时间" label="应发时间" required><small data-error="plannedPublishAt"></small></BusinessDateTimeFields>
           <div class="field field-wide" data-plan-change-reason hidden><label for="planChangeReason">改期理由 <b>*</b></label><textarea id="planChangeReason" name="planChangeReason" rows="2" maxlength="500"></textarea><small data-error="planChangeReason"></small></div>
           <div class="field field-wide" data-schedule-change-reason><label for="scheduleChangeReason">本次安排／调整原因 <b>*</b></label><textarea id="scheduleChangeReason" name="changeReason" rows="2" maxlength="2000" placeholder="月会封存后的新增与调整必须填写原因"></textarea></div>
@@ -442,6 +455,8 @@ const clientCategories=subjectCategories;
             <small data-publication-error="platformNoteId"></small>
           </fieldset>
           <div class="field field-wide"><label for="publicationProjectDocUrl">项目文档链接 <b data-publication-doc-required>*</b></label><input id="publicationProjectDocUrl" name="projectDocUrl" type="url" placeholder="https://" required/></div>
+          <div class="field" data-publication-budget hidden><label for="publication-total-budget">整帖总预算（元，可选）</label><input type="number" name="totalBudget" id="publication-total-budget" min=".01" max="9999999.99" step=".01" inputmode="decimal" disabled/><input type="hidden" name="budgetRevision" disabled/><small data-publication-error="totalBudget"/></div>
+          <div class="field field-wide" data-publication-budget-reason hidden><label for="publication-budget-reason">预算调整原因</label><input name="budgetReason" id="publication-budget-reason" maxlength="500" disabled/><small data-publication-error="budgetReason"/></div>
           <div class="field field-wide" data-publication-review-plan><BusinessNonPromotionPlanFields prefix="publication-review"/></div>
           <div class="field field-wide" data-time-correction hidden><label for="publicationCorrectionReason">实发时间更正原因 <b>*</b></label><textarea id="publicationCorrectionReason" name="correctionReason" maxlength="500" disabled></textarea><small data-publication-error="correctionReason"></small></div>
           <section class="field field-wide delay-field" data-publication-delay><strong>逐日延期理由</strong><p data-publication-delay-status role="status"></p><div data-publication-delay-days></div><input type="hidden" name="dailyReasons" value="[]"/><input type="hidden" name="expectedPlanRevision"/></section>

@@ -5,6 +5,7 @@ import {type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
 import {WorkflowError,StaleWriteError} from './schedule-workflow';
 import {lockPromotionWorkflow,readPromotionContext} from './promotion-pauses';
+import {assertPromotionDecisionBudget} from './promotion-budget';
 import {promotionSnapshot,timelineFingerprint} from './promotion-timeline';
 import {promotionMetricStatus,promotionStateOn,promotionReplayOptions} from './promotion-state.mjs';
 import {previousDateKey,nextDateKey,shanghaiDateKey,replayPromotionHistory} from './promotion-rules.mjs';
@@ -89,6 +90,7 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    }
   }
   const [saved]=await tx.update(s.operationsPromotionDailyMetric).set({...values,...(statusChanged?{actualStatusSnapshot:target,dailyStatus:['testing','scaling'].includes(target)?'active':'waiting_action',stageTypeSnapshot:targetStage}:{}),...(statusChanged||workspace?{reviewDecision:bridge}:{}),updatedAt:new Date(Math.max(now.getTime(),metric.updatedAt.getTime()+1))}).where(eq(s.operationsPromotionDailyMetric.id,metric.id)).returning();
+  if(nextChanged&&!next.recorded&&next.date>=shanghaiDateKey(now))await assertPromotionDecisionBudget(tx,campaign.scheduleId,input.nextDecision!,next.date,target);
   if(statusChanged||nextChanged){
    const fresh=await readPromotionContext(tx),facts=await tx.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,campaign.id)).orderBy(asc(s.operationsPromotionDailyMetric.metricDate));
    const through=[shanghaiDateKey(now),...facts.map(m=>nextDateKey(m.metricDate)),...fresh.stateChanges.filter(c=>c.campaignId===campaign.id).map(c=>c.businessDate),...fresh.waitRanges.filter(r=>r.campaignId===campaign.id).flatMap(r=>r.nextEffectiveOn?[r.nextEffectiveOn]:[r.endedOn])].sort().at(-1)!;

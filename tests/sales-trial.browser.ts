@@ -11,7 +11,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE!);
 const output = resolve(process.env.SALES_TRIAL_DIR ?? '.tools/test-artifacts/sales-trial');
 const shots = resolve(output, 'screenshots');
 await mkdir(shots, { recursive: true });
-const fixture = await startFixture({ entry: '.tools/serve-vercel.mjs' });
+const fixture = await startFixture({ entry: process.env.SALES_TRIAL_SERVER_ENTRY ?? '.tools/serve-vercel.mjs' });
 const origin = fixture.baseURL;
 const sales = origin + '/business/sales';
 const sources = origin + '/api/sales-source-posts';
@@ -618,7 +618,7 @@ try {
   await link(page, '月度运营').click();
   await page.waitForURL('**/business/monthly-operations');
   await page.locator('a[data-module-id="monthly-operations"][aria-current="page"]').waitFor();
-  await link(page, '销售工作台').click();
+  await link(page, '切换至销售工作台').click();
   await page.waitForURL('**/business/sales');
   await button(page, oldName).waitFor();
   assert.deepEqual(errors, []);

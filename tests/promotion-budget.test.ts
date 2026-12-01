@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {PGlite} from '@electric-sql/pglite';
+import {drizzle} from 'drizzle-orm/pglite';
+import {budgetAmountInput,calculatePromotionBudget} from '../src/db/promotion-budget-rules';
+import {assertPromotionBudgetCanStart,readPromotionBudget,savePromotionBudget} from '../src/db/promotion-budget';
+import {readScheduleDependency,saveScheduleDependency} from '../src/db/schedule-dependency';
+import * as schema from '../src/db/schema';
+import {migrateFixture} from './migrate-fixture';
+
+test('测试上限按计划的 120%，余额同时受分阶段和整帖额度约束', () => {
+  assert.equal(budgetAmountInput.parse('1000'),100_000);
+  assert.equal(budgetAmountInput.parse(''),undefined);
+  for (const invalid of ['0','-30','12.345','10000000']) assert.equal(budgetAmountInput.safeParse(invalid).success,false);
+  const spend={testSpentFen:90_000,scaleSpentFen:25_000,totalSpentFen:115_000};
+  const budget=calculatePromotionBudget({testPlanFen:100_000,scaleCapFen:60_000,totalCapFen:130_000},spend);
+  assert.equal(budget.testCapFen,120_000);
+  assert.equal(budget.testRemainingFen,15_000);
+  assert.equal(budget.scaleRemainingFen,15_000);
+  assert.equal(budget.totalRemainingFen,15_000);
+  const optional=calculatePromotionBudget({testPlanFen:100_001,scaleCapFen:null,totalCapFen:null},spend);
+  assert.equal(optional.testCapFen,120_001);
+  assert.equal(optional.testRemainingFen,30_001);
+  assert.equal(optional.scaleRemainingFen,null);
+});
+
+test('同一原帖跨版本与轮次共用额度，增额保留确认记录，提需求证据独立保存', async () => {
+  const pg=new PGlite();
+  try {
+    await migrateFixture(pg);
+    const db=drizzle(pg,{schema});
+    const [content]=await db.insert(schema.operationsContent).values({operationType:'promotion_then_continuous'}).returning();
+    const [first]=await db.insert(schema.operationsContentVersion).values({
+      contentId:content.id,contentName:'隔离投放原帖',subjectId:'tmua',categoryId:'promotional-handout',versionNumber:0,workType:'new',
+    }).returning();
+    const [second]=await db.insert(schema.operationsContentVersion).values({
+      contentId:content.id,contentName:'隔离投放改版',subjectId:'tmua',categoryId:'promotional-handout',versionNumber:1,workType:'revision',sourceVersionId:first.id,
+    }).returning();
+    const plannedAt=new Date('2026-11-27T02:00:00Z');
+    const [original,revised]=await db.insert(schema.operationsContentSchedule).values([first.id,second.id].map(contentVersionId=>({
+      contentVersionId,plannedPublishAt:plannedAt,isPromoted:true,promotionStatus:'testing',completionStatus:'pending',
+    }))).returning();
+    const [before,after]=await db.insert(schema.operationsPromotionCampaign).values([original.id,revised.id].map(scheduleId=>({
+      scheduleId,startedOn:'2026-11-27',initialStage:'testing' as const,currentStage:'testing' as const,currentStatus:'testing' as const,
+    }))).returning();
+    for (const [campaignId,metricDate,stageTypeSnapshot,spend] of [
+      [before.id,'2026-11-27','testing','700.00'],
+      [after.id,'2026-11-27','testing','300.00'],
+      [after.id,'2026-11-28','testing','200.00'],
+      [after.id,'2026-11-29','scaling','100.00'],
+    ] as const) {
+      await db.insert(schema.operationsPromotionDailyMetric).values({
+        campaignId,metricDate,stageTypeSnapshot,spend,dailyStatus:'active',recordKind:'regular',
+        platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+        reviewDecision:stageTypeSnapshot==='testing'?'test_continue':'scaling_continue',
+      });
+    }
+    const employee={id:'employee-fixture',username:'employee-fixture',role:'employee' as const};
+    const admin={id:'admin-fixture',username:'admin-fixture',role:'admin' as const};
+    await assertPromotionBudgetCanStart(db,content.id,'testing','2026-11-30');
+    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/登记测试期预算/);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,scaleCapFen:60_000,totalCapFen:140_000},employee));
+    const budget=await readPromotionBudget(db,content.id);
+    assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.testRemainingFen,budget.scaleRemainingFen],[120_000,10_000,0,10_000]);
+    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
+    await assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01');
+    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},employee,{expectedRevision:1,reason:'隔离测试'})),/管理员/);
+    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:1,reason:'复测额度已批准'}));
+    assert.equal((await readPromotionBudget(db,content.id)).testRemainingFen,10_000);
+    const [stored]=await db.select().from(schema.operationsPromotionBudget);
+    assert.equal(stored.history[1].actorId,admin.id);
+    assert.deepEqual([stored.history[1].before.testPlanFen,stored.history[1].after.testPlanFen],[100_000,110_000]);
+
+    const dependencyRequiredBy=new Date('2026-11-24T02:00:00Z');
+    const dependencyProposedAt=new Date('2026-11-23T02:00:00Z');
+    await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyProposedAt},employee)),/最晚提需求/);
+    await db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRequiredBy,dependencyProposedAt,dependencyNote:'隔离依据'},employee));
+    const dependency=await readScheduleDependency(db,original.id);
+    assert.equal(dependency?.proposedAt?.toISOString(),dependencyProposedAt.toISOString());
+    assert.equal(dependency?.history[0].actorId,employee.id);
+    assert.equal(await readScheduleDependency(db,revised.id),null);
+    await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRevision:0,dependencyNote:'旧版保存'},employee)),/提需求记录已被更新/);
+  } finally { await pg.close(); }
+});

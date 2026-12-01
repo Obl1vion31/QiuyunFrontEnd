@@ -9,6 +9,7 @@ import { WorkflowError } from './schedule-workflow';
 import { lockPromotionWorkflow, readPromotionContext, guardPromotionStart } from './promotion-pauses';
 import { nextDateKey, replayPromotionHistory, shanghaiDateKey } from './promotion-rules.mjs';
 import {testingCycleOn} from './promotion-cycles.mjs';
+import {assertPromotionDecisionBudget} from './promotion-budget';
 import { promotionReplayOptions, promotionStateOn } from './promotion-state.mjs';
 import { operationsPromotionWaitRange as ranges, operationsPromotionCampaign as campaigns, operationsPromotionDailyMetric as metrics, operationsPromotionStage as stages, operationsContentSchedule as schedules } from './schema';
 
@@ -74,6 +75,9 @@ export async function saveWaitRange(db: Database, input: z.infer<typeof waitRang
       history: [...(existing?.history ?? []), { at: now.toISOString(), actor: actor.username, previous: existing ? { startedOn: existing.startedOn, endedOn: existing.endedOn, nextDecision: existing.nextDecision, nextEffectiveOn: existing.nextEffectiveOn } : null, ...value, deletedMetricIds: [],reclassifiedMetricIds:changedFacts.map(m=>m.id) }] };
     const [saved] = existing ? await tx.update(ranges).set(changes).where(eq(ranges.id, existing.id)).returning() : await tx.insert(ranges).values(changes).returning();
     for(const metric of retained.filter(m=>changedFacts.some(c=>c.id===m.id)))await tx.update(metrics).set({dailyStatus:metric.dailyStatus,actualStatusSnapshot:metric.actualStatusSnapshot,sourceStageStartedOn:metric.sourceStageStartedOn,stageTypeSnapshot:metric.stageTypeSnapshot,reviewDecision:metric.reviewDecision,updatedAt:now}).where(eq(metrics.id,metric.id));
+    if(input.nextDecision&&input.nextEffectiveOn&&input.nextEffectiveOn>=today&&
+      (input.nextDecision!==existing?.nextDecision||input.nextEffectiveOn!==existing.nextEffectiveOn))
+      await assertPromotionDecisionBudget(tx,campaign.scheduleId,input.nextDecision,input.nextEffectiveOn,input.stageType==='testing'?'test_pending':'scaling_paused');
     const current = replayPromotionHistory(campaign.startedOn, retained, { ...promotionReplayOptions(campaign, rangeContext), asOf: today })!;
     await tx.delete(stages).where(eq(stages.campaignId, campaign.id));
     for (const stage of current.stages) await tx.insert(stages).values({ campaignId: campaign.id, ...stage });

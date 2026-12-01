@@ -1,3 +1,4 @@
+import {nullableBudgetAmountInput} from './promotion-budget-rules';
 import {validationMessage} from './validation-messages';
 import {contentRoles,rolesForCategory} from './content-roles';
 import {operationTypes,isPromotionType} from './operation-types';
@@ -43,10 +44,18 @@ export const publicationUrlSchema = z.string().trim().min(1,'请粘贴对应的�
   return result.url;
 });
 
+const optionalCoordinationTime = z.preprocess(emptyToNull,shanghaiDateTime.nullable().optional());
+const dependencyFields = {
+  dependencyRevision:z.coerce.number().int().min(0).optional(),
+  dependencyRequiredBy:optionalCoordinationTime,dependencyProposedAt:optionalCoordinationTime,
+  dependencyFollowUpAt:optionalCoordinationTime,dependencyEscalatedAt:optionalCoordinationTime,
+  dependencyNote:z.string().trim().max(1000).optional(),
+};
+
 export function createPostSchemas(taxonomy:{subjects:ReadonlyArray<{id:string}>;postCategories:ReadonlyArray<{id:string}>;subjectCategoryMappings:ReadonlyArray<{subjectId:string;categoryId:string}>}){
  const subjectIds=taxonomy.subjects.map(row=>row.id) as [string,...string[]],categoryIds=taxonomy.postCategories.map(row=>row.id) as [string,...string[]];
  const versionFields={contentName:z.string().trim().min(1,'请填写内容名称').max(200),subjectId:z.enum(subjectIds,{message:'请选择有效学科'}),categoryId:z.preprocess(emptyToNull,z.enum(categoryIds,{message:'请选择有效帖子分类'}).nullable()),projectDocUrl:optionalHttpUrl};
- const scheduleFields={contentRole:z.enum(contentRoles).nullable().optional(),expectedContentRole:z.enum(contentRoles).nullable().optional(),operationType:z.enum(operationTypes).optional(),finalReviewOn:z.string().optional(),reviewDueOn:z.string().default(''),reviewDay7:z.boolean().default(false),reviewDay15:z.boolean().default(false),expectedReviewRevision:z.coerce.number().int().min(-1).default(-1),syncToMoments:z.boolean(),isPromoted:z.boolean(),promotionStatus:z.enum(promotionStatuses,{message:'请选择有效推广状态'}),plannedPublishAt:shanghaiDateTime};
+ const scheduleFields={...dependencyFields,contentRole:z.enum(contentRoles).nullable().optional(),expectedContentRole:z.enum(contentRoles).nullable().optional(),operationType:z.enum(operationTypes).optional(),finalReviewOn:z.string().optional(),reviewDueOn:z.string().default(''),reviewDay7:z.boolean().default(false),reviewDay15:z.boolean().default(false),expectedReviewRevision:z.coerce.number().int().min(-1).default(-1),syncToMoments:z.boolean(),isPromoted:z.boolean(),promotionStatus:z.enum(promotionStatuses,{message:'请选择有效推广状态'}),plannedPublishAt:shanghaiDateTime};
  const rules=<T extends z.ZodRawShape>(shape:T)=>z.object(shape).superRefine((data,context)=>{const v=data as {subjectId?:string;categoryId?:string|null;contentRole?:typeof contentRoles[number]|null};const roles=rolesForCategory(v.categoryId);if(v.contentRole!==undefined&&(roles.length?!v.contentRole||!roles.includes(v.contentRole):v.contentRole!==null))context.addIssue({code:'custom',path:['contentRole'],message:'请选择该合集对应的内容职能'});if(v.subjectId&&!v.categoryId)context.addIssue({code:'custom',path:['categoryId'],message:'请选择帖子分类'});else if(v.subjectId&&v.categoryId&&!taxonomy.subjectCategoryMappings.some(m=>m.subjectId===v.subjectId&&m.categoryId===v.categoryId))context.addIssue({code:'custom',path:['categoryId'],message:'帖子分类不属于所选学科'});});
  return {newPostSchema:rules({...versionFields,...scheduleFields}),editScheduleSchema:rules({...versionFields,...scheduleFields}),revisionSchema:rules({...versionFields,...scheduleFields,sourceScheduleId:z.uuid('来源排期无效'),revisionSummary:z.string().trim().min(1,'请填写具体改动说明').max(1000)})};
 }
@@ -54,6 +63,8 @@ export function createPostSchemas(taxonomy:{subjects:ReadonlyArray<{id:string}>;
 export const {newPostSchema,editScheduleSchema,revisionSchema}=createPostSchemas({subjects,postCategories,subjectCategoryMappings});
 
 export const publicationSchema = z.object({
+  totalBudget:nullableBudgetAmountInput,budgetRevision:z.coerce.number().int().min(0).optional(),
+  budgetReason:z.string().trim().max(500).optional(),
   linkScope:z.enum(['version','from_date']).optional(),
   linkEffectiveOn:z.preprocess(value=>value===''||value===null?undefined:value,z.iso.date().optional()),
   noteIdMode:z.enum(['inherit','new']).optional(),
@@ -78,6 +89,10 @@ export const normalizeCompletionStatus = (
 };
 
 const commonInputFromForm = (form: FormData) => ({
+  dependencyRevision:form.get('dependencyRevision')??undefined,
+  dependencyRequiredBy:form.get('dependencyRequiredBy')??undefined,dependencyProposedAt:form.get('dependencyProposedAt')??undefined,
+  dependencyFollowUpAt:form.get('dependencyFollowUpAt')??undefined,dependencyEscalatedAt:form.get('dependencyEscalatedAt')??undefined,
+  dependencyNote:form.get('dependencyNote')??undefined,
   contentRole:form.has('contentRole')?(form.get('contentRole')||null):undefined,expectedContentRole:form.has('expectedContentRole')?(form.get('expectedContentRole')||null):undefined,
   contentName: form.get('contentName'),
   subjectId: form.get('subjectId'),
@@ -99,6 +114,8 @@ export const revisionInputFromForm = (form: FormData) => ({
 });
 
 export const publicationInputFromForm = (form: FormData) => ({
+  totalBudget:form.get('totalBudget')??undefined,budgetRevision:form.get('budgetRevision')??undefined,
+  budgetReason:form.get('budgetReason')??undefined,
   linkScope:form.get('linkScope')||undefined,linkEffectiveOn:form.get('linkEffectiveOn')||undefined,
   noteIdMode:form.get('noteIdMode')||undefined,platformNoteId:form.get('platformNoteId')||undefined,
   expectedNoteIdFingerprint:form.get('expectedNoteIdFingerprint')||undefined,expectedSourceNoteIdFingerprint:form.get('expectedSourceNoteIdFingerprint')||undefined,
