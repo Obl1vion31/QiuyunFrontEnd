@@ -3,6 +3,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { eq } from 'drizzle-orm';
 import * as s from '../src/db/schema';
+import { readVersionNotes } from '../src/db/note-identities';
+import { noteIdOn } from '../src/db/note-identity-rules';
 import type { PerformanceWorkspace } from '../src/db/performance-types';
 import { admin, employee, startFixture } from './auth.fixture';
 import { startPostgresFixture } from './postgres.fixture';
@@ -247,7 +249,7 @@ try {
     if (continuous) await db.insert(s.operationsNonPromotionReviewPlan).values({
       contentId: content.id, anchorScheduleId: schedule.id, mode: 'continuous', draftDueOn: '2026-12-20',
     });
-    return {content, schedule};
+    return {content, schedule, version};
   }
   const publicationCase = await promotionPost('promotion_then_continuous', '示例 · 推广后持续复盘');
   const promotion = await promotionPost('promotion_only', '示例 · 纯推广帖');
@@ -260,25 +262,104 @@ try {
   };
 
   await employeePage.setViewportSize({width: 1440, height: 920});
-  await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + publicationCase.schedule.id);
-  await employeePage.locator('[data-inspector-publication]').click();
   const publication = employeePage.locator('#publication-form');
   const totalBudget = publication.locator('[name=totalBudget]');
+  const link = publication.locator('#publicationUrl');
+  const preview = publication.locator('[data-publication-link-preview]');
+  const shortHint = publication.locator('[data-publication-note-short]');
+  const note = publication.locator('[data-publication-note-value]');
+  const scope = publication.locator('[data-publication-link-scope]');
+  const openPublication = async (scheduleId: string) => {
+    await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + scheduleId);
+    await employeePage.locator('[data-inspector-publication]').click();
+    await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
+    await settleBusinessUI(employeePage);
+  };
+  const publicationLayout = () => publication.evaluate((form: HTMLFormElement) => Object.fromEntries(Object.entries({
+    status: '[data-publication-status]', budget: '[name=totalBudget]',
+    link: '#publicationUrl', project: '#publicationProjectDocUrl', note: '[data-publication-note-value]',
+  }).map(([name, selector]) => [name, form.querySelector(selector)!.getBoundingClientRect().toJSON()])));
+  const savePublication = async (scheduleId: string) => {
+    const response = employeePage.waitForResponse((result: any) => result.url().endsWith('/' + scheduleId + '/publication') && result.request().method() === 'PATCH');
+    await publication.locator('button[type=submit]').click();
+    const result = await response;
+    assert.equal(result.status(), 200, await result.text());
+    await publication.waitFor({state: 'hidden'});
+  };
+  await openPublication(publicationCase.schedule.id);
   await totalBudget.waitFor();
   assert.equal(await totalBudget.inputValue(), '');
   assert.equal(await totalBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
   assert.doesNotMatch(await publication.locator('[data-publication-budget]').innerText(), /参考金额/);
+  assert.equal(await note.isHidden(), true);
+  assert.equal(await preview.isHidden(), true);
   await fillBusinessDateTime(employeePage, 'actualPublishAt', '2026-12-02T10:00');
-  await publication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/111111111111111111111411');
+  await link.fill('https://example.test/invalid-link');
+  await preview.waitFor({state: 'visible'});
+  assert.match(await preview.textContent(), /有效的小红书帖子链接/);
+  assert.equal(await link.evaluate((element: HTMLTextAreaElement) => element.validity.customError), true);
+  await link.fill('https://xhslink.cn/o/fixture-share');
+  assert.equal(await preview.isHidden(), true);
+  assert.equal(await shortHint.isVisible(), true);
+  assert.equal(await note.isHidden(), true);
+  const firstNote = '111111111111111111111411';
+  const updatedNote = '111111111111111111111412';
+  const noteLink = (id: string) => 'https://www.xiaohongshu.com/explore/' + id;
+  await link.fill(noteLink(firstNote));
+  await note.waitFor({state: 'visible'});
+  assert.equal(await note.textContent(), firstNote);
+  assert.equal(await preview.isHidden(), true);
+  assert.equal(await shortHint.isHidden(), true);
+  assert.equal(await scope.isHidden(), true);
   await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
   await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
   await totalBudget.fill('1000');
+  for (const width of [1440, 1024]) {
+    await employeePage.setViewportSize({width, height: 920});
+    const layout = await publicationLayout();
+    assert.ok(Math.abs(layout.status.y - layout.budget.y) < 1 && layout.status.right < layout.budget.left, '完成情况和预算同排');
+    assert.ok(Math.abs(layout.status.width - layout.budget.width) < 1, '完成情况和预算同宽');
+    assert.equal(layout.link.width, layout.project.width, '两个链接保留同一整行宽度');
+    assert.ok(layout.note.left >= layout.link.left && layout.note.top >= layout.link.bottom && layout.note.top - layout.link.bottom <= 12
+      && layout.note.bottom < layout.project.top && layout.note.height <= 22, '笔记 ID 紧贴帖子链接、保持一行 ' + JSON.stringify({width, layout}));
+    if (width === 1024) await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01b-employee-publication-total-1024');
+  }
+  await employeePage.setViewportSize({width: 390, height: 844});
+  const mobile = await publicationLayout();
+  assert.ok(mobile.status.bottom < mobile.budget.top && mobile.budget.bottom < mobile.link.top, '窄屏按完整字段组换行');
+  assert.ok(mobile.note.right <= mobile.link.right && mobile.project.right <= 390);
+  await publication.locator('header [data-close-publication]').focus();
+  assert.equal(await publication.locator('header [data-close-publication]').evaluate((node: HTMLElement) => node === document.activeElement), true);
+  assert.equal(await employeePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01c-employee-publication-total-390');
+  await employeePage.setViewportSize({width: 1440, height: 920});
+  await publication.locator('header h2').click();
   await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01-employee-publication-total');
-  const publicationResponse = employeePage.waitForResponse((response: any) => response.url().endsWith('/' + publicationCase.schedule.id + '/publication') && response.request().method() === 'PATCH');
-  await publication.locator('button[type=submit]').click();
-  const published = await publicationResponse;
-  assert.equal(published.status(), 200, await published.text());
+  await savePublication(publicationCase.schedule.id);
   assert.equal((await storedAmounts(publicationCase.content.id)).totalCapFen, 100_000);
+
+  await openPublication(publicationCase.schedule.id);
+  assert.equal(await totalBudget.isHidden(), true);
+  await note.waitFor({state: 'visible'});
+  assert.equal(await note.textContent(), firstNote);
+  await link.fill(noteLink(updatedNote));
+  await scope.waitFor();
+  assert.equal(await note.textContent(), updatedNote);
+  await scope.locator('[name=linkScope][value=from_date]').check();
+  await scope.locator('[name=linkEffectiveOn]').fill('2026-12-03');
+  await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01d-employee-publication-link-scope');
+  await savePublication(publicationCase.schedule.id);
+  const notes = (await readVersionNotes(db, [publicationCase.version.id])).get(publicationCase.version.id);
+  assert.ok(notes);
+  assert.equal(noteIdOn(notes.periods, '2026-12-02'), firstNote);
+  assert.equal(noteIdOn(notes.periods, '2026-12-03'), updatedNote);
+  assert.equal((await storedAmounts(publicationCase.content.id)).totalCapFen, 100_000);
+
+  await openPublication(promotion.schedule.id);
+  assert.equal(await totalBudget.isHidden(), true);
+  assert.equal(await totalBudget.isDisabled(), true);
+  const pureLayout = await publicationLayout();
+  assert.equal(pureLayout.status.width, pureLayout.link.width, '无预算时完成情况占满整行');
 
   await employeePage.goto(baseURL + '/business/daily-promotion-review');
   const arrangements = employeePage.locator('[data-review-section=arrangements]');
@@ -335,7 +416,7 @@ try {
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();
-  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换及员工预算填写。');
+  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换、员工预算填写、发布登记布局及笔记 ID 更正。');
 } finally {
   await browser.close();
   await fixture.stop();

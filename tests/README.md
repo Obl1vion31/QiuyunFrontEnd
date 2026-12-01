@@ -4,7 +4,7 @@
 
 `tests/note-identities-migration.postgres.ts`保留0055迁移入口；新增链接来源迁移由`publication-note-links.integration.ts`在本机隔离PostgreSQL验证。`publication-note-links.test.ts`覆盖长短链接、允许域名及故障；接口专项覆盖日期分段、历史手填补链、归属、并发、审批与聚光空报表／超时。`note-identities.integration.ts`验证历史缺链接的手填、范围、幂等与并发。
 
-`note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。
+`note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。 `publication.browser.ts` 可用 `PUBLICATION_SERVER_ENTRY` 复用实际运行包。发布登记的同排预算、紧凑笔记 ID 与相关条件状态由 `performance.browser.ts` 的员工发布场景覆盖。
 
 ## 本轮如何选择检查
 

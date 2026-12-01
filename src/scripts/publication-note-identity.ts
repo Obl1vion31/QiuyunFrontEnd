@@ -3,7 +3,10 @@ import {extractPublicationLink,publicationNoteId} from '../db/publication-link.m
 const contexts=new WeakMap<HTMLFormElement,PublicationNoteIdentity>();
 export function resetPublicationNote(form:HTMLFormElement,required:boolean){
  contexts.delete(form);const host=form.querySelector<HTMLFieldSetElement>('[data-publication-note-identity]')!;host.hidden=!required;host.disabled=true;
+ host.querySelector<HTMLElement>('[data-publication-note-summary]')!.hidden=true;
  host.querySelector<HTMLElement>('[data-publication-note-value]')!.textContent='';
+ host.querySelector<HTMLElement>('[data-publication-note-history]')!.hidden=true;
+ host.querySelector<HTMLElement>('[data-publication-note-short]')!.hidden=true;
  const scope=host.querySelector<HTMLFieldSetElement>('[data-publication-link-scope]')!;scope.hidden=true;scope.disabled=true;
 }
 export function updatePublicationNote(form:HTMLFormElement){
@@ -13,7 +16,13 @@ export function updatePublicationNote(form:HTMLFormElement){
  const actual=(form.elements.namedItem('actualPublishAt') as HTMLInputElement).value.slice(0,10);
  const raw=(form.elements.namedItem('publicationUrl') as HTMLTextAreaElement).value;
  const link=extractPublicationLink(raw),value=link.error?null:publicationNoteId(link.url),previous=noteIdOn(context.periods,'9999-12-31')??publicationNoteId(context.publicationUrl);
- host.querySelector('[data-publication-note-value]')!.textContent=value?`${value} · 来自发布链接`:raw.trim()&&!link.error?'保存时自动解析分享短链接':previous?`${previous} · 历史录入`:'由小红书帖子链接自动识别';
+ const historical=!raw.trim()?previous:null;
+ const note=value??historical??'';
+ const noteValue=host.querySelector<HTMLElement>('[data-publication-note-value]')!;
+ host.querySelector<HTMLElement>('[data-publication-note-summary]')!.hidden=!note;
+ host.querySelector<HTMLElement>('[data-publication-note-history]')!.hidden=!historical;
+ host.querySelector<HTMLElement>('[data-publication-note-short]')!.hidden=!raw.trim()||!!link.error||!!value;
+ if(noteValue.textContent!==note)noteValue.textContent=note;
  const changing=!!context.published&&!link.error&&!!raw.trim()&&(value?value!==previous:link.url!==context.publicationUrl);
  const scope=host.querySelector<HTMLFieldSetElement>('[data-publication-link-scope]')!;scope.hidden=!changing;scope.disabled=!changing;
  for(const radio of scope.querySelectorAll<HTMLInputElement>('[name=linkScope]'))radio.required=changing;

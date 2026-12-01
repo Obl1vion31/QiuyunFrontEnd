@@ -11,7 +11,7 @@ import {scheduleWriteVersion} from '../src/db/schedule-write-version';
 import {startFixture,admin,employee} from './auth.fixture';
 import * as schema from '../src/db/schema';
 await mkdir('.tools/test-artifacts/nonpromotion-plans',{recursive:true});
-const clockFile=new URL('../.tools/test-artifacts/nonpromotion-plans/publication-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-15T12:00:00+08:00');const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let browser:any,lastPage:any;
+const clockFile=new URL('../.tools/test-artifacts/nonpromotion-plans/publication-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-15T12:00:00+08:00');const fixture=await startFixture({clockFile,entry:process.env.PUBLICATION_SERVER_ENTRY}),{db,baseURL}=fixture;let browser:any,lastPage:any;
 const time=(date:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(' ','T');
 const now=new Date('2026-11-15T12:00:00+08:00'),future=time(new Date(now.getTime()+3*3600000)),month=time(now).slice(0,7);
 const link='https://xhslink.cn/o/4KuczULK8Ja',share=`2026TMUA超完整超全解析来啦！！🤩 所有时区的考试全... ${link} 快戳【小红书】瞧瞧这篇笔记！`;
@@ -97,7 +97,7 @@ try{
   const fieldBoxes=await page.locator('#schedule-dialog').evaluate((node:HTMLElement)=>Object.fromEntries(['contentName','subjectId','categoryId','plannedPublishDate','plannedPublishTime','projectDocUrl'].map(id=>{const input=node.querySelector('#'+id)!;const rect=input.getBoundingClientRect();return [id,{x:rect.x,y:rect.y,width:rect.width,height:rect.height}]})));
   assert.equal(fieldBoxes.contentName.width,fieldBoxes.projectDocUrl.width);
   assert.equal(fieldBoxes.subjectId.y,fieldBoxes.categoryId.y);assert.equal(fieldBoxes.subjectId.width,fieldBoxes.categoryId.width);
-  await checkBusinessDateTime(page.locator('#schedule-form [data-datetime-field]'));assert.equal(fieldBoxes.plannedPublishDate.y,fieldBoxes.plannedPublishTime.y);assert.equal(fieldBoxes.plannedPublishDate.width,fieldBoxes.plannedPublishTime.width);
+  await checkBusinessDateTime(page.locator('#schedule-form [data-datetime-name=plannedPublishAt]'));assert.equal(fieldBoxes.plannedPublishDate.y,fieldBoxes.plannedPublishTime.y);assert.equal(fieldBoxes.plannedPublishDate.width,fieldBoxes.plannedPublishTime.width);
   assert.ok(fieldBoxes.plannedPublishDate.y>fieldBoxes.subjectId.y);assert.ok(fieldBoxes.projectDocUrl.y>fieldBoxes.plannedPublishDate.y);
   assert.ok(Object.values(fieldBoxes).every((box:any)=>box.height===40),'表单输入规格一致 '+JSON.stringify(fieldBoxes));
   assert.equal(await page.locator('#schedule-dialog [role=group] input[type=checkbox]').count(),2);
@@ -123,7 +123,7 @@ await page.locator('[data-inspector-publication]').click();await checkBusinessDa
   await page.locator('#actualPublishDate').fill(future.slice(0,10));assert.equal(await page.locator('#actualPublishTime').evaluate((node:HTMLInputElement)=>node.validity.valueMissing),true,'缺少时间不能提交完整日期时间');assert.equal(await page.locator('#publicationActualPublishAt').inputValue(),'');
   await page.locator('#actualPublishTime').evaluate((node:HTMLInputElement)=>{node.value='00:00';node.dispatchEvent(new Event('change',{bubbles:true}));});assert.equal(await page.locator('#publicationActualPublishAt').inputValue(),future.slice(0,10)+'T00:00','原生选择器仅 change 也同步午夜');
   assert.equal(await page.evaluate(()=>document.documentElement.dataset.unsaved),'true','选择器 change 同步未保存保护');
-  await fillBusinessDateTime(page,'actualPublishAt',future);await page.locator('#publicationUrl').fill(share);await page.locator('#publicationProjectDocUrl').fill('https://fictional.example.test/project');await page.locator('[data-publication-link-preview]').getByText('已识别小红书帖子链接').waitFor();
+  await fillBusinessDateTime(page,'actualPublishAt',future);await page.locator('#publicationUrl').fill(share);await page.locator('#publicationProjectDocUrl').fill('https://fictional.example.test/project');assert.equal(await page.locator('#publicationUrl').evaluate((node:HTMLTextAreaElement)=>node.validity.customError),false,'有效的分享短链不显示链接错误');
   await page.waitForFunction(()=>document.querySelector('[data-publication-delay-days]')?.getAttribute('data-ready')==='true');
   {const answered=respondToBusinessConfirm(page);await page.keyboard.press('Escape');await answered;}assert.equal(await page.locator('#publication-dialog').evaluate((node:HTMLDialogElement)=>Boolean(node.closest('dialog')?.open&&!node.hidden)),true);
   await page.route(`**/api/operations-content/${newId}/publication`,(route:any)=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'虚构连接失败'})}));await page.locator('#publication-form button[type=submit]').click();await page.locator('[data-publication-message]').getByText('虚构连接失败').waitFor();assert.equal(await page.locator('#publicationUrl').inputValue(),share);assert.equal(await page.locator('#publicationActualPublishAt').inputValue(),future);await page.unroute(`**/api/operations-content/${newId}/publication`);

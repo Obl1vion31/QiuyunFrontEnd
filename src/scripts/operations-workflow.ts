@@ -224,7 +224,8 @@ function initialize() {
     const value=linkControl.value.trim();
     const result=extractPublicationLink(value);
     linkControl.setCustomValidity(value?result.error:'');
-    preview.textContent=value?(result.error||'已识别小红书帖子链接'):'';
+    const message=value?result.error:'';
+    if(preview.textContent!==message)preview.textContent=message;
     preview.dataset.invalid=String(Boolean(value&&result.error));
     updatePublicationNote(publication!);
   };
