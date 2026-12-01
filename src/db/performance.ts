@@ -5,7 +5,7 @@ import {AccessDenied, requireAdmin, type OperationsUser} from '../auth/permissio
 import type {Database} from './client';
 import {authUser, organizationAssignment} from './schema';
 import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
-import {calculatePerformance, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
+import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, performanceMonth} from './performance-source';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
 import {StaleWriteError, WorkflowError} from './schedule-workflow';
@@ -166,7 +166,7 @@ async function workspace(
     const decisions = canReview ? Object.fromEntries(rows.flatMap(row => row.decision ? [[row.id, row.decision]] : [])) : {};
     return {scope, state, view: {
       ...base, rows: canReview ? rows : rows.map(employeeRow), decisions, result,
-      proposedResult: proposedResult ?? result, agreement, agreementApplies, rules: rules ?? performanceRules,
+      proposedResult: proposedResult ?? result, agreement, agreementApplies, rules: rules ?? legacyPerformanceRules,
     }};
   }
   if (!canReview || !projection) {

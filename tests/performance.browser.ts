@@ -7,6 +7,7 @@ import type { PerformanceWorkspace } from '../src/db/performance-types';
 import { admin, employee, startFixture } from './auth.fixture';
 import { startPostgresFixture } from './postgres.fixture';
 import { respondToBusinessConfirm, settleBusinessUI } from './business-confirm.helper';
+import { fillBusinessDateTime } from './business-datetime.helper';
 
 const evidence = resolve(process.env.PERFORMANCE_EVIDENCE_DIR ?? '.tools/test-artifacts/performance');
 await mkdir(evidence, { recursive: true });
@@ -213,7 +214,7 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 1 版/);
+  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 2 版/);
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));
@@ -231,40 +232,76 @@ try {
   await page.locator('aside [data-workspace-switch=content]').click();
   await page.waitForURL('**/business/operations-schedule*');
   await snapshot(page, '05-content-workspace-switch');
-  const [promotion] = await db.insert(s.operationsContent).values({ operationType: 'promotion_only' }).returning();
-  const [promotionVersion] = await db.insert(s.operationsContentVersion).values({
-    contentId: promotion.id, contentName: '隔离测试 · 预算首次登记', versionNumber: 0, workType: 'new',
-    subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
-  }).returning();
-  const [promotionSchedule] = await db.insert(s.operationsContentSchedule).values({
-    contentVersionId: promotionVersion.id, plannedPublishAt: stamp('2026-12-02', '10:00'),
-    actualPublishAt: stamp('2026-12-02', '10:00'), completionStatus: 'on_time',
-    promotionStatus: 'awaiting_promotion', isPromoted: true,
-  }).returning();
-  await page.goto(baseURL + '/business/daily-promotion-review');
-  const arrangements = page.locator('[data-review-section=arrangements]');
-  if (await arrangements.isVisible() && await arrangements.getAttribute('open') === null) {
-    await arrangements.locator(':scope > summary').click();
+  async function promotionPost(type: 'promotion_only' | 'promotion_then_continuous') {
+    const continuous = type === 'promotion_then_continuous';
+    const [content] = await db.insert(s.operationsContent).values({operationType: type}).returning();
+    const [version] = await db.insert(s.operationsContentVersion).values({
+      contentId: content.id, contentName: continuous ? '隔离测试 · 推广后持续复盘' : '隔离测试 · 纯推广',
+      versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+    }).returning();
+    const planned = stamp('2026-12-02', '10:00');
+    const [schedule] = await db.insert(s.operationsContentSchedule).values({
+      contentVersionId: version.id, plannedPublishAt: planned, actualPublishAt: continuous ? null : planned,
+      completionStatus: continuous ? 'pending' : 'on_time', promotionStatus: continuous ? 'pending' : 'awaiting_promotion', isPromoted: true,
+    }).returning();
+    if (continuous) await db.insert(s.operationsNonPromotionReviewPlan).values({
+      contentId: content.id, anchorScheduleId: schedule.id, mode: 'continuous', draftDueOn: '2026-12-20',
+    });
+    return {content, schedule};
   }
-  const initialPromotion = page.locator('[data-initial-row][data-timeline-row="' + promotionSchedule.id + '"]');
-  await initialPromotion.locator('[data-initial-toggle]').click();
-  const arrangement = initialPromotion.locator('[data-initial-panel]');
-  await arrangement.getByLabel('当日安排', {exact: true}).selectOption('start_testing');
-  const testBudget = arrangement.getByLabel('测试计划预算（元）', {exact: false});
-  await testBudget.fill('1000');
-  assert.match(await arrangement.textContent(), /测试上限\s*¥1,200\.00/);
-  await snapshot(page, '06-promotion-test-budget');
-  const testStarted = page.waitForResponse((response: any) => response.url() === baseURL + '/api/promotion-timeline' && response.request().method() === 'POST');
-  await arrangement.getByRole('button', {name: '保存安排', exact: true}).click();
-  const savedBudget = await testStarted;
-  assert.equal(savedBudget.status(), 200, await savedBudget.text());
-  await arrangement.waitFor({state: 'hidden'});
-  const [storedBudget] = await db.select().from(s.operationsPromotionBudget).where(eq(s.operationsPromotionBudget.contentId, promotion.id));
-  assert.equal(storedBudget.testPlanFen, 100000);
+  const promotion = await promotionPost('promotion_only');
+  const continuous = await promotionPost('promotion_then_continuous');
+  await employeePage.setViewportSize({width: 1440, height: 920});
+  await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + continuous.schedule.id);
+  await employeePage.locator('[data-inspector-publication]').click();
+  const publication = employeePage.locator('#publication-form');
+  const totalBudget = publication.locator('[data-publication-budget]');
+  await totalBudget.waitFor();
+  assert.match(await totalBudget.innerText(), /整帖总预算[\s\S]*¥1,000(?:\.00)?/);
+  assert.equal(await publication.locator('[name=totalBudget]').count(), 0);
+  await fillBusinessDateTime(employeePage, 'actualPublishAt', '2026-12-02T10:00');
+  await publication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/111111111111111111111411');
+  await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
+  await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
+  await snapshot(employeePage, '06-continuous-publication');
+  const publicationResponse = employeePage.waitForResponse((response: any) => response.url().endsWith('/' + continuous.schedule.id + '/publication') && response.request().method() === 'PATCH');
+  await publication.locator('button[type=submit]').click();
+  const published = await publicationResponse;
+  assert.equal(published.status(), 200, await published.text());
+
+  await employeePage.goto(baseURL + '/business/daily-promotion-review');
+  const arrangements = employeePage.locator('[data-review-section=arrangements]');
+  for (const [index, {schedule, expected, total}] of [
+    {schedule: promotion.schedule, expected: /测试预算\s*¥800(?:\.00)?[\s\S]*测试上限\s*¥960(?:\.00)?/, total: false},
+    {schedule: continuous.schedule, expected: /测试预算\s*¥200(?:\.00)?[\s\S]*测试上限\s*¥240(?:\.00)?/, total: true},
+  ].entries()) {
+    if (await arrangements.isVisible() && await arrangements.getAttribute('open') === null) {
+      await arrangements.locator(':scope > summary').click();
+    }
+    const initialPromotion = employeePage.locator('[data-initial-row][data-timeline-row="' + schedule.id + '"]');
+    await initialPromotion.locator('[data-initial-toggle]').click();
+    const arrangement = initialPromotion.locator('[data-initial-panel]');
+    await arrangement.getByLabel('当日安排', {exact: true}).selectOption('start_testing');
+    const budget = arrangement.locator('[data-budget-current]');
+    await budget.waitFor();
+    assert.match(await budget.innerText(), expected);
+    if (total) assert.match(await budget.innerText(), /整帖预算\s*¥1,000(?:\.00)?/);
+    assert.equal(await arrangement.locator('[name=testBudget]').count(), 0);
+    await snapshot(employeePage, '07-test-preset-' + index);
+    const started = employeePage.waitForResponse((response: any) => response.url() === baseURL + '/api/promotion-timeline' && response.request().method() === 'POST');
+    await arrangement.getByRole('button', {name: '保存安排', exact: true}).click();
+    const result = await started;
+    assert.equal(result.status(), 200, await result.text());
+    await arrangement.waitFor({state: 'hidden'});
+  }
+  for (const {content} of [promotion, continuous]) {
+    const registered = await db.select().from(s.operationsPromotionBudget).where(eq(s.operationsPromotionBudget.contentId, content.id));
+    assert.deepEqual(registered, [], '执行固定规则无需写出逐帖预算');
+  }
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();
-  console.log('绩效浏览器验收通过：双角色、跨月试算、终审、版本、移动查看和双向切换。');
+  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换和两类固定预算。');
 } finally {
   await browser.close();
   await fixture.stop();

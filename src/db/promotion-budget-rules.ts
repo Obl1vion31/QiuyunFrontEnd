@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import type {OperationType} from './operation-types';
 
 export const promotionBudgetStartsOn = '2026-12-01';
 
@@ -10,6 +11,43 @@ export const nullableBudgetAmountInput = z.preprocess(value => value === '' ? nu
 
 export type BudgetAmounts = { testPlanFen: number | null; scaleCapFen: number | null; totalCapFen: number | null };
 export type PromotionSpend = { testSpentFen: number; scaleSpentFen: number; totalSpentFen: number };
+export type PromotionBudgetChange = { at: string; reason: string; before: BudgetAmounts; after: BudgetAmounts };
+export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen'] as const;
+
+export function promotionBudgetType(operationType: OperationType | null | undefined, historicallyPromoted: boolean) {
+  return operationType ?? (historicallyPromoted ? 'promotion_only' : null);
+}
+
+export function presetPromotionBudget(operationType: OperationType | null | undefined): BudgetAmounts {
+  if (operationType === 'promotion_then_continuous') return {testPlanFen:20_000,scaleCapFen:null,totalCapFen:100_000};
+  if (operationType === 'promotion_only') return {testPlanFen:80_000,scaleCapFen:null,totalCapFen:null};
+  return {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+}
+
+/** 普通登记产生的旧金额没有调整理由。只有经确认的逐项调整能覆盖标准额度。 */
+export function promotionBudgetOverrides(history: readonly PromotionBudgetChange[] = [], asOf?: string): BudgetAmounts {
+  const overrides: BudgetAmounts = {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+  for (const change of history) {
+    if (asOf !== undefined && change.at > asOf) continue;
+    for (const field of promotionBudgetFields) {
+      if ((field === 'scaleCapFen' || change.reason.trim()) && change.before[field] !== change.after[field]) {
+        overrides[field] = change.after[field];
+      }
+    }
+  }
+  return overrides;
+}
+
+export function resolvePromotionBudget(operationType: OperationType | null | undefined, history?: readonly PromotionBudgetChange[], asOf?: string): BudgetAmounts {
+  const standard = presetPromotionBudget(operationType);
+  if (standard.testPlanFen === null) return standard;
+  const overrides = promotionBudgetOverrides(history,asOf);
+  return {
+    testPlanFen: overrides.testPlanFen ?? standard.testPlanFen,
+    scaleCapFen: overrides.scaleCapFen,
+    totalCapFen: standard.totalCapFen === null ? null : overrides.totalCapFen ?? standard.totalCapFen,
+  };
+}
 
 const least = (first: number | null, second: number | null) =>
   first === null ? second : second === null ? first : Math.min(first, second);

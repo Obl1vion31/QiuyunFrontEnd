@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
-import {budgetAmountInput,calculatePromotionBudget} from '../src/db/promotion-budget-rules';
+import {budgetAmountInput,calculatePromotionBudget,promotionBudgetType,resolvePromotionBudget} from '../src/db/promotion-budget-rules';
 import {assertPromotionBudgetCanStart,readPromotionBudget,savePromotionBudget} from '../src/db/promotion-budget';
 import {readScheduleDependency,saveScheduleDependency} from '../src/db/schedule-dependency';
 import * as schema from '../src/db/schema';
@@ -24,7 +24,31 @@ test('测试上限按计划的 120%，余额同时受分阶段和整帖额度约
   assert.equal(optional.scaleRemainingFen,null);
 });
 
-test('同一原帖跨版本与轮次共用额度，增额保留确认记录，提需求证据独立保存', async () => {
+test('固定预算只用于推广帖，历史只采用当时明确批准的调整', () => {
+  const empty={testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+  const zero={testSpentFen:0,scaleSpentFen:0,totalSpentFen:0};
+  const regular=calculatePromotionBudget(resolvePromotionBudget('promotion_only'),zero);
+  assert.deepEqual([regular.testPlanFen,regular.testCapFen,regular.totalCapFen],[80_000,96_000,null]);
+  const continuous=calculatePromotionBudget(resolvePromotionBudget('promotion_then_continuous'),zero);
+  assert.deepEqual([continuous.testPlanFen,continuous.testCapFen,continuous.totalCapFen],[20_000,24_000,100_000]);
+  assert.deepEqual(resolvePromotionBudget('non_promotion_instant'),empty);
+  assert.deepEqual(resolvePromotionBudget(promotionBudgetType(null,false)),empty);
+  assert.equal(resolvePromotionBudget(promotionBudgetType(null,true)).testPlanFen,80_000);
+
+  const legacy={...empty,testPlanFen:75_000,scaleCapFen:60_000,totalCapFen:120_000};
+  const exception={...legacy,testPlanFen:30_000};
+  const history=[
+    {at:'2026-11-10T00:00:00Z',reason:'',before:empty,after:legacy},
+    {at:'2026-11-18T00:00:00Z',reason:'追加测试额度已确认',before:legacy,after:exception},
+    {at:'2026-11-25T00:00:00Z',reason:'恢复标准额度',before:{...empty,testPlanFen:30_000,scaleCapFen:60_000},after:{...empty,scaleCapFen:60_000}},
+  ];
+  const read=(asOf?:string)=>resolvePromotionBudget('promotion_then_continuous',history,asOf);
+  assert.deepEqual(read('2026-11-15T00:00:00Z'),{testPlanFen:20_000,scaleCapFen:60_000,totalCapFen:100_000});
+  assert.deepEqual(read('2026-11-20T00:00:00Z'),{testPlanFen:30_000,scaleCapFen:60_000,totalCapFen:100_000});
+  assert.deepEqual(read(),{testPlanFen:20_000,scaleCapFen:60_000,totalCapFen:100_000});
+});
+
+test('跨版本累计预算、批准调整与独立提需求记录', async () => {
   const pg=new PGlite();
   try {
     await migrateFixture(pg);
@@ -57,20 +81,32 @@ test('同一原帖跨版本与轮次共用额度，增额保留确认记录，�
     }
     const employee={id:'employee-fixture',username:'employee-fixture',role:'employee' as const};
     const admin={id:'admin-fixture',username:'admin-fixture',role:'admin' as const};
+    const [fresh]=await db.insert(schema.operationsContent).values({operationType:'promotion_only'}).returning();
+    assert.equal((await readPromotionBudget(db,fresh.id)).testPlanFen,80_000);
+    await assertPromotionBudgetCanStart(db,fresh.id,'testing','2026-12-01');
+    assert.deepEqual(await db.select().from(schema.operationsPromotionBudget),[]);
+
     await assertPromotionBudgetCanStart(db,content.id,'testing','2026-11-30');
-    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/登记测试期预算/);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,scaleCapFen:60_000,totalCapFen:140_000},employee));
+    const preset=await readPromotionBudget(db,content.id);
+    assert.deepEqual([preset.testPlanFen,preset.testCapFen,preset.totalCapFen,preset.revision],[20_000,24_000,100_000,0]);
+    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
+    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01'),/已达到投放预算上限/);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{scaleCapFen:60_000},employee));
+    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},employee,{expectedRevision:1,reason:'隔离测试'})),/管理员/);
+    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,totalCapFen:140_000},admin,{expectedRevision:1,reason:'追加额度已批准'}));
     const budget=await readPromotionBudget(db,content.id);
     assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.testRemainingFen,budget.scaleRemainingFen],[120_000,10_000,0,10_000]);
     await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
     await assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01');
-    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},employee,{expectedRevision:1,reason:'隔离测试'})),/管理员/);
-    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:1,reason:'复测额度已批准'}));
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:2,reason:'复测额度已批准'}));
     assert.equal((await readPromotionBudget(db,content.id)).testRemainingFen,10_000);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:20_000},admin,{expectedRevision:3,reason:'恢复标准测试额度'}));
+    assert.equal((await readPromotionBudget(db,content.id)).testPlanFen,20_000);
     const [stored]=await db.select().from(schema.operationsPromotionBudget);
-    assert.equal(stored.history[1].actorId,admin.id);
-    assert.deepEqual([stored.history[1].before.testPlanFen,stored.history[1].after.testPlanFen],[100_000,110_000]);
+    assert.equal(stored.history[2].actorId,admin.id);
+    assert.deepEqual([stored.history[2].before.testPlanFen,stored.history[2].after.testPlanFen],[100_000,110_000]);
+    assert.equal(stored.history[3].after.testPlanFen,null);
 
     const dependencyRequiredBy=new Date('2026-11-24T02:00:00Z');
     const dependencyProposedAt=new Date('2026-11-23T02:00:00Z');

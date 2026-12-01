@@ -413,22 +413,11 @@ function initialize(){
         publicationStatus.className = `status-preview ${delayed ? 'completion-delayed' : ''}`;
       };
       const syncPublicationBudget = (record) => {
-        publicationControl('totalBudget').value=record?.totalBudget??'';
-        publicationControl('budgetRevision').value=record?.budgetRevision??0;
-        publicationControl('budgetReason').value='';
+        const budget=publicationForm.querySelector('[data-publication-budget]');
+        budget.hidden=record?.totalBudgetFen==null;
+        budget.textContent=budget.hidden?'':'整帖总预算 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
       };
       const updatePublicationFields = () => {
-        const showBudget=activeRecord?.operationType==='promotion_then_continuous';
-        const budget=publicationControl('totalBudget');
-        const original=activeRecord?.totalBudget??'';
-        const changingBudget=showBudget&&Boolean(original)&&Number(original)!==Number(budget.value);
-        publicationForm.querySelector('[data-publication-budget]').hidden=!showBudget;
-        budget.disabled=!showBudget;
-        budget.readOnly=Boolean(original)&&actorRole!=='admin';
-        publicationControl('budgetRevision').disabled=!showBudget;
-        publicationForm.querySelector('[data-publication-budget-reason]').hidden=!changingBudget;
-        publicationControl('budgetReason').disabled=!changingBudget;
-        publicationControl('budgetReason').required=changingBudget;
         const requiresMomentsConfirmation=Boolean(activeRecord?.syncToMoments&&!activeRecord?.actualPublishAt);
         const moments=publicationForm.querySelector('[data-publication-moments]');moments.hidden=!requiresMomentsConfirmation;
         for(const name of ['momentsSentConfirmed','momentsRequestSentConfirmed']){const control=publicationControl(name);control.disabled=!requiresMomentsConfirmation;control.required=requiresMomentsConfirmation;}

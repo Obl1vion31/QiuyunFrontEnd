@@ -1,6 +1,5 @@
 import type {PromotionBudget} from '../db/promotion-budget';
 import {businessConfirm} from './business-dialog';
-import {nextDateKey} from '../db/promotion-rules.mjs';
 import {saveResultUnknownMessage} from '../db/business-messages';
 
 const showMoney=(fen:number)=>'¥'+(fen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
@@ -14,28 +13,18 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement) {
   const active=form.dataset.pendingDue!=='false';
   const testing=active&&['start_testing','restart_testing','test_continue'].includes(effective??'');
   const scaling=active&&['start_scaling','scaling_continue'].includes(effective??'');
-  const showTesting=testing&&!panel.dataset.testPlan;
-  const showScaling=scaling&&!panel.dataset.scaleCap;
-  const test=panel.querySelector<HTMLInputElement>('input[name=testBudget]')!;
-  const scale=panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!;
+  const {testPlan,testCap,scaleCap,totalCap,totalRemainder}=panel.dataset;
+  const showScaling=scaling&&!scaleCap;
+  const details=testing
+    ? [['测试预算',testPlan],['测试上限',testCap],['整帖预算',totalCap]]
+    : scaling ? [['放量预算',scaleCap],['整帖余额',totalRemainder]] : [];
+  const text=details.filter(([,value])=>value).map(([label,value])=>label+' '+showMoney(Number(value))).join(' · ');
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  const existing=testing?panel.dataset.testPlan:scaling?panel.dataset.scaleCap:'';
-  panel.hidden=!testing&&!scaling;
-  panel.querySelector<HTMLElement>('[data-budget-testing]')!.hidden=!showTesting;
+  panel.hidden=!showScaling&&!text;
   panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
-  test.disabled=!showTesting;
-  scale.disabled=!showScaling;
-  const date=(form.elements.namedItem('reviewDate') as HTMLInputElement|null)?.value ?? '';
-  const startsOn=action==='start_testing'||action==='start_scaling'||!date?date:nextDateKey(date);
-  test.required=showTesting&&startsOn>=(panel.dataset.startsOn??'');
-  current.hidden=!existing&&!panel.dataset.totalRemainder;
-  current.textContent=[
-    ...(existing?[testing?'沿用测试计划 '+showMoney(Number(existing)):'沿用放量预算 '+showMoney(Number(existing))]:[]),
-    ...(panel.dataset.totalRemainder?[ '整帖余额 '+showMoney(Number(panel.dataset.totalRemainder))]:[]),
-  ].join(' · ');
-  const hint=panel.querySelector<HTMLElement>('[data-budget-testing-hint]')!;
-  const fen=Math.round(Number(test.value)*100);
-  hint.textContent=fen>0?'测试上限 '+showMoney(Math.floor(fen*120/100)):'测试上限为计划预算的 120%。';
+  panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!.disabled=!showScaling;
+  current.hidden=!text;
+  current.textContent=text;
 }
 
 function initializeBudgetEditors() {
@@ -76,7 +65,9 @@ function initializeBudgetEditors() {
         const scope=panel.closest('[data-timeline-row]');
         scope?.querySelectorAll<HTMLElement>('[data-promotion-budget-choice]').forEach(choice=>{
           choice.dataset.testPlan=String(budget.testPlanFen??'');
+          choice.dataset.testCap=String(budget.testCapFen??'');
           choice.dataset.scaleCap=String(budget.scaleCapFen??'');
+          choice.dataset.totalCap=String(budget.totalCapFen??'');
           choice.dataset.totalRemainder=String(budget.totalRemainingFen??'');
           const owningForm=choice.closest('form');
           if (owningForm) syncPromotionBudgetChoice(owningForm);

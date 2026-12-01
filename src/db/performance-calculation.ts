@@ -1,3 +1,4 @@
+import {presetPromotionBudget} from './promotion-budget-rules';
 import type {PerformanceDecision, PerformanceResult, PerformanceRow, PerformanceRules} from './performance-types';
 
 export const baseFen = 400000;
@@ -8,10 +9,20 @@ export const yuan = (fen: number) => fen / 100;
 export const fen = (amount: number | string) => Math.round(Number(amount) * 100);
 export const promotionRates = [0.6, 0.8, 1, 1.2, 1.5] as const;
 export const nonPromotionRates = [0.9, 1, 1.05, 1.1] as const;
-export const performanceRules: PerformanceRules = {
+export const legacyPerformanceRules: PerformanceRules = {
   version: 1, priorFixedAmount: 7000, priorAgreementLabel: '现有每月固定 7,000 元的劳务约定',
   baseAmount: yuan(baseFen), promotionBase: yuan(promotionFen), nonPromotionBase: yuan(nonPromotionFen),
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
+};
+const pureBudget = presetPromotionBudget('promotion_only');
+const continuousBudget = presetPromotionBudget('promotion_then_continuous');
+export const performanceRules: PerformanceRules = {
+  ...legacyPerformanceRules, version: 2,
+  promotionBudgets: {
+    pureTesting: yuan(pureBudget.testPlanFen!),
+    continuousTesting: yuan(continuousBudget.testPlanFen!),
+    continuousTotal: yuan(continuousBudget.totalCapFen!),
+  },
 };
 
 interface Observation {

@@ -13,7 +13,7 @@ import {delayDays, delayStartsAt} from './schedule-rules.mjs';
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {readPromotionBudgetRecords} from './promotion-budget';
-import {calculatePromotionBudget} from './promotion-budget-rules';
+import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
 import {businessDateTime} from '../scripts/business-date';
 import {readScheduleDependencies} from './schedule-dependency';
 import {delayFen, fen, sourceObservation, yuan, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
@@ -274,10 +274,10 @@ async function budgetRows(
   return monthGroups.map(({post, items}): PerformanceRow => {
     const config = budgets.get(post.contentId);
     const history = config?.history ?? [];
+    const acceptedHistory = history.filter(change => change.reason.trim());
     const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
-    const empty = {testPlanFen: null, scaleCapFen: null, totalCapFen: null};
+    const operationType = promotionBudgetType(post.operationType, true);
     let spent = 0;
-    let missing = false;
     let over = false;
     const monthItems = items.filter(item => item.metricDate.startsWith(month));
     for (const item of items) {
@@ -288,33 +288,36 @@ async function budgetRows(
       else totals.scaleSpentFen += value;
       if (!item.metricDate.startsWith(month)) continue;
       spent += value;
+      if (value === 0 || over) continue;
       const cutoff = new Date(item.metricDate + 'T23:59:59.999+08:00').toISOString();
-      const effective = history.findLast(change => change.at <= cutoff)?.after ?? empty;
-      const relevant = calculatePromotionBudget(effective, totals);
-      missing ||= testing && effective.testPlanFen === null;
-      over ||= (testing ? relevant.testRemainingFen : relevant.scaleRemainingFen) !== null &&
-        (testing ? relevant.testRemainingFen! : relevant.scaleRemainingFen!) < 0;
+      const amounts = item.metricDate < promotionBudgetStartsOn
+        ? promotionBudgetOverrides(acceptedHistory, cutoff)
+        : resolvePromotionBudget(operationType, history, cutoff);
+      const relevant = calculatePromotionBudget(amounts, totals);
+      const remaining = testing ? relevant.testRemainingFen : relevant.scaleRemainingFen;
+      over = remaining !== null && remaining < 0;
     }
     const budgetAt = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1).toISOString();
-    const budget = calculatePromotionBudget(history.findLast(change => change.at <= budgetAt)?.after ?? empty, totals);
-    const warning = over ? '本月投放超过当日已确认额度' : undefined;
+    const budget = calculatePromotionBudget(resolvePromotionBudget(operationType, history, budgetAt), totals);
+    const warning = over ? '本月投放超过当日适用额度' : undefined;
+    const historical = monthItems.every(item => item.metricDate < promotionBudgetStartsOn);
     const id = 'budget:' + post.contentId;
     const decision = decisions[id];
     const checked = !!decision?.confirmed && !!decision.note;
     const amount = agreementApplies && checked && decision.extraAmount && decision.decisionEvidence && decision.agreementScope
       ? Math.min(spent, fen(decision.extraAmount)) : 0;
     const planned = [
-      ['测试上限', budget?.testCapFen], ['放量额度', budget?.scaleCapFen], ['整帖总额', budget?.totalCapFen],
-      ['累计测试', budget?.testSpentFen], ['累计放量', budget?.scaleSpentFen], ['累计消耗', budget?.totalSpentFen],
+      ['测试计划', budget.testPlanFen], ['测试上限', budget.testCapFen], ['放量额度', budget.scaleCapFen],
+      ['整帖总额', budget.totalCapFen], ['累计测试', budget.testSpentFen], ['累计放量', budget.scaleSpentFen], ['累计消耗', budget.totalSpentFen],
     ] as const;
     return {
       id, scheduleId: post.id, title: post.title, kind: 'budget', date: monthItems[0].metricDate, group: postGroup(post),
       metric: '本月已登记消耗（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
-      amount: yuan(amount), status: !checked && (warning || missing) ? 'pending' : 'ready',
+      amount: yuan(amount), status: !checked && over ? 'pending' : 'ready',
       note: checked && decision.extraAmount ? (amount > 0 ? '已按生效协议计入可控超支。' : '已确认费用，留作复盘。') :
-        missing ? '该帖缺少已确认的测试预算。' : warning ?? '核对已登记消耗与可控超支。',
+        warning ?? (historical ? '保留历史消耗，系统预算供对照。' : '已按适用额度核对投放消耗。'),
       sources: planned.flatMap(([label, value]) => value == null ? [] : [{id: 'budget:' + label, label, value: yuan(value)}]),
-      decision, missing, warning,
+      decision, warning,
     };
   });
 }

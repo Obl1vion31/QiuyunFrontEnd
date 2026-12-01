@@ -80,6 +80,7 @@ export interface PerformanceRules {
   perDelay: number;
   promotionRates: readonly number[];
   nonPromotionRates: readonly number[];
+  promotionBudgets?: {pureTesting: number; continuousTesting: number; continuousTotal: number};
 }
 
 export interface PerformanceSnapshot {
