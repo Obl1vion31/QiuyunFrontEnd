@@ -1,4 +1,6 @@
 import type {PromotionBudget} from '../db/promotion-budget';
+import {calculatePromotionBudget,promotionBudgetStartsOn} from '../db/promotion-budget-rules';
+import {nextDateKey} from '../db/promotion-rules.mjs';
 import {businessConfirm} from './business-dialog';
 import {saveResultUnknownMessage} from '../db/business-messages';
 
@@ -7,16 +9,30 @@ const showMoney=(fen:number)=>'¥'+(fen/100).toLocaleString('zh-CN',{minimumFrac
 export function syncPromotionBudgetChoice(form:HTMLFormElement) {
   const panel=form.querySelector<HTMLElement>('[data-promotion-budget-choice]');
   if (!panel) return;
-  const action=(form.elements.namedItem('action') as HTMLInputElement|null)?.value;
-  const next=(form.elements.namedItem('nextDecision') as HTMLInputElement|null)?.value;
-  const effective=action==='start_testing'||action==='start_scaling'?action:next;
+  const action=form.elements.namedItem('action') as HTMLInputElement|null;
+  const next=form.elements.namedItem('nextDecision') as HTMLInputElement|null;
+  const day=(form.elements.namedItem('reviewDate') as HTMLInputElement|null)?.value;
+  const effective=action?.value==='start_testing'||action?.value==='start_scaling'?action.value:next?.value;
+  const effectiveOn=day&&['next','plan'].includes(action?.value??'')?nextDateKey(day):day;
   const active=form.dataset.pendingDue!=='false';
   const testing=active&&['start_testing','restart_testing','test_continue'].includes(effective??'');
   const scaling=active&&['start_scaling','scaling_continue'].includes(effective??'');
   const {testPlan,testCap,scaleCap,totalCap,totalRemainder}=panel.dataset;
+  const showTesting=testing&&!testPlan&&Boolean(effectiveOn&&effectiveOn>=promotionBudgetStartsOn);
   const showScaling=scaling&&!scaleCap;
+  const testInput=panel.querySelector<HTMLInputElement>('input[name=testBudget]')!;
+  const scaleInput=panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!;
+  testInput.disabled=!showTesting;
+  testInput.required=showTesting;
+  scaleInput.disabled=!showScaling;
+  panel.querySelector<HTMLElement>('[data-budget-testing]')!.hidden=!showTesting;
+  panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
+  const typedPlan=showTesting&&testInput.validity.valid?Math.round(testInput.valueAsNumber*100):null;
+  const previewCap=typedPlan===null?null:calculatePromotionBudget(
+    {testPlanFen:typedPlan,scaleCapFen:null,totalCapFen:null},{testSpentFen:0,scaleSpentFen:0,totalSpentFen:0},
+  ).testCapFen;
   const details=testing
-    ? [['测试预算',testPlan],['测试上限',testCap],['整帖预算',totalCap]]
+    ? [['测试预算',testPlan],['测试上限',previewCap===null?testCap:String(previewCap)],['整帖预算',totalCap]]
     : scaling ? [['放量预算',scaleCap],['整帖余额',totalRemainder]] : [];
   const facts=details.filter(([,value])=>value).map(([label,value])=>{
     const item=document.createElement('span');
@@ -24,9 +40,7 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement) {
     return item;
   });
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  panel.hidden=!showScaling&&!facts.length;
-  panel.querySelector<HTMLElement>('[data-budget-scaling]')!.hidden=!showScaling;
-  panel.querySelector<HTMLInputElement>('input[name=scaleBudget]')!.disabled=!showScaling;
+  panel.hidden=!showTesting&&!showScaling&&!facts.length;
   current.hidden=!facts.length;
   current.replaceChildren(...facts);
 }

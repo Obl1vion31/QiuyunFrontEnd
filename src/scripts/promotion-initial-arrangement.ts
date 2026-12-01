@@ -67,7 +67,7 @@ function initialize(){
   const form=row.querySelector<HTMLFormElement>('[data-initial-panel]')!;
   row.querySelector<HTMLButtonElement>('[data-initial-toggle]')!.addEventListener('click',()=>void open(form));
   form.querySelectorAll('[data-initial-close]').forEach(button=>button.addEventListener('click',()=>void dismiss()));
-  form.addEventListener('change',()=>requestAnimationFrame(position));
+  for(const event of ['change','input'])form.addEventListener(event,()=>requestAnimationFrame(position));
   form.addEventListener('business:timeline-saved',()=>void dismiss(false));
  });
 }

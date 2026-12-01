@@ -1,3 +1,4 @@
+import { budgetAmountInput } from './promotion-budget-rules';
 import {validationMessage} from './validation-messages';
 import {contentRoles,rolesForCategory} from './content-roles';
 import {operationTypes,isPromotionType} from './operation-types';
@@ -62,6 +63,7 @@ export function createPostSchemas(taxonomy:{subjects:ReadonlyArray<{id:string}>;
 export const {newPostSchema,editScheduleSchema,revisionSchema}=createPostSchemas({subjects,postCategories,subjectCategoryMappings});
 
 export const publicationSchema = z.object({
+  totalBudget:budgetAmountInput,
   linkScope:z.enum(['version','from_date']).optional(),
   linkEffectiveOn:z.preprocess(value=>value===''||value===null?undefined:value,z.iso.date().optional()),
   noteIdMode:z.enum(['inherit','new']).optional(),
@@ -111,6 +113,7 @@ export const revisionInputFromForm = (form: FormData) => ({
 });
 
 export const publicationInputFromForm = (form: FormData) => ({
+  totalBudget:form.get('totalBudget')??undefined,
   linkScope:form.get('linkScope')||undefined,linkEffectiveOn:form.get('linkEffectiveOn')||undefined,
   noteIdMode:form.get('noteIdMode')||undefined,platformNoteId:form.get('platformNoteId')||undefined,
   expectedNoteIdFingerprint:form.get('expectedNoteIdFingerprint')||undefined,expectedSourceNoteIdFingerprint:form.get('expectedSourceNoteIdFingerprint')||undefined,

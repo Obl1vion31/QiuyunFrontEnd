@@ -2,7 +2,7 @@
 import BusinessScheduleDependency from '../../components/BusinessScheduleDependency.astro';
 import {readScheduleDependencies} from '../../db/schedule-dependency';
 import {readPromotionBudgetRecords} from '../../db/promotion-budget';
-import {resolvePromotionBudget} from '../../db/promotion-budget-rules';
+import {presetPromotionBudget} from '../../db/promotion-budget-rules';
 import {effectiveCategoryName} from '../../db/content-config';
 import {scheduleWriteVersion} from '../../db/schedule-write-version';
 import {contentRevisionStates,type ContentVersionReference} from '../../db/content-version-rules';
@@ -209,6 +209,7 @@ const calendarCells = Array.from({ length: Math.ceil((firstWeekday + daysInMonth
   const key = valid ? `${selectedMonth}-${String(day).padStart(2, '0')}` : '';
   return { day, key, valid, rows: valid ? activeRows.filter((row) => dayKey(row.plannedPublishAt) === key) : [] };
 });
+const continuousBudgetReference=presetPromotionBudget('promotion_then_continuous').totalCapFen!;
 const revisionStates=contentRevisionStates(versionHistory,rows.map(row=>({id:row.versionId,contentId:row.contentId,versionNumber:row.versionNumber})));
 const clientRows = rows.map((row) => {
   const revisionState=revisionStates.get(row.contentId)!;
@@ -220,7 +221,7 @@ const clientRows = rows.map((row) => {
     dependencyRevision:dependency?.revision??0,dependencyRequiredBy:inputDateTime(dependency?.requiredBy??null),
     dependencyProposedAt:inputDateTime(dependency?.proposedAt??null),dependencyFollowUpAt:inputDateTime(dependency?.followUpAt??null),
     dependencyEscalatedAt:inputDateTime(dependency?.escalatedAt??null),dependencyNote:dependency?.note??'',
-    totalBudgetFen:resolvePromotionBudget(row.operationType,budget?.history).totalCapFen,
+    totalBudgetFen:budget?.totalCapFen??null,
     publicationState:publishingState(row),publicationLabel:publicationLabels[publishingState(row)],allowEmptyPublicationLink:mayKeepEmptyPublicationLink(row),
     plannedPublishAt: inputDateTime(row.plannedPublishAt),
     actualPublishAt: inputDateTime(row.actualPublishAt),
@@ -442,7 +443,7 @@ const clientCategories=subjectCategories;
         <header class="dialog-head"><div><h2 id="publication-title">发布登记</h2></div><button type="button" class="close-button" data-close-publication aria-label="关闭">×</button></header>
         <input type="hidden" name="plannedPublishAt" />
         <div class="sheet-body">
-        <div class="publication-context"><strong data-publication-name></strong><span data-publication-planned></span><span data-publication-budget hidden></span></div>
+        <div class="publication-context"><strong data-publication-name></strong><span data-publication-planned></span><span data-publication-budget-summary hidden></span></div>
         <div class="form-grid">
           <input type="hidden" name="expectedPublicationRevision"/><input type="hidden" name="expectedWriteVersion"/>
           <BusinessDateTimeFields name="actualPublishAt" id="publicationActualPublishAt" dateName="actualPublishDate" timeName="actualPublishTime" dateLabel="发布日期" timeLabel="发布时间" label="发布时间" required><small data-publication-error="actualPublishAt"></small><div class="datetime-followup" data-correction-toggle hidden><label class="time-correction-toggle"><input type="checkbox" name="correctTime"/>更正已有实发时间</label></div></BusinessDateTimeFields>
@@ -456,6 +457,12 @@ const clientCategories=subjectCategories;
             <small data-publication-error="platformNoteId"></small>
           </fieldset>
           <div class="field field-wide"><label for="publicationProjectDocUrl">项目文档链接 <b data-publication-doc-required>*</b></label><input id="publicationProjectDocUrl" name="projectDocUrl" type="url" placeholder="https://" required/></div>
+          <div class="field" data-publication-budget hidden>
+            <label for="publicationTotalBudget">整帖总预算（元）<b data-publication-budget-required aria-hidden="true">*</b></label>
+            <input id="publicationTotalBudget" name="totalBudget" type="number" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby="publication-budget-reference publication-budget-error" disabled/>
+            <em id="publication-budget-reference">参考金额 ¥{(continuousBudgetReference/100).toLocaleString('zh-CN',{minimumFractionDigits:2})}<span data-publication-budget-supplement hidden> · 可补记</span></em>
+            <small id="publication-budget-error" data-publication-error="totalBudget" aria-live="polite"></small>
+          </div>
           <div class="field field-wide" data-publication-review-plan><BusinessNonPromotionPlanFields prefix="publication-review"/></div>
           <div class="field field-wide" data-time-correction hidden><label for="publicationCorrectionReason">实发时间更正原因 <b>*</b></label><textarea id="publicationCorrectionReason" name="correctionReason" maxlength="500" disabled></textarea><small data-publication-error="correctionReason"></small></div>
           <section class="field field-wide delay-field" data-publication-delay><strong>逐日延期理由</strong><p data-publication-delay-status role="status"></p><div data-publication-delay-days></div><input type="hidden" name="dailyReasons" value="[]"/><input type="hidden" name="expectedPlanRevision"/></section>

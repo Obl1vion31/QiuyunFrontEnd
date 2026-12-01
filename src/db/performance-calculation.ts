@@ -17,7 +17,7 @@ export const legacyPerformanceRules: PerformanceRules = {
 const pureBudget = presetPromotionBudget('promotion_only');
 const continuousBudget = presetPromotionBudget('promotion_then_continuous');
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 2,
+  ...legacyPerformanceRules, version: 3, requiresBudgetEntry: true,
   promotionBudgets: {
     pureTesting: yuan(pureBudget.testPlanFen!),
     continuousTesting: yuan(continuousBudget.testPlanFen!),

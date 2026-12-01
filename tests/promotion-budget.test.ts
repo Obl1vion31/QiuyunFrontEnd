@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
-import {budgetAmountInput,calculatePromotionBudget,promotionBudgetType,resolvePromotionBudget} from '../src/db/promotion-budget-rules';
+import {budgetAmountInput,calculatePromotionBudget,presetPromotionBudget,promotionBudgetType,resolvePromotionBudget} from '../src/db/promotion-budget-rules';
 import {assertPromotionBudgetCanStart,readPromotionBudget,savePromotionBudget} from '../src/db/promotion-budget';
+import {changePromotionTimeline,promotionSnapshot,timelineSchema} from '../src/db/promotion-timeline';
+import {registerPublication} from '../src/db/publication-workflow';
+import {publicationSchema} from '../src/db/validation';
+import {eq} from 'drizzle-orm';
 import {readScheduleDependency,saveScheduleDependency} from '../src/db/schedule-dependency';
 import * as schema from '../src/db/schema';
 import {migrateFixture} from './migrate-fixture';
@@ -24,28 +28,28 @@ test('测试上限按计划的 120%，余额同时受分阶段和整帖额度约
   assert.equal(optional.scaleRemainingFen,null);
 });
 
-test('固定预算只用于推广帖，历史只采用当时明确批准的调整', () => {
+test('建议金额保持参考，实际额度按首次登记的业务日和调额时点读取', () => {
   const empty={testPlanFen:null,scaleCapFen:null,totalCapFen:null};
-  const zero={testSpentFen:0,scaleSpentFen:0,totalSpentFen:0};
-  const regular=calculatePromotionBudget(resolvePromotionBudget('promotion_only'),zero);
-  assert.deepEqual([regular.testPlanFen,regular.testCapFen,regular.totalCapFen],[80_000,96_000,null]);
-  const continuous=calculatePromotionBudget(resolvePromotionBudget('promotion_then_continuous'),zero);
-  assert.deepEqual([continuous.testPlanFen,continuous.testCapFen,continuous.totalCapFen],[20_000,24_000,100_000]);
-  assert.deepEqual(resolvePromotionBudget('non_promotion_instant'),empty);
-  assert.deepEqual(resolvePromotionBudget(promotionBudgetType(null,false)),empty);
-  assert.equal(resolvePromotionBudget(promotionBudgetType(null,true)).testPlanFen,80_000);
+  assert.deepEqual(presetPromotionBudget('promotion_only'),{...empty,testPlanFen:80_000});
+  assert.deepEqual(presetPromotionBudget('promotion_then_continuous'),{...empty,testPlanFen:20_000,totalCapFen:100_000});
+  assert.deepEqual(resolvePromotionBudget('promotion_only'),empty);
+  assert.deepEqual(resolvePromotionBudget('promotion_then_continuous'),empty);
+  assert.deepEqual(resolvePromotionBudget(promotionBudgetType(null,true)),empty);
 
   const legacy={...empty,testPlanFen:75_000,scaleCapFen:60_000,totalCapFen:120_000};
   const exception={...legacy,testPlanFen:30_000};
   const history=[
-    {at:'2026-11-10T00:00:00Z',reason:'',before:empty,after:legacy},
-    {at:'2026-11-18T00:00:00Z',reason:'追加测试额度已确认',before:legacy,after:exception},
-    {at:'2026-11-25T00:00:00Z',reason:'恢复标准额度',before:{...empty,testPlanFen:30_000,scaleCapFen:60_000},after:{...empty,scaleCapFen:60_000}},
+    {at:'2026-11-15T02:00:00.000Z',effectiveOn:'2026-11-14',reason:'',before:empty,after:legacy},
+    {at:'2026-11-18T00:00:00.000Z',reason:'追加测试额度已确认',before:legacy,after:exception},
+    {at:'2026-11-25T00:00:00.000Z',reason:'确认清空测试额度',before:exception,after:{...exception,testPlanFen:null}},
   ];
   const read=(asOf?:string)=>resolvePromotionBudget('promotion_then_continuous',history,asOf);
-  assert.deepEqual(read('2026-11-15T00:00:00Z'),{testPlanFen:20_000,scaleCapFen:60_000,totalCapFen:100_000});
-  assert.deepEqual(read('2026-11-20T00:00:00Z'),{testPlanFen:30_000,scaleCapFen:60_000,totalCapFen:100_000});
-  assert.deepEqual(read(),{testPlanFen:20_000,scaleCapFen:60_000,totalCapFen:100_000});
+  assert.deepEqual(read('2026-11-13T15:59:59.000Z'),empty);
+  assert.deepEqual(read('2026-11-14T15:59:59.000Z'),legacy);
+  assert.deepEqual(read('2026-11-20T00:00:00.000Z'),exception);
+  assert.deepEqual(read(),{...exception,testPlanFen:null});
+  assert.deepEqual(resolvePromotionBudget('non_promotion_instant',history),empty);
+  assert.deepEqual(resolvePromotionBudget('promotion_only',history),{...exception,testPlanFen:null,totalCapFen:null});
 });
 
 test('跨版本累计预算、批准调整与独立提需求记录', async () => {
@@ -82,31 +86,27 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
     const employee={id:'employee-fixture',username:'employee-fixture',role:'employee' as const};
     const admin={id:'admin-fixture',username:'admin-fixture',role:'admin' as const};
     const [fresh]=await db.insert(schema.operationsContent).values({operationType:'promotion_only'}).returning();
-    assert.equal((await readPromotionBudget(db,fresh.id)).testPlanFen,80_000);
-    await assertPromotionBudgetCanStart(db,fresh.id,'testing','2026-12-01');
+    assert.equal((await readPromotionBudget(db,fresh.id)).testPlanFen,null);
+    await assert.rejects(assertPromotionBudgetCanStart(db,fresh.id,'testing','2026-12-01'),/填写实际测试预算/);
+    await assertPromotionBudgetCanStart(db,fresh.id,'testing','2026-12-01',false);
     assert.deepEqual(await db.select().from(schema.operationsPromotionBudget),[]);
 
     await assertPromotionBudgetCanStart(db,content.id,'testing','2026-11-30');
-    const preset=await readPromotionBudget(db,content.id);
-    assert.deepEqual([preset.testPlanFen,preset.testCapFen,preset.totalCapFen,preset.revision],[20_000,24_000,100_000,0]);
-    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
-    await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01'),/已达到投放预算上限/);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{scaleCapFen:60_000},employee));
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,totalCapFen:140_000,scaleCapFen:60_000},employee));
     await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},employee,{expectedRevision:1,reason:'隔离测试'})),/管理员/);
     await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:100_000,totalCapFen:140_000},admin,{expectedRevision:1,reason:'追加额度已批准'}));
     const budget=await readPromotionBudget(db,content.id);
     assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.testRemainingFen,budget.scaleRemainingFen],[120_000,10_000,0,10_000]);
     await assert.rejects(assertPromotionBudgetCanStart(db,content.id,'testing','2026-12-01'),/已达到投放预算上限/);
     await assertPromotionBudgetCanStart(db,content.id,'scaling','2026-12-01');
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:2,reason:'复测额度已批准'}));
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:110_000},admin,{expectedRevision:1,reason:'复测额度已批准'}));
     assert.equal((await readPromotionBudget(db,content.id)).testRemainingFen,10_000);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:20_000},admin,{expectedRevision:3,reason:'恢复标准测试额度'}));
-    assert.equal((await readPromotionBudget(db,content.id)).testPlanFen,20_000);
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{testPlanFen:null},admin,{expectedRevision:2,reason:'确认清空测试额度'}));
+    assert.equal((await readPromotionBudget(db,content.id)).testPlanFen,null);
     const [stored]=await db.select().from(schema.operationsPromotionBudget);
-    assert.equal(stored.history[2].actorId,admin.id);
-    assert.deepEqual([stored.history[2].before.testPlanFen,stored.history[2].after.testPlanFen],[100_000,110_000]);
-    assert.equal(stored.history[3].after.testPlanFen,null);
+    assert.equal(stored.history[1].actorId,admin.id);
+    assert.deepEqual([stored.history[1].before.testPlanFen,stored.history[1].after.testPlanFen],[100_000,110_000]);
+    assert.equal(stored.history[2].after.testPlanFen,null);
 
     const dependencyRequiredBy=new Date('2026-11-24T02:00:00Z');
     const dependencyProposedAt=new Date('2026-11-23T02:00:00Z');
@@ -117,5 +117,68 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
     assert.equal(dependency?.history[0].actorId,employee.id);
     assert.equal(await readScheduleDependency(db,revised.id),null);
     await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRevision:0,dependencyNote:'旧版保存'},employee)),/提需求记录已被更新/);
+  } finally { await pg.close(); }
+});
+
+test('持续复盘登记整帖预算，员工首次测试须填实际金额并原子保存', async () => {
+  const pg=new PGlite();
+  try {
+    await migrateFixture(pg);
+    const db=drizzle(pg,{schema});
+    const employee={id:'budget-employee',username:'隔离员工',role:'employee' as const};
+    const now=new Date('2026-12-07T10:00:00+08:00');
+    const planned=new Date('2026-12-06T10:00:00+08:00');
+    for(const operationType of ['promotion_only','promotion_then_continuous'] as const){
+      const continuous=operationType==='promotion_then_continuous';
+      const [content]=await db.insert(schema.operationsContent).values({operationType}).returning();
+      const [version]=await db.insert(schema.operationsContentVersion).values({
+        contentId:content.id,contentName:'隔离业务预算',subjectId:'tmua',categoryId:'promotional-handout',versionNumber:0,workType:'new',
+      }).returning();
+      const [schedule]=await db.insert(schema.operationsContentSchedule).values({
+        contentVersionId:version.id,plannedPublishAt:planned,isPromoted:true,promotionStatus:'pending',completionStatus:'pending',
+      }).returning();
+      const publication={expectedPlanRevision:0,expectedPublicationRevision:0,actualPublishAt:'2026-12-06T10:00',
+        projectDocUrl:'https://example.test/doc',publicationUrl:'https://www.xiaohongshu.com/explore/'+(continuous?'a':'b').repeat(24)};
+      if(continuous){
+        await assert.rejects(registerPublication(db,schedule.id,publicationSchema.parse(publication),[],false,employee,now),/整帖总预算/);
+        assert.equal((await promotionSnapshot(db,schedule.id)).schedule.actualPublishAt,null);
+      }
+      await registerPublication(db,schedule.id,publicationSchema.parse({...publication,...(continuous?{totalBudget:'1250'}:{})}),[],false,employee,now);
+      assert.equal((await readPromotionBudget(db,content.id)).totalCapFen,continuous?125_000:null);
+      const input={scheduleId:schedule.id,reviewDate:'2026-12-06',action:'start_testing'};
+      await assert.rejects(changePromotionTimeline(db,timelineSchema.parse(input),employee,now),/填写实际测试预算/);
+      assert.equal((await promotionSnapshot(db,schedule.id)).campaigns.length,0);
+      const start=timelineSchema.parse({...input,testBudget:continuous?'250':'900'});
+      await changePromotionTimeline(db,start,employee,now);
+      await changePromotionTimeline(db,start,employee,now);
+      const budget=await readPromotionBudget(db,content.id);
+      assert.equal(budget.testPlanFen,continuous?25_000:90_000);
+      assert.equal(budget.testCapFen,continuous?30_000:108_000);
+      assert.equal((await promotionSnapshot(db,schedule.id)).campaigns.length,1);
+      const [official]=await db.select().from(schema.operationsPromotionBudget).where(eq(schema.operationsPromotionBudget.contentId,content.id));
+      assert.equal(official.history.length,continuous?2:1);
+      assert.equal(official.history.at(-1)?.effectiveOn,'2026-12-06');
+      assert.equal(official.history.at(-1)?.at,now.toISOString());
+    }
+
+    const [legacy]=await db.insert(schema.operationsContent).values({operationType:'promotion_only'}).returning();
+    const [legacyVersion]=await db.insert(schema.operationsContentVersion).values({
+      contentId:legacy.id,contentName:'十一月起投的隔离样例',subjectId:'tmua',categoryId:'promotional-handout',versionNumber:0,workType:'new',
+    }).returning();
+    const legacyDate=new Date('2026-11-30T10:00:00+08:00');
+    const [legacySchedule]=await db.insert(schema.operationsContentSchedule).values({
+      contentVersionId:legacyVersion.id,plannedPublishAt:legacyDate,actualPublishAt:legacyDate,isPromoted:true,promotionStatus:'awaiting_promotion',completionStatus:'on_time',
+    }).returning();
+    const legacyAction={scheduleId:legacySchedule.id,reviewDate:'2026-11-30'};
+    await changePromotionTimeline(db,timelineSchema.parse({...legacyAction,action:'start_testing'}),employee,now);
+    await changePromotionTimeline(db,timelineSchema.parse({...legacyAction,action:'pause',reason:'暂缓测试'}),employee,now);
+    const [range]=(await promotionSnapshot(db,legacySchedule.id)).ranges;
+    const restart={...legacyAction,action:'next',rangeId:range.id,nextDecision:'restart_testing'};
+    await assert.rejects(changePromotionTimeline(db,timelineSchema.parse(restart),employee,now),/填写实际测试预算/);
+    await changePromotionTimeline(db,timelineSchema.parse({...restart,testBudget:'800'}),employee,now);
+    const [legacyBudget]=await db.select().from(schema.operationsPromotionBudget).where(eq(schema.operationsPromotionBudget.contentId,legacy.id));
+    assert.equal(legacyBudget.history[0].effectiveOn,'2026-12-01');
+    assert.equal(legacyBudget.testPlanFen,80_000);
+    assert.equal((await promotionSnapshot(db,legacySchedule.id)).ranges[0].nextEffectiveOn,'2026-12-01');
   } finally { await pg.close(); }
 });

@@ -3,7 +3,7 @@ import type {OperationsUser} from '../auth/permissions';
 import {requireAdmin} from '../auth/permissions';
 import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
-import {calculatePromotionBudget,presetPromotionBudget,promotionBudgetFields,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
+import {calculatePromotionBudget,promotionBudgetFields,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts} from './promotion-budget-rules';
 import {WorkflowError,StaleWriteError,type Transaction} from './schedule-workflow';
 import {operationsContent,operationsContentSchedule,operationsContentVersion,operationsPromotionCampaign,operationsPromotionDailyMetric} from './schema';
 
@@ -46,7 +46,7 @@ export async function readPromotionBudgets(db: Reader, contentIds: string[]) {
     const spend = spendByContent.get(id);
     const post = postsById.get(id);
     const type = promotionBudgetType(post?.operationType,Boolean(post?.promoted || spend));
-    const totals = calculatePromotionBudget(resolvePromotionBudget(type,row?.history),{
+    const totals = calculatePromotionBudget(resolvePromotionBudget(type,budgetHistory(row)),{
       testSpentFen:spend?.testSpentFen ?? 0,
       scaleSpentFen:spend?.scaleSpentFen ?? 0,
       totalSpentFen:spend?.totalSpentFen ?? 0,
@@ -73,45 +73,47 @@ export async function promotionBudgetIdentity(db:Reader,scheduleId:string) {
   return row;
 }
 
+export function budgetHistory(row: typeof operationsPromotionBudget.$inferSelect | undefined) {
+  if (!row) return [];
+  if (row.history.length) return row.history;
+  const {testPlanFen,scaleCapFen,totalCapFen}=row;
+  return [{at:row.updatedAt.toISOString(),reason:'',before:promotionBudgetOverrides(),after:{testPlanFen,scaleCapFen,totalCapFen}}];
+}
+
 /** 与推广工作流的事务锁一起使用，批准后的额度变更保留完整旧值和原因。 */
 export async function savePromotionBudget(db: Transaction, contentId: string, amounts:Partial<BudgetAmounts>, actor:OperationsUser,
-  options:{expectedRevision?:number; reason?:string; now?:Date} = {}) {
+  options:{expectedRevision?:number; reason?:string; now?:Date; effectiveOn?:string} = {}) {
   if (!promotionBudgetFields.some(field => amounts[field] !== undefined)) return;
   const [row] = await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
   if (options.expectedRevision !== undefined && options.expectedRevision !== (row?.revision ?? 0))
     throw new StaleWriteError('预算已被更新，请重新打开并核对最新金额。');
 
-  const requested = {...amounts};
-  if (requested.testPlanFen !== undefined || requested.totalCapFen !== undefined) {
-    const [post] = await db.select({operationType:operationsContent.operationType}).from(operationsContent)
-      .where(eq(operationsContent.id,contentId));
-    const standard = presetPromotionBudget(promotionBudgetType(post?.operationType,true));
-    if (requested.testPlanFen === standard.testPlanFen) requested.testPlanFen = null;
-    if (requested.totalCapFen === standard.totalCapFen) requested.totalCapFen = null;
-  }
-  const previous = promotionBudgetOverrides(row?.history);
-  const changes = promotionBudgetFields.filter(field => requested[field] !== undefined && requested[field] !== previous[field]);
+  const previous = promotionBudgetOverrides(budgetHistory(row));
+  const changes = promotionBudgetFields.filter(field => amounts[field] !== undefined && amounts[field] !== previous[field]);
   if (!changes.length) return;
   const reason = options.reason?.trim() || '';
-  if (changes.some(field => field !== 'scaleCapFen' || previous[field] !== null)) {
+  const adjusts = changes.some(field => previous[field] !== null);
+  if (adjusts) {
     requireAdmin(actor);
     if (!reason) throw new WorkflowError('请填写预算调整原因。',422);
     if (options.expectedRevision === undefined) throw new WorkflowError('请在投放预算中核对原金额后调整。',422);
   }
   const after = {...previous};
-  for (const field of changes) after[field] = requested[field]!;
+  for (const field of changes) after[field] = amounts[field]!;
   const now = options.now ?? new Date();
   const updated = {
     ...after,revision:(row?.revision ?? 0) + 1,updatedAt:now,
-    history:[...row?.history ?? [],{actorId:actor.id,at:now.toISOString(),reason,before:previous,after}],
+    history:[...row?.history ?? [],{actorId:actor.id,at:now.toISOString(),...(!adjusts&&options.effectiveOn?{effectiveOn:options.effectiveOn}:{}),reason,before:previous,after}],
   };
   await db.insert(operationsPromotionBudget).values({contentId,...updated})
     .onConflictDoUpdate({target:operationsPromotionBudget.contentId,set:updated});
 }
 
-export async function assertPromotionBudgetCanStart(db:Reader, contentId:string, stage:'testing'|'scaling', businessDate:string) {
+export async function assertPromotionBudgetCanStart(db:Reader, contentId:string, stage:'testing'|'scaling', businessDate:string, requireTestPlan=true) {
   if (businessDate < promotionBudgetStartsOn) return;
   const budget = await readPromotionBudget(db,contentId);
+  if (requireTestPlan && stage === 'testing' && budget.testPlanFen === null)
+    throw new WorkflowError('请先在推广安排中填写实际测试预算。',422);
   const remaining = stage === 'testing' ? budget.testRemainingFen : budget.scaleRemainingFen;
   if (remaining !== null && remaining <= 0)
     throw new WorkflowError('已达到投放预算上限，请先在聚光停投。继续投放前请由管理员确认新的额度。',422);

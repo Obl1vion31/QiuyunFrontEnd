@@ -12,8 +12,8 @@ import {nextDateKey, shanghaiDateKey} from './promotion-rules.mjs';
 import {delayDays, delayStartsAt} from './schedule-rules.mjs';
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
-import {readPromotionBudgetRecords} from './promotion-budget';
-import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
+import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
+import {calculatePromotionBudget, presetPromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
 import {businessDateTime} from '../scripts/business-date';
 import {readScheduleDependencies} from './schedule-dependency';
 import {delayFen, fen, sourceObservation, yuan, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
@@ -258,12 +258,11 @@ async function budgetRows(
   decisions: Record<string, PerformanceDecision>, agreementApplies: boolean,
 ) {
   const bySchedule = new Map(posts.map(post => [post.id, post]));
-  const byCampaign = new Map(context.campaigns.map(campaign => [campaign.id, campaign.scheduleId]));
+  const byCampaign = new Map(context.campaigns.map(campaign => [campaign.id, bySchedule.get(campaign.scheduleId)]));
   const groups = new Map<string, {post: Post; items: Daily[]}>();
   for (const metric of daily) {
     if (metric.metricDate > month + '-31') continue;
-    const scheduleId = byCampaign.get(metric.campaignId);
-    const post = scheduleId ? bySchedule.get(scheduleId) : undefined;
+    const post = byCampaign.get(metric.campaignId);
     if (!post) continue;
     let group = groups.get(post.contentId);
     if (!group) { group = {post, items: []}; groups.set(post.contentId, group); }
@@ -273,13 +272,17 @@ async function budgetRows(
   const budgets = await readPromotionBudgetRecords(db, monthGroups.map(group => group.post.contentId));
   return monthGroups.map(({post, items}): PerformanceRow => {
     const config = budgets.get(post.contentId);
-    const history = config?.history ?? [];
+    const history = budgetHistory(config);
     const acceptedHistory = history.filter(change => change.reason.trim());
     const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
     const operationType = promotionBudgetType(post.operationType, true);
+    const preset = presetPromotionBudget(operationType);
     let spent = 0;
     let over = false;
+    let missingTest = false;
+    let missingTotal = false;
     const monthItems = items.filter(item => item.metricDate.startsWith(month));
+    const historical = monthItems.every(item => item.metricDate < promotionBudgetStartsOn);
     for (const item of items) {
       const value = fen(item.spend);
       const testing = item.stageTypeSnapshot === 'testing';
@@ -288,34 +291,52 @@ async function budgetRows(
       else totals.scaleSpentFen += value;
       if (!item.metricDate.startsWith(month)) continue;
       spent += value;
-      if (value === 0 || over) continue;
+      if (value <= 0) continue;
       const cutoff = new Date(item.metricDate + 'T23:59:59.999+08:00').toISOString();
-      const amounts = item.metricDate < promotionBudgetStartsOn
-        ? promotionBudgetOverrides(acceptedHistory, cutoff)
+      const amounts = historical
+        ? promotionBudgetOverrides(acceptedHistory, cutoff, false)
         : resolvePromotionBudget(operationType, history, cutoff);
+      if (!historical) {
+        missingTest ||= testing && preset.testPlanFen !== null && amounts.testPlanFen === null;
+        const publishedAt = byCampaign.get(item.campaignId)?.actualPublishAt;
+        missingTotal ||= operationType === 'promotion_then_continuous' && amounts.totalCapFen === null &&
+          !!publishedAt && shanghaiDateKey(publishedAt) >= promotionBudgetStartsOn;
+      }
       const relevant = calculatePromotionBudget(amounts, totals);
       const remaining = testing ? relevant.testRemainingFen : relevant.scaleRemainingFen;
-      over = remaining !== null && remaining < 0;
+      over ||= remaining !== null && remaining < 0;
     }
     const budgetAt = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1).toISOString();
-    const budget = calculatePromotionBudget(resolvePromotionBudget(operationType, history, budgetAt), totals);
-    const warning = over ? '本月投放超过当日适用额度' : undefined;
-    const historical = monthItems.every(item => item.metricDate < promotionBudgetStartsOn);
+    const entered = resolvePromotionBudget(operationType, history, budgetAt);
+    const referenceTest = historical && entered.testPlanFen === null;
+    const referenceTotal = historical && entered.totalCapFen === null;
+    const budget = calculatePromotionBudget({
+      ...entered,
+      testPlanFen: referenceTest ? preset.testPlanFen : entered.testPlanFen,
+      totalCapFen: referenceTotal ? preset.totalCapFen : entered.totalCapFen,
+    }, totals);
+    const warning = [
+      missingTest ? '有测试消耗，尚未登记测试预算' : '',
+      missingTotal ? '有投放消耗，尚未登记整帖预算' : '',
+      over ? '本月投放超过当日适用额度' : '',
+    ].filter(Boolean).join('。') || undefined;
     const id = 'budget:' + post.contentId;
     const decision = decisions[id];
     const checked = !!decision?.confirmed && !!decision.note;
     const amount = agreementApplies && checked && decision.extraAmount && decision.decisionEvidence && decision.agreementScope
       ? Math.min(spent, fen(decision.extraAmount)) : 0;
     const planned = [
-      ['测试计划', budget.testPlanFen], ['测试上限', budget.testCapFen], ['放量额度', budget.scaleCapFen],
-      ['整帖总额', budget.totalCapFen], ['累计测试', budget.testSpentFen], ['累计放量', budget.scaleSpentFen], ['累计消耗', budget.totalSpentFen],
+      [referenceTest ? '参考测试计划' : '测试计划', budget.testPlanFen],
+      [referenceTest ? '参考测试上限' : '测试上限', budget.testCapFen],
+      ['放量额度', budget.scaleCapFen], [referenceTotal ? '参考整帖总额' : '整帖总额', budget.totalCapFen],
+      ['累计测试', budget.testSpentFen], ['累计放量', budget.scaleSpentFen], ['累计消耗', budget.totalSpentFen],
     ] as const;
     return {
       id, scheduleId: post.id, title: post.title, kind: 'budget', date: monthItems[0].metricDate, group: postGroup(post),
       metric: '本月已登记消耗（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
-      amount: yuan(amount), status: !checked && over ? 'pending' : 'ready',
+      amount: yuan(amount), status: !checked && warning ? 'pending' : 'ready',
       note: checked && decision.extraAmount ? (amount > 0 ? '已按生效协议计入可控超支。' : '已确认费用，留作复盘。') :
-        warning ?? (historical ? '保留历史消耗，系统预算供对照。' : '已按适用额度核对投放消耗。'),
+        warning ?? (historical ? '保留历史消耗，参考预算供对照。' : '已按登记额度核对投放消耗。'),
       sources: planned.flatMap(([label, value]) => value == null ? [] : [{id: 'budget:' + label, label, value: yuan(value)}]),
       decision, warning,
     };

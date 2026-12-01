@@ -81,6 +81,7 @@ export interface PerformanceRules {
   promotionRates: readonly number[];
   nonPromotionRates: readonly number[];
   promotionBudgets?: {pureTesting: number; continuousTesting: number; continuousTotal: number};
+  requiresBudgetEntry?: boolean;
 }
 
 export interface PerformanceSnapshot {

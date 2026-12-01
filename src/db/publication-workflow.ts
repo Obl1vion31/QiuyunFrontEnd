@@ -1,3 +1,5 @@
+import {readPromotionBudget, savePromotionBudget} from './promotion-budget';
+import {promotionBudgetStartsOn} from './promotion-budget-rules';
 import {staleRecordMessage} from './business-messages';
 import {StaleWriteError} from './schedule-workflow';
 import {confirmPublicationNote} from './note-identities';
@@ -71,6 +73,16 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     const previousConfirmation=workflow.publicationHistory[0]?.after.momentsConfirmation;
     const momentsConfirmation=requiresMomentsConfirmation?{momentsSent:true as const,requestSent:true as const}:previousConfirmation;
     const before={actualPublishAt:schedule.actualPublishAt?.toISOString()??null,publicationUrl:schedule.publicationUrl,projectDocUrl:version.projectDocUrl,...(previousConfirmation?{momentsConfirmation:previousConfirmation}:{})};
+    if(content.operationType==='promotion_then_continuous'){
+      const publishedOn=shanghaiDateKey(actual);
+      if(!schedule.actualPublishAt&&publishedOn>=promotionBudgetStartsOn&&input.totalBudget===undefined){
+        const budget=await readPromotionBudget(tx,content.id);
+        if(budget.totalCapFen===null)throw new WorkflowError('请填写整帖总预算。',422);
+      }
+      await savePromotionBudget(tx,content.id,{totalCapFen:input.totalBudget},actor,{now,effectiveOn:publishedOn});
+    }else if(input.totalBudget!==undefined){
+      throw new WorkflowError('整帖总预算只适用于推广后持续复盘帖。',422);
+    }
     const noteLink=await confirmPublicationNote(tx,id,actual,input,resolved);
     const after={actualPublishAt:actual.toISOString(),publicationUrl,projectDocUrl,...(momentsConfirmation?{momentsConfirmation}:{}),...(noteLink?{noteLink}:{})};
     if(JSON.stringify(before)===JSON.stringify(after)){

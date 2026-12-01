@@ -24,7 +24,7 @@ import {readMeetingDecisions} from './meeting-decisions';
 
 export const timelineSchema = z.object({
   scheduleId: z.uuid(), reviewDate: businessDate,
-  scaleBudget:budgetAmountInput,
+  testBudget:budgetAmountInput, scaleBudget:budgetAmountInput,
   action: z.enum(['wait','start_testing','start_scaling','plan','pause','next','status']),
   targetStatus:z.enum(['testing','test_paused','test_pending','scaling','scaling_paused','test_discarded','formal_discarded','ended']).optional(),
   target: z.enum(['initial','day']).default('day'),
@@ -130,7 +130,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     if(date>today&&input.action!=='plan'&&input.action!=='wait'&&!(input.action==='next'&&input.nextDecision==='wait_continue'))throw new WorkflowError('未来日期只能保存安排，不能确认实际投放。',422);
     const checkBudget=async(stage:'testing'|'scaling',startDate:string)=>{
       const {contentId}=await promotionBudgetIdentity(tx,schedule.id);
-      if(stage==='scaling')await savePromotionBudget(tx,contentId,{scaleCapFen:input.scaleBudget},actor,{now});
+      await savePromotionBudget(tx,contentId,stage==='testing'?{testPlanFen:input.testBudget}:{scaleCapFen:input.scaleBudget},actor,{now,effectiveOn:startDate});
       await assertPromotionBudgetCanStart(tx,contentId,stage,startDate);
     };
     let campaign=before.campaigns.at(-1);

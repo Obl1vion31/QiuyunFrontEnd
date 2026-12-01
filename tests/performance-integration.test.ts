@@ -8,6 +8,7 @@ import * as s from '../src/db/schema';
 import type {Database} from '../src/db/client';
 import {changePerformance, parsePerformanceVersion, performanceSubmissionSchema, readPerformance} from '../src/db/performance';
 import {readPerformanceSources} from '../src/db/performance-source';
+import {performanceRules} from '../src/db/performance-calculation';
 import type {OperationType} from '../src/db/operation-types';
 
 const supervisor = {id: 'isolated-performance-admin', username: 'perf-admin', name: '验收主管', role: 'admin' as const};
@@ -86,7 +87,8 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(old.canFinalize, false);
     assert.equal(old.revision, 0);
     assert.equal(old.result!.total, 6950);
-    assert.equal(old.rules.version, 2);
+    assert.equal(old.rules.version, performanceRules.version);
+    assert.equal(old.rules.requiresBudgetEntry, true);
     assert.equal(old.decisions['budget:' + post.id].extraAmount, 50);
     const staffHistory = await readPerformance(db, operator, '2027-01', operator.id, readNow, 1);
     assert.equal(staffHistory.result!.total, 6950);
@@ -96,8 +98,16 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
 
     const versionOne = eq(s.operationsPerformanceVersion.version, 1);
     const [stored] = await db.select().from(s.operationsPerformanceVersion).where(versionOne);
-    const {promotionBudgets, ...priorRules} = stored.snapshot.rules;
+    const {promotionBudgets, requiresBudgetEntry, ...priorRules} = stored.snapshot.rules;
     assert.deepEqual(promotionBudgets, {pureTesting: 800, continuousTesting: 200, continuousTotal: 1000});
+    assert.equal(requiresBudgetEntry, true);
+    await db.update(s.operationsPerformanceVersion).set({
+      snapshot: {...stored.snapshot, rules: {...priorRules, promotionBudgets, version: 2}},
+    }).where(versionOne);
+    const previousVersion = await readPerformance(db, supervisor, '2027-01', operator.id, readNow, 1);
+    assert.equal(previousVersion.rules.version, 2);
+    assert.equal(previousVersion.rules.requiresBudgetEntry, undefined);
+    assert.deepEqual(previousVersion.rules.promotionBudgets, promotionBudgets);
     const oldRows = stored.snapshot.rows.map(row => ({
       ...row, sources: row.sources.filter(item => row.kind !== 'budget' || item.label !== '测试计划'),
     }));
@@ -118,48 +128,68 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
 });
 
 
-test('预算实施前保留历史消耗，有效额度下的真实超支才进入待核对', async () => {
+test('旧预算保留参考，日常按实填额度检查缺项和超支', async () => {
   const pg = new PGlite();
   try {
     await migrateFixture(pg);
     const db = drizzle(pg, {schema: s}) as unknown as Database;
-    async function promote(title: string, operationType: OperationType | null) {
+    async function promote(title: string, operationType: OperationType | null, publishedOn = '2026-11-01') {
       const [post] = await db.insert(s.operationsContent).values({operationType}).returning();
       const [version] = await db.insert(s.operationsContentVersion).values({
         contentId: post.id, versionNumber: 0, workType: 'new', contentName: title,
         subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
       }).returning();
-      const published = date('2026-11-01T09:00:00');
+      const published = date(publishedOn + 'T09:00:00');
       const [schedule] = await db.insert(s.operationsContentSchedule).values({
         contentVersionId: version.id, planEffectiveAt: published, createdAt: published,
         plannedPublishAt: published, actualPublishAt: published, isPromoted: true,
         completionStatus: 'on_time', promotionStatus: 'testing',
       }).returning();
       const [campaign] = await db.insert(s.operationsPromotionCampaign).values({
-        scheduleId: schedule.id, startedOn: '2026-11-01', initialStage: 'testing',
-        currentStage: 'testing', currentStatus: 'testing', dailyReviewEnabledOn: '2026-11-01',
+        scheduleId: schedule.id, startedOn: publishedOn, initialStage: 'testing',
+        currentStage: 'testing', currentStatus: 'testing', dailyReviewEnabledOn: publishedOn,
       }).returning();
       return {post, campaign};
     }
     const pure = await promote('纯推广', 'promotion_only');
-    const continuous = await promote('推广后持续复盘', 'promotion_then_continuous');
-    const testOverrun = await promote('测试超支但总额内', 'promotion_then_continuous');
+    const continuous = await promote('十一月持续复盘', 'promotion_then_continuous');
+    const missingTest = await promote('需要登记本期测试预算', 'promotion_then_continuous');
+    const missingTotal = await promote('本期发布缺整帖预算', 'promotion_then_continuous', '2026-12-02');
+    const continuousRecorded = await promote('本期持续复盘已填预算', 'promotion_then_continuous', '2026-12-03');
     const legacy = await promote('旧推广未填运营类型', null);
-    const adjusted = await promote('事后批准增额', 'promotion_only');
+    const adjusted = await promote('事后批准增额', 'promotion_only', '2026-12-01');
     const oldApproval = await promote('历史已有明确批准', 'promotion_only');
-    const budgets = {testPlanFen: 100000, scaleCapFen: null, totalCapFen: null};
+    const afterNovemberApproval = await promote('十一月普通登记，十二月审批增额', 'promotion_only');
+    const flatRecord = await promote('已有实填数值但暂缺历史', 'promotion_only', '2026-12-01');
     const original = {testPlanFen: null, scaleCapFen: null, totalCapFen: null};
-    const unapprovedEntry = {...original, testPlanFen: 150000};
+    const pureEntry = {...original, testPlanFen: 150000};
+    const testEntry = {...original, testPlanFen: 80000};
+    const budgets = {...original, testPlanFen: 100000};
+    const publicationEntry = {...original, totalCapFen: 100000};
+    const continuousEntry = {...publicationEntry, testPlanFen: 20000};
     await db.insert(s.operationsPromotionBudget).values([
-      {contentId: pure.post.id, ...unapprovedEntry,
-        history: [{at: date('2026-11-01T10:00:00').toISOString(), actorId: supervisor.id, reason: '',
-          before: original, after: unapprovedEntry}]},
+      {contentId: pure.post.id, ...pureEntry,
+        history: [{at: date('2026-11-01T10:00:00').toISOString(), actorId: operator.id, reason: '',
+          before: original, after: pureEntry}]},
+      {contentId: continuousRecorded.post.id, ...continuousEntry,
+        history: [{at: date('2026-12-04T10:00:00').toISOString(), effectiveOn: '2026-12-03', actorId: operator.id, reason: '',
+          before: original, after: publicationEntry},
+        {at: date('2026-12-05T10:00:00').toISOString(), effectiveOn: '2026-12-03', actorId: operator.id, reason: '',
+          before: publicationEntry, after: continuousEntry}]},
       {contentId: adjusted.post.id, ...budgets,
-        history: [{at: date('2026-12-20T10:00:00').toISOString(), actorId: supervisor.id, reason: '批准提高测试额度',
-          before: original, after: budgets}]},
+        history: [{at: date('2026-12-01T10:00:00').toISOString(), actorId: operator.id, reason: '',
+          before: original, after: testEntry},
+        {at: date('2026-12-20T10:00:00').toISOString(), actorId: supervisor.id, reason: '批准提高测试额度',
+          before: testEntry, after: budgets}]},
       {contentId: oldApproval.post.id, ...budgets,
         history: [{at: date('2026-11-10T10:00:00').toISOString(), actorId: supervisor.id, reason: '历史明确批准额度',
           before: original, after: budgets}]},
+      {contentId: afterNovemberApproval.post.id, ...budgets,
+        history: [{at: date('2026-11-10T10:00:00').toISOString(), actorId: operator.id, reason: '',
+          before: original, after: testEntry},
+        {at: date('2026-12-01T10:00:00').toISOString(), actorId: supervisor.id, reason: '十二月新审批',
+          before: testEntry, after: budgets}]},
+      {contentId: flatRecord.post.id, ...original, testPlanFen: 50000, updatedAt: date('2026-12-01T10:00:00')},
     ]);
     function spend(post: Awaited<ReturnType<typeof promote>>, metricDate: string, spend: string, stageTypeSnapshot: 'testing' | 'scaling' = 'testing') {
       return {
@@ -168,13 +198,18 @@ test('预算实施前保留历史消耗，有效额度下的真实超支才进�
       };
     }
     await db.insert(s.operationsPromotionDailyMetric).values([
-      spend(pure, '2026-11-30', '960.00'), spend(pure, '2026-12-01', '0.00'), spend(pure, '2027-01-03', '1.00'),
+      spend(pure, '2026-11-30', '960.00'), spend(pure, '2026-12-01', '840.00'), spend(pure, '2027-01-03', '0.01'),
       spend(continuous, '2026-11-02', '240.00'), spend(continuous, '2026-11-30', '760.00', 'scaling'),
       spend(continuous, '2026-12-02', '0.01', 'scaling'), spend(continuous, '2027-01-02', '0.00', 'scaling'),
-      spend(testOverrun, '2026-11-04', '241.00'), spend(testOverrun, '2026-12-05', '0.01'),
+      spend(missingTest, '2026-11-04', '241.00'), spend(missingTest, '2026-12-05', '0.01'),
+      spend(missingTotal, '2026-12-03', '50.00', 'scaling'),
+      spend(continuousRecorded, '2026-12-03', '240.00'),
+      spend(continuousRecorded, '2027-01-02', '760.00', 'scaling'), spend(continuousRecorded, '2027-01-03', '0.01', 'scaling'),
       spend(legacy, '2026-11-06', '1200.00'),
       spend(adjusted, '2026-12-12', '980.00'), spend(adjusted, '2027-01-04', '100.00'),
       spend(oldApproval, '2026-11-12', '1200.01'),
+      spend(afterNovemberApproval, '2026-11-13', '980.00'),
+      spend(flatRecord, '2026-12-05', '600.00'),
     ]);
     const dateOfRead = date('2027-02-02T10:00:00');
     const readBudgetRows = async (month: string) => new Map((await readPerformanceSources(db, month, {}, null, dateOfRead)).rows
@@ -183,31 +218,45 @@ test('预算实施前保留历史消耗，有效额度下的真实超支才进�
     const budget = (rows: Awaited<ReturnType<typeof readBudgetRows>>, post: Awaited<ReturnType<typeof promote>>) => rows.get('budget:' + post.post.id)!;
     const source = (row: ReturnType<typeof budget>, label: string) => row.sources.find(item => item.label === label)?.value;
     assert.equal(budget(november, pure).status, 'ready');
-    assert.equal(source(budget(november, pure), '测试计划'), 800);
-    assert.equal(source(budget(november, pure), '测试上限'), 960);
+    assert.equal(source(budget(november, pure), '测试计划'), 1500, '已有实填金额不由参考预算覆盖');
+    assert.equal(source(budget(november, pure), '测试上限'), 1800);
     assert.equal(source(budget(november, pure), '整帖总额'), undefined);
     assert.equal(budget(november, continuous).status, 'ready');
-    assert.equal(source(budget(november, continuous), '测试计划'), 200);
-    assert.equal(source(budget(november, continuous), '测试上限'), 240);
-    assert.equal(source(budget(november, continuous), '整帖总额'), 1000);
-    assert.equal(budget(november, testOverrun).status, 'ready', '启用前的消耗不按后来制定的额度列为超支');
-    assert.equal(budget(november, testOverrun).observed, 241);
+    assert.equal(source(budget(november, continuous), '参考测试计划'), 200);
+    assert.equal(source(budget(november, continuous), '参考测试上限'), 240);
+    assert.equal(source(budget(november, continuous), '参考整帖总额'), 1000);
+    assert.equal(budget(november, missingTest).status, 'ready', '启用前的消耗不按参考预算列为超支');
+    assert.equal(budget(november, missingTest).observed, 241);
     assert.equal(budget(november, legacy).status, 'ready');
     assert.equal(budget(november, legacy).observed, 1200);
-    assert.equal(source(budget(november, legacy), '测试上限'), 960);
+    assert.equal(source(budget(november, legacy), '参考测试上限'), 960);
     assert.equal(budget(november, oldApproval).status, 'pending', '当时已有明确批准额度的历史超支仍可核对');
     assert.equal(source(budget(november, oldApproval), '测试上限'), 1200);
+    assert.equal(budget(november, afterNovemberApproval).status, 'ready', '未来审批不能把旧普通登记变成历史批准额度');
+    assert.equal(source(budget(november, afterNovemberApproval), '测试上限'), 960);
     const december = await readBudgetRows('2026-12');
-    assert.equal(budget(december, pure).status, 'ready', '本月无新增消耗，不新增超支待核对');
-    assert.equal(budget(december, continuous).status, 'pending');
-    assert.equal(budget(december, continuous).observed, 0.01);
+    assert.equal(budget(december, flatRecord).status, 'ready', '数据库的旧实填预算即使未保留历史也要读取');
+    assert.equal(source(budget(december, flatRecord), '测试计划'), 500);
+    assert.equal(budget(december, pure).status, 'ready', '累计消耗等于实填额度上限时没有超支');
+    assert.equal(budget(december, continuous).status, 'ready', '启用前已经发布的持续复盘帖不补审整帖预算');
     assert.equal(source(budget(december, continuous), '累计消耗'), 1000.01);
-    assert.equal(budget(december, testOverrun).status, 'pending');
+    assert.equal(source(budget(december, continuous), '整帖总额'), undefined);
+    assert.equal(budget(december, missingTest).status, 'pending');
+    assert.match(budget(december, missingTest).warning!, /尚未登记测试预算/);
+    assert.doesNotMatch(budget(december, missingTest).warning!, /尚未登记整帖预算/);
+    assert.equal(source(budget(december, missingTest), '测试计划'), undefined);
+    assert.equal(budget(december, missingTotal).status, 'pending');
+    assert.match(budget(december, missingTotal).warning!, /尚未登记整帖预算/);
+    assert.equal(budget(december, continuousRecorded).status, 'ready', '已保存预算按实际业务日适用');
+    assert.equal(source(budget(december, continuousRecorded), '测试上限'), 240);
     assert.equal(budget(december, adjusted).status, 'pending', '增额前的当月消耗按当时额度核对');
+    assert.match(budget(december, adjusted).warning!, /超过当日适用额度/);
     assert.equal(source(budget(december, adjusted), '测试上限'), 1200);
     const january = await readBudgetRows('2027-01');
     assert.equal(budget(january, pure).status, 'pending', '同一原帖跨月累计用完额度后再花才提示');
-    assert.equal(budget(january, continuous).status, 'ready', '以前的超支不因本月零消耗重复待核对');
+    assert.equal(budget(january, continuous).status, 'ready', '本月零消耗不新增核对');
+    assert.equal(budget(january, continuousRecorded).status, 'pending', '放量和测试累计超过已登记的整帖额度');
+    assert.equal(source(budget(january, continuousRecorded), '累计消耗'), 1000.01);
     assert.equal(budget(january, adjusted).status, 'ready', '已生效的增额保留');
   } finally { await pg.close(); }
 });

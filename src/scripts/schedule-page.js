@@ -1,4 +1,5 @@
 import {saveResultUnknownMessage} from '../db/business-messages';
+import {promotionBudgetStartsOn} from '../db/promotion-budget-rules';
 import {trackFormChanges} from './form-changes';
 import {resetPublicationNote,updatePublicationNote} from './publication-note-identity';
 import {canCreateRevision} from '../db/content-version-rules';
@@ -412,11 +413,30 @@ function initialize(){
         publicationStatus.value = actual ? delayed ? '延期发布' : '按时发布' : '待登记';
         publicationStatus.className = `status-preview ${delayed ? 'completion-delayed' : ''}`;
       };
+      const publicationBudget=publicationForm.querySelector('[data-publication-budget]');
+      const publicationBudgetInput=publicationControl('totalBudget');
+      const publicationBudgetError=publicationBudget.querySelector('[data-publication-error]');
       const syncPublicationBudget = (record) => {
-        const budget=publicationForm.querySelector('[data-publication-budget]');
-        budget.hidden=record?.totalBudgetFen==null;
-        budget.textContent=budget.hidden?'':'整帖总预算 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
+        const summary=publicationForm.querySelector('[data-publication-budget-summary]');
+        summary.hidden=record?.totalBudgetFen==null;
+        summary.textContent=summary.hidden?'':'整帖总预算 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
+        publicationBudgetInput.value='';
+        publicationBudgetInput.removeAttribute('aria-invalid');
+        publicationBudgetError.textContent='';
       };
+      const updatePublicationBudget = (date) => {
+        const show=activeRecord?.operationType==='promotion_then_continuous'&&activeRecord.totalBudgetFen==null&&date>=promotionBudgetStartsOn;
+        const required=show&&!activeRecord.actualPublishAt;
+        publicationBudget.hidden=!show;
+        publicationBudgetInput.disabled=!show;
+        publicationBudgetInput.required=required;
+        publicationBudget.querySelector('[data-publication-budget-required]').hidden=!required;
+        publicationBudget.querySelector('[data-publication-budget-supplement]').hidden=required;
+      };
+      publicationBudgetInput.addEventListener('input',()=>{
+        publicationBudgetInput.removeAttribute('aria-invalid');
+        publicationBudgetError.textContent='';
+      });
       const updatePublicationFields = () => {
         const requiresMomentsConfirmation=Boolean(activeRecord?.syncToMoments&&!activeRecord?.actualPublishAt);
         const moments=publicationForm.querySelector('[data-publication-moments]');moments.hidden=!requiresMomentsConfirmation;
@@ -424,6 +444,7 @@ function initialize(){
         if(!requiresMomentsConfirmation||publicationControl('momentsSentConfirmed').checked&&publicationControl('momentsRequestSentConfirmed').checked)publicationForm.querySelector('[data-publication-moments-error]').textContent='';
         const correcting=Boolean(activeRecord?.actualPublishAt)&&mayOperate('schedule.correctPublication')&&publicationControl('correctTime').checked;
         const actual=publicationControl('actualPublishAt');configureDateTime(actual,{disabled:Boolean(activeRecord?.actualPublishAt)&&!correcting,required:!activeRecord?.actualPublishAt||correcting});
+        updatePublicationBudget((actual.value||activeRecord?.plannedPublishAt||'').slice(0,10));
         const keepEmpty=Boolean(activeRecord?.allowEmptyPublicationLink)&&actual.value<'2026-10-17T00:00';
         publicationControl('publicationUrl').required=!keepEmpty;
         document.querySelector('[data-publication-link-required]').hidden=keepEmpty;
@@ -470,6 +491,12 @@ function initialize(){
       publicationForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         if(savedTarget)return;
+        if (!publicationBudgetInput.disabled&&!publicationBudgetInput.checkValidity()) {
+          publicationBudgetError.textContent=publicationBudgetInput.validity.valueMissing?'请填写整帖总预算。':'请填写大于 0 的金额，最多保留两位小数。';
+          publicationBudgetInput.setAttribute('aria-invalid','true');
+          publicationBudgetInput.focus();
+          return;
+        }
         publicationMessage.textContent='正在保存发布登记…';
         const submit = publicationForm.querySelector('button[type="submit"]');
         submit.disabled = true;

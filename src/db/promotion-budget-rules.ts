@@ -11,7 +11,7 @@ export const nullableBudgetAmountInput = z.preprocess(value => value === '' ? nu
 
 export type BudgetAmounts = { testPlanFen: number | null; scaleCapFen: number | null; totalCapFen: number | null };
 export type PromotionSpend = { testSpentFen: number; scaleSpentFen: number; totalSpentFen: number };
-export type PromotionBudgetChange = { at: string; reason: string; before: BudgetAmounts; after: BudgetAmounts };
+export type PromotionBudgetChange = { at: string; effectiveOn?: string; reason: string; before: BudgetAmounts; after: BudgetAmounts };
 export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen'] as const;
 
 export function promotionBudgetType(operationType: OperationType | null | undefined, historicallyPromoted: boolean) {
@@ -24,29 +24,23 @@ export function presetPromotionBudget(operationType: OperationType | null | unde
   return {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
 }
 
-/** 普通登记产生的旧金额没有调整理由。只有经确认的逐项调整能覆盖标准额度。 */
-export function promotionBudgetOverrides(history: readonly PromotionBudgetChange[] = [], asOf?: string): BudgetAmounts {
-  const overrides: BudgetAmounts = {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+/** 按业务生效日期还原实际登记金额，保留历史上没有调额理由的初次登记。 */
+export function promotionBudgetOverrides(history: readonly PromotionBudgetChange[] = [], asOf?: string, useBaseline = true): BudgetAmounts {
+  const values: BudgetAmounts = useBaseline && history.length ? {...history[0].before} : {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
   for (const change of history) {
-    if (asOf !== undefined && change.at > asOf) continue;
+    const appliesAt = change.effectiveOn ? new Date(change.effectiveOn + 'T00:00:00+08:00').toISOString() : change.at;
+    if (asOf !== undefined && appliesAt > asOf) continue;
     for (const field of promotionBudgetFields) {
-      if ((field === 'scaleCapFen' || change.reason.trim()) && change.before[field] !== change.after[field]) {
-        overrides[field] = change.after[field];
-      }
+      if (change.before[field] !== change.after[field]) values[field] = change.after[field];
     }
   }
-  return overrides;
+  return values;
 }
 
 export function resolvePromotionBudget(operationType: OperationType | null | undefined, history?: readonly PromotionBudgetChange[], asOf?: string): BudgetAmounts {
-  const standard = presetPromotionBudget(operationType);
-  if (standard.testPlanFen === null) return standard;
-  const overrides = promotionBudgetOverrides(history,asOf);
-  return {
-    testPlanFen: overrides.testPlanFen ?? standard.testPlanFen,
-    scaleCapFen: overrides.scaleCapFen,
-    totalCapFen: standard.totalCapFen === null ? null : overrides.totalCapFen ?? standard.totalCapFen,
-  };
+  if (operationType !== 'promotion_only' && operationType !== 'promotion_then_continuous') return promotionBudgetOverrides();
+  const amounts = promotionBudgetOverrides(history,asOf);
+  return operationType === 'promotion_only' ? {...amounts,totalCapFen:null} : amounts;
 }
 
 const least = (first: number | null, second: number | null) =>

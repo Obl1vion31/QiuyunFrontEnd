@@ -214,7 +214,7 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 2 版/);
+  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 3 版/);
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));
@@ -232,12 +232,12 @@ try {
   await page.locator('aside [data-workspace-switch=content]').click();
   await page.waitForURL('**/business/operations-schedule*');
   await snapshot(page, '05-content-workspace-switch');
-  async function promotionPost(type: 'promotion_only' | 'promotion_then_continuous') {
+  async function promotionPost(type: 'promotion_only' | 'promotion_then_continuous', title: string) {
     const continuous = type === 'promotion_then_continuous';
     const [content] = await db.insert(s.operationsContent).values({operationType: type}).returning();
     const [version] = await db.insert(s.operationsContentVersion).values({
-      contentId: content.id, contentName: continuous ? '隔离测试 · 推广后持续复盘' : '隔离测试 · 纯推广',
-      versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+      contentId: content.id, contentName: title, versionNumber: 0, workType: 'new',
+      subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
     }).returning();
     const planned = stamp('2026-12-02', '10:00');
     const [schedule] = await db.insert(s.operationsContentSchedule).values({
@@ -249,59 +249,85 @@ try {
     });
     return {content, schedule};
   }
-  const promotion = await promotionPost('promotion_only');
-  const continuous = await promotionPost('promotion_then_continuous');
+  const publicationCase = await promotionPost('promotion_then_continuous', '示例 · 推广后持续复盘');
+  const promotion = await promotionPost('promotion_only', '示例 · 纯推广帖');
+  const directScale = await promotionPost('promotion_only', '示例 · 直接放量');
+  const storedAmounts = async (id: string) => (await db.select().from(s.operationsPromotionBudget).where(eq(s.operationsPromotionBudget.contentId, id)))[0];
+  const captureEmployeeForm = async (locator: any, name: string) => {
+    await settleBusinessUI(employeePage);
+    await locator.screenshot({path: resolve(evidence, name + '.png'), animations: 'disabled'});
+    assert.ok(await employeePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ' 页面横向溢出');
+  };
+
   await employeePage.setViewportSize({width: 1440, height: 920});
-  await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + continuous.schedule.id);
+  await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + publicationCase.schedule.id);
   await employeePage.locator('[data-inspector-publication]').click();
   const publication = employeePage.locator('#publication-form');
-  const totalBudget = publication.locator('[data-publication-budget]');
+  const totalBudget = publication.locator('[name=totalBudget]');
   await totalBudget.waitFor();
-  assert.match(await totalBudget.innerText(), /整帖总预算[\s\S]*¥1,000(?:\.00)?/);
-  assert.equal(await publication.locator('[name=totalBudget]').count(), 0);
+  assert.equal(await totalBudget.inputValue(), '');
+  assert.equal(await totalBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
+  assert.match(await publication.locator('[data-publication-budget]').innerText(), /参考金额.*1,000/);
   await fillBusinessDateTime(employeePage, 'actualPublishAt', '2026-12-02T10:00');
   await publication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/111111111111111111111411');
   await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
   await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
-  await snapshot(employeePage, '06-continuous-publication');
-  const publicationResponse = employeePage.waitForResponse((response: any) => response.url().endsWith('/' + continuous.schedule.id + '/publication') && response.request().method() === 'PATCH');
+  await totalBudget.fill('1000');
+  await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01-employee-publication-total');
+  const publicationResponse = employeePage.waitForResponse((response: any) => response.url().endsWith('/' + publicationCase.schedule.id + '/publication') && response.request().method() === 'PATCH');
   await publication.locator('button[type=submit]').click();
   const published = await publicationResponse;
   assert.equal(published.status(), 200, await published.text());
+  assert.equal((await storedAmounts(publicationCase.content.id)).totalCapFen, 100_000);
 
   await employeePage.goto(baseURL + '/business/daily-promotion-review');
   const arrangements = employeePage.locator('[data-review-section=arrangements]');
-  for (const [index, {schedule, expected, total}] of [
-    {schedule: promotion.schedule, expected: /测试预算\s*¥800(?:\.00)?[\s\S]*测试上限\s*¥960(?:\.00)?/, total: false},
-    {schedule: continuous.schedule, expected: /测试预算\s*¥200(?:\.00)?[\s\S]*测试上限\s*¥240(?:\.00)?/, total: true},
-  ].entries()) {
+  const openArrangement = async (id: string, action: string) => {
     if (await arrangements.isVisible() && await arrangements.getAttribute('open') === null) {
       await arrangements.locator(':scope > summary').click();
     }
-    const initialPromotion = employeePage.locator('[data-initial-row][data-timeline-row="' + schedule.id + '"]');
-    await initialPromotion.locator('[data-initial-toggle]').click();
-    const arrangement = initialPromotion.locator('[data-initial-panel]');
-    await arrangement.getByLabel('当日安排', {exact: true}).selectOption('start_testing');
-    const budget = arrangement.locator('[data-budget-current]');
-    await budget.waitFor();
-    assert.match(await budget.innerText(), expected);
-    if (total) assert.match(await budget.innerText(), /整帖预算\s*¥1,000(?:\.00)?/);
-    assert.equal(await arrangement.locator('[name=testBudget]').count(), 0);
-    await snapshot(employeePage, '07-test-preset-' + index);
-    const started = employeePage.waitForResponse((response: any) => response.url() === baseURL + '/api/promotion-timeline' && response.request().method() === 'POST');
-    await arrangement.getByRole('button', {name: '保存安排', exact: true}).click();
-    const result = await started;
+    const row = employeePage.locator('[data-initial-row][data-timeline-row="' + id + '"]');
+    await row.locator('[data-initial-toggle]').click();
+    const panel = row.locator('[data-initial-panel]');
+    await panel.getByLabel('当日安排', {exact: true}).selectOption(action);
+    return panel;
+  };
+  const saveArrangement = async (panel: any) => {
+    const saved = employeePage.waitForResponse((response: any) => response.url() === baseURL + '/api/promotion-timeline' && response.request().method() === 'POST');
+    await panel.getByRole('button', {name: '保存安排', exact: true}).click();
+    const result = await saved;
     assert.equal(result.status(), 200, await result.text());
-    await arrangement.waitFor({state: 'hidden'});
+    await panel.waitFor({state: 'hidden'});
+  };
+  for (const {post, input, cap, image} of [
+    {post: promotion, input: '800', cap: '960', image: '02-employee-pure-test'},
+    {post: publicationCase, input: '200', cap: '240', image: '03-employee-continuous-test'},
+  ]) {
+    const panel = await openArrangement(post.schedule.id, 'start_testing');
+    const testBudget = panel.locator('[name=testBudget]');
+    await testBudget.waitFor();
+    assert.equal(await testBudget.inputValue(), '');
+    assert.equal(await testBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
+    assert.match(await panel.locator('[data-budget-testing]').innerText(), new RegExp('参考金额.*' + input));
+    await testBudget.fill(input);
+    assert.match(await panel.locator('[data-budget-current]').innerText(), new RegExp('测试上限.*' + cap));
+    await captureEmployeeForm(panel, image);
+    await saveArrangement(panel);
+    assert.equal((await storedAmounts(post.content.id)).testPlanFen, Number(input) * 100);
   }
-  for (const {content} of [promotion, continuous]) {
-    const registered = await db.select().from(s.operationsPromotionBudget).where(eq(s.operationsPromotionBudget.contentId, content.id));
-    assert.deepEqual(registered, [], '执行固定规则无需写出逐帖预算');
-  }
+
+  const scalePanel = await openArrangement(directScale.schedule.id, 'start_scaling');
+  const scaleBudget = scalePanel.locator('[name=scaleBudget]');
+  await scaleBudget.waitFor();
+  assert.equal(await scaleBudget.inputValue(), '');
+  assert.equal(await scaleBudget.evaluate((element: HTMLInputElement) => element.required), false);
+  await captureEmployeeForm(scalePanel, '04-employee-optional-scale');
+  await saveArrangement(scalePanel);
+  assert.equal(await storedAmounts(directScale.content.id), undefined);
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();
-  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换和两类固定预算。');
+  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换及员工预算填写。');
 } finally {
   await browser.close();
   await fixture.stop();
