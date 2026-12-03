@@ -8,6 +8,8 @@
 
 ## 本轮如何选择检查
 
+`tests/juguang-override-help.browser.ts` 在实际 Vercel 包和隔离 PGlite 验证单项／多项覆盖、无覆盖、共享原因气泡、键盘、继续编辑、必填、取消与保存回显；桌面1920／1440／1024，390只核对入口可达和明显溢出。`OVERRIDE_HELP_DIR`指定临时产物，沿用聚光协议夹具。
+
 `tests/juguang-empty-report.browser.ts` 用实际 Vercel 包和 PGlite 隔离夹具核对空报表只补空白投放零值、手动值保留、慢读后原生校验、单条／历史零值保存、官方零来源、断网／授权失效不自动补零、员工批量事务回滚与重试。`EMPTY_REPORT_DIR` 指定证据目录，复用聚光协议夹具；显式测试标记只允许本机 PGlite，正式数据库不使用该入口。
 
 `tests/sales-trial.browser.ts` 在正式 Vercel 运行包和隔离 PGlite 验证账号入口、登记默认状态及微信号、多个咨询方向、成交、三种来源、真实发布记录的推广／非推广搜索、历史笔记和分享链接、慢读及重试、旧样例回到待重新核对、共享加载、旧记录、刷新与重开、两账号与并行保存、删除取消／事务中止／重试和合并档案清理、网络边界和月度事实对照。检查三档桌面的列宽及成交和删除中心。运行用 `node --import tsx`，依赖 `.tools/serve-vercel.mjs`、`PLAYWRIGHT_MODULE` 和本机 Chromium，可用 `SALES_TRIAL_CHROMIUM` 指定，`SALES_TRIAL_DIR` 指定证据目录。 `SALES_TRIAL_RECORD=1` 保留来源核对与删除操作录屏。

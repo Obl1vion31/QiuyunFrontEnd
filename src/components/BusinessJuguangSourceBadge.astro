@@ -1,0 +1,11 @@
+---
+import BusinessFieldHelp from './BusinessFieldHelp.astro';
+interface Props {label:string;class?:string}
+const {label,class:className}=Astro.props;
+---
+<span class:list={['juguang-badge-line',className]}>
+  <span data-juguang-badge>待读取</span>
+  <span class="juguang-override-help" data-juguang-override-help hidden>
+    <BusinessFieldHelp id="" label={`查看${label}的人工覆盖原因`} text="" fitContent/>
+  </span>
+</span>
