@@ -27,16 +27,16 @@ const web = '/business/performance?month=' + month;
 const api = '/api/performance?month=' + month;
 const stamp = (day: string, time: string) => new Date(day + 'T' + time + ':00+08:00');
 
-async function post(name: string, planned: Date, actual: Date, reasons: Array<{responsibility: 'self' | 'external'; dueAt: Date}>) {
+async function post(name: string, planned: Date, actual: Date | null, reasons: Array<{responsibility: 'self' | 'external'; dueAt: Date}>) {
   const [content] = await db.insert(s.operationsContent).values({ operationType: 'non_promotion_standard' }).returning();
   const [version] = await db.insert(s.operationsContentVersion).values({
     contentId: content.id, contentName: name, versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId: 'non-promotional-handout',
   }).returning();
   const [schedule] = await db.insert(s.operationsContentSchedule).values({
-    contentVersionId: version.id, plannedPublishAt: planned, actualPublishAt: actual, completionStatus: 'delayed', planRevision: 1,
+    contentVersionId: version.id, plannedPublishAt: planned, actualPublishAt: actual, completionStatus: actual ? 'delayed' : 'pending', planRevision: 1,
     createdAt: new Date(planned.getTime() - 86_400_000),
   }).returning();
-  await db.insert(s.operationsScheduleDelayReason).values(reasons.map(({ responsibility, dueAt }, i) => ({
+  if (reasons.length) await db.insert(s.operationsScheduleDelayReason).values(reasons.map(({ responsibility, dueAt }, i) => ({
     scheduleId: schedule.id, planRevision: 1, dayNumber: i + 1, dueAt, responsibility,
     reason: responsibility === 'self' ? '未按约定提前提需求' : '已提前提出需求，等待对方素材',
     changedByLabel: admin.username,
@@ -51,10 +51,12 @@ async function snapshot(page: any, name: string) {
 }
 
 try {
-  const pure = await post('隔离测试 · 跨月迟发', stamp('2026-11-30', '10:00'), stamp('2026-12-02', '10:00'), [
+  const crossMonth = await post('隔离测试 · 跨月迟发', stamp('2026-11-30', '10:00'), stamp('2026-12-02', '10:00'), [
     { responsibility: 'self', dueAt: stamp('2026-11-30', '12:00') },
     { responsibility: 'self', dueAt: stamp('2026-12-01', '12:00') },
   ]);
+  const pure = await post('隔离测试 · 11 月迟发', stamp('2026-11-28', '11:00'), stamp('2026-11-28', '16:00'), []);
+  const waiting = await post('隔离测试 · 尚未登记', stamp('2026-11-29', '11:00'), null, []);
   const external = await post('隔离测试 · 等待素材', stamp('2026-11-28', '10:00'), stamp('2026-11-28', '15:00'), [
     { responsibility: 'external', dueAt: stamp('2026-11-28', '12:00') },
   ]);
@@ -90,6 +92,13 @@ try {
   assert.equal(initial.revision, unopened.revision + 1);
   assert.equal(initial.canReview, true);
   assert.equal(initial.staff, person.id);
+  assert.equal(initial.rows.some(row => row.scheduleId === crossMonth.id),false);
+  assert.ok(initial.pendingDeliveries?.some(entry => entry.scheduleId === waiting.id));
+  const december = await get(adminContext, '/api/performance?month=2026-12');
+  const crossRow = december.rows.find(row => row.delay && row.scheduleId === crossMonth.id);
+  assert.equal(crossRow?.delay?.days,2);
+  assert.equal(crossRow?.delay?.month,'2026-12');
+  assert.ok(december.pendingDeliveries?.some(entry => entry.scheduleId === waiting.id));
   assert.equal(initial.agreementApplies, false);
   assert.equal((await get(employeeContext)).result, null);
   assert.equal((await employeeContext.request.get(baseURL + api + '&staff=' + manager.id)).status(), 403);
@@ -103,6 +112,8 @@ try {
   page.on('pageerror', (e: Error) => errors.push(e.message));
   await page.goto(baseURL + web);
   await page.locator('[data-performance-ready=true]').waitFor();
+  await page.locator('[data-performance-deliveries] summary').click();
+  await page.locator('[data-pending-delivery="' + waiting.id + '"]').waitFor();
   await snapshot(page, '01-admin-monthly');
   await page.setViewportSize({width: 1024, height: 800});
   await snapshot(page, '01b-admin-monthly-1024');
@@ -114,16 +125,15 @@ try {
   const inspector = page.locator('#performance-review-inspector');
   const pureRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === pure.id);
   const externalRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === external.id);
-  assert.ok(pureRow && externalRow, '跨月及外因延期均可查看');
-  const submitReview = async (rowId: string, attribution: string, note: string, previewTotal?: number) => {
+  assert.ok(pureRow?.delay && externalRow?.delay, '已登记且超时的本月帖子可核对');
+  const submitReview = async (rowId: string, waiver: number, note: string, previewTotal?: number) => {
     const open = page.locator('[data-performance-open="' + rowId + '"]:visible');
     if (!(await open.count())) await page.getByRole('radio', {name: '月度核算', exact: true}).check();
     await open.click();
     await inspector.waitFor({state: 'visible'});
-    await inspector.locator('[name=attribution]').selectOption(attribution);
+    await inspector.locator('[name=waivedDelayDays]').fill(String(waiver));
     await inspector.locator('[name=note]').fill(note);
-    await inspector.locator('[name=decisionEvidence]').fill('隔离试验的逐日延期记录');
-    await inspector.locator('[name=confirmed]').check();
+    await inspector.locator('[name=decisionEvidence]').fill('隔离试验的需求记录');
     if (previewTotal !== undefined) {
       const received = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().method() === 'POST');
       await inspector.getByRole('button', {name: '预览金额', exact: true}).click();
@@ -142,8 +152,8 @@ try {
     assert.equal(answer.status(), 200, await answer.text());
     await inspector.waitFor({state: 'hidden'});
   };
-  await submitReview(pureRow.id, 'operator', '核对后确认未在截止时间前提出需求', 6800);
-  await submitReview(externalRow.id, 'external', '核对后确认系对方未提供素材');
+  await submitReview(pureRow.id, 0, '核对后确认未在截止时间前提出需求', 6800);
+  await submitReview(externalRow.id, 1, '核对后确认系对方未提供素材');
   const saved = await get();
   assert.equal(saved.revision, initial.revision + 2);
   assert.equal((await write(initial, 'save', {decisions: {}})).status(), 409);
@@ -166,6 +176,7 @@ try {
   assert.equal(personal.result?.total, 6800);
   assert.equal(personal.canReview, false);
   assert.deepEqual(personal.decisions, {});
+  assert.equal(personal.pendingDeliveries, undefined);
   assert.ok(personal.rows.every(row => !row.decision));
   assert.equal((await get(adminContext, '/api/performance?month=2026-12')).rows.some(r => r.kind === 'delay' && r.scheduleId === pure.id), false);
   const employeePage = await employeeContext.newPage();
@@ -188,7 +199,8 @@ try {
   assert.equal(draft.status, 'draft');
   assert.equal((await get(employeeContext)).history.length, 1);
   const updated = await write(draft, 'save', { decisions: {
-    ...draft.decisions, [pureRow.id]: { attribution: 'external', note: '二次核查更正归责', decisionEvidence: '已核实需求时间', confirmed: true },
+    ...draft.decisions, [pureRow.id]: { delayBasis: draft.rows.find(row => row.id === pureRow.id)?.delay?.basis,
+      waivedDelayDays: 1, note: '二次核查更正', decisionEvidence: '已核实需求时间', confirmed: true },
   } });
   assert.equal(updated.status(), 200, await updated.text());
   const corrected = await get();
@@ -206,7 +218,7 @@ try {
   await page.goto(baseURL + web);
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /7,000/);
-  await page.locator('.performance-history summary').click();
+  await page.locator('.performance-history:not([data-performance-deliveries]) summary').click();
   await page.locator('[data-performance-version="1"]').click();
   await page.waitForURL(/(?:[?&])version=1(?:&|$)/);
   await page.locator('[data-performance-ready=true]').waitFor();
@@ -216,13 +228,71 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 5 版/);
+  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 6 版/);
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /7,000/);
 
+
+  await writeFile(clockFile, '2026-12-03T12:10:00+08:00');
+  await employeePage.setViewportSize({width: 1440, height: 920});
+  await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-11&row=' + waiting.id);
+  await employeePage.locator('#schedule-panel[data-view=detail]').waitFor();
+  await employeePage.locator('[data-inspector-edit]').click();
+  const scheduleForm = employeePage.locator('#schedule-form');
+  const demand = scheduleForm.locator('[data-schedule-dependency-fields]');
+  await demand.locator(':scope > summary').click();
+  await fillBusinessDateTime(scheduleForm, 'dependencyProposedAt', '2026-11-27T11:00');
+  await fillBusinessDateTime(scheduleForm, 'dependencyReceivedAt', '2026-11-28T11:00');
+  await demand.getByRole('button', {name:'添加补充需求时间'}).click();
+  const supplements = demand.locator('[data-dependency-supplements]');
+  await fillBusinessDateTime(supplements, 'dependencySupplementAt', '2026-11-29T09:00');
+  await demand.getByRole('button', {name:'添加补充需求时间'}).click();
+  const extra = supplements.locator('.dependency-supplement').last();
+  await extra.getByRole('button', {name:'移除这条补充需求'}).click();
+  await demand.getByRole('button', {name:'添加补充需求时间'}).click();
+  await fillBusinessDateTime(supplements.locator('.dependency-supplement').last(), 'dependencySupplementAt', '2026-11-29T10:00');
+  await demand.getByRole('textbox', {name:'备注'}).fill('需等最后一份资料确认。');
+  await demand.locator(':scope > summary').evaluate((node: HTMLElement)=>node.scrollIntoView({block:'start'}));
+  const [timeBox, removeBox] = await Promise.all([
+    supplements.locator('.dependency-supplement').first().locator('[data-datetime-time]').boundingBox(),
+    supplements.locator('.dependency-supplement').first().getByRole('button', {name:'移除这条补充需求'}).boundingBox(),
+  ]);
+  assert.ok(timeBox && removeBox && removeBox.x > timeBox.x + timeBox.width - 1 && Math.abs(removeBox.y - timeBox.y) <= 2);
+  await snapshot(employeePage, '05-employee-demand');
+  const savedDemand = employeePage.waitForResponse((r: any)=>r.url().endsWith('/api/operations-content/'+waiting.id)&&r.request().method()==='PATCH');
+  await scheduleForm.getByRole('button', {name:'保存排期',exact:true}).click();
+  const demandReply = await savedDemand;
+  assert.equal(demandReply.status(),200,await demandReply.text());
+  const [afterDemand] = await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,waiting.id));
+  assert.equal(afterDemand.plannedPublishAt.getTime(),waiting.plannedPublishAt.getTime());
+  assert.equal(afterDemand.planRevision,waiting.planRevision);
+  await employeePage.locator('#schedule-panel[data-view=detail]').waitFor();
+  await employeePage.locator('[data-inspector-dependency] summary').click();
+  assert.match(await employeePage.locator('[data-dependency-facts]').innerText(),/2026-11-29 10:00/);
+  await employeePage.locator('[data-inspector-publication]').click();
+  const latePublication = employeePage.locator('#publication-form[data-publication-ready=true]');
+  await latePublication.waitFor();
+  await fillBusinessDateTime(latePublication, 'actualPublishAt', '2026-11-29T16:00');
+  await latePublication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/'+waiting.id.replaceAll('-','').slice(0,24));
+  await latePublication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
+  assert.match(await latePublication.locator('[data-publication-status]').innerText(),/延期发布/);
+  assert.equal(await latePublication.locator('[data-delay-day]').count(),0);
+  await snapshot(employeePage, '06-employee-late-registration');
+  const registered = employeePage.waitForResponse((r: any)=>r.url().endsWith('/api/operations-content/'+waiting.id+'/publication')&&r.request().method()==='PATCH');
+  await latePublication.getByRole('button', {name:'保存发布登记',exact:true}).click();
+  const lateReply = await registered;
+  assert.equal(lateReply.status(),200,await lateReply.text());
+  const decemberBackfill = await get(adminContext, '/api/performance?month=2026-12');
+  const backfilledRow = decemberBackfill.rows.find(row=>row.scheduleId===waiting.id&&row.delay);
+  assert.ok(backfilledRow?.delay?.backfill);
+  assert.equal(backfilledRow.delay.days,1);
+  assert.match(backfilledRow.sources.find(source=>source.label==='收到补充需求 2')?.detail ?? '',/2026-11-29 10:00/);
+  await page.goto(baseURL + '/business/performance?month=2026-12');
+  await page.locator('[data-performance-ready=true]').waitFor();
+  await snapshot(page, '07-admin-december-backfill');
 
   await page.goto(baseURL + '/business/workspaces');
   const choices = page.getByRole('navigation', {name: '工作台', exact: true}).getByRole('link');
@@ -272,7 +342,7 @@ try {
   const openPublication = async (scheduleId: string) => {
     await employeePage.goto(baseURL + '/business/operations-schedule?month=2026-12&row=' + scheduleId);
     await employeePage.locator('[data-inspector-publication]').click();
-    await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
+    await employeePage.locator('#publication-form[data-publication-ready=true]').waitFor({state: 'attached'});
     await settleBusinessUI(employeePage);
   };
   const publicationLayout = () => publication.evaluate((form: HTMLFormElement) => Object.fromEntries(Object.entries({
@@ -312,7 +382,7 @@ try {
   assert.equal(await shortHint.isHidden(), true);
   assert.equal(await scope.isHidden(), true);
   await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
-  await publication.locator('[data-publication-delay-days][data-ready=true]').waitFor({state: 'attached'});
+  await employeePage.locator('#publication-form[data-publication-ready=true]').waitFor({state: 'attached'});
   await totalBudget.fill('1000');
   for (const width of [1440, 1024]) {
     await employeePage.setViewportSize({width, height: 920});

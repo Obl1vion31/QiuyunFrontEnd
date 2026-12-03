@@ -1,23 +1,48 @@
 ---
 import BusinessDateTimeFields from './BusinessDateTimeFields.astro';
-const fields=[
+const core = [
+  ['dependencyProposedAt','提出需求'],
+  ['dependencyReceivedAt','收到需求'],
+];
+const followUp = [
   ['dependencyRequiredBy','最晚提需求'],
-  ['dependencyProposedAt','实际提需求'],
   ['dependencyFollowUpAt','催办'],
   ['dependencyEscalatedAt','报风险'],
 ];
 ---
 <details class="field field-wide dependency-fields" data-schedule-dependency-fields>
-  <summary>提需求记录</summary>
+  <summary>需求记录</summary>
   <input type="hidden" name="dependencyRevision" value="0"/>
+  <input type="hidden" name="dependencySupplementsPresent" value="1"/>
   <div class="dependency-grid">
-    {fields.map(([name,label])=><BusinessDateTimeFields name={name} dateName={name+'Date'} timeName={name+'Time'} dateLabel={label+'日期'} timeLabel={label+'时间'}/>)}
+    {core.map(([name,label]) => <BusinessDateTimeFields name={name} dateName={name+'Date'} timeName={name+'Time'} dateLabel={label+'日期'} timeLabel={label+'时间'}><small data-error={name}></small></BusinessDateTimeFields>)}
   </div>
-  <label for="dependencyNote">依据或备注</label>
-  <textarea id="dependencyNote" name="dependencyNote" rows="2" maxlength="1000" placeholder="可填写沟通记录或相关链接"></textarea>
+  <div class="dependency-supplements" data-dependency-supplements></div>
+  <small data-error="dependencySupplements"></small>
+  <button type="button" class="business-action-secondary dependency-add" data-add-dependency-supplement>添加补充需求时间</button>
+  <template data-dependency-supplement-template>
+    <div class="dependency-supplement">
+      <BusinessDateTimeFields name="dependencySupplementAt" dateName="dependencySupplementDate" timeName="dependencySupplementTime" dateLabel="收到补充日期" timeLabel="收到补充时间" required/>
+      <button type="button" class="business-action-secondary" data-remove-dependency-supplement aria-label="移除这条补充需求">移除</button>
+    </div>
+  </template>
+  <label for="dependencyNote">备注</label>
+  <textarea id="dependencyNote" name="dependencyNote" rows="2" maxlength="1000" placeholder="可填写特殊情况或沟通依据"></textarea>
+  <details class="dependency-follow-up">
+    <summary>约定和跟进</summary>
+    <div class="dependency-grid">
+      {followUp.map(([name,label]) => <BusinessDateTimeFields name={name} dateName={name+'Date'} timeName={name+'Time'} dateLabel={label+'日期'} timeLabel={label+'时间'}><small data-error={name}></small></BusinessDateTimeFields>)}
+    </div>
+  </details>
 </details>
 <style>
-  summary{cursor:pointer;font:500 var(--console-label,14px)/1.5 var(--console-font)}
+  .dependency-fields > summary, .dependency-follow-up > summary{cursor:pointer;font:500 var(--console-label,14px)/1.5 var(--console-font)}
   .dependency-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
-  @media(max-width:680px){.dependency-grid{grid-template-columns:minmax(0,1fr)}}
+  .dependency-supplements:not(:empty){display:grid;gap:8px;margin-bottom:8px}
+  .dependency-supplement{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+  .dependency-grid > :global(.business-datetime-fields), .dependency-supplement > :global(.business-datetime-fields){grid-column:auto}
+  .dependency-supplement > button{min-width:64px;min-height:var(--console-control-regular,40px);border-radius:var(--console-control-radius);white-space:nowrap}
+  .dependency-add{margin-bottom:12px;justify-self:start}
+  .dependency-follow-up{margin-top:8px}
+  @media(max-width:610px){.dependency-grid{grid-template-columns:minmax(0,1fr)}}
 </style>

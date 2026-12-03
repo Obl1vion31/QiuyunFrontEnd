@@ -60,20 +60,20 @@ test('截止前现存已发允许留空且保持秒数，截止日与已有链�
 });
 test('已有实发时间仅管理员凭原因更正，旧修订不得覆盖，更正旧记录至截止后须链接',async()=>{
  const s=await seed(new Date('2026-10-16T12:00:00+08:00'),now);
- await assert.rejects(registerPublication(db,s.id,{...sent(s),actualPublishAt:later,correctionReason:'核对平台时间'},[],false,employee,now),/未开放/);
+ await assert.rejects(registerPublication(db,s.id,{...sent(s),actualPublishAt:later,correctionReason:'核对平台时间'},[],false,employee,now),/暂不能执行/);
  await assert.rejects(registerPublication(db,s.id,{...sent(s),actualPublishAt:later},[],false,admin,now),/填写原因/);
  await assert.rejects(registerPublication(db,s.id,{...sent(s),actualPublishAt:later,publicationUrl:null,correctionReason:'核对平台时间'},[],false,admin,now),/帖子链接/);
  await registerPublication(db,s.id,{...sent(s),actualPublishAt:later,correctionReason:'核对平台时间'},[],false,admin,now);
  const w=await read(s.id);assert.equal(w.publicationHistory[0].before.actualPublishAt,s.actualPublishAt?.toISOString());assert.equal(w.publicationHistory[0].reason,'核对平台时间');
  await assert.rejects(registerPublication(db,s.id,sent(s),[],false,employee,now),/已更新/);
 });
-test('未来发布时间仅核对已到期理由，随后按时间推进，直到填写的发布时间截止',async()=>{
+test('未来登记时间到达前保留旧说明读取，待办无需逐日补填',async()=>{
  const planned=new Date(now.getTime()-34*3600000),future=new Date(now.getTime()+48*3600000),s=await seed(null,planned);
  const w=await readScheduleWorkflow(db,s.id,future,now);assert.equal(w.days.length,2);assert.ok(w.days.every(day=>day.dueAt<=now));
  const reasons=w.days.map(day=>({planRevision:day.planRevision,dayNumber:day.dayNumber,responsibility:'self' as const,reason:'已调整发布安排',expectedUpdatedAt:null}));
  await registerPublication(db,s.id,{...sent(s),actualPublishAt:future},reasons,false,employee,now);
  assert.ok(!(await teamScheduleNotifications(db,now)).missingReasonIds.includes(s.id));
- assert.ok((await teamScheduleNotifications(db,new Date(now.getTime()+24*3600000))).missingReasonIds.includes(s.id));
+ assert.ok(!(await teamScheduleNotifications(db,new Date(now.getTime()+24*3600000))).missingReasonIds.includes(s.id));
  const after=await read(s.id,new Date(future.getTime()+72*3600000));assert.ok(after.days.every(day=>day.dueAt<=future));
 });
 test('旧预约仅保留历史且不产生待审或到点提醒，统一登记后结束旧记录',async()=>{

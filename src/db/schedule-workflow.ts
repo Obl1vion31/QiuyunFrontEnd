@@ -1,5 +1,5 @@
 import {staleRecordMessage} from './business-messages';
-import { and, asc, desc, eq, inArray,isNotNull,isNull,lte,sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray,isNull,lte,sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from './client';
 import type { OperationsUser } from '../auth/permissions';
@@ -192,16 +192,11 @@ export async function readMissingRegistrationCount(database:Database,now:Date) {
 }
 
 export async function teamScheduleNotifications(database: Database, now = new Date(),viewer?:OperationsUser) {
-  const cutoff=new Date(now.getTime()-delayThresholdMs);
-  const [rows, saved, pending] = await Promise.all([
-    registrationNoticeRows(database,now),
-    // 提醒只判断本轮哪些日期已填写；正文、更正历史及旧改期轮次留在详情读取。
-    database.select({scheduleId:reasons.scheduleId,planRevision:reasons.planRevision,dayNumber:reasons.dayNumber}).from(reasons).innerJoin(schedules,and(eq(reasons.scheduleId,schedules.id),eq(reasons.planRevision,schedules.planRevision))).where(and(isNotNull(schedules.actualPublishAt),lte(schedules.plannedPublishAt,cutoff))),
-    readPendingScheduleRequestKeys(database,viewer),
+  const [rows, pending] = await Promise.all([
+    registrationNoticeRows(database,now), readPendingScheduleRequestKeys(database,viewer),
   ]);
   const overdueIds = rows.filter(row => needsRegistration(row, now)).map(row => row.id);
-  const missingReasonIds = rows.filter(row => row.actualPublishAt && scheduleDelayItems(row, [],
-    saved.filter(item => item.scheduleId === row.id), new Date(Math.min(row.actualPublishAt?.getTime() ?? now.getTime(), now.getTime())), now).some(day => !day.saved && !day.archived)).map(row => row.id);
-  return { reservationApprovals:0,publicationDue:0,reservationApprovalIds:[],publicationDueIds:[],overdue: overdueIds.length, missingRegistration: overdueIds.length, missingRegistrationIds: overdueIds, pendingApprovals:pending.count, missingReasons: missingReasonIds.length,
-    overdueIds, missingReasonIds, approvalScheduleIds:pending.scheduleIds, serverTime: now.toISOString() };
+  return {reservationApprovals:0,publicationDue:0,reservationApprovalIds:[],publicationDueIds:[],overdue:overdueIds.length,
+    missingRegistration:overdueIds.length,missingRegistrationIds:overdueIds,pendingApprovals:pending.count,
+    missingReasons:0,overdueIds,missingReasonIds:[] as string[],approvalScheduleIds:pending.scheduleIds,serverTime:now.toISOString()};
 }

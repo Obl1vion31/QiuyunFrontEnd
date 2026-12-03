@@ -42,7 +42,7 @@ try{
  checks.push('详情不挤压月历；未发布隐藏改帖；原位编辑/取消，只有一个dialog');
  await detail(waiting.schedule.id);await p.locator('[data-inspector-publication]').click();await p.locator('#schedule-panel[data-view=publication]').waitFor();
  await fillBusinessDateTime(p,'actualPublishAt','2026-11-10T10:00');await p.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/0123456789abcdef01234567');await p.locator('#publicationProjectDocUrl').fill('https://example.test/documents/new');
- await p.waitForFunction(()=>document.querySelector('[data-publication-delay-days]')?.getAttribute('data-ready')==='true');
+ await p.waitForFunction(()=>document.querySelector('#publication-form')?.getAttribute('data-publication-ready')==='true');
  await shot('publication-1440');const navBefore=navigations;assert.equal((await save('#publication-form','/api/operations-content/'+waiting.schedule.id+'/publication')).status(),200);
  await p.waitForFunction(()=>document.querySelector('#schedule-panel[data-view=detail] .schedule-workflow-panel')?.getAttribute('data-ready')==='true');await p.locator('.schedule-save-result').getByText('已保存',{exact:true}).waitFor();
  assert.equal(navigations,navBefore);assert(await p.locator('[data-inspector-revise]').isVisible());assert.equal(await p.locator('[data-arrangement-form] [name=reason]').inputValue(),'整月说明草稿：保留，不提交核对');assert(await oldDraft.evaluate((e:any)=>e.isConnected));

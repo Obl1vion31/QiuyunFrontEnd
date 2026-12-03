@@ -131,9 +131,8 @@ try {
   await page.goto(`${baseURL}/business/operations-schedule?status=overdue&row=${browserPublication.id}`);await page.locator('[data-schedule-workflow] .workflow-form').first().waitFor();
   await page.locator('[data-inspector-publication]').click();await page.locator('#publication-dialog[open]').waitFor();
   await fillBusinessDateTime(page,'actualPublishAt',actual);await page.locator('#publicationProjectDocUrl').fill('https://fictional.example.test/browser-publication');await page.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/'+'b'.repeat(24));
-  await page.waitForFunction(()=>document.querySelector('[data-publication-delay-days]')?.getAttribute('data-ready')==='true');
-  assert.equal(await page.locator('[data-delay-day]').count(),2);
-  for(const index of [0,1]){const day=page.locator('[data-delay-day]').nth(index);await day.locator(`input[type=radio][value=${index?'external':'self'}]`).check();await day.locator('textarea').fill(`浏览器第${index+1}天原因`);}
+  await page.waitForFunction(()=>document.querySelector('#publication-form')?.getAttribute('data-publication-ready')==='true');
+  assert.equal(await page.locator('#publication-form [data-delay-day]').count(),0);
   await page.screenshot({path:'.tools/test-artifacts/publication-workflow-desktop.png',fullPage:true});
   const publicationResponse=page.waitForResponse((response:any)=>response.url().endsWith(`/api/operations-content/${browserPublication.id}/publication`)&&response.request().method()==='PATCH');
   await page.locator('#publication-form button[type=submit]').click();assert.equal((await publicationResponse).status(),200);await page.locator('#publication-dialog').waitFor({state:'hidden'});

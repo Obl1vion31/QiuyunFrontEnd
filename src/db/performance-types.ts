@@ -11,6 +11,8 @@ export interface PerformanceDecision {
   group?: string;
   leadTarget?: number;
   attribution?: PerformanceAttribution;
+  delayBasis?: string;
+  waivedDelayDays?: number;
   decisionEvidence?: string;
   extraAmount?: number;
   agreementScope?: string;
@@ -24,6 +26,29 @@ export interface PerformanceSource {
   value: number | null;
   excluded?: boolean;
   detail?: string;
+}
+
+export interface PerformanceDeliveryTiming {
+  plannedAt: string;
+  cutoffAt: string;
+  actualAt: string | null;
+  registeredAt: string | null;
+}
+
+export interface PerformancePendingDelivery extends PerformanceDeliveryTiming {
+  scheduleId: string;
+  title: string;
+  group: string;
+  scheduleMonth: string;
+}
+
+export interface PerformanceDelay extends PerformanceDeliveryTiming {
+  month: string;
+  backfill: boolean;
+  lateMinutes: number;
+  days: number;
+  waivedDays: number;
+  basis: string;
 }
 
 export interface PerformanceRow {
@@ -46,6 +71,7 @@ export interface PerformanceRow {
   sources: PerformanceSource[];
   comparisonGroups?: string[];
   dependencyDeadline?: string;
+  delay?: PerformanceDelay;
   missing?: boolean;
   warning?: string;
   decision?: PerformanceDecision;
@@ -64,6 +90,7 @@ export interface PerformanceResult {
   promotionAmount: number;
   nonPromotionAmount: number;
   delayCount: number;
+  delayDays?: number;
   delayAmount: number;
   overspendAmount: number;
   total: number;
@@ -82,6 +109,7 @@ export interface PerformanceRules {
   nonPromotionRates: readonly number[];
   promotionBudgets?: {pureTesting: number; continuousTesting: number; continuousTotal: number};
   requiresBudgetEntry?: boolean;
+  delayByPublication?: boolean;
 }
 
 export interface PerformanceSnapshot {
@@ -92,6 +120,7 @@ export interface PerformanceSnapshot {
   result: PerformanceResult;
   proposedResult: PerformanceResult;
   rows: PerformanceRow[];
+  pendingDeliveries?: PerformancePendingDelivery[];
 }
 
 export interface PerformanceWorkspace {
@@ -110,6 +139,7 @@ export interface PerformanceWorkspace {
   result: PerformanceResult | null;
   proposedResult: PerformanceResult | null;
   rows: PerformanceRow[];
+  pendingDeliveries?: PerformancePendingDelivery[];
   decisions: Record<string, PerformanceDecision>;
   canFinalize: boolean;
   scopeNote?: string;

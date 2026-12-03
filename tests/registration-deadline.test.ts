@@ -37,14 +37,16 @@ test('晚登记但实际按时，不要求延期理由；登记时间与实发�
   assert.equal(w.schedule.completionStatus,'on_time');assert.equal(w.days.length,0);assert.equal(w.registrationState,'registered');
   assert.equal(w.publicationHistory[0].createdAt.getTime(),now.getTime());assert.equal(w.schedule.actualPublishAt?.getTime(),afterHours(1).getTime());
 });
-test('真实延期按 2 小时核对原因，失败不写入发布事实',async()=>{
+test('已迟发可直接登记，保留真实时间和旧逐日说明入口',async()=>{
   const s=await seed();const now=afterHours(28);
   const input={expectedPlanRevision:0,expectedPublicationRevision:0,actualPublishAt:afterHours(27),publicationUrl:'https://xhslink.cn/o/fixture',projectDocUrl:'https://fictional.example.test/doc'};
-  await assert.rejects(registerPublication(db,s.id,input,[],false,employee,now),/每一天延期/);
-  const w=await readScheduleWorkflow(db,s.id,input.actualPublishAt,now);assert.equal(w.days.length,2);assert.equal(w.schedule.actualPublishAt,null);
-  const reasons=w.days.map(day=>({planRevision:day.planRevision,dayNumber:day.dayNumber,expectedUpdatedAt:null,responsibility:'self' as const,reason:'实际延期'}));
-  await registerPublication(db,s.id,input,reasons,false,employee,now);
-  assert.equal((await readScheduleWorkflow(db,s.id,undefined,now)).schedule.completionStatus,'delayed');
+  await registerPublication(db,s.id,input,[],false,employee,now);
+  const w=await readScheduleWorkflow(db,s.id,undefined,now);
+  assert.equal(w.schedule.completionStatus,'delayed');
+  assert.equal(w.days.length,2);
+  assert.ok(w.days.every(day=>!day.saved));
+  assert.equal(w.publicationHistory[0].after.actualPublishAt,afterHours(27).toISOString());
+  assert.equal((await teamScheduleNotifications(db,now)).missingReasons,0);
 });
 test('员工改期直接留痕，超时调整保留旧时间及原因',async()=>{
   const early=await seed();await db.transaction(tx=>changeSchedulePlan(tx,early,afterHours(24),'提前调整',employee,afterHours(1)));

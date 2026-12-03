@@ -1,5 +1,5 @@
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
-import {StaleWriteError} from '../../../db/schedule-workflow';
+import {lockSchedule,StaleWriteError} from '../../../db/schedule-workflow';
 import {saveScheduleDependency,scheduleDependencyChanged} from '../../../db/schedule-dependency';
 import {saveContentRole} from '../../../db/content-role-workflow';
 import {monthlyScheduleInput,claimMonthlySchedule} from '../../../db/monthly-plans';
@@ -35,8 +35,10 @@ import {
   operationsChangeProposal,
 } from '../../../db/schema';
 import {
+  dependencyInputFromForm,
   editScheduleInputFromForm,
   issuesByField,
+  scheduleDependencySchema,
 } from '../../../db/validation';
 
 export const prerender = false;
@@ -74,6 +76,20 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
     return Response.json({ message: '请求必须使用有效的表单格式。' }, { status: 400 });
   }
 
+  if (form.get('action') === 'dependency') {
+    const parsed = scheduleDependencySchema.safeParse(dependencyInputFromForm(form));
+    if (!parsed.success) return Response.json({message:'请核对需求记录。', fields:issuesByField(parsed.error.issues)}, {status:422});
+    try {
+      const id = params.id;
+      await getDb().transaction(async tx => {
+        await requireBusinessOperation(tx, locals.user!, 'schedule.edit');
+        const schedule = await lockSchedule(tx, id);
+        if (schedule.cancelledAt) throw new WorkflowError('这条排期已撤下。', 422);
+        await saveScheduleDependency(tx, id, schedule.plannedPublishAt, parsed.data, locals.user!);
+      });
+      return Response.json({ok:true, id});
+    } catch (error) { return workflowErrorResponse(error); }
+  }
   if(form.get('action')==='reviewPlan'){
     const parsed=reviewPlanSchema.safeParse(reviewPlanFromForm(form));
     if(!parsed.success)return Response.json({message:'请核对复盘计划。',fields:issuesByField(parsed.error.issues)},{status:422});

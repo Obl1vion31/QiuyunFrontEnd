@@ -47,10 +47,13 @@ export const publicationUrlSchema = z.string().trim().min(1,'请粘贴对应的�
 const optionalCoordinationTime = z.preprocess(emptyToNull,shanghaiDateTime.nullable().optional());
 const dependencyFields = {
   dependencyRevision:z.coerce.number().int().min(0).optional(),
-  dependencyRequiredBy:optionalCoordinationTime,dependencyProposedAt:optionalCoordinationTime,
+  dependencyRequiredBy:optionalCoordinationTime,dependencyProposedAt:optionalCoordinationTime,dependencyReceivedAt:optionalCoordinationTime,
+  dependencySupplements:z.array(shanghaiDateTime).max(50,'补充需求最多登记 50 条。').optional(),
   dependencyFollowUpAt:optionalCoordinationTime,dependencyEscalatedAt:optionalCoordinationTime,
   dependencyNote:z.string().trim().max(1000).optional(),
 };
+
+export const scheduleDependencySchema = z.object(dependencyFields);
 
 export function createPostSchemas(taxonomy:{subjects:ReadonlyArray<{id:string}>;postCategories:ReadonlyArray<{id:string}>;subjectCategoryMappings:ReadonlyArray<{subjectId:string;categoryId:string}>}){
  const subjectIds=taxonomy.subjects.map(row=>row.id) as [string,...string[]],categoryIds=taxonomy.postCategories.map(row=>row.id) as [string,...string[]];
@@ -87,11 +90,24 @@ export const normalizeCompletionStatus = (
   return completionStatus(data.plannedPublishAt, data.actualPublishAt, data.delayThresholdHours);
 };
 
-const commonInputFromForm = (form: FormData) => ({
+function dependencyTimeFromForm(form: FormData, name: string) {
+  const value = form.get(name);
+  const date = form.get(name + 'Date');
+  const time = form.get(name + 'Time');
+  return value || (date || time ? String(date ?? '') + 'T' + String(time ?? '') : value ?? undefined);
+}
+
+export const dependencyInputFromForm = (form: FormData) => ({
   dependencyRevision:form.get('dependencyRevision')??undefined,
-  dependencyRequiredBy:form.get('dependencyRequiredBy')??undefined,dependencyProposedAt:form.get('dependencyProposedAt')??undefined,
-  dependencyFollowUpAt:form.get('dependencyFollowUpAt')??undefined,dependencyEscalatedAt:form.get('dependencyEscalatedAt')??undefined,
+  dependencyRequiredBy:dependencyTimeFromForm(form,'dependencyRequiredBy'),dependencyProposedAt:dependencyTimeFromForm(form,'dependencyProposedAt'),
+  dependencyReceivedAt:dependencyTimeFromForm(form,'dependencyReceivedAt'),
+  dependencySupplements:form.has('dependencySupplementsPresent') ? form.getAll('dependencySupplementAt') : undefined,
+  dependencyFollowUpAt:dependencyTimeFromForm(form,'dependencyFollowUpAt'),dependencyEscalatedAt:dependencyTimeFromForm(form,'dependencyEscalatedAt'),
   dependencyNote:form.get('dependencyNote')??undefined,
+
+});
+const commonInputFromForm = (form: FormData) => ({
+  ...dependencyInputFromForm(form),
   contentRole:form.has('contentRole')?(form.get('contentRole')||null):undefined,expectedContentRole:form.has('expectedContentRole')?(form.get('expectedContentRole')||null):undefined,
   contentName: form.get('contentName'),
   subjectId: form.get('subjectId'),

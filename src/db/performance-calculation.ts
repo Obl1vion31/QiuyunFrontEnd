@@ -14,7 +14,7 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 5, requiresBudgetEntry: true,
+  ...legacyPerformanceRules, version: 6, requiresBudgetEntry: true, delayByPublication: true,
 };
 
 interface Observation {
@@ -177,16 +177,20 @@ export function calculatePerformance(rows: PerformanceRow[], zeroDelivery = fals
   const nonPromotionRate = average(rates('non_promotion')) ?? 1;
   const promotionAmount = Math.round(promotionFen * promotionRate);
   const nonPromotionAmount = Math.round(nonPromotionFen * nonPromotionRate);
-  const delayCount = new Set(rows.filter(row => row.kind === 'delay' && row.status === 'ready' && row.amount > 0)
-    .map(row => row.scheduleId)).size;
+  const delayBySchedule = new Map<string, number>();
+  for (const row of rows) {
+    if (row.kind !== 'delay' || row.status !== 'ready' || row.amount <= 0 || delayBySchedule.has(row.scheduleId)) continue;
+    delayBySchedule.set(row.scheduleId, row.delay ? row.delay.days - row.delay.waivedDays : 1);
+  }
+  const delayDays = [...delayBySchedule.values()].reduce((sum, days) => sum + days, 0);
   const overspend = rows.filter(row => row.kind === 'budget' && row.status === 'ready')
     .reduce((sum, row) => sum + fen(row.amount), 0);
   const beforeDeductions = baseFen + promotionAmount + nonPromotionAmount;
-  const total = zeroDelivery ? 0 : Math.max(0, beforeDeductions - delayCount * delayFen - overspend);
+  const total = zeroDelivery ? 0 : Math.max(0, beforeDeductions - delayDays * delayFen - overspend);
   return {
     beforeDeductions: yuan(beforeDeductions), promotionRate, nonPromotionRate,
     promotionAmount: yuan(promotionAmount), nonPromotionAmount: yuan(nonPromotionAmount),
-    delayCount, delayAmount: yuan(delayCount * delayFen), overspendAmount: yuan(overspend),
+    delayCount: delayBySchedule.size, delayDays, delayAmount: yuan(delayDays * delayFen), overspendAmount: yuan(overspend),
     total: yuan(total), zeroDelivery,
   };
 }

@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {and, asc, desc, eq, isNotNull, sql} from 'drizzle-orm';
+import {and, asc, desc, eq, isNotNull} from 'drizzle-orm';
 import {z} from 'zod';
 import {AccessDenied, requireAdmin, type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
@@ -7,6 +7,7 @@ import {authUser, organizationAssignment} from './schema';
 import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, performanceMonth} from './performance-source';
+import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
 import {StaleWriteError, WorkflowError} from './schedule-workflow';
 
@@ -32,6 +33,8 @@ const decisionSchema = z.strictObject({
   group: z.string().trim().max(120).optional(),
   leadTarget: z.number().int().min(1).max(1000000).optional(),
   attribution: z.enum(['operator', 'external', 'mixed']).optional(),
+  delayBasis: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  waivedDelayDays: z.number().int().nonnegative().optional(),
   decisionEvidence: z.string().trim().max(1200).optional(),
   extraAmount: z.number().finite().min(0).max(100000000).optional(),
   agreementScope: z.string().trim().max(300).optional(),
@@ -162,10 +165,10 @@ async function workspace(
     decisions: canReview ? draft?.decisions ?? {} : {}, rows: [], result: null, proposedResult: null, canFinalize: false,
   };
   if (showFrozen) {
-    const {rows, result, proposedResult, agreement, agreementApplies, rules} = selected.snapshot;
+    const {rows, result, proposedResult, agreement, agreementApplies, rules, pendingDeliveries} = selected.snapshot;
     const decisions = canReview ? Object.fromEntries(rows.flatMap(row => row.decision ? [[row.id, row.decision]] : [])) : {};
     return {scope, state, view: {
-      ...base, rows: canReview ? rows : rows.map(employeeRow), decisions, result,
+      ...base, rows: canReview ? rows : rows.map(employeeRow), pendingDeliveries: canReview ? pendingDeliveries : undefined, decisions, result,
       proposedResult: proposedResult ?? result, agreement, agreementApplies, rules: rules ?? legacyPerformanceRules,
     }};
   }
@@ -174,11 +177,21 @@ async function workspace(
     return {scope, state, view: base};
   }
   const decisions = proposal ?? draft?.decisions ?? {};
-  const {rows, zeroDelivery, baseline, proposedQuality} = await readPerformanceSources(db, month, decisions, draft?.baseline ?? null, now, base.agreementApplies);
-  const result = calculatePerformance(rows, zeroDelivery);
-  const proposedResult = calculatePerformance(proposedQuality);
-  const snapshot: PerformanceSnapshot = {month, rules: performanceRules, agreement: base.agreement, agreementApplies: base.agreementApplies, result, proposedResult, rows};
-  const view = {...base, rows, decisions, result, proposedResult, canFinalize: mayFinalize(month, rows, now), basis: fingerprint(snapshot)};
+  const settlement = await readDelaySettlement(db);
+  const {rows, pendingDeliveries, baseline, proposedRows} = await readPerformanceSources(
+    db, month, decisions, draft?.baseline ?? null, now, base.agreementApplies, staff, settlement,
+  );
+  const result = calculatePerformance(rows);
+  const proposedResult = calculatePerformance(proposedRows);
+  const activeDelayDecisions = new Set(rows.filter(row => row.delay && row.decision).map(row => row.id));
+  const activeDecisions = Object.fromEntries(Object.entries(decisions).filter(([id]) =>
+    !id.startsWith('delay:') || activeDelayDecisions.has(id)));
+  const snapshot: PerformanceSnapshot = {
+    month, rules: performanceRules, agreement: base.agreement, agreementApplies: base.agreementApplies,
+    result, proposedResult, rows, pendingDeliveries,
+  };
+  const view = {...base, rows, pendingDeliveries, decisions: activeDecisions, result, proposedResult,
+    canFinalize: mayFinalize(month, rows, now), basis: fingerprint(snapshot)};
   return {scope, state, view, baseline, snapshot};
 }
 
@@ -197,6 +210,17 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
   for (const [key, decision] of Object.entries(decisions)) {
     const row = byKey.get(key);
     if (!row) throw new WorkflowError('有些帖子或观察节点已变更，请刷新后核对再提交。', 409);
+    if (row.delay) {
+      if (decision.delayBasis !== row.delay.basis) throw new StaleWriteError('延期依据已变更，请刷新后重新核对。');
+      if (!decision.confirmed || !decision.note || !decision.decisionEvidence || decision.waivedDelayDays === undefined) {
+        throw new WorkflowError('请填写「' + row.title + '」的豁免档数、核对依据和理由。', 422);
+      }
+      if (decision.waivedDelayDays > row.delay.days) {
+        throw new WorkflowError('「' + row.title + '」的豁免档数不能超过延期档数。', 422);
+      }
+    } else if (decision.delayBasis !== undefined || decision.waivedDelayDays !== undefined) {
+      throw new WorkflowError('只有延期项目可以填写豁免档数。', 422);
+    }
     const quality = row.kind === 'promotion' || row.kind === 'non_promotion';
     const changes = decision.rate !== undefined || !!decision.excluded || !!decision.excludedSourceIds?.length ||
       (decision.metric && decision.metric !== 'default') || !!decision.group || !!decision.attribution ||
@@ -208,7 +232,7 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
         throw new WorkflowError('「' + row.title + '」没有可调档的结果或系数不适用。', 422);
       }
     }
-    if ((decision.attribution && row.kind !== 'delay') || (!!decision.extraAmount && row.kind !== 'budget') ||
+    if (decision.attribution || (!!decision.extraAmount && row.kind !== 'budget') ||
       (decision.leadTarget !== undefined && row.kind !== 'promotion') ||
       ((decision.metric && decision.metric !== 'default') && row.kind !== 'non_promotion') ||
       ((!!decision.group || !!decision.excludedSourceIds?.length || !!decision.excluded) && !quality) ||
@@ -233,13 +257,14 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
   }
 }
 
-export async function changePerformance(db: Database, actor: OperationsUser | undefined | null, input: Submission, now = new Date()): Promise<PerformanceWorkspace> {
+export async function changePerformance(db: Database, actor: OperationsUser | undefined | null, input: Submission, requestedAt?: Date): Promise<PerformanceWorkspace> {
   requireAdmin(actor);
   if (!actor) throw new AccessDenied();
   const {month, staff, action, revision} = input;
   return db.transaction(async tx => {
     // 月度来源由唯一总运营承接，锁覆盖指派、协议与结果，避免并发确认重复记录。
-    if (action !== 'preview') await tx.execute(sql.raw('select pg_advisory_xact_lock(842170138)'));
+    if (action !== 'preview') await lockPerformanceClose(tx);
+    const now = requestedAt ?? new Date();
     const proposal = action === 'preview' || action === 'save' ? input.decisions : undefined;
     const current = await workspace(tx, actor, month, staff, now, proposal);
     const {scope, state, view} = current;
@@ -252,7 +277,7 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     let decisions = prior?.decisions ?? {};
     let baseline = prior?.baseline ?? null;
     if (action !== 'agreement' && action !== 'reopen') {
-      decisions = action === 'finalize' ? decisions : input.decisions;
+      decisions = action === 'finalize' ? view.decisions : input.decisions;
       validateDecisions(decisions, view.rows, view.agreementApplies);
       baseline = current.baseline ?? null;
     }

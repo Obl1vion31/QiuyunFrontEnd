@@ -274,3 +274,110 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(budget(january, adjusted).status, 'ready', '已生效的增额保留');
   } finally { await pg.close(); }
 });
+
+test('跨月整笔归账、封存后补登、未交付跟进和终审更正', async () => {
+  const pg = new PGlite();
+  try {
+    await migrateFixture(pg);
+    const db = drizzle(pg, {schema: s}) as unknown as Database;
+    const {registerPublication} = await import('../src/db/publication-workflow');
+    await db.insert(s.authUser).values([supervisor, operator].map(user => ({...user, email: user.username + '@example.invalid'})));
+    const planned = date('2026-11-29T20:00:00');
+    async function create(title: string) {
+      const [post] = await db.insert(s.operationsContent).values({operationType:'promotion_only'}).returning();
+      const [version] = await db.insert(s.operationsContentVersion).values({
+        contentId: post.id, versionNumber: 0, workType: 'new', contentName: title,
+        subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+      }).returning();
+      return (await db.insert(s.operationsContentSchedule).values({
+        contentVersionId: version.id, createdAt: date('2026-11-29T10:00:00'), plannedPublishAt: planned, completionStatus: 'pending', isPromoted:true, promotionStatus:'pending',
+      }).returning())[0];
+    }
+    async function publish(id: string, actual: string, recorded: string, correction = false) {
+      await registerPublication(db,id,{
+        actualPublishAt:date(actual),publicationUrl:'https://www.xiaohongshu.com/explore/'+id.replaceAll('-','').slice(0,24),projectDocUrl:'https://fictional.example.test/project',
+        expectedPlanRevision:0,expectedPublicationRevision:correction ? 1 : 0,
+        ...(correction ? {correctionReason:'平台实发日期已核实'} : {}),
+      },[],false,correction ? supervisor : operator,date(recorded));
+    }
+    const inMonth = await create('月内补登');
+    const december = await create('跨月才发');
+    const backfill = await create('封存后补登');
+    const waiting = await create('持续待交付');
+    const moved = await create('协商顺延后按时发布');
+    const newPlan = date('2026-12-03T10:00:00');
+    const changed = date('2026-12-02T10:00:00');
+    await db.insert(s.operationsSchedulePlanHistory).values({
+      scheduleId:moved.id,revision:0,plannedPublishAt:planned,endedAt:changed,newPlannedPublishAt:newPlan,
+      reason:'已确认顺延',changedById:supervisor.id,changedByLabel:supervisor.username,
+    });
+    await db.update(s.operationsContentSchedule).set({
+      plannedPublishAt:newPlan,actualPublishAt:newPlan,planRevision:1,planEffectiveAt:changed,completionStatus:'on_time',
+    }).where(eq(s.operationsContentSchedule.id,moved.id));
+    const future = await create('预先登记的未来发布');
+    await publish(inMonth.id,'2026-11-30T20:00:00','2026-12-02T12:00:00');
+    await publish(december.id,'2026-12-03T10:00:00','2026-12-03T10:00:00');
+    await publish(future.id,'2027-01-03T10:00:00','2026-12-02T12:00:00');
+
+    const closeNovember = date('2026-12-03T12:00:00');
+    const closeDecember = date('2027-01-02T12:00:00');
+    const read = (month: string, now = closeNovember, actor: typeof supervisor | typeof operator = supervisor) => readPerformance(db, actor, month, operator.id, now);
+    const change = (view: Awaited<ReturnType<typeof readPerformance>>, action: string, now: Date, decisions = view.decisions) =>
+      changePerformance(db, supervisor, performanceSubmissionSchema.parse({
+        month:view.month, staff:view.staff, revision:view.revision, basis:view.basis, action, decisions,
+      }),now);
+    const judge = (view: Awaited<ReturnType<typeof readPerformance>>, id: string, waivedDelayDays: number) => ({
+      note:'核对已沟通顺延和需求时间',confirmed:true,decisionEvidence:'隔离凭据',waivedDelayDays,
+      delayBasis:view.rows.find(row=>row.scheduleId===id)?.delay?.basis,
+    });
+
+    const nov = await read('2026-11');
+    assert.deepEqual(nov.rows.filter(row=>row.delay).map(row=>row.scheduleId),[inMonth.id]);
+    assert.equal(nov.proposedResult?.delayAmount,200);
+    assert.deepEqual(new Set(nov.pendingDeliveries?.map(row=>row.scheduleId)),new Set([backfill.id,waiting.id,future.id]));
+    const dec = await read('2026-12');
+    assert.equal(dec.proposedResult?.delayAmount,800);
+    assert.equal(dec.rows.some(row=>row.scheduleId===moved.id),false);
+    assert.equal(dec.rows.find(row=>row.scheduleId===december.id)?.delay?.days,4);
+    const savedNov = await change(nov,'save',closeNovember,{['delay:'+inMonth.id]:judge(nov,inMonth.id,0)});
+    assert.ok(savedNov.canFinalize);
+    const closedNov = await change(savedNov,'finalize',closeNovember);
+    assert.equal(closedNov.result?.total,6800);
+
+    await publish(backfill.id,'2026-11-30T22:01:00','2026-12-04T10:00:00');
+    const atDecemberClose = await read('2026-12',closeDecember);
+    const backfillRow = atDecemberClose.rows.find(row=>row.scheduleId===backfill.id);
+    assert.equal(backfillRow?.delay?.month,'2026-12');
+    assert.equal(backfillRow?.delay?.backfill,true);
+    assert.equal(backfillRow?.delay?.days,2);
+    assert.equal(backfillRow?.delay?.actualAt,date('2026-11-30T22:01:00').toISOString());
+    assert.equal(backfillRow?.delay?.registeredAt,date('2026-12-04T10:00:00').toISOString());
+    assert.equal(atDecemberClose.rows.some(row=>row.scheduleId===waiting.id),false);
+    assert.ok(atDecemberClose.pendingDeliveries?.some(row=>row.scheduleId===waiting.id));
+    await assert.rejects(change(atDecemberClose,'save',closeDecember,{['delay:'+backfill.id]:judge(atDecemberClose,backfill.id,3)}),/不能超过/);
+    const decemberDraft = await change(atDecemberClose,'save',closeDecember,{
+      ['delay:'+december.id]:judge(atDecemberClose,december.id,1),
+      ['delay:'+backfill.id]:judge(atDecemberClose,backfill.id,2),
+    });
+    assert.deepEqual([decemberDraft.result?.delayCount,decemberDraft.result?.delayDays,decemberDraft.result?.delayAmount],[1,3,600]);
+    assert.ok(decemberDraft.canFinalize);
+    const closedDec = await change(decemberDraft,'finalize',closeDecember);
+
+    const correctionTime = date('2027-01-04T12:00:00');
+    await publish(december.id,'2027-01-03T09:00:00','2027-01-04T12:00:00',true);
+    const january = await read('2027-01',correctionTime);
+    assert.equal(january.rows.some(row=>row.scheduleId===december.id),false);
+    assert.ok(january.rows.find(row=>row.scheduleId===future.id)?.delay);
+    const reopened = await change(closedDec,'reopen',correctionTime);
+    const review = reopened.rows.find(row=>row.scheduleId===december.id);
+    assert.equal(review?.delay?.month,'2026-12');
+    assert.equal(review?.status,'pending');
+    assert.equal((await read('2026-12',correctionTime,operator)).result?.delayAmount,600);
+    const revised = await change(reopened,'save',correctionTime,{
+      ...reopened.decisions,['delay:'+december.id]:judge(reopened,december.id,review!.delay!.days),
+    });
+    const closedRevision = await change(revised,'finalize',correctionTime);
+    assert.deepEqual(closedRevision.history.map(event=>event.total),[7000,6400]);
+    assert.equal((await read('2026-11',correctionTime)).result?.total,6800);
+  } finally { await pg.close(); }
+});

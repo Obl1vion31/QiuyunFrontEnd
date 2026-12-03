@@ -124,7 +124,7 @@ await page.locator('[data-inspector-publication]').click();await checkBusinessDa
   await page.locator('#actualPublishTime').evaluate((node:HTMLInputElement)=>{node.value='00:00';node.dispatchEvent(new Event('change',{bubbles:true}));});assert.equal(await page.locator('#publicationActualPublishAt').inputValue(),future.slice(0,10)+'T00:00','原生选择器仅 change 也同步午夜');
   assert.equal(await page.evaluate(()=>document.documentElement.dataset.unsaved),'true','选择器 change 同步未保存保护');
   await fillBusinessDateTime(page,'actualPublishAt',future);await page.locator('#publicationUrl').fill(share);await page.locator('#publicationProjectDocUrl').fill('https://fictional.example.test/project');assert.equal(await page.locator('#publicationUrl').evaluate((node:HTMLTextAreaElement)=>node.validity.customError),false,'有效的分享短链不显示链接错误');
-  await page.waitForFunction(()=>document.querySelector('[data-publication-delay-days]')?.getAttribute('data-ready')==='true');
+  await page.waitForFunction(()=>document.querySelector('#publication-form')?.getAttribute('data-publication-ready')==='true');
   {const answered=respondToBusinessConfirm(page);await page.keyboard.press('Escape');await answered;}assert.equal(await page.locator('#publication-dialog').evaluate((node:HTMLDialogElement)=>Boolean(node.closest('dialog')?.open&&!node.hidden)),true);
   await page.route(`**/api/operations-content/${newId}/publication`,(route:any)=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'虚构连接失败'})}));await page.locator('#publication-form button[type=submit]').click();await page.locator('[data-publication-message]').getByText('虚构连接失败').waitFor();assert.equal(await page.locator('#publicationUrl').inputValue(),share);assert.equal(await page.locator('#publicationActualPublishAt').inputValue(),future);await page.unroute(`**/api/operations-content/${newId}/publication`);
   await page.screenshot({path:`.tools/test-artifacts/unified-publication-${width}.png`});
@@ -139,7 +139,7 @@ await page.locator('[data-inspector-publication]').click();await checkBusinessDa
  const {context:adminContext,page:adminPage}=await pageFor(boss,1440);
  await adminPage.goto(baseURL+`/business/operations-schedule?row=${id}`);await adminPage.locator('[data-inspector-publication]').click();assert.equal(await adminPage.locator('#publicationActualPublishAt').isDisabled(),true);
  await adminPage.locator('[name=correctTime]').check();assert.equal(await adminPage.locator('#publicationActualPublishAt').isDisabled(),false);await fillBusinessDateTime(adminPage,'actualPublishAt',time(new Date(now.getTime()+7200000)));await adminPage.locator('#publicationCorrectionReason').fill('核对平台后更正发布时间');
- await adminPage.waitForFunction(()=>document.querySelector('[data-publication-delay-days]')?.getAttribute('data-ready')==='true');
+ await adminPage.waitForFunction(()=>document.querySelector('#publication-form')?.getAttribute('data-publication-ready')==='true');
  const corrected=adminPage.waitForResponse((r:any)=>r.url().endsWith(endpoint+'/publication')&&r.request().method()==='PATCH');await adminPage.locator('#publication-form button[type=submit]').click();assert.equal((await corrected).status(),200);
  w=await call(endpoint+'/workflow','GET',staff);assert.equal(w.publicationHistory[0].reason,'核对平台后更正发布时间');await adminContext.close();
  assert.deepEqual(errors,[]);console.log('通过：统一未来发布、完整分享文案、旧链接留空、旧预约停用、权限及并发与管理员更正；1440／390／320px 默认月历、双色状态、筛选、日期新建、未保存与失败保护。');

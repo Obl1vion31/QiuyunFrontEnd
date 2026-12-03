@@ -2,6 +2,7 @@ import {readPromotionBudget, savePromotionBudget} from './promotion-budget';
 import {promotionBudgetStartsOn} from './promotion-budget-rules';
 import {staleRecordMessage} from './business-messages';
 import {StaleWriteError} from './schedule-workflow';
+import {lockPerformanceClose} from './performance-delay';
 import {confirmPublicationNote} from './note-identities';
 import {resolvePublicationNote} from './publication-note-link';
 import {randomUUID} from 'node:crypto';
@@ -29,11 +30,13 @@ function checkRevision(schedule:{planRevision:number;publicationRevision:number}
   if(schedule.planRevision!==input.expectedPlanRevision || schedule.publicationRevision!==input.expectedPublicationRevision)throw new StaleWriteError(staleRecordMessage("这篇帖子的排期或发布记录"));
 }
 /** 统一发布登记；允许定时发布的未来时间，保存后直接已发送。 */
-export async function registerPublication(db:Database,id:string,input:z.infer<typeof publicationSchema>,dailyReasons:z.infer<typeof reasonSchema>[],confirmReset:boolean,actor:OperationsUser,now=new Date()) {
+export async function registerPublication(db:Database,id:string,input:z.infer<typeof publicationSchema>,dailyReasons:z.infer<typeof reasonSchema>[],confirmReset:boolean,actor:OperationsUser,registeredAt?:Date) {
   const [target]=await db.select({promoted:schedules.isPromoted,hasCampaign:sql<boolean>`exists(select 1 from operations_promotion_campaign c where c.schedule_id=${schedules.id})`}).from(schedules).where(eq(schedules.id,id));
   const resolved=input.publicationUrl&&(target?.promoted||target?.hasCampaign)?await resolvePublicationNote(input.publicationUrl):null;
   return db.transaction(async tx=>{
     await lockPromotionWorkflow(tx);
+    await lockPerformanceClose(tx, true);
+    const now=registeredAt ?? new Date();
     const schedule=await lockSchedule(tx,id);checkRevision(schedule,input);
     if(schedule.cancelledAt)throw new WorkflowError('这条排期已撤下，请先重新安排，再登记实发。',422);
     const requiresMomentsConfirmation=!schedule.actualPublishAt&&schedule.syncToMoments;
@@ -62,7 +65,6 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     await pruneScheduleDelayReasons(tx,{...schedule,actualPublishAt:actual},now);
     for(const reason of dailyReasons)await saveDelayReason(tx,schedule,reason,actor,now,actual);
     const workflow=await readScheduleWorkflow(tx,id,actual,now);
-    if(workflow.days.some(day=>!day.saved&&!day.archived))throw new WorkflowError('请为每一天延期选择责任方并填写原因，再保存实发登记。',422);
     if(actualChanged&&campaignRows.length) {
       const ids=campaignRows.map(row=>row.id);
       await tx.delete(decisions).where(inArray(decisions.campaignId,ids));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculatePerformance, nonPromotionGrade, promotionGrade, sourceObservation, type NonPromotionObservation, type PromotionObservation} from '../src/db/performance-calculation';
-import {delayIntervals, performanceMonth} from '../src/db/performance-source';
+import {performanceDelayClock} from '../src/db/performance-delay';
 import type {PerformanceRow} from '../src/db/performance-types';
 
 const month = '2026-11';
@@ -84,24 +84,15 @@ test('普通非推广使用双指标，讲义查看阅读率', () => {
   assert.equal(uneven.finalRate, 1.05);
 });
 
-test('上海时区满两小时才进入延期，改期保留首次成立月份', () => {
+test('生效排期加两小时，实际超过后按连续时间分档', () => {
   const date = (key: string) => new Date(key + '+08:00');
-  const post = {
-    plannedPublishAt: date('2026-12-03T11:00:00'), planEffectiveAt: date('2026-12-01T12:00:00'),
-    cancelledAt: null, actualPublishAt: date('2026-12-04T13:00:00'), planRevision: 1,
-  };
-  const history = [{
-    revision: 0, effectiveAt: null, plannedPublishAt: date('2026-11-30T21:59:00'), endedAt: date('2026-12-01T12:00:00'),
-  }];
-  const now = date('2026-12-05T00:00:00');
-  const intervals = delayIntervals(post, history, now);
-  assert.equal(intervals.length, 2);
-  assert.equal(performanceMonth(intervals[0].first), '2026-11');
-  assert.equal(performanceMonth(intervals[1].first), '2026-12');
-  const earlyChange = {...history[0], endedAt: date('2026-11-30T23:58:00')};
-  assert.equal(performanceMonth(delayIntervals(post, [earlyChange], now)[0].first), '2026-12');
-  const exact = {...post, actualPublishAt: date('2026-12-03T13:00:00')};
-  assert.equal(delayIntervals(exact, [], now).length, 1);
-  const tooEarly = {...post, actualPublishAt: date('2026-12-03T12:59:59')};
-  assert.equal(delayIntervals(tooEarly, [], now).length, 0);
+  const effective = date('2026-11-29T20:00:00');
+  for (const [at,days] of [
+    ['2026-11-29T22:00:00',0],['2026-11-29T22:01:00',1],
+    ['2026-11-30T22:00:00',1],['2026-11-30T22:01:00',2],
+    ['2026-12-03T10:00:00',4],
+  ] as const) {
+    assert.equal(performanceDelayClock(effective,date(at)).days,days);
+  }
+  assert.equal(performanceDelayClock(effective,date('2026-12-03T10:00:00')).lateMinutes,84*60);
 });

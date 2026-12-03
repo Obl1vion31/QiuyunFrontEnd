@@ -15,10 +15,11 @@ export function trackFormChanges(form:HTMLFormElement,onChange:()=>void=()=>{}){
   return result;
  };
  let baseline=values();
- const changed=()=>{const current=values();return [...new Set([...baseline.keys(),...current.keys()])].some(name=>(baseline.get(name)??'')!==(current.get(name)??''));};
+ const changedFields=()=>{const current=values();return [...new Set([...baseline.keys(),...current.keys()])].filter(name=>(baseline.get(name)??'')!==(current.get(name)??''));};
+ const changed=()=>changedFields().length>0;
  const sync=()=>{form.dataset.dirty=String(changed());document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true],[data-inspector][data-dirty=true]'));onChange();};
  const capture=()=>{baseline=values();sync();};
  form.addEventListener('input',()=>queueMicrotask(sync));form.addEventListener('change',()=>queueMicrotask(sync));
  form.addEventListener('business:form-rebase',event=>{const fields=(event as CustomEvent<{fields:string[]}>).detail.fields,current=values();for(const name of fields)baseline.set(name,current.get(name)??'');sync();});
- return {get dirty(){return changed();},capture,sync};
+ return {get dirty(){return changed();},capture,changedFields,sync};
 }

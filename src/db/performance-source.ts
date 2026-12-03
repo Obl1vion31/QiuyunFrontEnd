@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {asc, eq} from 'drizzle-orm';
 import type {Database} from './client';
 import * as s from './schema';
@@ -9,15 +10,16 @@ import {anchorReviewPosts} from './non-promotion-plan';
 import {reviewNodes} from './non-promotion-nodes';
 import {addDays} from './stage-review-rules.mjs';
 import {nextDateKey, shanghaiDateKey} from './promotion-rules.mjs';
-import {delayDays, delayStartsAt} from './schedule-rules.mjs';
+import {delayResponsibilityLabels, delayStartsAt} from './schedule-rules.mjs';
+import {performanceDelayClock, type DelaySettlement} from './performance-delay';
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
 import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
 import {businessDateTime} from '../scripts/business-date';
-import {readScheduleDependencies} from './schedule-dependency';
+import {readScheduleDependencies, type ScheduleDependency} from './schedule-dependency';
 import {delayFen, fen, sourceObservation, yuan, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
-import type {PerformanceDecision, PerformanceRow, PerformanceSource} from './performance-types';
+import type {PerformanceDecision, PerformanceDelay, PerformancePendingDelivery, PerformanceRow, PerformanceSource} from './performance-types';
 
 type Context = Awaited<ReturnType<typeof readPromotionContext>>;
 type Campaign = Context['campaigns'][number];
@@ -26,6 +28,7 @@ type Stage = Pick<typeof s.operationsPromotionStage.$inferSelect, 'stageType' | 
 type Post = Awaited<ReturnType<typeof readPosts>>[number];
 type Reason = typeof s.operationsScheduleDelayReason.$inferSelect;
 type PlanHistory = typeof s.operationsSchedulePlanHistory.$inferSelect;
+type PublicationEvent = typeof s.operationsPublicationEvent.$inferSelect;
 
 function groupBy<T, K>(rows: T[], key: (row: T) => K) {
   const values = new Map<K, T[]>();
@@ -39,7 +42,6 @@ function groupBy<T, K>(rows: T[], key: (row: T) => K) {
 }
 const monthStart = (month: string) => new Date(month + '-01T00:00:00+08:00');
 const minDate = (values: string[]) => values.sort()[0];
-const iso = (value: Date | null | undefined) => value?.toISOString();
 export const performanceMonth = (now = new Date()) => shanghaiDateKey(now).slice(0, 7);
 
 function readPosts(db: Database) {
@@ -52,7 +54,6 @@ function readPosts(db: Database) {
     role: s.operationsContent.contentRole, operationType: s.operationsContent.operationType,
     actualPublishAt: s.operationsContentSchedule.actualPublishAt,
     plannedPublishAt: s.operationsContentSchedule.plannedPublishAt,
-    planEffectiveAt: s.operationsContentSchedule.planEffectiveAt,
     planRevision: s.operationsContentSchedule.planRevision, cancelledAt: s.operationsContentSchedule.cancelledAt,
     createdAt: s.operationsContentSchedule.createdAt, isPromoted: s.operationsContentSchedule.isPromoted,
   }).from(s.operationsContentSchedule)
@@ -171,86 +172,100 @@ function nonPromotionObservations(
     });
 }
 
-export function delayIntervals(
-  post: Pick<Post, 'plannedPublishAt' | 'planEffectiveAt' | 'cancelledAt' | 'actualPublishAt' | 'planRevision'>,
-  history: Array<Pick<PlanHistory, 'revision' | 'effectiveAt' | 'plannedPublishAt' | 'endedAt'>>,
-  now: Date,
-) {
-  const through = Math.min(now.getTime(), post.actualPublishAt?.getTime() ?? Infinity, post.cancelledAt?.getTime() ?? Infinity);
+function recordedPublication(events: PublicationEvent[], actual: Date) {
+  return events.findLast(event => event.before.actualPublishAt !== event.after.actualPublishAt &&
+    new Date(event.after.actualPublishAt).getTime() === actual.getTime());
+}
+
+function delaySources(plans: PlanHistory[], reasons: Reason[], dependency?: ScheduleDependency): PerformanceSource[] {
+  const demand = [
+    ['最晚提需求', dependency?.requiredBy],
+    ['提出需求', dependency?.proposedAt],
+    ['收到需求', dependency?.receivedAt],
+    ...(dependency?.supplements ?? []).map((date, i) => ['收到补充需求 ' + (i + 1), date] as const),
+    ['催办', dependency?.followUpAt],
+    ['报风险', dependency?.escalatedAt],
+  ] as const;
   return [
-    ...history.map(item => ({revision: item.revision, plannedAt: item.plannedPublishAt, effectiveAt: item.effectiveAt, cap: item.endedAt.getTime() - 1})),
-    {revision: post.planRevision, plannedAt: post.plannedPublishAt, effectiveAt: post.planEffectiveAt, cap: Infinity},
-  ].map(item => ({
-    ...item, first: delayStartsAt(item.plannedAt, item.effectiveAt),
-    through: new Date(Math.min(through, item.cap)),
-  })).filter(item => item.first <= item.through).sort((a, b) => a.first.getTime() - b.first.getTime());
+    ...demand.flatMap(([label, date]) => date ? [{id: 'dependency:' + label, label, value: null, detail: businessDateTime(date)}] : []),
+    ...(dependency?.note ? [{id: 'dependency:note', label: '需求备注', value: null, detail: dependency.note}] : []),
+    ...plans.map(plan => ({
+      id: plan.id, label: '改期 · ' + businessDateTime(plan.endedAt), value: null,
+      detail: businessDateTime(plan.plannedPublishAt) + ' → ' + businessDateTime(plan.newPlannedPublishAt) + ' · ' + plan.reason,
+    })),
+    ...reasons.map(reason => ({
+      id: reason.id, label: '原延期说明 · ' + shanghaiDateKey(reason.dueAt), value: null,
+      detail: delayResponsibilityLabels[reason.responsibility] + ' · ' + reason.reason,
+    })),
+  ];
 }
 
 function scheduleRows(
-  posts: Post[], history: PlanHistory[], reasons: Reason[],
+  posts: Post[], history: PlanHistory[], reasons: Reason[], publications: PublicationEvent[],
   dependencies: Awaited<ReturnType<typeof readScheduleDependencies>>,
-  month: string, decisions: Record<string, PerformanceDecision>, now: Date,
+  month: string, decisions: Record<string, PerformanceDecision>, now: Date, staffId: string,
+  {closedMonths, assigned}: DelaySettlement,
 ) {
-  const end = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1);
-  const start = monthStart(month);
-  const cutoff = new Date(Math.min(end.getTime(), now.getTime()));
-  const historyBySchedule = groupBy(history, item => item.scheduleId);
+  const monthEnd = monthStart(adjacentMonth(month, 1)).getTime();
+  const plans = groupBy(history, item => item.scheduleId);
   const reasonsBySchedule = groupBy(reasons, item => item.scheduleId);
+  const publicationBySchedule = groupBy(publications, item => item.scheduleId);
   const rows: PerformanceRow[] = [];
-  const deliveries: Array<{id: string; actual: boolean}> = [];
+  const pendingDeliveries: PerformancePendingDelivery[] = [];
   for (const post of posts) {
-    const timeline = historyBySchedule.get(post.id) ?? [];
-    // 用月末当时的排期归属核对整月交付，避免后来改期改写旧月份。
-    const last = [...timeline].sort((a, b) => a.endedAt.getTime() - b.endedAt.getTime()).find(item => item.endedAt > cutoff);
-    const planned = last?.plannedPublishAt ?? post.plannedPublishAt;
-    if (post.createdAt <= cutoff && (!post.cancelledAt || post.cancelledAt > cutoff) && planned >= start && planned <= end) {
-      deliveries.push({id: post.id, actual: !!post.actualPublishAt && post.actualPublishAt <= cutoff});
+    const scheduleMonth = performanceMonth(post.plannedPublishAt);
+    const event = post.actualPublishAt && recordedPublication(publicationBySchedule.get(post.id) ?? [], post.actualPublishAt);
+    const timing = {
+      plannedAt: post.plannedPublishAt.toISOString(),
+      cutoffAt: delayStartsAt(post.plannedPublishAt).toISOString(),
+      actualAt: post.actualPublishAt?.toISOString() ?? null,
+      registeredAt: event ? event.createdAt.toISOString() : null,
+    };
+    const actual = post.actualPublishAt && post.actualPublishAt <= now &&
+      (!event || event.createdAt <= now) && (!post.cancelledAt || post.actualPublishAt < post.cancelledAt)
+      ? post.actualPublishAt : null;
+    const claim = assigned.get(post.id);
+    if (!actual && !post.cancelledAt && post.createdAt.getTime() < monthEnd && post.plannedPublishAt.getTime() < monthEnd) {
+      pendingDeliveries.push({...timing, scheduleId: post.id, title: post.title, group: postGroup(post), scheduleMonth});
     }
-    const intervals = delayIntervals(post, timeline, now);
-    if (!intervals.length || performanceMonth(intervals[0].first) !== month) continue;
-    const due = intervals.filter(item => item.first <= cutoff).flatMap(item =>
-      delayDays(item.plannedAt, new Date(Math.min(item.through.getTime(), cutoff.getTime())), item.effectiveAt)
-        .map(day => ({...day, revision: item.revision})));
-    const recordedByDay = new Map((reasonsBySchedule.get(post.id) ?? []).map(reason => [reason.planRevision + ':' + reason.dayNumber, reason]));
-    const missing = due.some(day => !recordedByDay.has(day.revision + ':' + day.dayNumber));
-    const recorded = due.flatMap(day => {
-      const reason = recordedByDay.get(day.revision + ':' + day.dayNumber);
-      return reason ? [{day, reason}] : [];
-    });
-    const internal = recorded.length > 0 && recorded.every(item => item.reason.responsibility === 'self');
-    const external = recorded.length > 0 && recorded.every(item => ['external', 'requester'].includes(item.reason.responsibility));
-    const dependency = dependencies.get(post.id);
+    if (claim ? claim.month !== month || claim.staffId !== staffId : !actual) continue;
+
+    const actualMonth = actual ? performanceMonth(actual) : month;
+    const closed = closedMonths.get(actualMonth);
+    const backfill = !!(actual && closed && event && event.createdAt > closed && performanceMonth(event.createdAt) > actualMonth);
+    const owningMonth = claim?.month ?? (backfill && event ? performanceMonth(event.createdAt) : actualMonth);
+    if (owningMonth !== month) continue;
+
+    const timeline = plans.get(post.id) ?? [];
+    const clock = actual ? performanceDelayClock(post.plannedPublishAt, actual) : null;
+    const days = clock?.days ?? 0;
+    if (!days && !claim) continue;
+
+    const sources = delaySources(timeline, reasonsBySchedule.get(post.id) ?? [], dependencies.get(post.id));
+    if (event?.reason) sources.unshift({id: event.id, label: '更正发布时间', value: null, detail: event.reason});
+    const facts = {
+      ...timing, actualAt: actual?.toISOString() ?? null,
+      month, backfill: backfill && month > actualMonth, lateMinutes: clock?.lateMinutes ?? 0, days,
+    };
+    const basis = createHash('sha256').update(JSON.stringify([facts, sources])).digest('hex');
     const id = 'delay:' + post.id;
-    const decision = decisions[id];
-    const acknowledged = !!(decision?.attribution && decision.note && decision.decisionEvidence);
-    const attribution = acknowledged ? decision.attribution : !missing && post.actualPublishAt && external ? 'external' : undefined;
-    const sourceLabels: PerformanceSource[] = recorded.map(({day, reason}) => ({
-      id: reason.id,
-      label: shanghaiDateKey(day.dueAt) + ' · ' + ({self: '运营原因', external: '非运营原因', requester: '需求方原因', unknown: '待核对'})[reason.responsibility],
-      value: null,
-      detail: reason.reason,
-    }));
-    const dependencySources = [
-      ['最晚提需求', dependency?.requiredBy], ['已提需求', dependency?.proposedAt],
-      ['催办', dependency?.followUpAt], ['报风险', dependency?.escalatedAt],
-    ] as const;
-    for (const [label, date] of dependencySources) if (date) sourceLabels.push({id: 'dependency:' + label, label: label + ' · ' + businessDateTime(date), value: null});
-    if (dependency?.note) sourceLabels.push({id: 'dependency:note', label: '需求协作记录', value: null, detail: dependency.note});
-    const status = missing || !attribution || (!post.actualPublishAt && !acknowledged) ? 'pending' : 'ready';
+    const saved = decisions[id];
+    const decision = saved?.delayBasis === basis ? saved : undefined;
+    const reviewed = !!(decision?.confirmed && decision.note && decision.decisionEvidence &&
+      decision.waivedDelayDays !== undefined && decision.waivedDelayDays <= days);
+    const waivedDays = reviewed ? decision!.waivedDelayDays! : 0;
+    const delay: PerformanceDelay = {...facts, basis, waivedDays};
     rows.push({
-      id, scheduleId: post.id, title: post.title, kind: 'delay', date: shanghaiDateKey(intervals[0].first),
-      group: postGroup(post), metric: '首次达到延期门槛', observed: null, benchmark: null,
-      proposedRate: null, finalRate: null,
-      amount: status === 'ready' && attribution === 'operator' ? yuan(delayFen) : 0,
-      status, missing, note: missing ? '请先补齐已经到期的逐日延期记录。' :
-        status === 'pending' ? internal ? '逐日记录为运营原因，请核对证据后确认。' : '请核对发帖登记和责任依据。' :
-        attribution === 'operator' ? '纯运营责任' : attribution === 'mixed' ? '已核对为混合责任' : '非运营责任',
-      sources: sourceLabels, dependencyDeadline: iso(dependency?.requiredBy), decision,
+      id, scheduleId: post.id, title: post.title, kind: 'delay', date: actual ? shanghaiDateKey(actual) : month + '-01',
+      group: postGroup(post), metric: '延期核对', observed: null, benchmark: null, proposedRate: null, finalRate: null,
+      amount: reviewed ? yuan((days - waivedDays) * delayFen) : 0, status: reviewed ? 'ready' : 'pending',
+      note: reviewed ? (days - waivedDays > 0 ? '已核对计入' : '已核对，扣减为 0 元')
+        : days ? '请核对需求记录、顺延和应豁免档数。' : '实发或排期已更正，请核对本篇金额。',
+      sources, decision, delay,
     });
   }
-  const charged = new Set(rows.filter(row => row.amount > 0).map(row => row.scheduleId));
-  const zeroDelivery = deliveries.length > 0 && deliveries.every(item => !item.actual && charged.has(item.id));
-  return {rows, zeroDelivery};
+  pendingDeliveries.sort((a, b) => a.plannedAt.localeCompare(b.plannedAt) || a.scheduleId.localeCompare(b.scheduleId));
+  return {rows, pendingDeliveries};
 }
 
 async function budgetRows(
@@ -345,20 +360,22 @@ function earliestDistinct<T extends {date: string; contentId: string}>(observati
 export async function readPerformanceSources(
   db: Database, month: string, decisions: Record<string, PerformanceDecision>,
   frozenBaseline: PerformanceBaseline[] | null, now: Date, agreementApplies = false,
+  staffId = '', settlement: DelaySettlement = {closedMonths: new Map(), assigned: new Map()},
 ) {
-  const [allPosts, history, reasons, daily, context, stages, plans, custom, metrics, events] = await Promise.all([
-    readPosts(db), db.select().from(s.operationsSchedulePlanHistory),
-    db.select().from(s.operationsScheduleDelayReason), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)),
+  const [allPosts, history, reasons, daily, context, stages, plans, custom, metrics, events, publications] = await Promise.all([
+    readPosts(db), db.select().from(s.operationsSchedulePlanHistory).orderBy(asc(s.operationsSchedulePlanHistory.revision)),
+    db.select().from(s.operationsScheduleDelayReason).orderBy(asc(s.operationsScheduleDelayReason.dueAt), asc(s.operationsScheduleDelayReason.id)), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)),
     readPromotionContext(db), db.select().from(s.operationsPromotionStage).orderBy(asc(s.operationsPromotionStage.startedOn)),
     db.select().from(s.operationsNonPromotionReviewPlan), db.select().from(s.operationsNonPromotionCustomCheckpoint),
     db.select().from(s.operationsContentPerformanceMetric),
     db.select().from(s.operationsNonPromotionCheckpointEvent).orderBy(asc(s.operationsNonPromotionCheckpointEvent.sequence)),
+    db.select().from(s.operationsPublicationEvent).orderBy(asc(s.operationsPublicationEvent.revision)),
   ]);
   const [dependencies, budgets] = await Promise.all([
     readScheduleDependencies(db, allPosts.map(post => post.id)),
     budgetRows(db, allPosts, daily, context, month, decisions, agreementApplies),
   ]);
-  const {rows: delays, zeroDelivery} = scheduleRows(allPosts, history, reasons, dependencies, month, decisions, now);
+  const {rows: delays, pendingDeliveries} = scheduleRows(allPosts, history, reasons, publications, dependencies, month, decisions, now, staffId, settlement);
   const posts = allPosts.filter(post => !post.cancelledAt);
   const observations = [...promotionObservations(posts, context, daily, stages, shanghaiDateKey(now)),
     ...nonPromotionObservations(posts, plans, custom, metrics, events, context, now)];
@@ -386,5 +403,8 @@ export async function readPerformanceSources(
     const target = decision?.leadTarget ? {note: '', leadTarget: decision.leadTarget} : undefined;
     return sourceObservation(row, baseline, target);
   });
-  return {rows, zeroDelivery, baseline, proposedQuality};
+  const proposedRows = [...proposedQuality, ...delays.map(row => ({
+    ...row, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},
+  }))];
+  return {rows, pendingDeliveries, baseline, proposedRows};
 }

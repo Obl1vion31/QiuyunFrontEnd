@@ -144,8 +144,40 @@ function initialize(){
 
 
       const field = (name) => form.elements.namedItem(name);
-      const dependencyPairs=[['dependencyRequiredBy','最晚提需求'],['dependencyProposedAt','实际提需求'],['dependencyFollowUpAt','催办'],['dependencyEscalatedAt','报风险']];
+      const dependencyPairs=[['dependencyProposedAt','提出需求'],['dependencyReceivedAt','收到需求'],['dependencyRequiredBy','最晚提需求'],['dependencyFollowUpAt','催办'],['dependencyEscalatedAt','报风险']];
       const configureDateTime = (control, configuration) => control.closest('[data-datetime-field]').dispatchEvent(new CustomEvent('business:datetime-configure',{bubbles:true,detail:configuration}));
+      const dependencyFields=form.querySelector('[data-schedule-dependency-fields]');
+      const dependencyRows=dependencyFields.querySelector('[data-dependency-supplements]');
+      const dependencyTemplate=dependencyFields.querySelector('[data-dependency-supplement-template]');
+      const addDependency=dependencyFields.querySelector('[data-add-dependency-supplement]');
+      let supplementKey=0;
+      const addSupplement = (value='', focus=false) => {
+        const fragment=dependencyTemplate.content.cloneNode(true);
+        const group=fragment.querySelector('[data-datetime-field]');
+        for(const input of group.querySelectorAll('input')){
+          const id=input.id+'-'+(++supplementKey);
+          const label=group.querySelector('label[for="'+input.id+'"]');
+          if(label)label.htmlFor=id;
+          input.id=id;
+        }
+        const remove=fragment.querySelector('[data-remove-dependency-supplement]');
+        remove.addEventListener('click',()=>{
+          remove.closest('.dependency-supplement').remove();
+          addDependency.disabled=false;
+          form.dispatchEvent(new Event('input',{bubbles:true}));
+          addDependency.focus({preventScroll:true});
+        });
+        dependencyRows.append(fragment);
+        configureDateTime(group.querySelector('[data-datetime-value]'),{value});
+        addDependency.disabled=dependencyRows.childElementCount>=50;
+        if(focus)group.querySelector('[data-datetime-date]').focus();
+      };
+      addDependency.addEventListener('click',()=>addSupplement('',true));
+      const loadSupplements = (values, canEdit) => {
+        dependencyRows.replaceChildren();
+        if(canEdit)values.forEach(value=>addSupplement(value));
+        addDependency.disabled=!canEdit||dependencyRows.childElementCount>=50;
+      };
       const setInspectorText = (selector, value) => {
         const node = inspector.querySelector(selector);
         if (node) node.textContent = value || '—';
@@ -169,10 +201,13 @@ function initialize(){
         const dependency=inspector.querySelector('[data-inspector-dependency]');
         const facts=dependency.querySelector('[data-dependency-facts]');
         facts.replaceChildren();
-        for(const [name,label] of dependencyPairs){
-          if(!record[name])continue;
+        const dates=dependencyPairs.map(([name,label])=>[label,record[name]]);
+        const supplements=(record.dependencySupplements??[]).map((date,index)=>['收到补充需求 '+(index+1),date]);
+        dates.splice(2,0,...supplements);
+        for(const [label,date] of dates){
+          if(!date)continue;
           const row=document.createElement('div');const term=document.createElement('dt');const value=document.createElement('dd');
-          term.textContent=label;value.textContent=record[name].replace('T',' ');row.append(term,value);facts.append(row);
+          term.textContent=label;value.textContent=date.replace('T',' ');row.append(term,value);facts.append(row);
         }
         dependency.open=false;dependency.hidden=!facts.childElementCount&&!record.dependencyNote;
         const note=dependency.querySelector('[data-dependency-note]');note.textContent=record.dependencyNote??'';note.hidden=!record.dependencyNote;
@@ -326,13 +361,14 @@ function initialize(){
           sourceStatus.textContent = `保存后来源版本：${closing}`;
           sourcePreview.append(sourceTitle, sourceStatus);
         }
-        const dependencyFields=form.querySelector('[data-schedule-dependency-fields]');
         dependencyFields.open=false;
+        dependencyFields.querySelector('.dependency-follow-up').open=false;
         const canEditDependency=nextMode!=='edit'||mayOperate('schedule.edit');
         dependencyFields.hidden=!canEditDependency;
         dependencyFields.querySelectorAll('input,textarea').forEach(control=>control.disabled=!canEditDependency);
         if(nextMode==='revision'){field('dependencyRevision').value='0';field('dependencyNote').value='';}
         for(const [name] of dependencyPairs)configureDateTime(field(name),{value:nextMode==='edit'?field(name).value:'',disabled:!canEditDependency,readOnly:false});
+        loadSupplements(nextMode==='edit'?record.dependencySupplements??[]:[],canEditDependency);
         configureDateTime(field('plannedPublishAt'),{value:field('plannedPublishAt').value,readOnly:false});
         if(selectedDate)configureDateTime(field('plannedPublishAt'),{value:`${selectedDate}T${field('plannedPublishAt').value.split('T')[1]||'09:00'}`});
         field('expectedPlanRevision').value = record?.planRevision ?? '';field('expectedWriteVersion').value=record?.writeVersion??'';
@@ -480,7 +516,7 @@ function initialize(){
         const response=await fetch(location.href,{cache:'no-store',headers:{Accept:'text/html'}});if(!response.ok)throw new Error('读取最新排期失败，请重试。');
         const fresh=new DOMParser().parseFromString(await response.text(),'text/html');const record=JSON.parse(fresh.querySelector('[data-schedule-records]').textContent).find(row=>row.id===activeRecord?.id);if(!record)throw new Error('记录已变化，请重新打开。');
         if((dirty||publicationDirty)&&(record.planRevision!==activeRecord.planRevision||record.publicationRevision!==activeRecord.publicationRevision))throw new Error('排期已有新的保存内容，当前输入已保留。请核对后重新打开该记录。');
-        Object.assign(activeRecord,record);if(event.target===form&&!dirty){setRecordValues(activeRecord);for(const [name] of dependencyPairs)configureDateTime(field(name),{value:field(name).value});}
+        Object.assign(activeRecord,record);if(event.target===form&&!dirty){setRecordValues(activeRecord);for(const [name] of dependencyPairs)configureDateTime(field(name),{value:field(name).value});loadSupplements(activeRecord.dependencySupplements??[],mayOperate('schedule.edit'));}
         if(event.target===publicationForm&&!publicationDirty){publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;publicationControl('publicationUrl').value=record.publicationUrl||'';configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});publicationControl('projectDocUrl').value=record.projectDocUrl||'';syncPublicationBudget(record);updatePublicationFields();}
       })());
       form.addEventListener('business:edit-reclaimed',refreshReclaimed);publicationForm.addEventListener('business:edit-reclaimed',refreshReclaimed);
@@ -545,11 +581,20 @@ function initialize(){
           (date.value?time:date).focus();
           return;
         }
-        if(!form.reportValidity())return;
+        const changedFields=formChanges.changedFields();
+        const dependencyOnly=mode==='edit'&&changedFields.length>0&&changedFields.every(name=>name.startsWith('dependency'));
+        if(dependencyOnly){
+          const invalid=[...dependencyFields.querySelectorAll('input,textarea')].find(control=>!control.checkValidity());
+          if(invalid){dependencyFields.open=true;invalid.reportValidity();return;}
+        }else if(!form.reportValidity())return;
         submitButton.disabled = true;
         submitButton.textContent = '正在保存…';
         if (mode === 'revision') field('promotionStatus').disabled = false;
         const body = new FormData(form);
+        if(dependencyOnly){
+          for(const key of [...body.keys()])if(!key.startsWith('dependency')&&key!=='expectedWriteVersion')body.delete(key);
+          body.set('action','dependency');
+        }
         if (mode === 'revision') field('promotionStatus').disabled = true;
         const applicationSubmission = mode === 'edit' && actorRole === 'employee' && applyPlanChange;
         if(applicationSubmission){body.set('reason',field('planChangeReason').value);}

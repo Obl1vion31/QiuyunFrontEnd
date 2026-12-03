@@ -20,7 +20,7 @@ try{
  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});await context.addInitScript({content:'window.__name=value=>value;'});
  const login=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin});assert.equal(login.status(),200);page=await context.newPage();
- await page.goto(baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id);await page.locator('#schedule-panel[open][data-view=detail]').waitFor();await page.locator('[data-inspector-publication]').click();await page.locator('[data-publication-delay-days][data-ready=true]').waitFor({state:'attached'});
+ await page.goto(baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id);await page.locator('#schedule-panel[open][data-view=detail]').waitFor();await page.locator('[data-inspector-publication]').click();await page.locator('#publication-form[data-publication-ready=true]').waitFor({state:'attached'});
  const form=page.locator('#publication-form'),scope=form.locator('[data-publication-link-scope]');await form.locator('[name=publicationUrl]').fill('https://www.xiaohongshu.com/explore/'+'0'.repeat(24));assert(await scope.isVisible());
  await scope.locator('[name=linkScope][value=version]').check();assert((await scope.locator('[data-publication-link-impact]').textContent()).includes('1 条'));
  await scope.locator('[name=linkScope][value=from_date]').check();await scope.locator('[name=linkEffectiveOn]').fill('2026-10-04');assert((await scope.locator('[data-publication-link-impact]').textContent()).includes('0 条'));

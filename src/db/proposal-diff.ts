@@ -22,6 +22,15 @@ function fields(snapshot:Snapshot,taxonomy:{subjects:ReadonlyArray<{id:string;na
   if(schedule?.finalReviewOn)result['最终复盘日期']=String(schedule.finalReviewOn);
   if(snapshot.contentRole)result['内容职能']=contentRoleLabel(String(snapshot.contentRole));
   if(snapshot.operationType)result['运营类型']=operationTypeLabels[snapshot.operationType as OperationType];
+  const dependency=snapshot.dependency as Record<string,unknown>|undefined;
+  if(dependency){
+    for(const [key,label] of [['requiredBy','最晚提需求'],['proposedAt','提出需求'],['receivedAt','收到需求'],['followUpAt','催办'],['escalatedAt','报风险']]){
+      if(dependency[key])result[label]=businessDateTime(String(dependency[key]));
+    }
+    const supplements=dependency.supplements as string[]|undefined;
+    if(supplements?.length)result['收到补充需求']=supplements.map(businessDateTime).join('\n');
+    if(dependency.note)result['需求备注']=String(dependency.note);
+  }
   if(snapshot.momentsConfirmation){result['已发送朋友圈']='已确认';result['已发送对应需求']='已确认';}
   if(snapshot.reviewPlan){const plan=snapshot.reviewPlan as Record<string,unknown>;if(plan.draftDueOn)result['复盘截止日期']=String(plan.draftDueOn);result['复盘方式']=({standard:'常规复盘',instant:'即时复盘',continuous:'持续复盘'} as Record<string,string>)[String(plan.mode)]??String(plan.mode);result['7天复盘']=plan.day7?'启用':'关闭';result['15天复盘']=plan.day15?'启用':'关闭';}
   if(snapshot.customReviewNodes)result['自定义复盘日期']=(snapshot.customReviewNodes as Array<Record<string,unknown>>).map(n=>`${n.dueOn}${n.cancelledAt?'（已取消）':''}`).join('\n')||'—';

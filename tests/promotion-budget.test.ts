@@ -136,11 +136,22 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
 
     const dependencyRequiredBy=new Date('2026-11-24T02:00:00Z');
     const dependencyProposedAt=new Date('2026-11-23T02:00:00Z');
-    await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyProposedAt},employee)),/最晚提需求/);
-    await db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRequiredBy,dependencyProposedAt,dependencyNote:'隔离依据'},employee));
+    const received = new Date('2026-11-23T06:00:00Z');
+    const supplements = [new Date('2026-11-23T09:00:00Z'), new Date('2026-11-23T12:00:00Z')];
+    await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{
+      dependencyProposedAt,dependencyReceivedAt:new Date('2026-11-22T02:00:00Z'),
+    },employee)),/不能早于提出需求/);
+    await db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{
+      dependencyProposedAt,dependencyReceivedAt:received,dependencySupplements:supplements,dependencyNote:'隔离依据',
+    },employee));
     const dependency=await readScheduleDependency(db,original.id);
     assert.equal(dependency?.proposedAt?.toISOString(),dependencyProposedAt.toISOString());
+    assert.equal(dependency?.receivedAt,received.toISOString());
+    assert.deepEqual(dependency?.supplements,supplements.map(date=>date.toISOString()));
     assert.equal(dependency?.history[0].actorId,employee.id);
+    await db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRevision:1,dependencyRequiredBy,dependencySupplements:[]},employee));
+    assert.deepEqual((await readScheduleDependency(db,original.id))?.supplements,[]);
+    assert.equal((await readScheduleDependency(db,original.id))?.receivedAt,received.toISOString());
     assert.equal(await readScheduleDependency(db,revised.id),null);
     await assert.rejects(db.transaction(tx=>saveScheduleDependency(tx,original.id,plannedAt,{dependencyRevision:0,dependencyNote:'旧版保存'},employee)),/提需求记录已被更新/);
   } finally { await pg.close(); }

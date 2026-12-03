@@ -170,6 +170,22 @@
 .performance-date,
 .performance-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .performance-detail { white-space: nowrap; }
+.performance-delay-table { min-width: 730px; }
+.performance-delay-table .performance-post { width: 29%; }
+.performance-delay-table tbody td:nth-child(2),
+.performance-delay-table tbody td:nth-child(3) { width: 19%; }
+.performance-delay-table tbody td:nth-last-child(-n+2) { width: 1%; white-space: nowrap; }
+.performance-delay-table .performance-waived { display: inline; margin-inline-start: 6px; }
+.performance-table-scroll:has(> .performance-delay-table) + .performance-table-scroll { border-top: 1px solid var(--console-line); }
+.performance-delivery-table { min-width: 560px; }
+.performance-delivery-table .performance-post { width: 29%; }
+.performance-delivery-table tbody td:nth-child(2) { width: 19%; }
+.performance-delivery-table tbody td:last-child { width: 1%; white-space: nowrap; }
+.performance-history summary small { margin-inline-start: 8px; font-weight: 400; color: var(--console-muted); }
+.performance-delay-evidence > summary { cursor: pointer; font-weight: 600; }
+.performance-delay-evidence[open] > summary { margin-bottom: 7px; }
+.performance-waiver-field input { max-width: 7rem; }
+
 .performance-rules {
   display: grid;
   gap: 18px;

@@ -55,7 +55,6 @@
 .business-console-frame[data-glass-surface="schedule"] .inspector .inspector-reference{margin-top:24px;padding-top:0}
 .business-console-frame[data-glass-surface="schedule"] .inspector .inspector-reference>summary{font:500 13px/20px var(--console-font);color:#536d7e;cursor:pointer}
 .business-console-frame[data-glass-surface="schedule"] .inspector .inspector-reference .inspector-section{margin-top:14px}
-.business-console-frame[data-glass-surface="schedule"] .delay-field{border-left-width:1px}
 @media(prefers-reduced-motion:reduce){
  .business-console-frame[data-glass-surface="schedule"] :is(.status-strip>a,.monthly-calendar-group,.calendar-item){transition:none;filter:none}
 }

@@ -13,7 +13,7 @@ import './promotion-timeline';
 import './schedule-approvals';
 import {appendChangeDiff} from './business-change-diff';
 import {mayOperate} from './business-permissions';
-import { businessDateTime, delayDayLabel } from './business-date';
+import { businessDateTime } from './business-date';
 import { getInspector } from './business-inspector';
 import { beginBusinessRead } from './business-read';
 import { extractPublicationLink } from '../db/publication-link.mjs';
@@ -27,7 +27,6 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string) =
   const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node;
 };
 const timeLabel = businessDateTime;
-const inputTime = (value: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)).replace(' ', 'T');
 const hidden = (form: HTMLElement, name: string, value: string) => {
   const input = element('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input);
 };
@@ -35,7 +34,6 @@ const textField = (form: HTMLElement, name: string, labelText: string, multiline
   const label = element('label', labelText); const control = multiline ? element('textarea') : element('input');
   control.name = name; control.required = true; control.maxLength = 500; label.append(control); form.append(label); return control;
 };
-let responsibilityGroup=0;
 const responsibilityField = (host: HTMLElement, selected = '', name = 'responsibility') => {
   const group=element('fieldset');group.append(element('legend','原因归属'));
   const options=element('div');options.className='responsibility-options';
@@ -46,10 +44,8 @@ const responsibilityField = (host: HTMLElement, selected = '', name = 'responsib
   group.append(options);host.append(group);return group;
 };
 const restoreResponsibility=(host:HTMLElement,value:string)=>host.querySelectorAll<HTMLInputElement>('input[type=radio]').forEach(input=>input.checked=input.value===value);
-const reasonLabel=(workflow:Workflow,day:DelayDay)=>`${businessDateTime(day.dueAt)} · ${delayDayLabel(workflow.schedule.plannedPublishAt,day.dueAt)}`;
-async function getWorkflow(id: string, actual?: string, signal?: AbortSignal) {
-  const query = actual ? `?actual=${encodeURIComponent(actual)}` : '';
-  const response = await fetch(`/api/operations-content/${id}/workflow${query}`, { cache: 'no-store', signal });
+async function getWorkflow(id: string, signal?: AbortSignal) {
+  const response = await fetch(`/api/operations-content/${id}/workflow`, { cache: 'no-store', signal });
   const result = await response.json();
   if (!response.ok) throw new Error(result.message || '读取失败，请重试。');
   return result as Workflow;
@@ -109,7 +105,6 @@ function initialize() {
   if (!panel || !publication) return;
   let stopLoading=()=>{};let stopPublicationRead=()=>{};
   let panelToken = 0; let publicationId = ''; let publicationToken = 0;
-  let pendingTimer: ReturnType<typeof setTimeout>; let publicationDays: DelayDay[] = [];
   const isAdmin = document.querySelector<HTMLElement>('[data-user-role]')?.dataset.userRole === 'admin';
   const reload = () => {if(panel?.closest('[data-inspector-contained]'))document.dispatchEvent(new CustomEvent('business:schedule-execution-saved',{detail:{id:panel.dataset.scheduleId}}));else{document.documentElement.dataset.unsaved='false';location.reload();}};
   type ReasonDraft = {responsibility:string; reason:string; open:boolean};
@@ -137,7 +132,7 @@ function initialize() {
     const cleanup=read.finish;stopLoading=read.cancel;
     if(retained.size)panel!.dispatchEvent(new Event('input',{bubbles:true}));
     try {
-      const [workflow,timelineResponse] = await Promise.all([getWorkflow(id,undefined,read.signal),fetch(`/api/operations-content/${id}/promotion-timeline`,{cache:'no-store',signal:read.signal})]);
+      const [workflow,timelineResponse] = await Promise.all([getWorkflow(id,read.signal),fetch(`/api/operations-content/${id}/promotion-timeline`,{cache:'no-store',signal:read.signal})]);
       const timelineHtml=timelineResponse.ok?await timelineResponse.text():'';
       if (!read.isCurrent()) return;
       historyHost.replaceChildren();
@@ -231,79 +226,59 @@ function initialize() {
   };
   linkControl.addEventListener('input',validateLink,{signal});
   document.addEventListener('business:publication-opened',validateLink,{signal});
-  const host = publication.querySelector<HTMLElement>('[data-publication-delay-days]')!;
-  const status = publication.querySelector<HTMLElement>('[data-publication-delay-status]')!;
-  const collectInput = () => [...host.querySelectorAll<HTMLElement>('[data-delay-day]')].map(row => ({
-    planRevision: Number(row.dataset.planRevision), dayNumber: Number(row.dataset.dayNumber), expectedUpdatedAt: null,
-    responsibility: row.querySelector<HTMLInputElement>('input[type=radio]:checked')?.value??'', reason: row.querySelector<HTMLTextAreaElement>('textarea')!.value,
-  }));
+  const host = publication.querySelector<HTMLElement>('[data-publication-context]')!;
+  const publicationMessage = publication.querySelector<HTMLElement>('[data-publication-message]')!;
+  const retryPublication = publication.querySelector<HTMLButtonElement>('[data-publication-retry]')!;
   async function showPublication() {
     if (!publicationId) return;
     const token = ++publicationToken;
-    host.dataset.ready = 'false'; status.textContent = '';
+    publication!.dataset.publicationReady = 'false';
+    retryPublication.hidden = true;
     stopPublicationRead();
-    const read=beginBusinessRead(publication!.querySelector<HTMLElement>('[data-publication-delay]')!,{label:'正在核对逐日理由…',signal,isCurrent:()=>token===publicationToken});
+    const read=beginBusinessRead(host,{label:'正在读取发布资料…',signal,isCurrent:()=>token===publicationToken});
     stopPublicationRead=read.cancel;
-    const retained = new Map(collectInput().map(input => [`${input.planRevision}:${input.dayNumber}`,input]));
-    const control=publication!.elements.namedItem('actualPublishAt') as HTMLInputElement;
-    const actual=control.disabled?'':control.value;
     try {
-      const workflow = await getWorkflow(publicationId, actual,read.signal); if (!read.isCurrent()) return;
+      const workflow = await getWorkflow(publicationId,read.signal);
+      if (!read.isCurrent()) return;
       setPublicationNote(publication!,workflow.noteIdentity);
-      (publication!.elements.namedItem('expectedPlanRevision') as HTMLInputElement).value = String(workflow.schedule.planRevision);
-      (publication!.elements.namedItem('plannedPublishAt') as HTMLInputElement).value = inputTime(workflow.schedule.plannedPublishAt);
-      const statusOutput = publication!.querySelector<HTMLOutputElement>('[data-publication-status]')!;
-      if (actual) statusOutput.value = isDelayed(new Date(workflow.schedule.plannedPublishAt),new Date(`${actual}:00+08:00`),workflow.schedule.delayThresholdHours) ? '延期发布' : '按时发布';
-      publicationDays = workflow.days; host.replaceChildren();
-      const pending = publicationDays.filter(day => !day.saved && !day.archived);
-      status.textContent = pending.length ? `请逐日填写 ${pending.length} 条理由，保存时与实发事实一起提交。` : '逐日理由已齐全。';
-      for (const day of pending) {
-        const row = element('section'); row.className = 'publication-reason-day'; row.dataset.delayDay = '';
-        row.dataset.planRevision = String(day.planRevision); row.dataset.dayNumber = String(day.dayNumber);
-        row.append(element('strong', reasonLabel(workflow,day)));
-        const prior = retained.get(`${day.planRevision}:${day.dayNumber}`);
-        const fields=element('div');fields.className='business-reason-fields';row.append(fields);responsibilityField(fields, prior?.responsibility,`responsibility-${++responsibilityGroup}`);
-        const text = textField(fields, '', '延期说明'); text.value = prior?.reason || ''; text.setAttribute('placeholder', '例如：今日正在修改中');
-        host.append(row);
-      }
-      const saved = publicationDays.filter(day => day.saved);
-      if (saved.length) {
-        const details = element('details'); details.append(element('summary', `已填写／历史理由 ${saved.length} 条`));
-        for (const day of saved) { const row = element('section'); row.className='publication-reason-day'; row.append(element('strong', reasonLabel(workflow,day)),element('p', day.saved!.reason),element('small', day.saved!.source==='historical'?'':day.saved!.changedByName)); details.append(row); }
-        host.append(details);
-      }
-      const section = publication!.querySelector<HTMLElement>('[data-publication-delay]')!; section.hidden = publicationDays.length === 0;
-      host.dataset.ready = 'true';
-      const pendingMessage=publication!.querySelector<HTMLElement>('[data-publication-message]')!;
-      if(pendingMessage.textContent==='正在核对发布记录，请稍后保存。')pendingMessage.textContent='';
-      publication!.dispatchEvent(new CustomEvent('business:form-rebase',{detail:{fields:[...host.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('input,textarea')].filter(field=>!field.value||field instanceof HTMLInputElement&&field.type==='radio'&&!field.checked).map(field=>field.name)}}));
-    } catch (error) { if (read.isCurrent()) status.textContent = readableOperationError(error,'读取失败，请重新选择实发时间。'); } finally {read.finish();}
+      publication!.dataset.publicationReady = 'true';
+      if (publicationMessage.textContent === '正在读取发布资料，请稍后保存。') publicationMessage.textContent = '';
+    } catch (error) {
+      if (!read.isCurrent()) return;
+      publicationMessage.textContent = readableOperationError(error,'发布资料读取失败，请重试。');
+      retryPublication.hidden = false;
+    } finally {read.finish();}
   }
+  retryPublication.addEventListener('click',()=>{
+    publicationMessage.textContent = '';
+    void showPublication();
+  },{signal});
   document.addEventListener('business:inspector-selection',event=>{if(!(event as CustomEvent).detail.id){++panelToken;stopLoading();}},{signal});
   signal.addEventListener('abort',()=>{stopLoading();stopPublicationRead();},{once:true});
   document.addEventListener('business:schedule-selected', event => showPanel((event as CustomEvent).detail.id), { signal });
   document.addEventListener('business:review-plan-history-updated',event=>{const id=(event as CustomEvent).detail.id;if(panel?.dataset.scheduleId===id)void showPanel(id);},{signal});
-  document.addEventListener('business:schedule-panel-view',event=>{if((event as CustomEvent).detail.view!=='detail'){++panelToken;stopLoading();}if((event as CustomEvent).detail.view!=='publication'){++publicationToken;stopPublicationRead();clearTimeout(pendingTimer);}},{signal});
+  document.addEventListener('business:schedule-panel-view',event=>{if((event as CustomEvent).detail.view!=='detail'){++panelToken;stopLoading();}if((event as CustomEvent).detail.view!=='publication'){++publicationToken;stopPublicationRead();}},{signal});
   document.addEventListener('business:schedule-detail-resumed',()=>{if(panel?.dataset.scheduleId&&panel.dataset.ready!=='true')void showPanel(panel.dataset.scheduleId);},{signal});
   document.addEventListener('business:publication-opened', event => {
-    publicationId = (event as CustomEvent).detail.id;publication!.dataset.collaborationResource=`schedule:${publicationId}`; host.replaceChildren(); publicationDays = [];
-    publication!.querySelector<HTMLElement>('[data-publication-delay]')!.hidden = false; showPublication();
+    publicationId = (event as CustomEvent).detail.id;
+    void showPublication();
   }, { signal });
   publication.addEventListener('input', event => {
     if(['linkScope','linkEffectiveOn'].includes((event.target as HTMLInputElement).name))updatePublicationNote(publication!);
-    if(!(event.target instanceof Element)||!event.target.closest('[data-datetime-name="actualPublishAt"]'))return;
-    publicationToken++; stopPublicationRead(); host.dataset.ready = 'false'; clearTimeout(pendingTimer); pendingTimer = setTimeout(showPublication, 200);
   }, { signal });
-  publication.addEventListener('change',event=>{if((event.target as HTMLInputElement).name==='correctTime'){clearTimeout(pendingTimer);showPublication();}},{signal});
   document.addEventListener('business:publication-note-refresh',()=>{void showPublication();},{signal});
   publication.addEventListener('submit', event => {
     validateLink();
-    if (host.dataset.ready !== 'true') { event.preventDefault(); event.stopImmediatePropagation(); publication!.querySelector<HTMLElement>('[data-publication-message]')!.textContent = '正在核对发布记录，请稍后保存。'; return; }
+    if (publication!.dataset.publicationReady !== 'true') {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (retryPublication.hidden) publicationMessage.textContent = '正在读取发布资料，请稍后保存。';
+      else retryPublication.focus();
+      return;
+    }
     const moments=publication!.querySelector<HTMLElement>('[data-publication-moments]')!;
     const missing=[...moments.querySelectorAll<HTMLInputElement>('input')].find(control=>control.required&&!control.checked);
     if(missing){moments.querySelector<HTMLElement>('[data-publication-moments-error]')!.textContent='请确认朋友圈及对应需求均已发送。';missing.focus();event.preventDefault();event.stopImmediatePropagation();return;}
     if (!publication!.reportValidity()) { event.preventDefault(); event.stopImmediatePropagation(); return; }
-    (publication!.elements.namedItem('dailyReasons') as HTMLInputElement).value = JSON.stringify(collectInput());
   }, { capture: true, signal });
   const initialId = document.querySelector<HTMLElement>('#schedule-panel [data-inspector]')?.dataset.selectedId;
   if (initialId) showPanel(initialId);

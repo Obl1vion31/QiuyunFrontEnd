@@ -54,6 +54,8 @@ export async function guardedScheduleWrite(db:Database,request:Request,actor:Ope
  const values=await bodyOf(request);
  // 成对改期在专用事务内对两端共用上述门禁与历史，不能只检查 URL 中的一篇。
  if(parts[1]==='operations-content'&&parts[3]==='placement')return next();
+ // 需求协作有自己的写入权限和修订号，保存该记录不改变应发或月排期。
+ if(parts[1]==='operations-content'&&parts.length===3&&request.method==='PATCH'&&values.action==='dependency')return next();
  if(parts[1]==='meeting-attachments'){let meetingId=String(values.meetingId??'');if(parts[2]){const [attachment]=await db.select({meetingId:s.operationsMeetingAttachment.meetingId}).from(s.operationsMeetingAttachment).where(eq(s.operationsMeetingAttachment.id,parts[2]));meetingId=attachment?.meetingId??'';}if(meetingId)await assertMeetingMutable(db,meetingId);return next();}
  if(parts[1]==='meeting-reviews'){
   const ids=parts[2]?[parts[2]]:Array.isArray(values.ids)?values.ids:[];

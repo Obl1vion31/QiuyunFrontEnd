@@ -8,6 +8,7 @@ import {rolesForCategory} from './content-roles';
 import {reserveMonthlyProposal,withMonthlyProposal} from './monthly-plans';
 import {operationSetupChanged} from './operation-setup';
 import type {OperationType} from './operation-types';
+import {dependencyInputFromForm} from './validation';
 import {readPostSchemas} from './taxonomy-store';
 import {createHash} from 'node:crypto';
 import {withoutLegacyDelay} from './schedule-delay-cleanup';
@@ -66,6 +67,9 @@ async function describe(db:Database,request:Request):Promise<Write>{
   const [current]=await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,parts[2]));
   if(!current)throw new Error('没有找到排期。');
   if(values.action==='reviewPlan')return {module:'schedule',target:`schedule:${current.id}`,operations:['schedule.edit'],values};
+  if(!parts[3]&&method==='PATCH'&&values.action==='dependency'&&form){
+    return {module:'schedule',target:`schedule:${current.id}`,operations:['schedule.edit'],values:{...values,...dependencyInputFromForm(form)}};
+  }
   const operations:BusinessOperation[]=[];
   if(form&&method==='PATCH'){
     const normalized=parts[3]==='publication'?publicationSchema.safeParse(publicationInputFromForm(form)):(await readPostSchemas(db)).editScheduleSchema.safeParse(editScheduleInputFromForm(form));
