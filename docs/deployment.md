@@ -51,6 +51,8 @@ vercel deploy --prod --skip-domain
 
 本机使用 `--prebuilt` 发布时，构建必须带 `VERCEL=1 VERCEL_ENV=production`。优先构建并验收实际发布目标，同一输入的产物不重复构建；Node与Vercel只有在adapter差异或现有夹具确需分别验证时才各构建一次。应用输入变化后仅重建最终受影响目标，说明文档／验收记录变化不触发重建。
 
+预构建沿用 `vercel deploy --prebuilt --prod --skip-domain` 的默认文件上传，供现有归档工具逐项核对原始产物；不要添加 `--archive`，它会将文件树改成当前工具不支持的压缩分片。
+
 `astro.config.mjs`显式信任正式HTTPS域名，不依赖本机`.env`中的认证URL；不得关闭`security.checkOrigin`或放开全部域名。发布前核对manifest包含正式域名。认证、来源校验、域名或adapter变化时，补测相关业务API的匿名同源`multipart/form-data`／URL编码表单401及外站403，不能只检查JSON；普通模块发布不重复遍历无关接口。
 
 新的隔离构建目录须执行`pnpm install --frozen-lockfile`，不能软链仓库外的`node_modules`，避免Vercel追踪漏文件；同一目录的依赖已匹配锁文件时无需反复安装。新增运行时依赖、改变引用路径、adapter或打包追踪时，核对实际包中受影响的外置依赖。
