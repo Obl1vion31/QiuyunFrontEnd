@@ -44,7 +44,7 @@ for(const[status,stage]of endings){
    assert.equal(requiredPromotionStage(campaign,context,'2026-11-12'),null);
    assert.equal(promotionReviewQueue(promotionReviewDays([row],context,now)).main.length,0);
    assert.equal(promotionStateOn(campaign,context,'2026-11-12')!.endedOn,'2026-11-10');
-   const report=weeklyReportMetrics(context as Parameters<typeof weeklyReportMetrics>[0],[prior],'2026-11-10','2026-11-12',now);
+   const report=weeklyReportMetrics(context as Parameters<typeof weeklyReportMetrics>[0],[prior],{id:'test',name:'边界周会',periodStart:'2026-11-10',periodEnd:'2026-11-12',meetingAt:now,createdAt:now},[],now);
    assert.deepEqual(report.current.missing,[]);assert.equal(report.current.spend,80);
   }
  });

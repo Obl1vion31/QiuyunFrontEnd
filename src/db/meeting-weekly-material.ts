@@ -193,7 +193,7 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
         readPromotionContext(db), db.select().from(daily).orderBy(asc(daily.metricDate), asc(daily.id)),
         db.select({ scheduleId: schedules.id, contentId: versions.contentId, contentName: versions.contentName, versionNumber: versions.versionNumber, subjectId: versions.subjectId, subjectName: subjects.name, categoryId: versions.categoryId, categoryName: effectiveCategoryName(versions.subjectId,versions.categoryId,categories.name), contentRole:contents.contentRole,operationType:contents.operationType,isPromoted: schedules.isPromoted, actualPublishAt: schedules.actualPublishAt }).from(schedules).innerJoin(versions, eq(schedules.contentVersionId, versions.id)).innerJoin(contents,eq(versions.contentId,contents.id)).innerJoin(subjects, eq(versions.subjectId, subjects.id)).leftJoin(categories, eq(versions.categoryId, categories.id)),
         db.select().from(performance), db.select().from(reviews), readCheckpointEvents(db),
-        db.select({id:meetings.id,meetingType:meetings.meetingType,status:meetings.status,periodEnd:meetings.periodEnd,meetingAt:meetings.meetingAt,currentVersionNumber:meetings.currentVersionNumber,name:meetings.name}).from(meetings).orderBy(desc(meetings.periodEnd)),
+        db.select({id:meetings.id,meetingType:meetings.meetingType,status:meetings.status,periodStart:meetings.periodStart,periodEnd:meetings.periodEnd,meetingAt:meetings.meetingAt,createdAt:meetings.createdAt,currentVersionNumber:meetings.currentVersionNumber,name:meetings.name}).from(meetings).orderBy(desc(meetings.periodEnd)),
         db.select({id:meetingVersions.id,meetingId:meetingVersions.meetingId,versionNumber:meetingVersions.versionNumber,createdAt:meetingVersions.createdAt,finalizedAt:meetingVersions.finalizedAt,lifecycleStatus:meetingVersions.lifecycleStatus,invalidatedAt:meetingVersions.invalidatedAt,snapshot:weeklyHistorySnapshot})
           .from(meetingVersions).where(and(ne(meetingVersions.meetingId,meeting.id),ne(meetingVersions.lifecycleStatus,'draft'),isNull(meetingVersions.invalidatedAt))),
         db.select().from(stages),
@@ -377,7 +377,8 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
     const months=[...new Set([start.slice(0,7),end.slice(0,7)])];
     const monthlyPlans=meeting.meetingType==='weekly'?(await Promise.all(months.map(month=>readMonthlyPlan(db,month,now)))).filter((p):p is MonthlyPlanView=>!!p?.firstFinalizedAt):undefined;
     const scheduleComparison=meeting.meetingType==='weekly'?await readScheduleComparison(db,start,end,now):undefined;
-    const base = { ...(scheduleComparison?{scheduleComparison}:{}),schemaVersion: 4 as const, periodStart: start, periodEnd: end, summary, reportMetrics:weeklyReportMetrics(context,facts,start,end,now), promotions, nonPromotions, nonPromotionContext: nonPool, pending,excludedNonPromotions,...(monthlyPlans?.length?{monthlyPlans}:{}) };
+    const reportMetrics=weeklyReportMetrics(context,facts,meeting,allMeetings.map(prior=>({meeting:prior,versions:allVersions.filter(v=>v.meetingId===prior.id)})),now);
+    const base = { ...(scheduleComparison?{scheduleComparison}:{}),schemaVersion: 4 as const, periodStart: start, periodEnd: end, summary, reportMetrics, promotions, nonPromotions, nonPromotionContext: nonPool, pending,excludedNonPromotions,...(monthlyPlans?.length?{monthlyPlans}:{}) };
     return { ...base, fingerprint: sourceHash({...base,...(scheduleComparison?{scheduleComparison:{...scheduleComparison,asOf:undefined}}:{})}) };
 }
 export function selectWeeklyMaterial(material: WeeklyMaterial, promotionKeys: string[], nonSelections: Array<{

@@ -8,6 +8,8 @@
 
 ## 本轮如何选择检查
 
+`tests/weekly-meeting-trend.browser.ts` 使用实际Vercel包和隔离PGlite验证按会议取数、跨月末点与差值、有效版本选择、草稿刷新／保存／定稿、历史冻结、新旧PDF、三档桌面气泡及390明显溢出；`WEEKLY_TREND_DIR`指定临时材料。规则由`meeting-report-metrics.test.ts`覆盖。
+
 `tests/juguang-override-help.browser.ts` 在实际 Vercel 包和隔离 PGlite 验证单项／多项覆盖、无覆盖、共享原因气泡、键盘、继续编辑、必填、取消与保存回显；桌面1920／1440／1024，390只核对入口可达和明显溢出。`OVERRIDE_HELP_DIR`指定临时产物，沿用聚光协议夹具。
 
 `tests/juguang-empty-report.browser.ts` 用实际 Vercel 包和 PGlite 隔离夹具核对空报表只补空白投放零值、手动值保留、慢读后原生校验、单条／历史零值保存、官方零来源、断网／授权失效不自动补零、员工批量事务回滚与重试。`EMPTY_REPORT_DIR` 指定证据目录，复用聚光协议夹具；显式测试标记只允许本机 PGlite，正式数据库不使用该入口。

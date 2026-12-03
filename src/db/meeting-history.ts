@@ -18,11 +18,13 @@ const nonPromotionFields=['key','scheduleId','checkpointType','checkpoint','sour
 
 export const meetingNonPromotionSelections=arrayFields(sql`${versions.snapshot}#>'{generated,nonPromotions}'`,['scheduleId','checkpointType','checkpoint']);
 export const weeklyHistorySnapshot=sql<Record<string,any>>`jsonb_build_object(
+  'finalizationStage', ${versions.snapshot}->'finalizationStage',
   'meeting', ${objectFields(sql`${versions.snapshot}->'meeting'`,['periodEnd'])},
   'draft', jsonb_build_object('promotionInputs', (
     select coalesce(jsonb_object_agg(key,${objectFields(sql`value`,['confirmed','rateNeedsReview','clickRate','rateRange'])}),'{}'::jsonb)
     from jsonb_each(coalesce(nullif(${versions.snapshot}#>'{draft,promotionInputs}','null'::jsonb),'{}'::jsonb)) as inputs(key,value))),
   'generated', jsonb_build_object(
+    'reportMetrics', ${objectFields(sql`${versions.snapshot}#>'{generated,reportMetrics}'`,['scope','current'])},
     'promotions', ${arrayFields(sql`${versions.snapshot}#>'{generated,promotions}'`,promotionFields)},
     'nonPromotions', ${arrayFields(sql`${versions.snapshot}#>'{generated,nonPromotions}'`,nonPromotionFields)},
     'promotionSnapshots', (

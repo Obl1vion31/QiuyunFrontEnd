@@ -6,6 +6,7 @@
 .report-muted,.report-period,.report-data-gap{font:400 12px/20px var(--console-font);color:var(--console-muted)}
 .report-period{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;margin:0 0 14px}
 .report-period>span{color:var(--console-muted)}
+.report-weekly-trend-empty{display:flex;align-items:center;min-height:96px;margin:14px 0 0}
 .report-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .report-kpi{min-width:0;padding:18px 16px 12px;border:1px solid #e3e9ec;border-radius:14px;background:linear-gradient(145deg,#fff,#f8fbfc);box-shadow:0 4px 18px -13px #31546945}
 .report-kpi-spend{background:linear-gradient(145deg,#f9fcff,#edf3fb)}
