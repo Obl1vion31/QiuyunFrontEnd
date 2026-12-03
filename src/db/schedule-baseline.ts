@@ -2,7 +2,7 @@ import {effectiveCategoryName} from './content-config';
 import {and,eq,inArray,or,sql,gte,lt} from 'drizzle-orm';
 import type {Database} from './client';
 import * as s from './schema';
-import {adjacentMonth} from './monthly-plan-types';
+import {adjacentMonth,monthWeeks} from './monthly-plan-types';
 import {shanghaiDateKey} from './promotion-rules.mjs';
 
 export interface BaselineItem {
@@ -21,6 +21,7 @@ export interface ExecutionComparisonRow {
 export interface ScheduleComparison {
  from:string;through:string;asOf:string;months:string[];baselineMonths:string[];
  original:number|null;current:number;added:number|null;removed:number|null;published:number;missing:number;rows:ExecutionComparisonRow[];
+  monthComparisons?:Array<Omit<ScheduleComparison,'asOf'|'months'|'baselineMonths'|'monthComparisons'>&{month:string}>;
 }
 const stamp=(value:Date|string|null)=>value?new Date(value).toISOString():null;
 const inDates=(value:string|null|undefined,from:string,through:string)=>!!value&&shanghaiDateKey(new Date(value))>=from&&shanghaiDateKey(new Date(value))<=through;
@@ -29,8 +30,7 @@ export function monthsInRange(from:string,through:string){
  const months:string[]=[];for(let month=from.slice(0,7);month<=through.slice(0,7);month=adjacentMonth(month,1))months.push(month);return months;
 }
 /** 回放截止后的结构变化；实发补登记仍按真实发生时间归属。 */
-export function buildScheduleComparison(baselines:ScheduleBaseline[],records:ExecutionRecord[],from:string,through:string,now=new Date(),scope:'period'|'current'='period'):ScheduleComparison {
- const asOf=new Date(scope==='current'?now.getTime():Math.min(now.getTime(),new Date(through+'T23:59:59.999+08:00').getTime())).toISOString();
+function compareScheduleRange(baselines:ScheduleBaseline[],records:ExecutionRecord[],from:string,through:string,asOf:string):ScheduleComparison {
  const months=monthsInRange(from,through),baselineMonths=baselines.map(b=>b.month),complete=months.every(m=>baselineMonths.includes(m));
  const original=new Map<string,{item:BaselineItem;sealedAt:string}>();
  for(const baseline of baselines)for(const item of baseline.items){
@@ -75,6 +75,19 @@ export function buildScheduleComparison(baselines:ScheduleBaseline[],records:Exe
  }
  rows.sort((a,b)=>Number(b.missing)-Number(a.missing)||(a.originalAt??a.plannedAt??'').localeCompare(b.originalAt??b.plannedAt??'')||a.id.localeCompare(b.id));
  return {from,through,asOf,months,baselineMonths,original:complete?originalCount:null,current,added:complete?added:null,removed:complete?removed:null,published,missing,rows};
+}
+
+export function buildScheduleComparison(baselines:ScheduleBaseline[],records:ExecutionRecord[],from:string,through:string,now=new Date(),scope:'period'|'current'='period'):ScheduleComparison {
+ const asOf=new Date(scope==='current'?now.getTime():Math.min(now.getTime(),new Date(through+'T23:59:59.999+08:00').getTime())).toISOString();
+ const comparison=compareScheduleRange(baselines,records,from,through,asOf);
+ if(comparison.months.length<2||comparison.original!==null||!comparison.baselineMonths.length)return comparison;
+ // 部分月份缺原计划时逐月核对，整段总数继续按排期ID去重；各月使用同一会议截止时刻。
+ const monthComparisons=comparison.months.map(month=>{
+  const start=[from,month+'-01'].sort().at(-1)!,end=[through,monthWeeks(month).at(-1)!.through].sort()[0];
+  const part=compareScheduleRange(baselines.filter(b=>b.month===month),records,start,end,asOf);
+  return {month,from:start,through:end,original:part.original,current:part.current,added:part.added,removed:part.removed,published:part.published,missing:part.missing,rows:part.rows};
+ });
+ return {...comparison,monthComparisons};
 }
 
 /** 只读投影旧封存事实；缺少字段不以当前值补造。 */

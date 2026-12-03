@@ -7,6 +7,11 @@
 .plan-comparison-formula,.plan-comparison-meta{color:var(--console-muted);font-size:13px}
 .plan-comparison-warning{color:#916128}
 .plan-comparison-details{margin-top:8px}
+.plan-comparison-periods{display:grid;gap:12px;margin-top:14px}
+.plan-comparison-period{display:grid;grid-template-columns:220px minmax(0,1fr);gap:6px 20px;align-items:baseline;min-width:0}
+.plan-comparison-period h3,.plan-comparison-period-details h3{margin:0;font:600 14px/22px var(--console-font);font-variant-numeric:tabular-nums}
+.plan-comparison-period-details{margin-top:16px;min-width:0}
+.plan-comparison-period-details .plan-comparison-table{margin-top:8px}
 .plan-comparison-details>summary{width:fit-content;cursor:pointer;color:var(--console-blue);font:400 13px/22px var(--console-font)}
 .plan-comparison-table{max-width:100%;overflow-x:auto;margin-top:12px}
 .plan-comparison-table table{width:100%;min-width:880px;table-layout:fixed;border-collapse:collapse;font:400 14px/22px var(--console-font)}
@@ -26,3 +31,5 @@
 .plan-comparison-table table td:first-child{white-space:normal;overflow-wrap:anywhere}.plan-comparison-table table td:first-child a{display:inline;white-space:normal;overflow-wrap:anywhere}
 
 @media print{.weekly-frozen .plan-comparison-details,.weekly-frozen .plan-comparison-table,.weekly-frozen .plan-comparison-table table{break-inside:auto!important;page-break-inside:auto!important}.weekly-frozen .plan-comparison-overview{break-after:avoid;page-break-after:avoid}.plan-comparison-table thead{break-after:avoid}}
+@media(max-width:640px){.plan-comparison-period{grid-template-columns:minmax(0,1fr)}}
+@media print{.plan-comparison-period{break-inside:avoid}.plan-comparison-period-details h3{break-after:avoid}}

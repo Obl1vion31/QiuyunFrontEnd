@@ -329,6 +329,8 @@ React 18流式编码使用pnpm的react-dom@18.3.1补丁回移官方PR26228，版
 
 月排期V0专项：node --import tsx tests/schedule-v0.browser.ts，沿用本机TEST_POSTGRES_URL与PLAYWRIGHT_MODULE；SCHEDULE_V0_ENTRY指定实际运行包，SCHEDULE_V0_DIR指定产物。隔离25篇V0、4篇新增、1篇取消验证28篇，双角色、同Week／跨Week理由、待核对续改、管理员一步封存、旧清单冲突、V0后普通超时改期直接生效及敏感权限；周会截止后变更回放、实发补登记、月度与月会共用净构成。桌面1920／1440／1024分别查看默认折叠及展开，PDF逐页审查；手机仅明显问题。schedule-baseline.test.ts补充净数、同名ID、未知、旧基准和时间边界，不能用当前排期替代原始V0。
 
+跨月部分缺原计划时，`schedule-baseline.test.ts`核对已知月份的原计划、增减、逐帖依据，缺计划月份未知，以及全段去重和同一截止时刻；覆盖真实零、跨年与中间缺月。`schedule-partial-month.browser.ts`使用实际目标包与PGlite隔离库，验证跨月会议的分月展示、展开、定稿冻结、旧快照及单月共享接入；`PARTIAL_MONTH_DIR`指定本轮临时材料目录，`PARTIAL_MONTH_ENTRY`指定实际包入口。PDF只核查受影响的跨月周会。
+
 ### 排期历史与旧定稿归属
 
 `tests/schedule-history.test.ts`核对语义分组、同Week微调、跨月及未知依据；`monthly-plan-summary.test.ts`核对旧重复名额的两帖独立展示。`tests/schedule-history.browser.ts`通过本机隔离PostgreSQL复现22篇、明确遗留名额被早期未关联帖子抢用的入口，覆盖真实保存、混合修改、封存唯一性、旧冻结投影不变、查帖一致、键盘与未保存保护；实际运行最终包，在1920／1440／1024分别检查双角色详情、共享业务历史、V0明细和查帖，390仅检查明显问题。历史PDF保留，新生成的冻结月会PDF仍读冻结事实。
