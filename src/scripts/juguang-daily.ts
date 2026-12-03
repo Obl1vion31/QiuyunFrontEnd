@@ -24,17 +24,31 @@ function initialize() {
     const persistedSource=JSON.parse(form.dataset.juguangSource??'null') as JuguangMetricSource|null;
     let source=persistedSource;
     const touched=new Set<string>(source?.overriddenFields??[]);
+    // 残留补录会克隆表单模板；每个说明气泡需要独立的描述目标。
+    for(const help of form.querySelectorAll<HTMLElement>('[data-juguang-override-help]')){
+      const panel=help.querySelector<HTMLElement>('[data-popover-panel]')!;
+      panel.id='juguang-override-'+crypto.randomUUID();
+      help.querySelector('[data-popover-trigger]')!.setAttribute('aria-describedby',panel.id);
+    }
     let busy=false,readError='',waiting=false;
     const render=()=>{
+      const readonly=form.dataset.editing==='false';
       const overridden=juguangMetricFields.filter(name=>source && field(name).value!=='' && Number(field(name).value)!==source.original[name]);
       for(const name of juguangMetricFields) {
         const label=form.querySelector<HTMLElement>(`[data-juguang-field="${name}"]`)!;
         label.dataset.juguangOrigin=source?(overridden.includes(name)?'override':'api'):'manual';
         label.querySelector<HTMLElement>('[data-juguang-badge]')!.textContent=source?(overridden.includes(name)?'人工覆盖':'聚光'):'手填';
+        const help=label.querySelector<HTMLElement>('[data-juguang-override-help]');
+        if(help){
+          const panel=help.querySelector<HTMLElement>('[data-popover-panel]')!;
+          help.hidden=!readonly||!overridden.includes(name);
+          if(help.hidden&&panel.matches(':popover-open'))panel.hidePopover();
+          panel.textContent='人工覆盖原因：'+(field('juguangOverrideReason').value.trim()||'未填写原因');
+        }
         const restore=label.querySelector<HTMLButtonElement>('[data-restore-juguang]');
         if(restore){restore.hidden=!overridden.includes(name);restore.disabled=field(name).disabled;restore.setAttribute('aria-label',`恢复${field(name).getAttribute('aria-label')??name}的聚光值`);}
       }
-      const reason=host.querySelector<HTMLElement>('[data-juguang-reason]')!;reason.hidden=!overridden.length;field('juguangOverrideReason').required=!!overridden.length;
+      const reason=host.querySelector<HTMLElement>('[data-juguang-reason]')!;reason.hidden=!overridden.length||readonly;field('juguangOverrideReason').required=!!overridden.length;
       const impressions=field('impressionCount').value,clicks=field('clickCount').value,rate=promotionClickRate(impressions===''?null:Number(impressions),clicks===''?null:Number(clicks));
       host.querySelector<HTMLOutputElement>('[data-juguang-ctr]')!.value=rate==null?'—':rate.toFixed(2)+'%';
       retry.disabled=busy || form.dataset.juguangSaving==='true';

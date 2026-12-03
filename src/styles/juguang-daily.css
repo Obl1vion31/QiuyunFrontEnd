@@ -2,6 +2,9 @@
 [data-juguang-pilot] [hidden]{display:none!important}
 [data-juguang-pilot] [data-juguang-field]{position:relative;min-width:0}
 [data-juguang-badge],.juguang-traffic-label>span{font:400 12px/18px var(--console-font);color:var(--console-muted);white-space:nowrap}
+.juguang-badge-line{display:inline-flex;align-items:center;gap:2px}
+.juguang-override-help{display:inline-flex}
+.juguang-override-help .business-reference-trigger{width:18px}
 [data-juguang-origin=api] [data-juguang-badge]{color:#245a8b}
 [data-juguang-origin=override] [data-juguang-badge]{color:#80580b}
 [data-juguang-pilot] [data-juguang-origin=api] input:not(:disabled){background:#f2f8fe;border-color:#a9c5df}
@@ -105,8 +108,9 @@
 #daily-table .review-pilot-grid .review-decision select:disabled{background:#f6f8fa;border-style:solid;border-color:#dfe5ed;color:#465563}
 .review-pilot-grid [data-restore-juguang]{position:absolute;right:8px;top:42px;z-index:2}
 .review-pilot-grid[data-editing=false] [data-restore-juguang]{visibility:hidden}
-.review-pilot-grid [data-juguang-origin=override]>.juguang-source-badge,.review-pilot-grid [data-juguang-origin=override]>.juguang-traffic-label{clip-path:none;overflow:visible;width:auto;height:18px;right:8px;top:-17px;font-size:0}
-.review-pilot-grid [data-juguang-origin=override]>.juguang-source-badge,.review-pilot-grid [data-juguang-origin=override] .juguang-traffic-label>[data-juguang-badge]{font:400 12px/18px var(--console-font)}
+.review-pilot-grid [data-juguang-origin=override]>.juguang-source-badge,.review-pilot-grid [data-juguang-origin=override]>.juguang-traffic-label{clip-path:none;overflow:visible;width:auto;height:18px;right:50%;translate:50% 0;top:-17px;font-size:0}
+.review-pilot-grid [data-juguang-origin=override]>.juguang-traffic-label{gap:0}
+.review-pilot-grid [data-juguang-origin=override]>.juguang-source-badge,.review-pilot-grid [data-juguang-origin=override] .juguang-traffic-label>.juguang-badge-line{font:400 12px/18px var(--console-font)}
 .review-pilot-grid .juguang-inline>.juguang-override-reason{position:sticky;left:72px;grid-column:2/12;grid-row:2;z-index:2;margin:0 12px 12px;padding-top:0}
 @media(max-width:600px){.history-edit-dialog .juguang-traffic{grid-template-columns:1fr}.juguang-traffic input{font-size:16px}}
 
