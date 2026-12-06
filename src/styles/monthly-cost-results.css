@@ -15,7 +15,7 @@
 .mc-no-trend{justify-self:center;color:var(--console-muted);font:400 12px/20px var(--console-font);white-space:nowrap}
 .mc-trend .report-trend{margin:0;color:#617fa9}
 .mc-trend .report-trend-line{stroke-width:2.3}
-.mc-trend .report-trend figcaption>span:nth-child(2),.mc-trend .report-period-highlight{display:none}
+.mc-trend .report-trend figcaption>span:nth-child(2){display:none}
 .mc-trend .report-trend circle{display:none}
 @container monthly-costs (min-width:900px){.mc-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.mc-metrics>div{border-top:1px solid var(--console-line);border-left:0}.mc-metrics>div:nth-child(-n+3){border-top:0}.mc-metrics>div:nth-child(3n+2),.mc-metrics>div:nth-child(3n){border-left:1px solid var(--console-line)}}
 @container monthly-costs (max-width:480px){.mc-metrics{grid-template-columns:1fr}.mc-metrics>div:nth-child(n){border-left:0;border-top:1px solid var(--console-line)}.mc-metrics>div:first-child{border-top:0}.mc-metrics>div{padding:16px}}

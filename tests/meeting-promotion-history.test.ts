@@ -95,5 +95,6 @@ test('逐帖走势给未知成本留位置，公共图表的默认缺值规则�
  const ownHistory=renderToStaticMarkup(createElement(SparkTrend,{points,label:'本帖历史',interactive:true,showMissingPoints:true,axis:'version'}));
  assert.equal((normal.match(/class="report-trend-point"/g)??[]).length,1);assert(!normal.includes('data-missing="true"'));
  assert.equal((ownHistory.match(/class="report-trend-point"/g)??[]).length,2);assert(ownHistory.includes('data-missing="true"'));assert(ownHistory.includes('report-trend-missing'));
+ assert(!normal.includes('report-period-highlight'));assert(!ownHistory.includes('report-period-highlight'));
  assert(!ownHistory.includes('NaN'));assert(!ownHistory.includes('L288,'),'不跨未知值连线');
 });
