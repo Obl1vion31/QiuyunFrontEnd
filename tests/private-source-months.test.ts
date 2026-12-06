@@ -66,3 +66,8 @@ test('V3读取草稿不泄漏储存的总计投影，保留已选月份和备注
  assert.equal('rows' in draft,false);assert.equal('total' in draft,false);
  assert.deepEqual(draft.followups,source.followups);
 });
+
+test('未核对来源中的真实0仍保留，正数不猜到所选来源月',()=>{
+ const refs=privateSourceReferences('2026-10',{...old,promotion:[{...old.promotion[0],converted:0}]});
+ assert.equal(refs[0].status,'unassigned');assert.equal(refs[0].consulted,null);assert.equal(refs[0].converted,0);
+});

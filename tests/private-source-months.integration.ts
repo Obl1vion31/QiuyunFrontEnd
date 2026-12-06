@@ -69,6 +69,7 @@ try{
  await api('/api/monthly-private-data',{month:'2026-11',expectedRevision:revision,data:extra},422);
  const renewal=structuredClone(data);renewal.nonPromotion[0].added=0;
  await api('/api/monthly-private-data',{month:'2026-11',expectedRevision:revision,data:renewal},422);
+ const aggregate=structuredClone(data);aggregate.promotion[0].demand='total';await api('/api/monthly-private-data',{month:'2026-11',expectedRevision:revision,data:aggregate},422);
  pass('拒绝重复来源、当前或未来来源月、往月私域字段及续费私域人数');
  const requests=await Promise.all([1,2].map(async index=>{
   const response=await fetch(baseURL+'/api/monthly-private-data',{method:'PATCH',headers:{Origin:baseURL,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({month:'2026-11',expectedRevision:revision,data:{...data,note:'并发核对 '+index}})});return response.status;
@@ -88,5 +89,9 @@ try{
  const [frozenAfter]=await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,frozen.version.id));
  assert.deepEqual(frozenAfter.snapshot,snapshot);
  pass('真实0保留，零人数成本未知，已归档月会快照不改写');
+ const renewalOnly=emptyMonthlySourceData();renewalOnly.nonPromotion=[{id:crypto.randomUUID(),subjectId:'tmua',source:'老客续费',kind:'renewal',added:null,consulted:2,converted:1}];
+ await api('/api/monthly-private-data',{month:'2026-05',expectedRevision:-1,data:renewalOnly});const only=await api('/api/monthly-operations?month=2026-05');assert.equal(only.privateData.status,'complete');assert.deepEqual(only.privateData.data.total,{added:null,consulted:null,converted:null});
+ const crossYear=emptyMonthlySourceData();crossYear.followups=[{id:crypto.randomUUID(),sourceMonth:'2026-12',subjectId:'tmua',demand:'course',consulted:1,converted:0}];await api('/api/monthly-private-data',{month:'2027-01',expectedRevision:-1,data:crossYear});assert.equal((await api('/api/monthly-operations?month=2027-01')).privateData.sourceData.followups[0].sourceMonth,'2026-12');
+ pass('只录续费不要求私域增加、无推广不补0、跨年来源分别保存');
  console.log(JSON.stringify({checks:checks.length,passed:true}));
 }finally{await fixture.stop();}

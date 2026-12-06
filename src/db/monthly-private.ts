@@ -41,6 +41,7 @@ export async function savePrivate(db:Database,input:z.infer<typeof privateInput>
   const taxonomy=await readTaxonomy(tx),keys=new Set<string>();
   const validateIdentity=(row:{subjectId:string;demand:string})=>{
    if(!taxonomy.subjects.some(subject=>subject.id===row.subjectId))throw new WorkflowError('学科已变化，请重新选择。',422);
+   if(source&&row.demand==='total')throw new WorkflowError('请按推广大类填写明细，总计会自动计算。',422);
    if(row.demand!=='total'&&!taxonomy.configurations.find(c=>c.subjectId===row.subjectId)?.config.purposes.some(p=>p.id===row.demand))throw new WorkflowError('推广大类已变化，请保留输入并重新核对。',422);
   };
   const promotionRows=source?incoming.promotion:incoming.rows;

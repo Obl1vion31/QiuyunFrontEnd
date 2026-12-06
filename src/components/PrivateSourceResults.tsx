@@ -25,7 +25,7 @@ function CostCells({spend,counts,costs,previous,compareCosts=true}:{spend:number
 }
 export function SourceFollowupOriginal({month,field,reference}:{month:string;field:'consulted'|'converted';reference?:PrivateSourceReference}){
  const label=Number(month.slice(5))+'月';
- return <small className="ps-reference-value">{reference?.status==='recorded'?label+'原有 '+(reference[field]===null?'未填写':count(reference[field])+' 人'):label+(reference?.status==='unassigned'?'原数待核对':'未登记')}</small>;
+ return <small className="ps-reference-value">{reference&&(reference.status==='recorded'||reference[field]===0)?label+'原有 '+(reference[field]===null?'未填写':count(reference[field])+' 人'):label+(reference?.status==='unassigned'?'原数待核对':'未登记')}</small>;
 }
 export function PrivateSourceResults({value,previous,summaryOnly=false,collapsible=false}:{value:PrivateView;previous?:PrivateView;summaryOnly?:boolean;collapsible?:boolean}){
  if(!value.sourceData)return null;

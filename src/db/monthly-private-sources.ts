@@ -70,7 +70,7 @@ export function attributionProblem(previous:MonthlySourcePrivateData,next:Monthl
    for(const field of followupFields){
     if(old[field]===null)continue;
     const values=[current?.[field]??null,...afterFollowups.map(row=>row[field])];
-    if(values.some(value=>value===null)||values.reduce<number>((sum,value)=>sum+(value??0),0)!==old[field])return '分配后的意向、成交合计须与原有人数一致；确认归属后可继续更正人数。';
+    if(values.some(value=>value===null)||values.reduce<number>((sum,value)=>sum+(value??0),0)!==old[field])return '分配后的意向、成交合计须与原有人数一致；请先保存归属，再更正人数。';
    }
   }
  }
@@ -83,8 +83,9 @@ export type PrivateSourceReference={
 export function privateSourceReferences(sourceMonth:string,data?:StoredPrivateData|null):PrivateSourceReference[]{
  if(!data||!isSourcePrivateData(data))return [];
  return data.promotion.map(row=>{
-  const known=data.schemaVersion===3&&!data.unassigned.some(value=>sourceKey(value)===sourceKey(row));
-  return {sourceMonth,subjectId:row.subjectId,demand:row.demand,consulted:known?row.consulted:null,converted:known?row.converted:null,status:known?'recorded' as const:'unassigned' as const};
+  const pending=data.schemaVersion===3?data.unassigned.find(value=>sourceKey(value)===sourceKey(row)):row;
+  const known=!pending||followupFields.every(field=>(pending[field]??0)===0);
+  return {sourceMonth,subjectId:row.subjectId,demand:row.demand,consulted:known?row.consulted:pending?.consulted===0?0:null,converted:known?row.converted:pending?.converted===0?0:null,status:known?'recorded' as const:'unassigned' as const};
  });
 }
 export function privateCostChange(value:number|null,previous:number|null){

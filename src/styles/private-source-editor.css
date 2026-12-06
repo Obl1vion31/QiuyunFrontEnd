@@ -2,7 +2,8 @@
 .ps-source-form .monthly-caption{margin:0 0 24px}
 .ps-edit-fields{min-width:0;margin:0;padding:0;border:0}
 .ps-source-form .ps-editor-group{margin:0 0 28px}
-.ps-source-form .ps-editor-group>header{min-height:40px;margin-bottom:12px}
+.ps-source-form .ps-editor-group>header{min-height:40px;margin-bottom:12px;justify-content:flex-start}
+.ps-source-form .ps-editor-group>header>.ps-kind-menu{margin-left:auto}
 .ps-source-form h4{margin:0;font:600 14px/22px var(--console-font)}
 .ps-subheading{margin-bottom:8px!important}
 .ps-entry-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
@@ -13,16 +14,14 @@
 .ps-entry-table thead th{padding-top:8px;padding-bottom:8px;color:var(--console-muted);background:transparent;font:500 14px/22px var(--console-font);white-space:nowrap}
 .ps-entry-table tbody th{font:500 14px/22px var(--console-font)}
 .ps-entry-table strong{font-weight:500}
-.ps-current-entry th:first-child{width:82px}
-.ps-current-entry th:nth-child(2){width:145px}
-.ps-entry-table th:last-child{width:32px}
-.ps-organic-entry th:first-child{width:86px}
-.ps-organic-entry th:nth-child(2){width:176px}
-.ps-followup-entry th:first-child{width:124px}
-.ps-followup-entry th:nth-child(2){width:80px}
-.ps-followup-entry th:nth-child(3){width:80px}
-.ps-followup-entry th:nth-child(4){width:128px}
-.ps-followup-entry th:nth-child(5){width:112px}
+.ps-entry-table th:last-child{width:6%}
+:is(.ps-current-entry,.ps-organic-entry) th:first-child{width:14%}
+:is(.ps-current-entry,.ps-organic-entry) th:nth-child(2){width:32%}
+:is(.ps-current-entry,.ps-organic-entry) th:is(:nth-child(3),:nth-child(4),:nth-child(5)){width:16%}
+.ps-followup-entry th:first-child{width:26%}
+.ps-followup-entry th:nth-child(2){width:13%}
+.ps-followup-entry th:nth-child(3){width:23%}
+.ps-followup-entry th:is(:nth-child(4),:nth-child(5)){width:16%}
 .ps-source-form .ps-entry-table :is(input,select),.ps-note textarea{box-sizing:border-box;width:100%;min-width:0;height:var(--console-control-height);margin:0;padding:8px 9px;border:1px solid #abb5af;border-radius:var(--console-control-radius);background:var(--console-surface);color:var(--console-ink);font:400 14px/22px var(--console-font)}
 .ps-source-form .ps-entry-table input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
 .ps-source-form .ps-entry-table input[type=month]{padding-left:7px;padding-right:5px}
@@ -39,8 +38,8 @@
 .ps-kind-menu{display:inline-flex;position:relative;flex:none;min-width:0}
 .ps-kind-menu>.business-action-secondary{display:inline-flex;align-items:center;gap:6px}
 .ps-kind-options[data-popover-panel]{min-width:168px;max-width:calc(100vw - 32px);padding:6px}
-.ps-kind-options>button{display:block;width:100%;min-height:36px;padding:7px 10px;border:0;border-radius:6px;background:transparent;color:var(--console-ink);font:400 14px/22px var(--console-font);text-align:left;cursor:pointer}
-.ps-kind-options>button:hover,.ps-kind-options>button:focus-visible{background:#edf2f8;color:var(--console-blue)}
+.business-form.ps-source-form .ps-kind-menu .ps-kind-options>button[type=button]{display:block;box-sizing:border-box;width:100%;height:36px;min-height:36px;margin:0;padding:7px 10px;border:0;border-radius:6px;background:transparent;color:var(--console-ink);font:400 14px/22px var(--console-font);text-align:left;cursor:pointer}
+.business-form.ps-source-form .ps-kind-menu .ps-kind-options>button[type=button]:is(:hover,:focus-visible){background:#edf2f8;color:var(--console-blue)}
 .ps-help,.ps-help .weekly-card-reference{display:inline-flex;flex:none;align-items:center;margin:0;vertical-align:middle}
 .ps-help .weekly-detail-popover{font:400 14px/22px var(--console-font)}
 .ps-not-applicable{display:block;text-align:center;color:var(--console-muted)}
@@ -52,7 +51,8 @@
 .ps-followups-editor>summary>button{margin-left:auto}
 .ps-followup-description{display:flex;align-items:center;gap:6px;margin:10px 0 6px;color:var(--console-muted);font:400 13px/20px var(--console-font)}
 .ps-followup-entry td{vertical-align:top}
-.ps-followup-entry .ps-reference-value{min-height:20px;white-space:nowrap}
+.ps-followup-entry .ps-reference-value{min-height:20px;white-space:normal;overflow-wrap:anywhere}
+.business-form.ps-source-form .ps-entry-table .ps-reference-value button.ps-text-action{height:auto;min-height:20px;margin:0;padding:0;font:400 12px/20px var(--console-font)}
 .ps-entry-empty{padding:18px 0!important;color:var(--console-muted);font:400 13px/22px var(--console-font)}
 .ps-attribution{margin:18px 0 8px}
 .ps-attribution>header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
