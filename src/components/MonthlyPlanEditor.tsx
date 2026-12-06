@@ -1,5 +1,5 @@
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
-import MonthlyPlanSummary from './MonthlyPlanSummary';
+import MonthlyPlanSummary,{MonthlyPlanChipEvidence} from './MonthlyPlanSummary';
 import WeeklyCardDetails from './WeeklyCardDetails';
 import {useEffect,useState,useRef,type CSSProperties} from 'react';
 import type {MonthlyPlanDraft} from '../db/monthly-plans';
@@ -170,7 +170,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  }
  function evidence(b:Batch,g:PlanGroup,item?:PlanItem){
   const known=item&&execution?.find(p=>p.id===item.id),schedule=item&&(known?.schedule??material.candidates.find(c=>c.id===item.scheduleId));
-  return <div className="monthly-chip-evidence">{item&&<p>{item.kind==='carry'?'上月未登记':item.kind==='existing'?'本月已有排期':'本月新做'}{b.id?' · 追加':''}</p>}{schedule&&<><p>应发 {businessDateTime(schedule.plannedAt)}</p><p>{schedule.actualAt?'已登记 '+businessDateTime(schedule.actualAt):'尚未登记'}</p></>}{item?.scheduleId&&<a href={'/business/operations-schedule?display=ledger&row='+item.scheduleId} target="_blank" rel="noreferrer">原排期 ↗</a>}{known?.pending&&<p>已提交待审</p>}{known?.status==='rejected'&&<p>驳回待处理</p>}{known?.deadline&&<p>落实截止 {businessDateTime(known.deadline)}</p>}{g.annualPlanId&&<a href={'/business/annual-plan?year='+material.executionMonth.slice(0,4)+'&row='+g.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{g.annualVersion} ↗</a>}{(g.reason||g.note)&&<p>{g.reason||g.note}</p>}</div>;
+  return <MonthlyPlanChipEvidence month={material.executionMonth} group={g} item={item} schedule={schedule} known={known} addition={!!b.id}/>;
  }
  function quantityInput(b:Batch,g:PlanGroup){
   const items=b.content.items.filter(i=>i.groupId===g.id),available=items.filter(i=>i.kind==='new'&&!i.scheduleId&&!i.week).length;
@@ -192,12 +192,12 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   const name=known?known.name:g.name,carry=items[0]?.kind==='carry',text=(carry?'遗留 ':'新 ')+name,canDrag=!!item&&b.canEdit&&b.step!=='quantity'&&step!=='quantity'&&!busy;
   return <div className={'monthly-plan-chip'+(pool?' monthly-pool-chip':'')} key={pool?(bound??g.id):item!.id} data-plan-count={pool?left.length:items.length} data-plan-item={pool?undefined:item!.id} data-plan-source={pool?(bound??g.id):undefined} data-plan-kind={items[0]?.kind??'new'} data-exhausted={pool&&!left.length||undefined} draggable={canDrag}
    onDragStart={e=>{if(!canDrag||(e.target as Element).closest('[data-plan-quantity],[data-plan-return]')){e.preventDefault();return;}setDrag(item!.id);e.dataTransfer.setData('text/plain',item!.id);e.dataTransfer.effectAllowed='move';const nameNode=e.currentTarget.querySelector<HTMLElement>('.weekly-detail-trigger>span')!;e.dataTransfer.setDragImage(nameNode,Math.min(60,nameNode.clientWidth/2),nameNode.clientHeight/2);}} onDragEnd={()=>{setDrag(null);setDragTarget(null);}}>
-   <WeeklyCardDetails boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={carry?'carry':'new'}>{carry?'遗留':'新'}</span><span className="monthly-chip-title">{name}</span></span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
-    <strong>{text}</strong>{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}
+   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={carry?'carry':'new'}>{carry?'遗留':'新'}</span><span className="monthly-chip-title">{name}</span></span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
+    <div className="monthly-plan-chip-detail"><strong>{name}</strong>{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
    </WeeklyCardDetails>
    {pool&&!bound&&quantityInput(b,g)}
    {!pool&&item&&b.canEdit&&step!=='quantity'&&<button type="button" className="monthly-chip-return" data-plan-return aria-label={'移回1篇'+name+'到待分配'} title="移回待分配" disabled={busy} draggable={false} onClick={()=>{distribute(b,item,null);if(items.length>1)requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(`[data-plan-item="${items[1].id}"] [data-plan-return]`)?.focus({preventScroll:true}));else focusPool(g,item);}}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 3 10 10M13 3 3 13"/></svg></button>}
-   {pool&&carry&&<WeeklyCardDetails variant="info" boundary=".monthly-plan-pool" label={'查看'+name+'遗留资料'}>{evidence(b,g,items[0])}{item&&discardAction({batch:b,group:g,item})}</WeeklyCardDetails>}
+   {pool&&carry&&<WeeklyCardDetails variant="info" fitContent boundary=".monthly-plan-pool" label={'查看'+name+'遗留资料'}><div className="monthly-plan-chip-detail"><strong>{name}</strong>{evidence(b,g,items[0])}{item&&discardAction({batch:b,group:g,item})}</div></WeeklyCardDetails>}
   </div>;
  }
  const remaining=active.reduce((n,b)=>n+b.content.items.filter(i=>!i.week).length,0);

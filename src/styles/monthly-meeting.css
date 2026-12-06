@@ -228,6 +228,20 @@
 .monthly-chip-evidence{font:400 12px/20px var(--console-font)}
 .monthly-chip-evidence>p{margin:6px 0;white-space:pre-wrap}
 .monthly-chip-evidence>a{display:block;margin:6px 0}
+.monthly-chip-evidence:empty{display:none}
+@media screen{
+ .monthly-plan-compact .monthly-plan-read-board{gap:8px}
+ .monthly-plan-compact .monthly-plan-read-board .monthly-week{min-height:48px;padding:8px 12px}
+ .monthly-plan-compact .monthly-plan-read-board .monthly-week-items{margin-top:5px}
+ .monthly-plan-compact .monthly-week-items>.monthly-plan-chip{max-width:min(100%,230px)}
+ .monthly-plan-compact .monthly-plan-chip .weekly-detail-trigger{min-height:30px;gap:6px;padding:3px 8px}
+ .monthly-plan-compact .monthly-chip-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .monthly-plan-compact .monthly-plan-chip [data-popover-fit] .weekly-detail-popover{padding:10px 12px}
+ .monthly-plan-chip-detail{max-width:248px;overflow-wrap:anywhere}
+ .monthly-plan-chip-detail>.monthly-chip-evidence{display:grid;gap:4px;margin-top:5px}
+ .monthly-plan-chip-detail>.monthly-chip-evidence:empty{display:none}
+ .monthly-plan-chip-detail>.monthly-chip-evidence>:is(p,a){margin:0}
+}
 .monthly-plan-add{margin-top:12px}
 .monthly-plan-add>.weekly-card-source{margin:0}
 .monthly-plan-compact .monthly-plan-add>.weekly-card-source>.weekly-detail-trigger{display:flex;width:100%;min-height:34px;margin:0;padding:5px;border:1px dashed #b9c9cd;background:transparent;color:#537180}

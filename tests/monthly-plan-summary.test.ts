@@ -34,6 +34,19 @@ test('只读周板保留遗留、新做和指定原帖的真实身份',()=>{
  assert.match(html,/data-kind="carry">遗留/);assert.match(html,/data-kind="existing">指定/);assert.match(html,/data-kind="new">新/);
 });
 
+test('周板气泡保留完整标题和真实日期，缺项占位及年度摘要不重复展示',()=>{
+ const name='TMUA 备考须知（关于下一次考试的完整计划标题）';
+ const next={...content,groups:[{...content.groups[0],name,annualPlanId:'annual-id',annualVersion:1,note:'年度计划的时段摘要'}]};
+ const candidates=[{id:'old',name:'遗留原帖',plannedAt:'2026-10-28T02:00:00Z',actualAt:null},{id:'future',name:'已登记原帖',plannedAt:'2026-11-05T02:00:00Z',actualAt:'2026-11-05T03:00:00Z'}];
+ const html=renderToStaticMarkup(React.createElement(MonthlyPlanSummary,{month:'2026-11',content:next,candidates,cards:true}));
+ assert.ok(html.includes('<strong>'+name+'</strong>'));
+ assert.match(html,/年度来源 V1/);
+ assert.match(html,/原排期 ↗/);
+ assert.match(html,/应发 2026-10-28 10:00/);
+ assert.match(html,/已登记 2026-11-05 11:00/);
+ assert.doesNotMatch(html,/尚未排期|尚未登记|本月新做|年度计划的时段摘要/);
+});
+
 test('旧冻结重复名额按具体排期及冻结候选读，两帖分别呈现',()=>{
  const next:PlanContent={...content,items:[{...content.items[0],id:'duplicate',scheduleId:'a'},{...content.items[0],id:'duplicate',scheduleId:'b',week:4}]};
  const candidates=[{id:'a',name:'案例1',plannedAt:'2026-11-03T08:00:00Z',actualAt:null},{id:'b',name:'案例3',plannedAt:'2026-11-25T07:00:00Z',actualAt:null}];

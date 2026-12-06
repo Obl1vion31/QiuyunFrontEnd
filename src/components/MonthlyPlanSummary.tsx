@@ -8,6 +8,29 @@ import WeeklyCardDetails from './WeeklyCardDetails';
 type Progress=MonthlyPlanView['items'][number];
 type Candidate={id:string;name:string;plannedAt:string;actualAt:string|null};
 const identity=(item:PlanItem)=>item.scheduleId??item.id;
+export function MonthlyPlanChipEvidence({month,group,item,schedule,known,addition,children}:{
+ month:string;group:PlanGroup;item?:PlanItem;schedule?:Candidate|null;known?:Progress;addition?:boolean;children?:React.ReactNode;
+}){
+ const scheduleId=item?.scheduleId??schedule?.id;
+ const reason=group.id.startsWith('carry:')?'':group.reason;
+ return <div className="monthly-chip-evidence">
+  {addition&&<p>追加计划</p>}
+  {schedule&&<p>应发 {businessDateTime(schedule.plannedAt)}</p>}
+  {schedule?.actualAt&&<p>已登记 {businessDateTime(schedule.actualAt)}</p>}
+  {scheduleId&&<a href={'/business/operations-schedule?display=ledger&row='+scheduleId} target="_blank" rel="noreferrer">原排期 ↗</a>}
+  {known?.pending&&<p>已提交待审</p>}
+  {known?.status==='rejected'&&<p>驳回待处理</p>}
+  {known?.crossWeek&&<p>跨Week安排</p>}
+  {known?.deadline&&!known.submittedAt&&<p>落实截止 {businessDateTime(known.deadline)}</p>}
+  {known?.submittedAt&&<p>{known.timely?'已按时提交':'已逾时提交'}</p>}
+  {known?.overdue&&<p>落实已超48小时</p>}
+  {group.annualPlanId&&<a href={'/business/annual-plan?year='+month.slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>}
+  {!group.annualPlanId&&group.note&&<p>{group.note}</p>}
+  {reason&&<p>{reason}</p>}
+  {known?.reason&&known.reason!==reason&&<p>{known.reason}</p>}
+  {children}
+ </div>;
+}
 export default function MonthlyPlanSummary({month,content,execution,candidates=[],progressKnown=true,showEmptyWeeks=true,cards=false}:{month:string;content:PlanContent;execution?:Progress[];candidates?:Candidate[];progressKnown?:boolean;showEmptyWeeks?:boolean;cards?:boolean}){
  const separate=new Set(execution?.filter(item=>item.submittedAt||item.pending||item.schedule||item.history?.length).map(item=>item.id));
  const progress=new Map(execution?.map(item=>[item.id,item]));
@@ -27,7 +50,20 @@ export default function MonthlyPlanSummary({month,content,execution,candidates=[
     <header><h3>{week?`Week ${week}`:'待分配'}</h3>{week&&<time>{cards?from.slice(5)+' 至 '+through.slice(5):from+'—'+through}</time>}{cards&&<b>{items.length}篇</b>}</header>
     <div className={cards?'monthly-week-items':'monthly-plan-projects'}>{groups.flatMap<{group:PlanGroup;itemId:string|null;itemIds?:string[]}>(group=>cards?compactPlanItems(items.filter(item=>item.groupId===group.id),separate).map(chunk=>({group,itemId:chunk[0].id,itemIds:chunk.map(identity)})):[{group,itemId:null}]).map(({group,itemId,itemIds})=>{
      const rows=items.filter(item=>item.groupId===group.id&&(!itemIds||itemIds.includes(identity(item)))).map(record),unknown=rows.some(r=>r.registered===null),pending=rows.filter(r=>r.registered===false).length;
-     if(cards){const {item,known,schedule,registered}=rows[0],name=(item.kind==='carry'?'遗留 ':item.kind==='existing'?'指定 ':'新 ')+(schedule?.name??group.name);return <div className="monthly-plan-chip" data-plan-project={group.id} key={identity(item)} data-plan-count={rows.length}><WeeklyCardDetails readOnly boundary=".monthly-week" label={name} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={item.kind}>{item.kind==='carry'?'遗留':item.kind==='existing'?'指定':'新'}</span><span className="monthly-chip-title">{schedule?.name??group.name}</span></span>{rows.length>1&&<b>×{rows.length}</b>}</>}><strong>{name}</strong><div className="monthly-chip-evidence"><p>{item.kind==='carry'?'上月未登记 · 补帖':item.kind==='existing'?'本月已有排期':'本月新做'}</p><p>{schedule?'应发 '+businessDateTime(schedule.plannedAt):item.scheduleId?'应发未记录':'尚未排期'}</p><p>{schedule?.actualAt?'已登记 '+businessDateTime(schedule.actualAt):registered===null?'登记未记录':'尚未登记'}</p>{item.scheduleId&&<a href={`/business/operations-schedule?display=ledger&row=${item.scheduleId}`} target="_blank" rel="noreferrer">原排期 ↗</a>}{known?.pending&&<p>已提交待审</p>}{known?.status==='rejected'&&<p>驳回待处理</p>}{known?.crossWeek&&<p>跨Week安排</p>}{known?.deadline&&<p>落实截止 {businessDateTime(known.deadline)}</p>}{known?.submittedAt&&<p>{known.timely?'已按时提交':'已逾时提交'}</p>}{known?.overdue&&<p>落实已超48小时</p>}{group.annualPlanId&&<a href={`/business/annual-plan?year=${month.slice(0,4)}&row=${group.annualPlanId}`} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>}{group.note&&<p>{group.note}</p>}{group.reason&&<p>{group.reason}</p>}{known?.reason&&<p>{known.reason}</p>}{!!known?.history?.length&&<details><summary>调整记录 ({known.history.length})</summary>{known.history.map((h,i)=><p key={i}>{businessDateTime(h.at)} · {monthlyAssignmentDescription(h)}</p>)}</details>}</div></WeeklyCardDetails></div>;}
+     if(cards){
+      const {item,known,schedule}=rows[0],name=schedule?.name??group.name;
+      const kind=item.kind==='carry'?'遗留':item.kind==='existing'?'指定':'新';
+      return <div className="monthly-plan-chip" data-plan-project={group.id} key={identity(item)} data-plan-count={rows.length}>
+       <WeeklyCardDetails readOnly fitContent boundary=".monthly-week" label={kind+' '+name} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={item.kind}>{kind}</span><span className="monthly-chip-title">{name}</span></span>{rows.length>1&&<b>×{rows.length}</b>}</>}>
+        <div className="monthly-plan-chip-detail">
+         <strong>{name}</strong>
+         <MonthlyPlanChipEvidence month={month} group={group} item={item} schedule={schedule} known={known}>
+          {!!known?.history?.length&&<details><summary>调整记录 ({known.history.length})</summary>{known.history.map((h,i)=><p key={i}>{businessDateTime(h.at)} · {monthlyAssignmentDescription(h)}</p>)}</details>}
+         </MonthlyPlanChipEvidence>
+        </div>
+       </WeeklyCardDetails>
+      </div>;
+     }
      return <details key={itemId??group.id} className="monthly-plan-project" data-plan-project={group.id}>
       <summary><strong>{cards?(rows[0].schedule?.name??`${group.name} · ${content.items.filter(i=>i.groupId===group.id).findIndex(i=>i.id===itemId)+1}`):group.name}</strong><span>{cards?(rows[0].item.kind==='carry'?'上月遗留':rows[0].item.kind==='existing'?'已有排期':'本月新做'):<>计划 <b>{rows.length}</b> 篇</>}</span><span>{cards?(unknown?'登记未记录':pending?'尚未登记':'已登记'):<>未登记 <b>{unknown?'—':pending}</b> 篇</>}</span><span className="monthly-plan-details-action">查看详情</span></summary>
       <div className="monthly-plan-project-detail">
