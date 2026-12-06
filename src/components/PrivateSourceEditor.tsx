@@ -22,7 +22,7 @@ export default function PrivateSourceEditor({data,onSaved,summaryOnly=false}:{da
  async function close(){if(saving.current)return;if(dirty.current&&!await window.businessConfirm('私域月数据尚未保存，是否放弃修改？',{title:'关闭录入',confirmLabel:'放弃修改',cancelLabel:'继续编辑'}))return;dirty.current=false;document.documentElement.dataset.unsaved='false';await finish();}
  async function open(target:HTMLElement){
   if(document.documentElement.dataset.unsaved==='true'&&!await window.businessConfirm('有尚未保存的输入，是否放弃？'))return;
-  const current=latest.current;opener.current=target;setMessage('');setRefreshPending(false);setExtraSubject('');setExtraDemand('');setExistingSource('');
+  const current=latest.current;if(current.privateData.sourceData?.schemaVersion===3)return;opener.current=target;setMessage('');setRefreshPending(false);setExtraSubject('');setExtraDemand('');setExistingSource('');
   const initial=current.privateData.sourceData??{...emptySourcePrivateData(),promotion:current.privateData.promotionRows};
   setDraft(structuredClone(initial));epoch.current=0;dirty.current=false;
   const dialog=(shell??document.getElementById('monthly-private-sheet')) as HTMLDialogElement;dialog.showModal();
@@ -47,7 +47,7 @@ export default function PrivateSourceEditor({data,onSaved,summaryOnly=false}:{da
  const value=data.privateData,previous=data.core.comparison?.privateData,subjects=data.taxonomy.subjects;
  const availablePurposes=extraSubject?(value.purposeCatalog?.[extraSubject]??initialPurposes).filter(p=>!draft.promotion.some(row=>row.subjectId===extraSubject&&row.demand===p.id)):[];
  const availableSources=(value.sourceOptions??[]).filter(source=>!draft.nonPromotion.some(row=>row.id===source.id));
- return <section className="monthly-section" data-private-panel id="private-sources"><header><div><h2>私域来源与成本</h2><span className="monthly-status">{!value.sourceData?'待按来源补充':value.status==='complete'?'已录入':'部分录入'}</span></div><div className="monthly-actions"><button type="button" onClick={event=>void open(event.currentTarget)}>录入／更正</button></div></header>
+ return <section className="monthly-section" data-private-panel id="private-sources"><header><div><h2>私域来源与成本</h2><span className="monthly-status">{!value.sourceData?'待按来源补充':value.status==='complete'?'已录入':'部分录入'}</span></div><div className="monthly-actions"><button type="button" disabled={value.sourceData?.schemaVersion===3} title={value.sourceData?.schemaVersion===3?'这份记录请使用新版录入；当前版本可查看完整结果。':undefined} onClick={event=>void open(event.currentTarget)}>录入／更正</button></div></header>
   {!summaryOnly&&<MonthlyCostResults core={data.core}/>}
   {value.sourceData?<PrivateSourceResults key={data.query.month} value={value} previous={previous} summaryOnly collapsible/>:<LegacyPrivateRecords value={value}/>}
   {shell&&createPortal(<form className="business-form" onSubmit={save}><header className="dialog-head"><h2 id="monthly-private-title">{data.query.month+' 私域人数'}</h2><button type="button" className="close-button" aria-label="关闭" disabled={busy} onClick={()=>void close()}>×</button></header><div className="sheet-body">

@@ -22,6 +22,8 @@ export async function startPostgresFixture(options:{clockFile?:string;entry?:str
   for(const statement of identifiers.split('--> statement-breakpoint').filter(s=>/^\s*CREATE (?:OR REPLACE FUNCTION|TRIGGER)/.test(s)))await db.execute((await import('drizzle-orm')).sql.raw(statement));
   const privateGuard=await readFile(new URL('../drizzle/0049_monthly_private_source_guard.sql',import.meta.url),'utf8');
   for(const statement of privateGuard.split('--> statement-breakpoint'))await db.execute((await import('drizzle-orm')).sql.raw(statement));
+  const sourceMonthGuard=await readFile(new URL('../drizzle/0060_monthly_private_source_months.sql',import.meta.url),'utf8');
+  await db.execute((await import('drizzle-orm')).sql.raw(sourceMonthGuard));
   const noteGuard=await readFile(new URL('../drizzle/0055_version_note_ids.sql',import.meta.url),'utf8');
   for(const statement of noteGuard.split('--> statement-breakpoint').filter(s=>/^\s*CREATE (?:OR REPLACE FUNCTION|TRIGGER)/.test(s)))await db.execute((await import('drizzle-orm')).sql.raw(statement));
   await db.insert(schema.operationsSubject).values(subjects.map((row,index)=>({...row,sortOrder:index*10})));await db.insert(schema.operationsCategory).values(postCategories.map((row,index)=>({...row,sortOrder:index*10})));await db.insert(schema.operationsSubjectCategory).values([...subjectCategoryMappings]);

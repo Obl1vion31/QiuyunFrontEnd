@@ -2,6 +2,7 @@ import type {MonthlyWorkspace,MonthlyCostHistoryPoint} from '../db/monthly-works
 import {PrivateCostChange,privateMoney} from './PrivateSourceResults';
 import {SparkTrend} from './ReportCharts';
 import '../styles/monthly-cost-results.css';
+import {privateCostBasis,samePrivateCostBasis} from '../db/monthly-private-sources';
 
 type Core=MonthlyWorkspace['core'];
 type CostKey='spend'|'actualOpenCost'|'actualLeadCost'|'added'|'consulted'|'converted';
@@ -17,7 +18,7 @@ export function MonthlyCostResults({core,summaryOnly=false}:{core:Core;summaryOn
   ...costs.map(({key,label})=>{
    const platform=key==='actualOpenCost'||key==='actualLeadCost';
    return {key,label,value:platform?core.spend[key]:p.sourceData?p.totalCosts[key]:null,
-    previous:platform?c?.spend[key]??null:c?.privateData.sourceData?c.privateData.totalCosts[key]:null,
+    previous:platform?c?.spend[key]??null:c?.privateData.sourceData&&samePrivateCostBasis(p,c.privateData)?c.privateData.totalCosts[key]:null,
     basis:platform?`${key==='actualOpenCost'?'实际开口':'实际留资'} ${count(key==='actualOpenCost'?core.spend.actualOpenCount:core.spend.actualLeadCount)} 人`:p.sourceData&&p.data.total[key]!==null?`${count(p.data.total[key])} ${key==='converted'?'人次':'人'}`:''};
   }),
  ];
@@ -26,12 +27,14 @@ export function MonthlyCostResults({core,summaryOnly=false}:{core:Core;summaryOn
   <dl className="mc-metrics" aria-label="月度成本结果">{fields.map(field=><div key={field.label} data-cost-metric={field.label}>
    <dt>{field.label}</dt><dd className="mc-value">{privateMoney(field.value)}</dd>
    {(field.basis||field.value!==null&&field.previous!==null)&&<dd className="mc-evidence">{field.basis&&<span>{field.basis}</span>}<PrivateCostChange value={field.value} previous={field.previous} sense={field.key==='spend'?'neutral':'lower'}/></dd>}
-   {field.key==='converted'&&p.sourceData&&<dd className="mc-definition">当月已登记推广消耗 ÷ 当月登记的推广来源成交人次，可含往月获客</dd>}
-   {!summaryOnly&&<MonthlyCostTrend month={core.month} metric={field.key} label={field.label} points={core.costHistory}/>}
+   {field.key==='converted'&&p.sourceData&&<dd className="mc-definition">{p.sourceData.schemaVersion===3?'本月推广消耗 ÷ 本月推广来源成交人数；往月后续单列。':'当月已登记推广消耗 ÷ 当月登记的推广来源成交人次，可含往月获客'}</dd>}
+   {!summaryOnly&&<MonthlyCostTrend month={core.month} metric={field.key} label={field.label} points={core.costHistory} costBasis={privateCostBasis(p)}/>}
   </div>)}</dl>
  </div>;
 }
-function MonthlyCostTrend({month,metric,label,points}:{month:string;metric:CostKey;label:string;points?:MonthlyCostHistoryPoint[]}){
+function MonthlyCostTrend({month,metric,label,points:allPoints,costBasis}:{month:string;metric:CostKey;label:string;points?:MonthlyCostHistoryPoint[];costBasis:string}){
+ const privateMetric=metric==='added'||metric==='consulted'||metric==='converted';
+ const points=allPoints?.map(point=>privateMetric&&(point.costBasis??'calendar_month')!==costBasis?{...point,[metric]:null}:point);
  const first=points?.findIndex(point=>point[metric]!=null)??-1,last=points?.findLastIndex(point=>point[metric]!=null)??-1;
  const visible=points?.slice(first,last+1)??[];
  if(visible.filter(point=>point[metric]!=null).length<2)return <dd className="mc-no-trend">暂无对比数据</dd>;
