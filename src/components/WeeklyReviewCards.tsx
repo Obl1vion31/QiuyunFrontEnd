@@ -111,13 +111,13 @@ export function NonPromotionCards({rows,context=[],noteIds={},postReferences={},
 }
 
 export function NonPromotionSections({rows,context=[],noteIds={},postReferences={},onConclusion,excluded=[],id}:NonProps&{excluded?:Array<{key:string;contentName:string;checkpointType:string;reason:string}>;id?:string}){
- const continuous=rows.filter(r=>r.statisticsScope==='version_cumulative'),ordinary=rows.filter(r=>r.statisticsScope!=='version_cumulative');
+ const continuous=rows.filter(r=>r.statisticsScope==='version_cumulative'),ordinaryRows=rows.filter(r=>r.statisticsScope!=='version_cumulative'),ordinaryPrimary=new Set(ordinaryRows.filter(r=>!r.comparisonOnly).map(r=>r.contentId||r.scheduleId)),ordinary=continuous.length?ordinaryRows.filter(r=>ordinaryPrimary.has(r.contentId||r.scheduleId)):ordinaryRows;
  return <>
   <section id={id} className="weekly-frozen-cards" aria-label="非推广帖复盘"><header className="weekly-section-heading"><h2>非推广帖复盘</h2><span>{new Set(ordinary.filter(r=>!r.comparisonOnly).map(r=>r.contentId||r.scheduleId)).size} 篇 · {ordinary.filter(r=>!r.comparisonOnly).length} 个节点</span></header>
    <NonPromotionCards rows={ordinary} context={context.filter(r=>r.statisticsScope!=='version_cumulative')} noteIds={noteIds} postReferences={postReferences} onConclusion={onConclusion}/>
    {!!excluded.length&&<details className="weekly-source"><summary>本期不复盘 ({excluded.length} 项)</summary>{excluded.map(n=><p key={n.key}>{n.contentName} · {checkpointLabel(n.checkpointType)} · {n.reason}</p>)}</details>}
    {!ordinary.length&&<p className="weekly-empty">本次未选非推广节点</p>}
   </section>
-  {!!continuous.length&&<section className="weekly-frozen-cards" aria-label="推广后持续复盘帖"><header className="weekly-section-heading"><h2>推广后持续复盘帖</h2><span>{new Set(continuous.filter(r=>!r.comparisonOnly).map(r=>r.scheduleId)).size} 个版本</span></header><NonPromotionCards rows={continuous} context={context} noteIds={noteIds} postReferences={postReferences}/></section>}
+  {!!continuous.length&&<section className="weekly-frozen-cards" aria-label="推广后持续复盘帖"><header className="weekly-section-heading"><h2>推广后持续复盘帖</h2><span>{new Set(continuous.filter(r=>!r.comparisonOnly).map(r=>r.scheduleId)).size} 个版本</span></header><NonPromotionCards rows={continuous} context={[...rows,...context]} noteIds={noteIds} postReferences={postReferences}/></section>}
  </>;
 }
