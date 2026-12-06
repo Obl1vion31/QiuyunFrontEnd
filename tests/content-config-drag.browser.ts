@@ -34,7 +34,7 @@ try {
  await page.route('**/fonts/business.js',async(route:any)=>{await new Promise(r=>setTimeout(r,650));await route.continue();});
  await page.goto(baseURL+'/business/settings?view=business');await ready();await page.unroute('**/fonts/business.js');await page.getByLabel('配置学科').selectOption('tmua');
  assert.equal(await list('promotion').locator('thead th').count(),5);assert.equal(await list('non-promotion').locator('thead th').count(),4);
- assert.equal(await list('non-promotion').getByText('待归类',{exact:true}).count(),0);assert.equal(await list('non-promotion').getByText('推广用途',{exact:true}).count(),0);
+ assert.equal(await list('non-promotion').getByText('待归类',{exact:true}).count(),0);assert.equal(await list('non-promotion').getByText('推广大类',{exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:/^(上移|下移)/}).count(),0);
  for(const width of [1920,1440,1024]){
   await page.setViewportSize({width,height:1000});await shot('admin-'+width+'-types',true);
@@ -66,7 +66,7 @@ try {
  await shot('admin-1440-drag-autoscroll');await drop();assert.equal((await ids('non-promotion')).at(-1),nonFirst);
  mark('长列表底部自动滚动与组内边界，非推广排序可持久保存');
 
- await page.evaluate(()=>scrollTo(0,0));await page.getByLabel('推广用途',{exact:true}).check();
+ await page.evaluate(()=>scrollTo(0,0));await page.getByLabel('推广大类',{exact:true}).check();
  for(const width of [1920,1440,1024]){await page.setViewportSize({width,height:1000});await shot('admin-'+width+'-purposes');}
  await page.setViewportSize({width:1440,height:1000});
  const purposeIds=await ids('purposes');await keyboardStart('purposes',purposeIds[0]);assert.equal((await finishKeyboard()).status(),200);assert.equal((await ids('purposes'))[1],purposeIds[0]);
@@ -82,14 +82,14 @@ try {
  mark('用途复用手柄排序，网络失败保留预览并可重试；并发409可取消载入或确认恢复最新顺序');
 
  await page.getByLabel('帖子类型',{exact:true}).check();const dialog=page.locator('#content-config-dialog');
- await page.getByRole('button',{name:'新增帖子类型',exact:true}).click();assert.equal(await dialog.getByLabel('推广用途',{exact:true}).count(),0);
+ await page.getByRole('button',{name:'新增帖子类型',exact:true}).click();assert.equal(await dialog.getByLabel('推广大类',{exact:true}).count(),0);
  const longName='出分后分数线解读、成绩复核与录取要求说明，以及后续备考资料和课程安排的综合通知';
- await dialog.getByLabel('名称',{exact:true}).fill(longName);await dialog.getByLabel('默认运营类型').selectOption('promotion_only');await dialog.getByLabel('推广用途',{exact:true}).selectOption('course');await shot('admin-1440-promotion-editor');
- await dialog.getByLabel('默认运营类型').selectOption('non_promotion_instant');assert.equal(await dialog.getByLabel('推广用途',{exact:true}).count(),0);await shot('admin-1440-nonpromotion-editor');
+ await dialog.getByLabel('名称',{exact:true}).fill(longName);await dialog.getByLabel('默认运营类型').selectOption('promotion_only');await dialog.getByLabel('推广大类',{exact:true}).selectOption('course');await shot('admin-1440-promotion-editor');
+ await dialog.getByLabel('默认运营类型').selectOption('non_promotion_instant');assert.equal(await dialog.getByLabel('推广大类',{exact:true}).count(),0);await shot('admin-1440-nonpromotion-editor');
  await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});const added=(await current(context)).config.types.find((t:any)=>t.name===longName);assert.equal(added.purposeId,null);assert.equal(await list('non-promotion').getByRole('rowheader',{name:added.name}).count(),1);
  await page.setViewportSize({width:1024,height:1000});await dragStart('non-promotion',added.id);const tall=await list('non-promotion').locator('.is-placeholder').boundingBox(),floating=await page.locator('.content-config-drag-overlay').boundingBox();assert(tall&&floating&&Math.abs(tall.height-floating.height)<2);await shot('admin-1024-long-title-drag');await page.keyboard.press('Escape');await page.mouse.up();await page.setViewportSize({width:1440,height:1000});
  const hiddenBefore=(await current(context)).config.types.find((t:any)=>t.id==='non-promotional-handout');assert.equal(hiddenBefore.purposeId,'handout');
- await list('non-promotion').locator('[data-config-row="non-promotional-handout"]').getByRole('button',{name:'编辑',exact:true}).click();assert.equal(await dialog.getByLabel('推广用途',{exact:true}).count(),0);await dialog.getByLabel('名称',{exact:true}).fill('非推广讲义资料');await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal((await current(context)).config.types.find((t:any)=>t.id==='non-promotional-handout').purposeId,'handout');
+ await list('non-promotion').locator('[data-config-row="non-promotional-handout"]').getByRole('button',{name:'编辑',exact:true}).click();assert.equal(await dialog.getByLabel('推广大类',{exact:true}).count(),0);await dialog.getByLabel('名称',{exact:true}).fill('非推广讲义资料');await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal((await current(context)).config.types.find((t:any)=>t.id==='non-promotional-handout').purposeId,'handout');
  await list('promotion').locator('[data-config-row="small-class-or-tutoring"]').getByRole('button',{name:'编辑',exact:true}).click();await dialog.getByLabel('默认运营类型').selectOption('non_promotion_standard');await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});assert.equal(await list('non-promotion').locator('[data-config-row="small-class-or-tutoring"]').count(),1);
  const after=await readMonthlyWorkspace(db,{month:'2026-10',subject:'',category:''});assert.equal(after.spend.spend,before.spend.spend);assert.deepEqual(after.privateData.data,before.privateData.data);
  await shot('admin-1440-type-group-changed',true);

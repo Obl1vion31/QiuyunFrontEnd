@@ -46,11 +46,11 @@ try {
  await page.route('**/api/business-settings/content-config',async(route:any)=>{if(route.request().method()==='PATCH'){await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'连接失败，请重试。'})});await page.unroute('**/api/business-settings/content-config');}else await route.continue();});
  await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.getByRole('alert').filter({hasText:'连接失败'}).waitFor();assert.equal(await dialog.getByLabel('名称',{exact:true}).inputValue(),'TMUA 专题课程');await shot(page,'admin-1440-config-retry');
  await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});assert(await page.getByRole('rowheader',{name:'TMUA 专题课程',exact:true}).count());
- await page.getByLabel('推广用途',{exact:true}).check();await page.getByRole('button',{name:'新增推广用途',exact:true}).click();await dialog.getByLabel('名称',{exact:true}).fill('专题活动');await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});
+ await page.getByLabel('推广大类',{exact:true}).check();await page.getByRole('button',{name:'新增推广大类',exact:true}).click();await dialog.getByLabel('名称',{exact:true}).fill('专题活动');await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});
  for(const width of [1920,1440,1024]){await page.setViewportSize({width,height:1000});await shot(page,'admin-'+width+'-purposes');}
  await page.setViewportSize({width:1440,height:1000});await page.getByLabel('帖子类型',{exact:true}).check();
  await page.locator('.content-config-table tbody tr').filter({hasText:'TMUA 专题课程'}).getByRole('button',{name:'编辑',exact:true}).click();
- await dialog.getByLabel('推广用途',{exact:true}).selectOption({label:'专题活动'});await dialog.getByLabel('默认运营类型').selectOption('non_promotion_instant');await shot(page,'admin-1440-edit-type');
+ await dialog.getByLabel('推广大类',{exact:true}).selectOption({label:'专题活动'});await dialog.getByLabel('默认运营类型').selectOption('non_promotion_instant');await shot(page,'admin-1440-edit-type');
  await dialog.getByRole('button',{name:'保存',exact:true}).click();await dialog.waitFor({state:'hidden'});
  const catalog=await api(boss,'/api/business-settings/content-config'),tmua=catalog.configurations.find((c:any)=>c.subjectId==='tmua'),step=catalog.configurations.find((c:any)=>c.subjectId==='step');
  assert.equal(step.config.types.find((t:any)=>t.id==='small-class-or-tutoring').name,'小班课和一对一');
