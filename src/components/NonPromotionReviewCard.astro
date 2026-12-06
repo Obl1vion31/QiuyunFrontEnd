@@ -36,7 +36,7 @@ const formatRate = (value: number | null) => value == null ? '—' : `${value.to
     </section>
     <section>
       <span>3 秒阅读率</span>
-      <strong>{metric ? formatRate(Number(metric.threeSecondReadRate)) : '待录入'}</strong>
+      <strong>{metric ? formatRate(metric.threeSecondReadRate==null?null:Number(metric.threeSecondReadRate)) : '待录入'}</strong>
       <small>同类 {cohort.read.count} 篇 · 均值 {formatRate(cohort.read.mean)} · 中位 {formatRate(cohort.read.median)} · {formatRate(cohort.read.min)}—{formatRate(cohort.read.max)}</small>
     </section>
   </div>

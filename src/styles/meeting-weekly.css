@@ -390,3 +390,5 @@
 
 .weekly-promotion-rate-label{display:flex;align-items:center;gap:4px}
 .weekly-promotion-rate-label>.weekly-card-reference{display:flex;align-items:center;height:18px}
+
+.weekly-continuous-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px;margin:20px 0}.weekly-continuous-metrics>div{min-width:0}.weekly-continuous-metrics dt{font-size:var(--business-text-body,14px);color:var(--business-muted,#607787);margin-bottom:6px}.weekly-continuous-metrics dd{margin:0;font-size:30px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums}.weekly-continuous-range{color:var(--business-muted,#607787);font-size:14px}.weekly-continuous-card>.weekly-record-details{margin:18px 0}.weekly-record-evidence .weekly-continuous-metrics dd{font-size:20px}

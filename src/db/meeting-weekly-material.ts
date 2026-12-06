@@ -99,7 +99,8 @@ export interface WeeklyPromotionCard {
 }
 export interface WeeklyNonPromotionCard {
     standardCohortEligible?:boolean;
-    contentRole?:ContentRole|null;statisticsFrom?:string|null;statisticsScope?:'version_interval'|'post_cumulative'|'legacy_cumulative';
+    contentRole?:ContentRole|null;statisticsFrom?:string|null;statisticsScope?:'version_interval'|'post_cumulative'|'legacy_cumulative'|'version_cumulative';
+    averageReadDurationSeconds?:number|null;
     rateComparison?:RateComparison;
     actualPublishAt?:Date|string|null;
     key: string;
@@ -327,8 +328,8 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
             const current = between(cutoff, start, end) && !skipped;
             const latest = review && review.updatedAt > metric.updatedAt ? review.updatedAt : metric.updatedAt;
             const changed = prior.length ? !prior.some(p => p.card.sourceHash === hash || !p.card.sourceHash && latest <= p.savedAt) : !!lastFinalized && latest > lastFinalized;
-            const card: WeeklyNonPromotionCard = { ...post, key, checkpointType,checkpointKind:node.kind,nodeId:node.nodeId,reviewMode:post.mode,statisticsFrom:metric.statisticsFrom,statisticsScope:metric.statisticsFrom?'version_interval':post.operationType==='promotion_then_continuous'?'legacy_cumulative':'post_cumulative',readCount:metric.readCount,exposureCount:metric.exposureCount,publishedOn,dueOn, recordedThrough: cutoff, firstRecordedAt: iso(metric.createdAt), updatedAt: iso(review?.updatedAt && review.updatedAt > metric.updatedAt ? review.updatedAt : metric.updatedAt), sourceHash: hash, kind: current ? 'current' : 'supplement', label: current ? '本期数据' : prior.length ? '往期数据更新' : '往期补录', clickRate: metric.clickRate==null?null:Number(metric.clickRate), threeSecondReadRate: Number(metric.threeSecondReadRate), conclusion: review?.conclusion ?? '', cause: review?.cause ?? '', nextAction: review?.nextAction ?? '', skipped, previous: prior.map(p => p.ref), historical: emptyBenchmark(), peers: emptyBenchmark(), ownHistory: [] };
-            (card as any)._eligible = (post.operationType!=='promotion_then_continuous'||metric.statisticsFrom===post.statisticsFrom)&&(current || !skipped && cutoff < start && changed);
+            const card: WeeklyNonPromotionCard = { ...post, key, checkpointType,checkpointKind:node.kind,nodeId:node.nodeId,reviewMode:post.mode,statisticsFrom:metric.statisticsFrom,statisticsScope:metric.statisticsScope??(metric.statisticsFrom?'version_interval':post.operationType==='promotion_then_continuous'?'legacy_cumulative':'post_cumulative'),averageReadDurationSeconds:metric.averageReadDurationSeconds==null?null:Number(metric.averageReadDurationSeconds),readCount:metric.readCount,exposureCount:metric.exposureCount,publishedOn,dueOn, recordedThrough: cutoff, firstRecordedAt: iso(metric.createdAt), updatedAt: iso(review?.updatedAt && review.updatedAt > metric.updatedAt ? review.updatedAt : metric.updatedAt), sourceHash: hash, kind: current ? 'current' : 'supplement', label: current ? '本期数据' : prior.length ? '往期数据更新' : '往期补录', clickRate: metric.clickRate==null?null:Number(metric.clickRate), threeSecondReadRate: metric.threeSecondReadRate==null?null:Number(metric.threeSecondReadRate), conclusion: review?.conclusion ?? '', cause: review?.cause ?? '', nextAction: review?.nextAction ?? '', skipped, previous: prior.map(p => p.ref), historical: emptyBenchmark(), peers: emptyBenchmark(), ownHistory: [] };
+            (card as any)._eligible = (post.operationType!=='promotion_then_continuous'||metric.statisticsFrom===(metric.statisticsScope==='version_cumulative'?publishedOn:post.statisticsFrom))&&(current || !skipped && cutoff < start && changed);
             nonPool.push(card);
         }
     // 本期二轮尚未处理时，将缺失的首轮作为同卡片流程的前置节点展示。

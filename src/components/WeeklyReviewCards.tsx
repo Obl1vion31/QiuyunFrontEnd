@@ -1,3 +1,5 @@
+import CardTitle from './WeeklyCardTitle';
+import {ContinuousReviewMeetingCard} from './ContinuousReviewMeetingCard';
 import {weeklyDeadlineMessage,reviewAvailableMessage,saveResultUnknownMessage} from '../db/business-messages';
 import {SparkTrend} from './ReportCharts';
 import PromotionMeetingHistory,{PreviousPromotionReview} from './PromotionMeetingHistory';
@@ -19,9 +21,7 @@ import {cardDataRange,sortMeetingNonPromotions,missingClickRateDateRanges} from 
 import {checkpointLabel,reviewModeLabels} from '../db/non-promotion-nodes';
 const money=(v:number|null|undefined)=>v==null?'—':`¥${v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 
-function CardTitle({name,version,reference,versionPrefix=''}:{name:string;version?:number;reference?:WeeklyPostReference;versionPrefix?:string}){
- return <div className="weekly-card-title"><strong>{name}</strong><div className="weekly-title-tools">{version!=null&&<span className="weekly-card-version">{versionPrefix}V{version}</span>}<WeeklyCardDetails variant="info" label={`查看${name}相关资料`}><p>相关资料</p><div className="weekly-reference-links">{reference?.projectDocUrl?<a href={reference.projectDocUrl} target="_blank" rel="noopener noreferrer">项目文档 ↗</a>:<span>项目文档 · 未登记</span>}{reference?.publicationUrl?<a href={reference.publicationUrl} target="_blank" rel="noopener noreferrer">小红书帖子 ↗</a>:<span>小红书帖子 · 未登记</span>}</div></WeeklyCardDetails></div></div>;
-}
+
 export function NonPromotionHeader({row,reference,pending=false}:{row:{contentName:string;versionNumber?:number;checkpointType:string;publishedOn?:string;actualPublishAt?:Date|string|null;comparisonOnly?:boolean};reference?:WeeklyPostReference;pending?:boolean}){
  const publishedOn=row.publishedOn||(row.actualPublishAt?businessDate(row.actualPublishAt):reference?.publishedOn),version=row.versionNumber??reference?.versionNumber;
  return <header><div><CardTitle name={row.contentName} version={version} reference={reference}/><small>{row.checkpointType==='day_7'?'首轮（7 天）':'二轮（15 天）'}{pending?' · 待处理':row.comparisonOnly?' · 对照数据':''} · {publishedOn?`发布于 ${publishedOn}`:'发布时间未登记'}</small></div></header>;
@@ -80,7 +80,7 @@ type NonRow=WeeklyNonPromotionCard&{comparisonOnly?:boolean};
 interface NonProps{onConclusion?:(key:string,value:string)=>void;rows:NonRow[];pending?:WeeklyMaterial['pending'];context?:WeeklyNonPromotionCard[];readonly?:boolean;selected?:string[];onSelect?:(key:string,value:boolean)=>void;query?:string;noteIds?:Record<string,string|null>;postReferences?:Record<string,WeeklyPostReference>;}
 export function NonPromotionCards({rows,context=[],noteIds={},postReferences={},onConclusion}:NonProps){
  const groups=new Map<string,NonRow[]>();
- for(const row of sortMeetingNonPromotions(rows)){const id=row.contentId||row.scheduleId;if(!groups.has(id))groups.set(id,[]);groups.get(id)!.push(row);}
+ for(const row of sortMeetingNonPromotions(rows)){const id=row.statisticsScope==='version_cumulative'?'continuous:'+row.scheduleId:row.contentId||row.scheduleId;if(!groups.has(id))groups.set(id,[]);groups.get(id)!.push(row);}
  const status=(row:NonRow,primary:boolean)=>row.placeholder==='future'?(row.dueOn?reviewAvailableMessage(row.dueOn,row.checkpointKind==='custom'):'复盘开放日期尚未确定。'):row.placeholder==='missing'?'待补录':row.skipped?'不复盘':primary?'本次复盘':row.previous?.length?'往期已复盘':'已录入，待例会复盘';
  const node=(row:NonRow,primary:boolean)=><section key={row.key} className={`weekly-non-node ${primary?'is-current':'is-comparison'}`} data-weekly-checkpoint={row.checkpointType}>
   <header><strong>{checkpointLabel(row.checkpointType)}</strong><span className="weekly-node-status">{status(row,primary)}</span></header>{row.checkpointKind==='custom'&&<small className="weekly-node-date">{row.statisticsFrom?row.statisticsFrom+' 至 ':row.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':'截至 '}{row.recordedThrough||row.dueOn||'未记录'}</small>}
@@ -90,7 +90,9 @@ export function NonPromotionCards({rows,context=[],noteIds={},postReferences={},
   </>}
  </section>;
  return <div className="weekly-card-grid weekly-non-grid weekly-record-grid">{[...groups.entries()].map(([id,selected])=>{
-  const first=selected[0],primary=new Set(selected.filter(r=>!r.comparisonOnly).map(r=>r.key));
+  const first=selected[0];
+   if(first.statisticsScope==='version_cumulative')return <ContinuousReviewMeetingCard key={id} rows={selected} context={context} reference={postReferences[first.scheduleId]}/>;
+   const primary=new Set(selected.filter(r=>!r.comparisonOnly).map(r=>r.key));
   const others=context.filter(r=>(r.contentId||r.scheduleId)===id&&!selected.some(s=>s.key===r.key)).map(r=>({...r,comparisonOnly:true}));
   const all=[...selected,...others].sort((a,b)=>(a.dueOn??'').localeCompare(b.dueOn??'')||a.key.localeCompare(b.key));
   const visible=all.filter(r=>!r.checkpointType.startsWith('custom:')||primary.has(r.key)),history=all.filter(r=>r.checkpointType.startsWith('custom:')&&!primary.has(r.key)&&!r.placeholder),upcoming=all.filter(r=>r.checkpointType.startsWith('custom:')&&!primary.has(r.key)&&r.placeholder);

@@ -127,7 +127,7 @@ const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,it
             <div><dt>曝光量</dt><dd data-review-value="exposureCount">{selected.metric.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div>
             <div><dt>阅读量</dt><dd data-review-value="readCount">{selected.metric.readCount?.toLocaleString('zh-CN')??'—'}</dd></div>
             <div><dt>点击率</dt><dd data-review-value="clickRate">{selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)+'%'}</dd></div>
-            <div><dt>3 秒阅读率</dt><dd data-review-value="threeSecondReadRate">{Number(selected.metric.threeSecondReadRate).toFixed(2)}%</dd></div>
+            {selected.metric.statisticsScope==='version_cumulative'?<div><dt>平均阅读时长</dt><dd data-review-value="averageReadDurationSeconds">{selected.metric.averageReadDurationSeconds==null?'—':Number(selected.metric.averageReadDurationSeconds)+' 秒'}</dd></div>:<div><dt>3 秒阅读率</dt><dd data-review-value="threeSecondReadRate">{selected.metric.threeSecondReadRate==null?'—':Number(selected.metric.threeSecondReadRate).toFixed(2)+'%'}</dd></div>}
           </dl>
           <p class="review-result-conclusion" data-review-value="conclusion" hidden={!selected.review?.conclusion}>{selected.review?.conclusion}</p>
         </section>}
