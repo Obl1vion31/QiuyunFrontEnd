@@ -41,7 +41,7 @@ export async function saveFinalReviewDate(db:Reader,scheduleId:string,final:stri
 /** 调用方持有推广工作流锁；在业务写入事务内协调，读取不补写节点。 */
 export async function syncContinuousCheckpoints(db:Reader,scheduleId:string,actor:string,now=new Date()){
  const [row]=await db.select({schedule:s.operationsContentSchedule,content:s.operationsContent}).from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsContent,eq(s.operationsContentVersion.contentId,s.operationsContent.id)).where(eq(s.operationsContentSchedule.id,scheduleId));
- if(!row||row.content.operationType!=='promotion_then_continuous'||!row.schedule.finalReviewOn)return;
+ if(!row||row.content.operationType!=='promotion_then_continuous'||!row.schedule.finalReviewOn||!row.schedule.actualPublishAt)return;
  await db.select({id:s.operationsContent.id}).from(s.operationsContent).where(eq(s.operationsContent.id,row.content.id)).for('update');
  const context=await readPromotionContext(db),campaign=context.campaigns.filter(c=>c.scheduleId===scheduleId).sort((a,b)=>b.startedOn.localeCompare(a.startedOn)||b.createdAt.getTime()-a.createdAt.getTime())[0];
  if(!campaign)return;
@@ -49,18 +49,19 @@ export async function syncContinuousCheckpoints(db:Reader,scheduleId:string,acto
  const state=promotionStateOn(campaign,context,through);
  // 撤销结束时沿用原节点，资格读取负责暂缓，重新结束再协调。
  if(state?.currentStatus!=='ended'||!state.endedOn)return;
- const start=nextDateKey(state.endedOn),dates=weeklyReviewDates(start,row.schedule.finalReviewOn);
+ const start=nextDateKey(state.endedOn),statisticsFrom=shanghaiDateKey(row.schedule.actualPublishAt),dates=weeklyReviewDates(start,row.schedule.finalReviewOn);
  const nodes=await db.select().from(s.operationsNonPromotionCustomCheckpoint).where(eq(s.operationsNonPromotionCustomCheckpoint.scheduleId,scheduleId));
  const metrics=await db.select().from(s.operationsContentPerformanceMetric).where(eq(s.operationsContentPerformanceMetric.scheduleId,scheduleId));
  const retired=new Set<string>();
  for(const node of nodes.filter(n=>!n.cancelledAt)){
   const metric=metrics.find(m=>m.customCheckpointId===node.id);
-  const replaceScope=!!metric&&metric.statisticsFrom!==start&&dates.includes(node.dueOn);
+  // 已完成的旧区间不因启用累计口径重新变成待办；实发起点更正才替换新版结果。
+   const replaceScope=!!metric&&metric.statisticsScope==='version_cumulative'&&metric.statisticsFrom!==statisticsFrom&&dates.includes(node.dueOn);
   if(metric&&!replaceScope)continue;
   if(replaceScope||!dates.includes(node.dueOn)){retired.add(node.id);await db.update(s.operationsNonPromotionCustomCheckpoint).set({cancelledAt:now,revision:node.revision+1,history:[...node.history,{at:now.toISOString(),actor,before:{dueOn:node.dueOn},after:{action:'cancel'},reason:replaceScope?'统计起点更正，原结果只读保留':'按最终日期重新安排'}]}).where(eq(s.operationsNonPromotionCustomCheckpoint.id,node.id));}
  }
  for(const dueOn of dates){
   if(nodes.some(n=>!n.cancelledAt&&!retired.has(n.id)&&n.dueOn===dueOn))continue;
-  await db.insert(s.operationsNonPromotionCustomCheckpoint).values({contentId:row.content.id,scheduleId,dueOn,history:[{at:now.toISOString(),actor,after:{dueOn},source:'weekly',statisticsFrom:start}]});
+  await db.insert(s.operationsNonPromotionCustomCheckpoint).values({contentId:row.content.id,scheduleId,dueOn,history:[{at:now.toISOString(),actor,after:{dueOn},source:'weekly',activatedOn:start,statisticsFrom,scope:'version_cumulative'}]});
  }
 }

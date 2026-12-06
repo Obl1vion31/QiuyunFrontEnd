@@ -1,4 +1,6 @@
 ---
+import BusinessFieldHelp from '../../components/BusinessFieldHelp.astro';
+import {formatReadDuration} from '../../db/review-statistics';
 import {reviewAvailableMessage} from '../../db/business-messages';
 import {contentRoleLabels,contentRoleLabel,rolesForCategory} from '../../db/content-roles';
 import BusinessResourceLinks from '../../components/BusinessResourceLinks.astro';
@@ -27,38 +29,43 @@ export const prerender = false;
 const databaseStartedAt=performance.now();
 const requestedView=Astro.url.searchParams.get('view');
 const pendingView=requestedView!=='history'&&requestedView!=='skipped';
-const {roleOptions,selectedRole,mode,sampleRows,upcoming,awaitingDates,subjects, checkpointEvents, today, names, loadError, selectedSubject, categoryOptions, selectedCategory, rows, pending, pendingPostCount, activeView, grouped, viewHref, tableRows, selected, baseHref, categoryGroups, selectedGroup } = await readNonPromotionReview(Astro.url,{includeAllModes:pendingView});
+const {roleOptions,selectedRole,mode,sampleRows,upcoming,awaitingDates,subjects, checkpointEvents, today, names, loadError, selectedSubject, categoryOptions, selectedCategory, rows, pending, pendingPostCount, reviewedCount,recordedRows, activeView, grouped, viewHref, tableRows, selected, baseHref, categoryGroups, selectedGroup } = await readNonPromotionReview(Astro.url);
 Astro.response.headers.set('Server-Timing',`db;dur=${(performance.now()-databaseStartedAt).toFixed(1)}`);
 const renderRows=mode==='standard'&&activeView==='history'?[...tableRows,...sampleRows.filter(item=>!tableRows.some(row=>row.key===item.key))]:tableRows;
-const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,items:renderRows.filter(item=>item.row.id===id)}));
+const inspectorRows=renderRows.map(selected=>{
+ const cumulative=selected.metric?selected.metric.statisticsScope==='version_cumulative':selected.row.operationType==='promotion_then_continuous';
+ const historyRows=recordedRows.filter(item=>item.row.id===selected.row.id&&item.key!==selected.key&&item.metric&&selected.metric&&item.metric.recordedThrough<selected.metric.recordedThrough).sort((a,b)=>b.metric!.recordedThrough.localeCompare(a.metric!.recordedThrough)||a.key.localeCompare(b.key));
+ const trendPoints=[...historyRows,selected].filter(item=>item.metric&&selected.metric&&item.statisticsScope===selected.statisticsScope&&item.metric.statisticsFrom===selected.metric.statisticsFrom).map(item=>({key:item.key,through:item.metric!.recordedThrough,value:item.metric?.readCount??null}));
+ return {...selected,cumulative,historyRows,trendPoints};
+});
 ---
 <!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>非推广复盘 · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /></head><body>
-<BusinessConsoleFrame active="non-promotion-review" notifications={Astro.locals.user?.role==='employee'&&!loadError&&!selectedSubject&&!selectedCategory&&!selectedRole?{nonPromotionDue:pendingPostCount}:undefined}>
-  <BusinessConsoleToolbar title="非推广复盘" subtitle={pendingView?undefined:"同学科、同分类、同节点比较"} mobilePriority="center">
+<BusinessConsoleFrame active="non-promotion-review" notifications={Astro.locals.user?.role==='employee'&&mode==='all'&&!loadError&&!selectedSubject&&!selectedCategory&&!selectedRole?{nonPromotionDue:pendingPostCount}:undefined}>
+  <BusinessConsoleToolbar title="非推广复盘" mobilePriority="center">
     <BusinessToolbarSegmented slot="center" label="非推广复盘视图" items={[
       {label:'待复盘',href:viewHref('pending'),active:activeView==='pending'},
       {label:'已复盘',href:viewHref('history'),active:activeView==='history'},
       {label:'不复盘',href:viewHref('skipped'),active:activeView==='skipped'},
     ]}/>
-    <div slot="end" class="review-summary"><BusinessToolbarSummary label="待复盘" value={loadError?"—":`${pendingPostCount} 篇${pending.length>pendingPostCount?` · ${pending.length} 项`:""}`} compact/><BusinessToolbarSummary label="已复盘" value={loadError?"—":rows.reduce((count,row)=>count+row.completed.length,0)} compact/></div>
+    <div slot="end" class="review-summary"><BusinessToolbarSummary label="待复盘" value={loadError?"—":`${pendingPostCount} 篇${pending.length>pendingPostCount?` · ${pending.length} 项`:""}`} compact/><BusinessToolbarSummary label="已复盘" value={loadError?"—":reviewedCount} compact/></div>
   </BusinessConsoleToolbar>
   <main class="business-console-content">
     {loadError && <div class="error-banner" role="alert">{loadError}</div>}
     <div class="review-controls">
     <form class="review-filters business-filter" method="get" data-review-filters aria-label="复盘筛选">
       <input type="hidden" name="view" value={activeView}/>
-      {!pendingView&&<label>复盘方式<select name="mode">{Object.entries(reviewModeLabels).map(([value,label])=><option value={value} selected={mode===value}>{label}</option>)}</select></label>}
+      <label>复盘方式<select name="mode"><option value="all" selected={mode==='all'}>全部方式</option>{Object.entries(reviewModeLabels).map(([value,label])=><option value={value} selected={mode===value}>{label}</option>)}</select></label>
       <label>学科<select name="subject"><option value="">全部学科</option>{subjects.map(subject=><option value={subject.id} selected={subject.id===selectedSubject}>{subject.name}</option>)}</select></label>
       <label>帖子分类<select name="category" disabled={!selectedSubject}><option value="">{selectedSubject?'全部分类':'请先选择学科'}</option>{categoryOptions.map(category=><option value={category.id} selected={category.id===selectedCategory}>{category.name}</option>)}</select></label>
       {roleOptions.length>0&&<label>内容职能<select name="role"><option value="">全部职能</option>{roleOptions.map(role=><option value={role} selected={selectedRole===role}>{contentRoleLabels[role]}</option>)}</select></label>}
       {activeView === 'history' && <input type="hidden" name="group" value={grouped?'1':'0'}/>}
-      {(selectedSubject||selectedCategory)&&<a href={pendingView?"?view=pending":`?view=${activeView}&mode=${mode}`}>清除筛选</a>}
+      {(selectedSubject||selectedCategory||selectedRole||mode!=='all')&&<a href={'?'+new URLSearchParams({view:activeView,mode:'all'})}>清除筛选</a>}
     </form>
-    {activeView==='history' && mode==='standard' && <div class="review-display"><span>展示方式</span><BusinessViewSwitch label="复盘展示方式" name="review-display" value={grouped?'1':'0'} items={[{label:'分类均值查看',value:'1'},{label:'历史数据总览',value:'0'}]} data-review-display/></div>}
+    {activeView==='history' && mode==='standard' && <div class="review-display"><span>展示方式</span><BusinessViewSwitch label="复盘展示方式" name="review-display" value={grouped?'1':'0'} items={[{label:'按时间查看',value:'0'},{label:'分类均值查看',value:'1'}]} data-review-display/></div>}
     </div>
     <section class="review-workspace" data-inspector-host>
       <div class="table-pane"><div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
-        <div data-flat-head hidden={grouped}><BusinessNonPromotionTableHead skipped={activeView==='skipped'} pending={activeView==='pending'}/></div>
+        <div data-flat-head hidden={grouped}><BusinessNonPromotionTableHead skipped={activeView==='skipped'} pending={activeView==='pending'} mode={mode}/></div>
         <div data-category-overview hidden={!grouped}>
           <div class="category-grid category-group-head" aria-hidden="true"><span>帖子分类</span><span>轮次</span><span>样本</span><span>阅读量均值</span><span>点击率</span><span>3 秒阅读率</span><span>明细</span></div>
           {categoryGroups.map(group=><details class="review-category-group" data-category-details data-category-group={group.key} data-category-label={group.label} open={selectedGroup===group.key}>
@@ -73,20 +80,10 @@ const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,it
               </>)}
               <span class="category-detail-link"><span class="when-closed">查看</span><span class="when-open">收起</span><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             </summary>
-            <div class="category-detail-body" data-disclosure-body><BusinessNonPromotionTableHead/><div data-category-records={group.key}></div></div>
+            <div class="category-detail-body" data-disclosure-body><BusinessNonPromotionTableHead mode="standard"/><div data-category-records={group.key}></div></div>
           </details>)}
         </div><div data-review-body hidden={grouped}>
-        {pendingView?tableRows.map(item=><NonPromotionReviewRow item={item} activeView={activeView} today={today} href={viewHref(activeView,item.key)} selected={selected?.key===item.key}/>):postGroups.map(group => mode==='standard'?<div class="review-record-container" role="rowgroup" data-review-group={group.id}>
-          {group.items.map(item=><NonPromotionReviewRow hidden={!grouped&&item.row.mode!==mode} item={item} activeView={activeView} today={today} href={viewHref(activeView,item.key)} selected={selected?.key===item.key}/>)}
-        </div>:<section class="post-result" data-review-group={group.id}>
-          <header class="post-result-heading"><div><h2><button type="button" data-post-open={group.items[0].key}>{group.items[0].row.contentName}</button><small>V{group.items[0].row.versionNumber}</small></h2><p><span>{nonPromotionGroupLabel(group.items[0].row.subjectName,group.items[0].row.categoryName)}{rolesForCategory(group.items[0].row.categoryId).length?' · '+contentRoleLabel(group.items[0].row.contentRole):''}</span><span class="post-origin">{group.items[0].row.legacy?'历史周期':'统计起点'} <time>{group.items[0].row.statisticsFrom??group.items[0].metric?.statisticsFrom??shanghaiDateKey(group.items[0].row.actualPublishAt)}</time></span></p></div>{mode==='continuous'&&activeView==='history'&&<span class="post-result-tag">{group.items[0].row.legacy?'历史周期':'最近一次'}</span>}</header>
-          <div class="post-metric-head" aria-hidden="true"><span>截止节点</span>{activeView==='skipped'?<span>不复盘原因</span>:activeView==='history'&&<><span>阅读量</span><span>点击率</span><span>{group.items[0].metric?.statisticsScope==='version_cumulative'?'平均阅读时长':'3 秒阅读率'}</span></>}<span>操作</span></div>
-          {(mode==='continuous'&&activeView==='history'?group.items.slice(0,1):group.items).map(item=><NonPromotionReviewRow compact item={item} activeView={activeView} today={today} href={viewHref(activeView,item.key)} selected={selected?.key===item.key}/>)}
-          {mode==='continuous'&&activeView==='history'&&group.items.length>1&&<details class="post-history" data-review-section data-post-history={group.id} open={group.items.slice(1).some(item=>item.key===selected?.key)}>
-            <summary>往期节点 ({group.items.length-1})<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></summary>
-            <div data-disclosure-body><NonPromotionReadingTrend scheduleId={group.id} points={group.items.filter(item=>!item.historical&&item.metric?.statisticsFrom===group.items[0].metric?.statisticsFrom).map(item=>({key:item.key,through:item.metric!.recordedThrough,value:item.metric?.readCount??null}))}/>{group.items.slice(1).map(item=><NonPromotionReviewRow compact item={item} activeView={activeView} today={today} href={viewHref(activeView,item.key)} selected={selected?.key===item.key}/>)}</div>
-          </details>}
-        </section>)}
+        {renderRows.map(item=><NonPromotionReviewRow hidden={!grouped&&mode!=='all'&&item.row.mode!==mode} item={item} activeView={activeView} today={today} href={viewHref(activeView,item.key)} selected={selected?.key===item.key}/>)}
         </div>
       </div></div>
         {!loadError&&!tableRows.length&&<div class="review-empty"><strong>{activeView==='pending'?'当前没有待复盘节点':activeView==='skipped'?'当前没有跳过的节点':'还没有复盘历史'}</strong></div>}
@@ -95,8 +92,8 @@ const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,it
       </div>
 
       <BusinessInspector class="inspector" parameter="row" templates modal={activeView==='history'} />
-      {renderRows.map(selected => <template data-inspector-template={selected.key}>
-        <header><div><span>{names[selected.checkpoint.type]}复盘</span><h1 data-inspector-title>{selected.row.contentName}</h1><p>{selected.row.subjectName} / {selected.row.categoryName||'临时帖'}{rolesForCategory(selected.row.categoryId).length?' · '+contentRoleLabel(selected.row.contentRole):''} · V{selected.row.versionNumber}</p></div><a href={baseHref} data-close-inspector aria-label="关闭详情">×</a></header>
+      {inspectorRows.map(selected => <template data-inspector-template={selected.key}>
+        <header><div><span>{reviewModeLabels[selected.row.mode]}{selected.row.mode!=='continuous'&&selected.checkpoint.kind==='standard'?' · '+names[selected.checkpoint.type]:''}</span><h1 data-inspector-title>{selected.row.contentName}</h1><p>{selected.row.subjectName} / {selected.row.categoryName||'临时帖'}{rolesForCategory(selected.row.categoryId).length?' · '+contentRoleLabel(selected.row.contentRole):''} · V{selected.row.versionNumber}</p></div><a href={baseHref} data-close-inspector aria-label="关闭详情">×</a></header>
         <section class="identity-panel review-resources" aria-label="帖子资料">
           <BusinessResourceLinks documentUrl={selected.row.projectDocUrl} postUrl={selected.row.publicationUrl} name={selected.row.contentName}/>
           <details class="surface-resource-meta"><summary>发布时间与笔记 ID</summary><dl>
@@ -120,31 +117,34 @@ const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,it
         </section>
         {activeView!=='skipped'&&selected.metric&&<section class="review-result" data-review-result>
           <header><h2>复盘结果</h2>{!selected.historical&&<button type="button" data-review-edit>编辑复盘</button>}</header>
-          {selected.historical&&<p class="hint">历史口径 · 原始数据只读保留</p>}
-          <dl>
-            {selected.row.operationType==='promotion_then_continuous'&&<div class="review-result-range"><dt>统计区间</dt><dd>{selected.metric.statisticsFrom??shanghaiDateKey(selected.row.actualPublishAt)} 至 <span data-review-value="recordedThrough">{selected.metric.recordedThrough}</span></dd></div>}
-            {selected.row.operationType!=='promotion_then_continuous'&&<div class="review-result-range"><dt>数据截至</dt><dd data-review-value="recordedThrough">{selected.metric.recordedThrough}</dd></div>}
-            <div><dt>曝光量</dt><dd data-review-value="exposureCount">{selected.metric.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div>
-            <div><dt>阅读量</dt><dd data-review-value="readCount">{selected.metric.readCount?.toLocaleString('zh-CN')??'—'}</dd></div>
+          {selected.historical&&<p class="hint">{selected.row.legacy?'历史版本 · 原始结果只读保留':'旧口径 · 原始结果只读保留'}</p>}
+          <dl class="review-result-facts">
+            <div class="review-result-range"><dt>{selected.cumulative?'累计区间':'统计区间'}</dt><dd>{selected.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':`${selected.metric.statisticsFrom??shanghaiDateKey(selected.row.actualPublishAt)} 至 `}<span data-review-value="recordedThrough">{selected.metric.recordedThrough}</span></dd>{selected.cumulative&&<small>含推广期间</small>}</div>
+            <div><dt>{selected.cumulative?'累计阅读量':'阅读量'}</dt><dd data-review-value="readCount">{selected.metric.readCount?.toLocaleString('zh-CN')??'—'}</dd></div>
+            <div><dt>{selected.cumulative?'累计总曝光量':'曝光量'}</dt><dd data-review-value="exposureCount">{selected.metric.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div>
             <div><dt>点击率</dt><dd data-review-value="clickRate">{selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)+'%'}</dd></div>
-            {selected.metric.statisticsScope==='version_cumulative'?<div><dt>平均阅读时长</dt><dd data-review-value="averageReadDurationSeconds">{selected.metric.averageReadDurationSeconds==null?'—':Number(selected.metric.averageReadDurationSeconds)+' 秒'}</dd></div>:<div><dt>3 秒阅读率</dt><dd data-review-value="threeSecondReadRate">{selected.metric.threeSecondReadRate==null?'—':Number(selected.metric.threeSecondReadRate).toFixed(2)+'%'}</dd></div>}
+            {selected.cumulative?<div><dt>平均阅读时长</dt><dd data-review-value="averageReadDurationSeconds">{formatReadDuration(selected.metric.averageReadDurationSeconds)}</dd></div>:<div><dt>3 秒阅读率</dt><dd data-review-value="threeSecondReadRate">{selected.metric.threeSecondReadRate==null?'—':Number(selected.metric.threeSecondReadRate).toFixed(2)+'%'}</dd></div>}
           </dl>
-          <p class="review-result-conclusion" data-review-value="conclusion" hidden={!selected.review?.conclusion}>{selected.review?.conclusion}</p>
+          {!selected.cumulative&&<p class="review-result-conclusion" data-review-value="conclusion" hidden={!selected.review?.conclusion}>{selected.review?.conclusion}</p>}
         </section>}
-        {activeView!=='skipped'&&<form hidden={!!selected.metric} class="review-form business-form" data-review-form data-collaboration-resource={`schedule:${selected.row.id}:non:${selected.checkpoint.type}`} data-collaboration-label={`${selected.row.contentName} · ${names[selected.checkpoint.type]}`} data-success-href={viewHref('history',undefined,selected.row.mode)}>
+        {selected.metric&&selected.historyRows.length>0&&<details class="review-post-history" data-review-section><summary>本帖往期记录 ({selected.historyRows.length})</summary><div data-disclosure-body>
+          {selected.row.mode==='continuous'&&<NonPromotionReadingTrend scheduleId={selected.row.id} points={selected.trendPoints}/>}
+          {selected.historyRows.map(item=><section class="review-history-record"><header><strong>截至 {item.metric!.recordedThrough}</strong>{item.statisticsScope!=='version_cumulative'&&item.row.mode==='continuous'&&<span>旧口径 · 只读</span>}</header><p>{item.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':`${item.metric!.statisticsFrom??shanghaiDateKey(item.row.actualPublishAt)} 至 `}{item.metric!.recordedThrough}</p><dl><div><dt>阅读量</dt><dd>{item.metric!.readCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>曝光量</dt><dd>{item.metric!.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>点击率</dt><dd>{item.metric!.clickRate==null?'—':Number(item.metric!.clickRate).toFixed(2)+'%'}</dd></div><div><dt>{item.statisticsScope==='version_cumulative'?'平均阅读时长':'3 秒阅读率'}</dt><dd>{item.statisticsScope==='version_cumulative'?formatReadDuration(item.metric!.averageReadDurationSeconds):item.metric!.threeSecondReadRate==null?'—':Number(item.metric!.threeSecondReadRate).toFixed(2)+'%'}</dd></div></dl></section>)}
+        </div></details>}
+        {activeView!=='skipped'&&<form hidden={!!selected.metric} class="review-form business-form" data-review-form data-collaboration-resource={`schedule:${selected.row.id}:non:${selected.checkpoint.type}`} data-collaboration-label={`${selected.row.contentName} · ${names[selected.checkpoint.type]}`} data-success-href={viewHref('history')}>
           {selected.metric&&<h2>编辑复盘</h2>}
           {selected.historical&&<p class="hint">历史口径 · 原始数据只读保留</p>}
           <fieldset disabled={selected.historical} style="border:0;padding:0;margin:0;min-width:0;width:100%;box-sizing:border-box;display:grid;gap:14px">
-          {selected.row.operationType==='promotion_then_continuous'&&<div class="review-statistics-interval"><span>{selected.metric&&!selected.metric.statisticsFrom?'旧累计口径':'统计区间'}</span><strong>{selected.metric?.statisticsFrom??(selected.metric?shanghaiDateKey(selected.row.actualPublishAt):selected.row.statisticsFrom)} 至 <time data-statistics-through>{selected.metric?.recordedThrough??(selected.window.defaultValue||selected.dueOn)}</time></strong></div>}
-          <input type="hidden" name="expectedStatisticsFrom" value={selected.row.statisticsFrom??''}/>
+          {selected.row.operationType==='promotion_then_continuous'&&<div class="review-statistics-interval"><span>{selected.cumulative?'累计区间':selected.metric&&!selected.metric.statisticsFrom?'旧累计口径':'统计区间'}</span><strong>{selected.metric?.statisticsFrom??(selected.metric?shanghaiDateKey(selected.row.actualPublishAt):selected.row.statisticsFrom)} 至 <time data-statistics-through>{selected.metric?.recordedThrough??(selected.window.defaultValue||selected.dueOn)}</time></strong></div>}
+          <input type="hidden" name="expectedStatisticsScope" value={selected.cumulative?'version_cumulative':''}/><input type="hidden" name="expectedStatisticsFrom" value={selected.row.statisticsFrom??''}/>
           <input type="hidden" name="fingerprint" value={selected.fingerprint}/>
           <input type="hidden" name="scheduleId" value={selected.row.id}/><input type="hidden" name="checkpointType" value={selected.checkpoint.type}/>
           {!selected.row.platformNoteId&&<label>小红书笔记 ID<input name="platformNoteId" pattern="[0-9A-Fa-f]{24}" maxlength="24" autocomplete="off" required placeholder="24 位十六进制 ID"/></label>}
           <label>数据截至<input type="date" name="recordedThrough" min={selected.window.min} max={selected.window.max} value={selected.metric?.recordedThrough??selected.window.defaultValue} required/></label>
-          <div class="review-count-fields"><label>曝光量<input type="number" min="0" max="2147483647" step="1" name="exposureCount" value={selected.metric?.exposureCount??''} required/></label><label>阅读量<input type="number" min="0" max="2147483647" step="1" name="readCount" value={selected.metric?.readCount??''} required/></label></div>
-          <label>点击率<div class="rate"><input name="clickRate" value={selected.metric?(selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)):''} readonly aria-label="自动计算点击率"/><b>%</b></div></label>
-          <label>3 秒阅读率<div class="rate"><input type="number" min="0" max="100" step="0.0001" name="threeSecondReadRate" value={selected.metric?.threeSecondReadRate??''} required/><b>%</b></div></label>
-          <label>复盘结论（选填）<textarea name="conclusion">{selected.review?.conclusion||''}</textarea></label><output role="status"></output><div class="business-note-form-actions">{selected.metric&&<button type="button" class="business-action-secondary" data-review-cancel>取消</button>}<button type="submit" class="business-action-primary">{selected.review?'保存修改':`完成${names[selected.checkpoint.type]}复盘`}</button></div></fieldset>
+          <div class="review-count-fields" data-continuous={selected.cumulative?'true':undefined}><label>{selected.cumulative?'累计阅读量（点击量）':'阅读量'}<input type="number" min="0" max="2147483647" step="1" name="readCount" value={selected.metric?.readCount??''} required/></label><label>{selected.cumulative?'累计总曝光量':'曝光量'}<input type="number" min="0" max="2147483647" step="1" name="exposureCount" value={selected.metric?.exposureCount??''} required/></label></div>
+           <label><span class="review-field-label">点击率<BusinessFieldHelp id={'click-rate-'+selected.key.replaceAll(':','-')} label="查看点击率计算方式" text="点击率按阅读量 ÷ 曝光量 × 100% 自动计算。曝光量为 0 时无法计算，显示 —。"/></span><div class="rate"><input name="clickRate" value={selected.metric?(selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)):''} readonly aria-label="自动计算点击率"/><b data-click-rate-unit hidden={selected.metric?.clickRate==null}>%</b></div></label>
+           {selected.cumulative?<label>平均阅读时长（秒，选填）<input type="number" min="0" step="any" name="averageReadDurationSeconds" value={selected.metric?.averageReadDurationSeconds??''}/></label>:<label>3 秒阅读率<div class="rate"><input type="number" min="0" max="100" step="0.0001" name="threeSecondReadRate" value={selected.metric?.threeSecondReadRate??''} required/><b>%</b></div></label>}
+           {!selected.cumulative&&<label>复盘结论（选填）<textarea name="conclusion">{selected.review?.conclusion||''}</textarea></label>}<output role="status"></output><div class="business-note-form-actions">{selected.metric&&<button type="button" class="business-action-secondary" data-review-cancel>取消</button>}<button type="submit" class="business-action-primary">{selected.review?'保存修改':'保存复盘'}</button></div></fieldset>
         </form>}
         {!selected.review&&<details class="checkpoint-action" open={activeView==='skipped'}>
           <summary>{activeView==='skipped'?'不复盘记录与恢复':'这次不复盘'}</summary>
@@ -196,6 +196,6 @@ const postGroups=[...new Set(renderRows.map(item=>item.row.id))].map(id=>({id,it
 @media(max-width:480px){.review-controls{gap:16px}.review-display .business-view-switch{max-width:100%}}
 </style>
 
-<style>.review-statistics-interval{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--console-line);font:400 13px/20px var(--console-font)}.review-statistics-interval span{color:var(--console-muted)}.review-statistics-interval strong{font-weight:500;font-variant-numeric:tabular-nums}</style>
+<style>.review-statistics-interval{display:grid;gap:6px;padding:12px 0;border:0;font:400 13px/20px var(--console-font)}.review-statistics-interval span{color:var(--console-muted)}.review-statistics-interval strong{font-weight:500;font-variant-numeric:tabular-nums}</style>
 
 <style>@media(max-width:360px){.review-filters>label,.review-filters>a{grid-column:1/-1}}</style>

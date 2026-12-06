@@ -29,7 +29,7 @@ export function anchorReviewPosts<T extends {id:string;contentId:string;versionN
   const state=campaign&&promotionStateOn(campaign,context,today);
   const activatedOn=segmented&&state?.currentStatus==='ended'&&state.endedOn?nextDateKey(state.endedOn):null;
   const reviewActive=operationType==='promotion_only'?false:segmented?!!activatedOn&&activatedOn<=today:operationType==='non_promotion_standard'||operationType==='non_promotion_instant'||!latest.isPromoted;
-  return {...anchor,standardCohortEligible:reviewActive&&!anchor.isPromoted,operationType,reviewActive,activatedOn,statisticsFrom:segmented?activatedOn:null,latestScheduleId:latest.id,actualPublishAt:anchor.actualPublishAt!,isPromoted:latest.isPromoted,plan,mode,enabledPlan:segmented?{mode,day7:false,day15:false}:plan??{mode,day7:mode==='standard',day15:mode==='standard'}};
+  return {...anchor,standardCohortEligible:reviewActive&&!segmented&&!anchor.isPromoted,operationType,reviewActive,activatedOn,statisticsFrom:segmented?shanghaiDateKey(anchor.actualPublishAt!):null,latestScheduleId:latest.id,actualPublishAt:anchor.actualPublishAt!,isPromoted:latest.isPromoted,plan,mode,enabledPlan:segmented?{mode,day7:false,day15:false}:plan??{mode,day7:mode==='standard',day15:mode==='standard'}};
  });
 }
 /** 与实发登记同一事务记录周期切换。未来登记先记录生效时间，读写资格按真实时刻切换。 */

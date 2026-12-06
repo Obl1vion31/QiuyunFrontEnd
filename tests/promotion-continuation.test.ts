@@ -9,10 +9,10 @@ const context={campaigns:[campaign],metrics:[],stateChanges:[],meetingDecisions:
 const nodes=['2026-11-17','2026-11-24','2026-11-30'].map((dueOn,i)=>({id:'n'+i,scheduleId:'s',dueOn,cancelledAt:null}));
 const identities=()=>anchorReviewPosts([version],[],context,today,now);
 test('正常结束后的当前版本接入持续阶段，真实日期和T+1状态来自原节点',()=>{
- const metric={id:'m',scheduleId:'s',checkpointType:'custom:n0',statisticsFrom:'2026-11-11',recordedThrough:'2026-11-17'};
+ const metric={id:'m',scheduleId:'s',checkpointType:'custom:n0',statisticsFrom:'2026-10-31',statisticsScope:'version_cumulative' as const,recordedThrough:'2026-11-17'};
  const review={metricId:'m',scheduleId:'s',checkpointType:'custom:n0'};
  const result=promotionContinuations(identities(),nodes,[metric],[review],[],today).get('s')!;
- assert.equal(result.start,'2026-11-11');assert.deepEqual(result.checkpoints.map(n=>n.label),['已复盘','未到期','未到期']);assert.equal(result.next!.dueOn,'2026-11-24');assert.equal(result.completed,false);assert.match(result.checkpoints[0].href,/view=history/);assert.match(result.checkpoints[1].href,/view=pending/);
+ assert.equal(result.start,'2026-11-11');assert.equal(result.statisticsFrom,'2026-10-31');assert.deepEqual(result.checkpoints.map(n=>n.label),['已复盘','未到期','未到期']);assert.equal(result.next!.dueOn,'2026-11-24');assert.equal(result.completed,false);assert.match(result.checkpoints[0].href,/view=history/);assert.match(result.checkpoints[1].href,/view=pending/);
  const due=promotionContinuations(identities(),nodes,[],[],[],'2026-11-17').get('s')!;assert.equal(due.checkpoints[0].state,'upcoming');assert.equal(promotionContinuations(identities(),nodes,[],[],[],'2026-11-18').get('s')!.checkpoints[0].state,'due');
 });
 test('跳过／恢复按最后事件，已录优先，旧口径只读，不冒充新的待填',()=>{

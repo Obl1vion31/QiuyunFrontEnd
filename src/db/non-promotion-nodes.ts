@@ -1,6 +1,6 @@
 import {checkpointWindow,checkpointsForPublishDate} from './stage-review-rules.mjs';
 export type ReviewMode='standard'|'instant'|'continuous';
-export const reviewModeLabels={standard:'常规复盘',instant:'即时复盘',continuous:'持续复盘'};
+export const reviewModeLabels={standard:'常规复盘',instant:'即时复盘',continuous:'推广后持续复盘帖'};
 export const checkpointKeyPattern=/^(day_7|day_15|custom:[0-9a-f-]{36})$/;
 export const customCheckpointId=(key:string)=>key.startsWith('custom:')?key.slice(7):null;
 export const checkpointLabel=(key:string)=>key==='day_7'?'7 天':key==='day_15'?'15 天':'自定义';

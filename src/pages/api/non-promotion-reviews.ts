@@ -1,3 +1,4 @@
+import {isCurrentContinuousMetric,versionCumulativeScope} from '../../db/review-statistics';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {effectiveCategoryName} from '../../db/content-config';
 import {sameNonPromotionCohort} from '../../db/content-roles';
@@ -23,7 +24,7 @@ import {
   operationsSubject,
 } from '../../db/schema';
 import { shanghaiDateKey, summarizeRates } from '../../db/stage-review-rules.mjs';
-import { formObject, issuesByField, nonPromotionItemSchema } from '../../db/stage-review-validation';
+import { formObject, issuesByField, nonPromotionItemSchema,continuousReviewItemSchema,nonPromotionReviewIdentitySchema } from '../../db/stage-review-validation';
 import {reviewIdentity,standardCohortAnchorIds} from '../../db/non-promotion-plan';
 import {nodeCanRecord,reviewNodeWindow} from '../../db/non-promotion-nodes';
 
@@ -33,21 +34,24 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   if (request.headers.get('origin') !== url.origin) return new Response(unsafeSubmissionMessage, { status: 403 });
   let form: FormData;
   try { form = await request.formData(); } catch { return Response.json({ message: '请求必须使用有效表单。' }, { status: 400 }); }
-  const result = nonPromotionItemSchema.safeParse(formObject(form));
-  if (!result.success) return Response.json({ message: '请检查复盘数据。', fields: issuesByField(result.error.issues) }, { status: 422 });
+  const raw=formObject(form),identityResult=nonPromotionReviewIdentitySchema.safeParse(raw);
+  if(!identityResult.success)return Response.json({message:'请重新打开要填写的复盘记录。',fields:issuesByField(identityResult.error.issues)},{status:422});
 
   try {
     const saved = await getDb().transaction(async (transaction) => {
       await lockPromotionWorkflow(transaction);
-      await lockSchedule(transaction, result.data.scheduleId);
+      await lockSchedule(transaction, identityResult.data.scheduleId);
       const [content] = await transaction.select({ id: operationsContentVersion.contentId }).from(operationsContentSchedule)
         .innerJoin(operationsContentVersion, eq(operationsContentSchedule.contentVersionId, operationsContentVersion.id))
-        .where(eq(operationsContentSchedule.id, result.data.scheduleId)).limit(1);
+        .where(eq(operationsContentSchedule.id, identityResult.data.scheduleId)).limit(1);
       if(!content)return {kind:'invalid-schedule' as const};
       // 不同版本共用一个笔记 ID，首次补齐必须在读取身份前锁住同一帖子。
       await transaction.select({ id: operationsContent.id }).from(operationsContent).where(eq(operationsContent.id, content.id)).for('update');
-      const post=await reviewIdentity(transaction,result.data.scheduleId),node=post.nodes.find(n=>n.type===result.data.checkpointType);
-      if(post.id!==result.data.scheduleId||!post.reviewActive||!node)return {kind:'invalid-schedule' as const};
+      const post=await reviewIdentity(transaction,identityResult.data.scheduleId),node=post.nodes.find(n=>n.type===identityResult.data.checkpointType);
+      if(post.id!==identityResult.data.scheduleId||!post.reviewActive||!node)return {kind:'invalid-schedule' as const};
+      const continuous=post.operationType==='promotion_then_continuous',statisticsScope=continuous?versionCumulativeScope:null;
+      const result=(continuous?continuousReviewItemSchema:nonPromotionItemSchema).safeParse(raw);
+      if(!result.success)return {kind:'invalid-fields' as const,fields:issuesByField(result.error.issues)};
       const [identity] = await transaction.select({
         versionId:operationsContentVersion.id,
         contentId: operationsContent.id,
@@ -72,7 +76,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       const noteState=await requireVersionNote(transaction,identity.versionId),managedNote=noteState.promoted||noteState.mode!==null;
       if(managedNote)identity.platformNoteId=noteIdOn(noteState.periods,result.data.recordedThrough);
       const [previousMetric]=await transaction.select().from(operationsContentPerformanceMetric).where(and(eq(operationsContentPerformanceMetric.scheduleId,result.data.scheduleId),eq(operationsContentPerformanceMetric.checkpointType,result.data.checkpointType)));
-      if(post.operationType==='promotion_then_continuous'&&(form.get('expectedStatisticsFrom')!==post.statisticsFrom||previousMetric&&previousMetric.statisticsFrom!==post.statisticsFrom))return {kind:'interval-changed' as const};
+      if(post.operationType==='promotion_then_continuous'&&(form.get('expectedStatisticsScope')!==versionCumulativeScope||form.get('expectedStatisticsFrom')!==post.statisticsFrom||previousMetric&&!isCurrentContinuousMetric(previousMetric,post.statisticsFrom)))return {kind:'interval-changed' as const};
       if(post.statisticsFrom&&result.data.recordedThrough<post.statisticsFrom)return {kind:'interval-changed' as const};
       const fingerprint=await readNonPromotionFingerprint(transaction,result.data.scheduleId,result.data.checkpointType);
       if(form.get('fingerprint')!==fingerprint)return {kind:'conflict' as const};
@@ -102,17 +106,17 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         checkpointType: result.data.checkpointType,
         customCheckpointId:node.nodeId,exposureCount:result.data.exposureCount,readCount:result.data.readCount,
         recordedThrough: result.data.recordedThrough,
-        statisticsFrom:post.statisticsFrom,
+        statisticsFrom:post.statisticsFrom,statisticsScope,averageReadDurationSeconds:result.data.averageReadDurationSeconds?.toString()??null,
         clickRate: result.data.clickRate?.toFixed(4)??null,
-        threeSecondReadRate: result.data.threeSecondReadRate.toFixed(4),
+        threeSecondReadRate: result.data.threeSecondReadRate?.toFixed(4)??null,
       }).onConflictDoUpdate({
         target: [operationsContentPerformanceMetric.scheduleId, operationsContentPerformanceMetric.checkpointType],
         set: {
           recordedThrough: result.data.recordedThrough,
-          statisticsFrom:post.statisticsFrom,
+          statisticsFrom:post.statisticsFrom,statisticsScope,averageReadDurationSeconds:result.data.averageReadDurationSeconds?.toString()??null,
           exposureCount:result.data.exposureCount,readCount:result.data.readCount,
           clickRate: result.data.clickRate?.toFixed(4)??null,
-          threeSecondReadRate: result.data.threeSecondReadRate.toFixed(4),
+          threeSecondReadRate: result.data.threeSecondReadRate?.toFixed(4)??null,
           updatedAt: new Date(),
         },
       }).returning({ id: operationsContentPerformanceMetric.id });
@@ -138,11 +142,11 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       const cohortSnapshot = {
         subjectId: identity.subjectId,
         categoryId: identity.categoryId,
-        contentRole:identity.contentRole,statisticsFrom:post.statisticsFrom,recordedThrough:result.data.recordedThrough,scope:post.statisticsFrom?'version_interval':'post_cumulative',
+        contentRole:identity.contentRole,statisticsFrom:post.statisticsFrom,recordedThrough:result.data.recordedThrough,scope:continuous?versionCumulativeScope:'post_cumulative',
         checkpointType: result.data.checkpointType,
         reading:summarizeRates(comparableRows.flatMap(row=>row.readCount==null?[]:[row.readCount])),
         clickRate: summarizeRates(comparableRows.flatMap((row) => row.clickRate==null?[]:[Number(row.clickRate)])),
-        threeSecondReadRate: summarizeRates(comparableRows.map((row) => Number(row.readRate))),
+        threeSecondReadRate: summarizeRates(comparableRows.flatMap((row) => row.readRate==null?[]:[Number(row.readRate)])),
       };
       const clickRate = result.data.clickRate;
       const readRate = result.data.threeSecondReadRate;
@@ -156,7 +160,8 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         contentNameSnapshot: identity.contentName,
         customCheckpointId:node.nodeId,exposureCountSnapshot:result.data.exposureCount,readCountSnapshot:result.data.readCount,
         clickRateSnapshot: clickRate?.toFixed(4)??null,
-        threeSecondReadRateSnapshot: readRate.toFixed(4),
+        threeSecondReadRateSnapshot: readRate?.toFixed(4)??null,
+        statisticsScopeSnapshot:statisticsScope,averageReadDurationSecondsSnapshot:result.data.averageReadDurationSeconds?.toString()??null,
         cohortSnapshot,
         conclusion: result.data.conclusion ?? null,
         cause: null,
@@ -189,8 +194,9 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       });
       return { kind: 'saved' as const, id: review.id, versionNumber,fingerprint:await readNonPromotionFingerprint(transaction,result.data.scheduleId,result.data.checkpointType) };
     });
-    if (saved.kind === 'invalid-schedule') return Response.json({ message: '只能复盘已实发、当前分类允许复盘的非推广内容。' }, { status: 409 });
-    if(saved.kind==='interval-changed')return Response.json({code:'STALE_WRITE',message:'统计区间已更新或属于旧口径，请刷新核对；原数据只读保留。'},{status:409});
+    if(saved.kind==='invalid-fields')return Response.json({message:'请按字段旁的要求核对复盘数据。',fields:saved.fields},{status:422});
+    if (saved.kind === 'invalid-schedule') return Response.json({ message: '这条记录当前不能填写。请确认帖子已实发，推广后持续复盘帖还须等推广正常结束；旧版本请从历史记录查看。' }, { status: 409 });
+    if(saved.kind==='interval-changed')return Response.json({code:'STALE_WRITE',message:'这次复盘的统计方式已调整，本次修改尚未保存。请先保留输入，再重新打开记录，按本版本实发日至截止日填写累计数据；旧结果只读保留。'},{status:409});
     if(saved.kind==='conflict')return Response.json({code:'STALE_WRITE',message:'这条复盘已更新，本次修改尚未保存。请先保留需要的输入，再打开最新记录核对。'},{status:409});
     if(saved.kind==='date-window')return Response.json({message:`数据截止日须在 ${saved.min} 至 ${saved.max}，且只能填写昨天及以前的数据。`,fields:{recordedThrough:['请选择窗口内的历史日期']}},{status:422});
     if (saved.kind === 'note-id-required') return Response.json({ message: '首次保存复盘前，请填写这篇帖子的小红书笔记 ID。', fields: { platformNoteId: ['请填写笔记 ID'] } }, { status: 422 });
