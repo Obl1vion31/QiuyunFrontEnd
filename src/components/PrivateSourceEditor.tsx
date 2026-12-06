@@ -2,7 +2,7 @@ import {readableOperationError} from '../db/business-messages';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {MonthlyWorkspace} from '../db/monthly-workspace';
-import {emptyCounts,type DemandType,type PrivateCounts,type SourcePrivateData} from '../db/monthly-plan-types';
+import {emptyCounts,type DemandType,type PrivateCounts,type LegacySourcePrivateData as SourcePrivateData} from '../db/monthly-plan-types';
 import {initialPurposes} from '../db/content-config-values';
 import {emptySourcePrivateData,privateFields} from '../db/monthly-private-sources';
 import {PrivateSourceResults,privateMoney} from './PrivateSourceResults';
