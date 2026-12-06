@@ -150,11 +150,11 @@ function initialize() {
         row.dataset[key] = value == null ? '' : String(value);
         const cell = row.querySelector<HTMLElement>(`[data-label="${key === 'click' ? '点击率' : '补充指标'}"] .metric-cell`);
         if(!cell)continue;
-        const delta = value == null || cohort.mean == null ? null : value - cohort.mean;
+        const delta = !item.cohortEligible || value == null || cohort.mean == null ? null : value - cohort.mean;
         cell.classList.toggle('has-value',value!=null);cell.toggleAttribute('data-result-metric',value!=null);
         cell.classList.remove('positive','negative','neutral');
         cell.classList.add(delta == null || Math.abs(delta)<.01 ? 'neutral' : delta>0 ? 'positive' : 'negative');
-        cell.title = `${checkpointLabel(item.checkpoint.type)}同类均值 ${cohort.mean?.toFixed(2) ?? '—'}% · n=${cohort.count} 篇`;
+        if(item.cohortEligible)cell.title = `${checkpointLabel(item.checkpoint.type)}同类均值 ${cohort.mean?.toFixed(2) ?? '—'}% · ${cohort.count} 篇`;else cell.removeAttribute('title');
         cell.querySelector('strong')!.textContent = value == null ? '—' : `${value.toFixed(2)}%`;
         const track=cell.querySelector<HTMLElement>('.result-track')!;track.hidden=value==null;track.querySelector<HTMLElement>('i')!.style.width=`${value??0}%`;
         const em=cell.querySelector('em');if(em){em.hidden=value==null||cohort.mean==null;const label=document.createElement('span'),mean=document.createElement('span'),sample=document.createElement('span');label.className='metric-reference-label';label.textContent='同类均值 ';mean.textContent=cohort.mean==null?'— ':`${cohort.mean.toFixed(2)}% `;sample.textContent=`· ${cohort.count} 篇`;em.replaceChildren(label,mean,sample);}
@@ -274,7 +274,7 @@ if(savedIdentities.has(form)){
         for(const input of form.querySelectorAll<HTMLInputElement|HTMLButtonElement>('input:not([type=hidden]),[data-note-cancel]'))input.disabled=true;
         await refreshIdentity(form);
       } else await navigate(form.dataset.successHref || location.href);
-    } catch (error) { output.setAttribute('role','alert');output.textContent = error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
+    } catch (error) { output.setAttribute('role','alert');output.textContent = savedReviews.has(form)?'复盘已保存，详情读取失败。请点击重新读取，无需再次保存。':error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
     finally {if(writingFields)writingFields.disabled=wasDisabled;button.disabled = false;}
   });
 }
