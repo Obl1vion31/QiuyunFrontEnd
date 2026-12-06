@@ -133,7 +133,8 @@ export function buildAnnualPlanSnapshot(
 }
 
 export function snapshotsEqual(left: AnnualPlanSnapshot, right: AnnualPlanSnapshot) {
-  return isDeepStrictEqual(normalizeSnapshot(left), normalizeSnapshot(right));
+  const content=(snapshot:AnnualPlanSnapshot)=>{const value=normalizeSnapshot(snapshot);const {sortOrder,...row}=value.row;return {...value,row};};
+  return isDeepStrictEqual(content(left),content(right));
 }
 
 export function diffAnnualPlanSnapshots(previous: AnnualPlanSnapshot | null, next: AnnualPlanSnapshot): string[] {
@@ -147,7 +148,6 @@ export function diffAnnualPlanSnapshots(previous: AnnualPlanSnapshot | null, nex
     ['rowName', '规划项目名称'],
     ['categoryId', '帖子分类'],
     ['note', '备注'],
-    ['sortOrder', '显示顺序'],
     ['isActive', '启用状态'],
   ];
   for (const [field, label] of fields) {

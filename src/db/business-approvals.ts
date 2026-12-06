@@ -23,6 +23,7 @@ import {AccessDenied,requireAdmin,type OperationsUser} from '../auth/permissions
 import {workflowErrorResponse} from './workflow-api';
 import {lockPromotionWorkflow} from './promotion-pauses';
 import {extractPublicationLink} from './publication-link.mjs';
+import {annualPlanOrderInput,readAnnualOrder} from './annual-plan-order';
 import {updateAnnualPlanSchema} from './annual-plan';
 import {readScheduleDependency,scheduleDependencyChanged,type ScheduleDependencyInput} from './schedule-dependency';
 import {readPromotionBudgetRecords} from './promotion-budget';
@@ -45,7 +46,8 @@ async function describe(db:Database,request:Request):Promise<Write>{
   if(parts[1]==='non-promotion-checkpoints')return {module:'schedule',target:`schedule:${values.scheduleId}`,operations:['add','reschedule','cancel'].includes(String(values.action))?['schedule.edit']:[],values};
   if(parts[1]==='operations-annual-plans'){
     const operations:BusinessOperation[]=[];
-    if(parts[2]==='year')operations.push(parts[4]==='copy'?'annual.copy':'annual.instructions');
+    if(parts[2]==='year'&&parts[4]==='order'&&!annualPlanOrderInput.safeParse(values).success)throw new WorkflowError('规划顺序信息不完整，请重新打开总周期规划后再调整。',422);
+    if(parts[2]==='year')operations.push(parts[4]==='order'?'annual.edit':parts[4]==='copy'?'annual.copy':'annual.instructions');
     else if(!parts[2])operations.push('annual.create');
     else if(parts[3]==='restore')operations.push('annual.restore');
     else{
@@ -54,13 +56,13 @@ async function describe(db:Database,request:Request):Promise<Write>{
       if(!current)throw new Error('没有找到规划行。');
       if(values.isActive!==current.isActive)operations.push('annual.toggle');
       const [blocks,links]=await Promise.all([db.select().from(s.operationsAnnualPlanBlock).where(eq(s.operationsAnnualPlanBlock.planId,current.id)),db.select().from(s.operationsAnnualPlanLink).where(eq(s.operationsAnnualPlanLink.planId,current.id))]);
-      const rowFields=['year','sectionKey','sectionLabel','subjectId','rowName','categoryId','note','sortOrder'] as const;
+      const rowFields=['year','sectionKey','sectionLabel','subjectId','rowName','categoryId','note'] as const;
       const strip=(rows:Record<string,unknown>[],keys:string[])=>rows.sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder)).map(row=>Object.fromEntries(keys.map(key=>[key,row[key]??null])));
       const blockKeys=['startSlot','endSlot','promotionRanges','label','note','sortOrder'];const linkKeys=['label','url','sortOrder'];
       if(rowFields.some(key=>(values[key]??null)!==(current[key]??null))||stable(strip(blocks,blockKeys))!==stable(strip((values.blocks??[]) as Record<string,unknown>[],blockKeys))||stable(strip(links,linkKeys))!==stable(strip((values.links??[]) as Record<string,unknown>[],linkKeys)))operations.push('annual.edit');
       if(!operations.length)operations.push('annual.edit');
     }
-    return {module:'annual',target:parts[2]==='year'?`year:${parts[3]}`:parts[2]?`annual:${parts[2]}`:`year:${values.year}`,operations,values};
+    return {module:'annual',target:parts[2]==='year'&&parts[4]==='order'?`annual-order:${parts[3]}:${annualPlanOrderInput.parse(values).sectionKey}`:parts[2]==='year'?`year:${parts[3]}`:parts[2]?`annual:${parts[2]}`:`year:${values.year}`,operations,values};
   }
   if(parts.length===2)return {module:'schedule',target:'new',operations:['schedule.create'],values};
   if(parts[2]==='versions')return {module:'schedule',target:`schedule:${values.sourceScheduleId}`,operations:['schedule.revise'],values};
@@ -113,6 +115,7 @@ async function snapshot(db:Database,write:Write,ignoreProposalId?:string):Promis
   const [kind,id]=write.target.split(':');
   if(write.target==='new')return {};
   if(write.module==='annual'){
+    if(kind==='annual-order'){const input=annualPlanOrderInput.parse(write.values);return {annualOrder:true,rows:await readAnnualOrder(db,Number(id),input.sectionKey)};}
     const years=kind==='year'?[Number(id),...(write.values.targetYear?[Number(write.values.targetYear)]:[])]:[];
     const rows=await db.select().from(s.operationsAnnualPlan).where(kind==='annual'?eq(s.operationsAnnualPlan.id,id):inArray(s.operationsAnnualPlan.year,years));
     const ids=rows.map(row=>row.id);
@@ -198,7 +201,7 @@ async function replay(path:string,method:string,request:Request,actor:Operations
   let handler:APIRoute|undefined;const params:Record<string,string>={};
   if(parts[1]==='operations-annual-plans'){
     if(!parts[2])handler=(await import('../pages/api/operations-annual-plans')).POST;
-    else if(parts[2]==='year'){params.year=parts[3];handler=parts[4]==='copy'?(await import('../pages/api/operations-annual-plans/year/[year]/copy')).POST:(await import('../pages/api/operations-annual-plans/year/[year]')).PATCH;}
+    else if(parts[2]==='year'){params.year=parts[3];handler=parts[4]==='order'?(await import('../pages/api/operations-annual-plans/year/[year]/order')).PATCH:parts[4]==='copy'?(await import('../pages/api/operations-annual-plans/year/[year]/copy')).POST:(await import('../pages/api/operations-annual-plans/year/[year]')).PATCH;}
     else{params.id=parts[2];handler=parts[3]==='restore'?(await import('../pages/api/operations-annual-plans/[id]/restore')).POST:(await import('../pages/api/operations-annual-plans/[id]')).PATCH;}
   }else if(parts[1]==='operations-content'){
     if(!parts[2])handler=(await import('../pages/api/operations-content')).POST;

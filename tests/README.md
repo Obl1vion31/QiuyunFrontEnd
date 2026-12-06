@@ -372,3 +372,5 @@ content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营�
 business-messages.test.ts 验证正式表单校验与公共错误响应，覆盖中文字段、重复／更新冲突、角色指引、期限说明及保存结果未知。workspace-messages.browser.ts 使用实际 Vercel 包和隔离夹具核对关键提示、双角色、断网与部分成功、PDF 状态及桌面可读性；产物进入 .tools/test-artifacts/workspace-messages。
 
 持续复盘累计口径修改运行`tests/continuous-review-migration.test.ts`、`tests/continuous-review-validation.test.ts`、`tests/promotion-continuation.test.ts`，以及`node --import tsx tests/continuous-review.browser.ts`。浏览器使用实际Vercel包、显式本机`TEST_POSTGRES_URL`、已有`PLAYWRIGHT_MODULE`和项目内`CONTINUOUS_REVIEW_DIR`，验证全部方式／排序、真实零值保存与更正、旧口径只读、同类样本不随筛选改变及周会最新累计主值；截图必须实际查看。
+
+`tests/private-categories-annual-order.browser.ts`使用实际Vercel运行包和隔离PostgreSQL，覆盖动态推广大类、未分类／零投放、手动行含0移除、保存失败与重开，以及年度分区六点拖动、完整成员、并发、隐藏行、新建追加、内容编辑／恢复保持和年度复制；当前年度权限仍按全员直接保存核对。`CATEGORY_ORDER_DIR`指定本轮截图目录，`TEST_POSTGRES_URL`与`PLAYWRIGHT_MODULE`使用本机现有运行时，最终截图与过程材料分目录。

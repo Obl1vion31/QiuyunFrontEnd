@@ -1,6 +1,7 @@
 import {unsafeSubmissionMessage} from '../../../../db/business-messages';
 import {effectiveCategoryName} from '../../../../db/content-config';
 import type { APIRoute } from 'astro';
+import {appendedAnnualPosition} from '../../../../db/annual-plan-order';
 import { lockAnnualPlanWrites } from '../../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import { normalizeSnapshot } from '../../../../db/annual-plan-rules.mjs';
@@ -39,7 +40,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
   try {
     const restored = await getDb().transaction(async (transaction) => {
       await lockAnnualPlanWrites(transaction);
-      const [current] = await transaction.select({ version: operationsAnnualPlan.currentVersionNumber })
+      const [current] = await transaction.select({ version: operationsAnnualPlan.currentVersionNumber,year:operationsAnnualPlan.year,sectionKey:operationsAnnualPlan.sectionKey,subjectId:operationsAnnualPlan.subjectId,sortOrder:operationsAnnualPlan.sortOrder })
         .from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id, params.id!)).limit(1);
       if (!current) return { kind: 'missing' as const };
       if (current.version !== parsed.data.expectedVersionNumber) {
@@ -70,7 +71,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
           ? 'interview-preparation-guide'
           : sourceSnapshot.row.categoryId,
         note: sourceSnapshot.row.note,
-        sortOrder: sourceSnapshot.row.sortOrder,
+        sortOrder: current.year===sourceSnapshot.row.year&&current.sectionKey===sourceSnapshot.row.sectionKey&&current.subjectId===sourceSnapshot.row.subjectId?current.sortOrder:await appendedAnnualPosition(transaction,sourceSnapshot.row.year,sourceSnapshot.row.sectionKey),
         isActive: sourceSnapshot.row.isActive,
         blocks: sourceSnapshot.blocks,
         links: source.snapshot.links,

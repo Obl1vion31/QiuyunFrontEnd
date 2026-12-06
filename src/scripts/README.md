@@ -54,3 +54,5 @@ monthly-arrangement.ts 在原月历处理拖动及整月提交／核对／退回
 - `schedule-page.js`：排期单层面板的页面适配、原表单与现有月份SSR局部同步；Inspector选择、滚动锁、焦点与未保存确认仍复用公共控制器。
 
 - `schedule-business-history.ts`共用一条业务时间线的DOM呈现、类别筛选、10条分页和展开状态；排期Inspector和助手查帖读取同一`historyEvents`，不各自解释原始快照。阅读筛选不触发表单未保存保护。
+
+`annual-plan-order.ts`负责年度矩阵中的六点拖动、键盘排序、轻动效、隐藏行位置、未保存确认与局部保存，使用受保护的年度顺序接口，不导入服务端模块。

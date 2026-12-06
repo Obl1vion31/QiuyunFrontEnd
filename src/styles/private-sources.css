@@ -42,7 +42,7 @@
 .ps-editor-group h3{margin:0;font:600 16px/24px var(--console-font)}
 .ps-editor-subject{margin:20px 0}
 .ps-editor-subject h4{margin:0 0 6px;font:600 14px/22px var(--console-font)}
-.ps-editor-head,.ps-input-row{display:grid;grid-template-columns:minmax(140px,1.3fr) repeat(3,minmax(85px,1fr));gap:10px;align-items:center}
+.ps-editor-head,.ps-input-row{display:grid;grid-template-columns:minmax(110px,1.2fr) repeat(3,minmax(85px,1fr)) 72px;gap:10px;align-items:center}
 .ps-editor-head{font:400 12px/20px var(--console-font);color:var(--console-muted);text-align:right;margin:8px 0}
 .ps-input-row{padding:12px 0;border-bottom:1px solid var(--console-line)}
 .ps-input-row strong{display:block;font:500 14px/22px var(--console-font)}
@@ -86,3 +86,8 @@
 .ps-legacy-records .monthly-table-scroll:has(tbody:empty){display:none}
 @media(prefers-reduced-motion:reduce){.ps-disclosure>summary::before{transition:none}}
 @media print{.ps-disclosure>summary{break-after:avoid}.ps-disclosure .ps-table-scroll{overflow:visible}.ps-disclosure{break-inside:auto!important}}
+
+.ps-row-action{display:flex;justify-content:flex-end;align-items:center}
+.ps-row-action .ps-remove-promotion{padding:4px 0;min-height:32px;min-width:0;border:0;background:transparent;color:var(--console-muted);font:400 12px/20px var(--console-font);white-space:nowrap;cursor:pointer}
+.ps-row-action .ps-remove-promotion:hover{color:var(--console-blue)}
+@media(max-width:650px){.ps-input-row>.ps-row-action{grid-column:1/-1;justify-content:flex-end}}

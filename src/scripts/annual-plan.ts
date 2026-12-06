@@ -1,3 +1,4 @@
+import {initializeAnnualOrder} from './annual-plan-order';
 import {mayOperate} from './business-permissions';
 import {businessConfirm} from './business-dialog';
 import { businessDateTime } from './business-date';
@@ -7,7 +8,7 @@ import { blockBackground, blockPromotionLabel, formatSlotRange, normalizeSnapsho
 import type { AnnualPlanSnapshot } from '../db/schema';
 
 type Row = { id: string; rowName: string; sectionKey: string; sectionLabel: string; subjectId: string | null; subjectName: string | null; categoryId: string | null; categoryName: string | null; note: string; isActive: boolean; sortOrder: number; currentVersionNumber: number; blocks: PlanBlock[]; links: Array<{ label: string; url: string; sortOrder: number }> };
-type Data = { rows: Row[]; selectedYear: number; categories: Array<{ subjectId: string; id: string; name: string }>; sections: Array<{ key: string; label: string; subjectId: string | null; tone: number }> };
+type Data = { orderFingerprints:Record<string,string>;rows: Row[]; selectedYear: number; categories: Array<{ subjectId: string; id: string; name: string }>; sections: Array<{ key: string; label: string; subjectId: string | null; tone: number }> };
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
 const q = <T extends Element = HTMLElement>(selector: string, parent: ParentNode = document) => parent.querySelector<T>(selector)!;
 const all = <T extends Element = HTMLElement>(selector: string, parent: ParentNode = document) => [...parent.querySelectorAll<T>(selector)];
@@ -21,11 +22,12 @@ function initializeAnnualPlan() {
   const dataNode = q<HTMLScriptElement>('#annual-data');
   if (!dataNode || dataNode.dataset.bound) return;
   dataNode.dataset.bound = 'true';
-  const { rows, categories, sections, selectedYear } = JSON.parse(dataNode.textContent!) as Data;
+  const { rows, categories, sections, selectedYear, orderFingerprints } = JSON.parse(dataNode.textContent!) as Data;
   const rowDialog = q<HTMLDialogElement>('#row-dialog'); const rowForm = q<HTMLFormElement>('#row-form');
   const yearDialog = q<HTMLDialogElement>('#year-dialog'); const copyDialog = q<HTMLDialogElement>('#copy-dialog');
   rowDialog.setAttribute('data-dialog-cancel-managed','');yearDialog.setAttribute('data-dialog-cancel-managed','');
   const inspector = q<HTMLElement>('[data-inspector]'); const blockRows = q('[data-block-rows]', rowForm); const linkRows = q('[data-link-rows]', rowForm);
+  initializeAnnualOrder(rows,selectedYear,orderFingerprints);
   let activeRow: Row | null = null; let editingRow: Row | null = null; let dirty = false;
   const markDirty=()=>{dirty=true;document.documentElement.dataset.unsaved='true';};
   const field = (name: string) => rowForm.elements.namedItem(name) as HTMLInputElement;
@@ -165,7 +167,7 @@ function initializeAnnualPlan() {
   if (requestedRow && rows.some(row=>row.id===requestedRow)) inspectorController.open(requestedRow,null,false);
   q('[data-edit-row]').addEventListener('click', () => { if (activeRow) openRow(activeRow); });
   let activeSection = 'all'; let showInactive = false;
-  const visibility = () => { all('[data-section]').forEach(node => { node.hidden = activeSection !== 'all' && node.dataset.section !== activeSection; }); all('[data-inactive=true]').forEach(node => { node.hidden = !showInactive; }); };
+  const visibility = () => { all('[data-section]').forEach(node => { node.hidden = activeSection !== 'all' && node.dataset.section !== activeSection; }); all('[data-inactive=true]').forEach(node => { node.hidden = !showInactive; });document.dispatchEvent(new Event('annual:visibility-change')); };
   all('[data-filter]').forEach(button => button.addEventListener('click', () => { activeSection = button.dataset.filter!; all('[data-filter]').forEach(node => node.classList.toggle('active', node === button)); visibility(); }));
   q('[data-show-inactive]').addEventListener('click', event => { showInactive = !showInactive; const button = event.currentTarget as HTMLElement; button.classList.toggle('active', showInactive); button.textContent = showInactive ? '隐藏已停用' : '显示已停用'; visibility(); }); visibility();
   const scrolls = all<HTMLElement>('.matrix-shell,.summary-scroll'); for (const scroll of scrolls) scroll.addEventListener('scroll', () => { for (const other of scrolls) if (other !== scroll && Math.abs(other.scrollLeft - scroll.scrollLeft) > 1) other.scrollLeft = scroll.scrollLeft; });

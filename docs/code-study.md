@@ -315,7 +315,7 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 月度结果与计划接入更新：
 
-- `readMonthlyWorkspace`同一份推广来源派生所选月、全站核心及上月结果；`core`始终全站，`spend`等原字段保留明细筛选语义。有效推广用途共用当月实际日度事实形成的`categories`及已填人数行，不能使用混有排期和活动重叠的`promotionScope`代替实际推广。六个月序列复用同一次推广事实读取，私域月份与费用映射批量读取。
+- `readMonthlyWorkspace`同一份推广来源派生所选月、全站核心及上月结果；`core`始终全站，`spend`等原字段保留明细筛选语义。有效推广大类共用当月实际日度事实形成的`categories`及已填人数行，不能使用混有排期和活动重叠的`promotionScope`代替实际推广。六个月序列复用同一次推广事实读取，私域月份与费用映射批量读取。
 - `MonthlyCoreResults`用于看板和`layoutVersion:2`月会；历史复用静态`BusinessFormSheet`，只读查看不取编辑权。月会材料冻结`core.comparison`并纳入指纹，读取时间不入指纹。空跑来源链接一并冻结。
 - `MonthlyPlanEditor`填总数直接维护稳定名额，源表拖动每次分配一篇，已有帖子多选复用同一名额；Week移动只改`week`。旧名额、已提交关联、首次定稿时间、追加批次均保持。自动保存捕获当次草稿，响应不能将请求期间的新输入标为已保存；失败不循环重试或禁用正文。
 - 新月会准备、服务端定稿及执行决定同用月度结构分支：不能只隐藏卡片仍执行旧决定。周会保留原口径，按帖双卡或单列展示节点与常显比较，不以全宽或等高作为通过条件。
@@ -346,7 +346,7 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 ### 私域来源接入
 
-`monthly-private-sources.ts` 负责来源格式识别、按人次汇总、缺值传播及成本差值；`readMonthlyPrivate` 联合当月真实日度用途与有任一已填人数的保存行，无事实全空占位不入样；未填的实际推广用途仍保留空值。保存规范化使用当月事实的学科／分类去重查询，不为保存读取完整工作区。`sourceData` 是新来源结构，`data` 是只含推广的兼容投影；非推广绝不进入其总计。来源目录只用于复用名称及稳定ID，加入月份时三项人数重置为空。
+`monthly-private-sources.ts` 负责来源格式识别、按人次汇总、缺值传播及成本差值；`readMonthlyPrivate` 联合当月真实日度用途与有任一已填人数的保存行，无事实全空占位不入样；未填的实际推广大类仍保留空值。保存规范化使用当月事实的学科／分类去重查询，不为保存读取完整工作区。`sourceData` 是新来源结构，`data` 是只含推广的兼容投影；非推广绝不进入其总计。来源目录只用于复用名称及稳定ID，加入月份时三项人数重置为空。
 
 月度运营使用 `PrivateSourceEditor`，复用页面已有 `BusinessFormSheet` 容器、`business-dialog` 退出和公共未保存确认；固定头尾、正文单层滚动。保存后原位刷新结果，`onSaved`返回真实刷新成功与否；写入成功而读取失败时明确“已保存、结果未更新”，只重读重试，不再次PATCH。保存中继续输入使用草稿代次保留。推广来源只录明细，非推广可添加／更正／移除来源。管理员费用归属沿用原接口。
 
@@ -390,3 +390,7 @@ validation-messages 在字段错误和首条校验错误输出处补齐中文与
 聚光空报表零值由 `juguang-daily.ts` 的等待态只回填空白投放字段，共用 `business:juguang-preview` 更新原草稿；回填通过 `clearNativeValidation` 仅清除该共享入口留下的默认校验提示。保存端 `juguangDailyChanges` 对无来源的曝光0／点击0放行，不生成聚光来源，单条、批量、历史与残留共用；错误态不走默认零。
 
 非推广时间列表由`non-promotion-read-model`统一SSR与异步筛选／排序，`NonPromotionReviewRow`保留同一节点DOM。`review-statistics`区分新累计与旧口径；接口先读取真实运营类型再选校验，不能靠客户端字段改类型。持续录入省略3秒率和结论；`NonPromotionSections`供编辑、冻结周会及PDF共用，`ContinuousReviewMeetingCard`按排期版本取最新节点主值。阅读历史只连接同版同口径起点；已保存后读取失败仅重读，不重复写入。
+
+`annual-plan-order.ts`（db）复用年度写锁，按年度＋学科校验完整成员和读取指纹，事务内只更新显示顺序及更新时间。对应PATCH为`/api/operations-annual-plans/year/{year}/order`；页面SSR生成同源指纹，浏览器控制器移动原整行节点并保留隐藏行位置。编辑／恢复在服务端保留当前顺序，新建追加末尾，快照内容比较忽略行级sortOrder（时间块及链接序号仍参与内容比较）。已有配置在首发前按旧界面排序初始化。
+
+私域大类通过`withCorePromotionPurposes`保留原目录身份、顺序并补齐内置项；实时映射未指定的实际推广进入“临时”。`promotionFactKeys`只作为录入页读取信息，决定自动行是否可移除，不能混入保存的`sourceData`。
