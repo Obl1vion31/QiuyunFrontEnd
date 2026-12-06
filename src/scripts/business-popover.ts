@@ -19,7 +19,7 @@ function initialize(){
     const up=below<160&&above>below,available=Math.max(0,up?above:below);
     active.style.maxHeight=Math.min(360,available)+'px';
     const width=fitContent?active.getBoundingClientRect().width:widthLimit;
-    const left=card?(info?Math.max(card.left+16,Math.min(anchor.left,card.right-16-width)):card.left+16):anchor.left;
+    const left=card?(info||fitContent?Math.max(card.left+16,Math.min(anchor.left,card.right-16-width)):card.left+16):anchor.left;
     active.style.left=Math.max(12,Math.min(left,innerWidth-width-12))+'px';
     active.style.top=(up?Math.max(12,anchor.top-8-active.getBoundingClientRect().height):anchor.bottom+8)+'px';
   };

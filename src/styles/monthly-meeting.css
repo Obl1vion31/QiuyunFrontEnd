@@ -179,8 +179,34 @@
 .monthly-plan-compact .monthly-plan-chip[data-exhausted=true] .weekly-detail-trigger{color:#5f6f7f;font-weight:400}
 .monthly-plan-compact :is(.monthly-week,.monthly-plan-pool)[data-drop-target=true]{outline:2px solid var(--console-blue);outline-offset:1px;background:#edf3ff}
 .monthly-plan-compact .monthly-plan-pool{padding:12px;background:#fff;border-color:#e0e7e9}
-.monthly-plan-compact .monthly-plan-pool>header{margin:0 0 12px}
+.monthly-plan-compact .monthly-plan-pool>header{align-items:center;margin:0 0 12px}
 .monthly-plan-compact .monthly-plan-pool>header h3{margin:0;font:500 14px/22px var(--console-font)}
+.monthly-pool-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}
+.monthly-carry-bin{flex:none}
+.monthly-carry-bin>.weekly-card-source{margin:0}
+.monthly-plan-compact .monthly-carry-bin .weekly-detail-trigger{
+ display:flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:4px 8px;
+ border:1px solid var(--console-line);border-radius:7px;background:transparent;color:var(--console-muted);
+ font:500 12px/20px var(--console-font);white-space:nowrap
+}
+.monthly-plan-compact .monthly-carry-bin .weekly-detail-trigger:hover,
+.monthly-plan-compact .monthly-carry-bin .weekly-detail-trigger[aria-expanded=true]{background:#f3f7fb;color:var(--console-ink)}
+.monthly-plan-compact .monthly-carry-bin[data-drop-target=true] .weekly-detail-trigger{
+ border-style:dashed;border-color:var(--console-blue);color:var(--console-blue);background:#edf3ff
+}
+.monthly-carry-bin-list{width:236px;max-width:100%;list-style:none;margin:0;padding:0}
+.monthly-carry-bin-list>li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0}
+.monthly-carry-bin-list>li+li,.monthly-carry-discard{border-top:1px solid var(--console-line)}
+.monthly-carry-bin-list>li>span{min-width:0;overflow-wrap:anywhere}
+.monthly-carry-bin-empty{margin:0;color:var(--console-muted)}
+.monthly-carry-discard{display:flex;justify-content:flex-end;margin-top:10px;padding-top:8px}
+.monthly-plan-compact :is(.monthly-carry-bin-list,.monthly-carry-discard) button{
+ flex:none;min-height:32px;padding:3px 9px;font:500 12px/20px var(--console-font)
+}
+@media(max-width:650px){
+ .monthly-plan-compact .monthly-carry-bin .weekly-detail-trigger,
+ .monthly-plan-compact :is(.monthly-carry-bin-list,.monthly-carry-discard) button{min-height:44px}
+}
 .monthly-pool-subject{min-width:0}
 .monthly-pool-subject+.monthly-pool-subject{margin-top:14px}
 .monthly-pool-subject>h4{margin:0 0 6px;font:400 12px/20px var(--console-font);color:var(--console-muted)}

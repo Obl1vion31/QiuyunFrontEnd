@@ -17,7 +17,13 @@ import {formatSlotRange,normalizeBlock} from './annual-plan-rules.mjs';
 const groupSchema=z.object({id:z.string().min(1),annualPlanId:z.uuid().nullable(),annualVersion:z.number().int().nullable(),name:z.string().min(1).max(200),subjectId:z.string(),categoryId:z.string(),note:z.string().max(4000),reason:z.string().max(2000),quantity:z.number().int().min(0).max(1000).nullable()}).strict();
 const itemSchema=z.object({id:z.uuid(),groupId:z.string(),week:z.number().int().min(1).max(5).nullable(),kind:z.enum(['new','carry','existing']),scheduleId:z.uuid().nullable()}).strict();
 export const planContentSchema=z.object({groups:z.array(groupSchema).max(200),items:z.array(itemSchema).max(2000)}).strict();
-export const monthlyPlanDraftSchema=z.object({id:z.uuid(),expectedRevision:z.number().int().nonnegative(),editorSteps:z.record(z.string(),z.enum(['quantity','weeks','confirmed'])).optional(),content:planContentSchema,additions:z.array(z.object({id:z.uuid(),reason:z.string().max(2000),content:planContentSchema})).max(100)}).strict();
+export const monthlyPlanDraftSchema=z.object({
+ id:z.uuid(),expectedRevision:z.number().int().nonnegative(),
+ editorSteps:z.record(z.string(),z.enum(['quantity','weeks','confirmed'])).optional(),
+ content:planContentSchema,
+ additions:z.array(z.object({id:z.uuid(),reason:z.string().max(2000),content:planContentSchema})).max(100),
+ discardedCarries:z.array(z.object({itemId:z.uuid(),scheduleId:z.uuid(),group:groupSchema}).strict()).max(2000).optional(),
+}).strict();
 export type MonthlyPlanDraft=z.infer<typeof monthlyPlanDraftSchema>;
 const proposalScope=new AsyncLocalStorage<string>();
 export const currentMonthlyProposal=()=>proposalScope.getStore();
@@ -43,6 +49,7 @@ export async function checkMonthlyPlan(db:Database,draft:MonthlyPlanDraft,finali
  const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,draft.id)).for('update');if(!plan)throw new WorkflowError('月计划不存在。',404);
  await assertMeetingMutable(db,plan.meetingId);
  draft.expectedRevision=plan.revision;
+ if(finalizing||plan.firstFinalizedAt)delete draft.discardedCarries;
  // 预排期后的计划只由首轮排期核对形成，文字草稿不能改计划，也不受执行差异反向阻断。
  if(plan.firstFinalizedAt){draft.content=structuredClone(plan.content);draft.additions=plan.additions.map(({id,reason,content})=>({id,reason,content:structuredClone(content)}));return plan;}
  for(const old of plan.additions){const supplied=draft.additions.find(b=>b.id===old.id);if(supplied&&(sourceHash(supplied.content)!==sourceHash(old.content)||supplied.reason!==old.reason))throw new WorkflowError('已有追加任务保留原记录，请另加追加批次。',422);}

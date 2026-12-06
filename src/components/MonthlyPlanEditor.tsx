@@ -9,6 +9,8 @@ import {monthWeeks,compactPlanItems,type PlanContent,type PlanGroup,type PlanIte
 
 type Step='quantity'|'weeks'|'confirmed';
 type Batch={key:string;id?:string;content:PlanContent;canEdit:boolean;canQuantity:boolean;step:Step};
+type SelectedCarry={batch:Batch;item:PlanItem;group:PlanGroup};
+type DiscardedCarry=NonNullable<MonthlyPlanDraft['discardedCarries']>[number];
 const closePopover=(node:HTMLElement)=>node.closest<HTMLElement>('[data-popover-panel]')?.hidePopover();
 function PlanQuantity({name,value,max,disabled,onChange}:{name:string;value:number;max:number;disabled:boolean;onChange:(value:string)=>void}){
  const [input,setInput]=useState<string|null>(null);
@@ -25,7 +27,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  const [revision]=useState(draft.expectedRevision),[canonicalAdditions,setCanonicalAdditions]=useState<MonthlyPlanDraft['additions']>([]);
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[holding,setHolding]=useState<Record<string,Step>>({});
  const [drag,setDrag]=useState<string|null>(null),[dragTarget,setDragTarget]=useState<string|null>(null),[annualSource,setAnnualSource]=useState('');
- const taxonomy=material.operations.taxonomy,host=useRef<HTMLElement>(null);
+ const taxonomy=material.operations.taxonomy,host=useRef<HTMLElement>(null),bin=useRef<HTMLDivElement>(null);
  const [temporary,setTemporary]=useState({name:'',subjectId:taxonomy.subjects[0]?.id??'',categoryId:'',reason:''});
  useEffect(()=>{
   if(!editable)return;
@@ -96,19 +98,29 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   if(!b.canEdit||step==='quantity'||b.step==='quantity'||busy)return;
   updateContent(b,{...b.content,items:b.content.items.map(i=>i.id===item.id?{...i,week}:i)},'weeks');
  }
- const selectedCarries=batches.flatMap(batch=>batch.content.items.filter(item=>item.kind==='carry'&&item.scheduleId).map(item=>({batch,item,group:batch.content.groups.find(g=>g.id===item.groupId)!})));
+ const selectedCarries:SelectedCarry[]=batches.flatMap(batch=>batch.content.items.filter(item=>item.kind==='carry'&&item.scheduleId).map(item=>({batch,item,group:batch.content.groups.find(g=>g.id===item.groupId)!})));
+ const discarded=draft.discardedCarries??[],canRecycle=editable&&!finalized&&!locked;
+ const hasSubmission=(item:PlanItem)=>execution?.some(i=>i.id===item.id&&(i.submittedAt||i.pending));
+ const canDiscard=(row?:SelectedCarry)=>canRecycle&&!!row&&row.batch.key==='original'&&!row.item.week&&!hasSubmission(row.item);
+ const draggedCarry=selectedCarries.find(row=>row.item.id===drag);
  const carryCandidates=new Map(material.candidates.filter(c=>c.kind==='carry'&&(!used.has(c.id)||selectedCarries.some(row=>row.item.scheduleId===c.id))).map(c=>[c.id,{...c,versionNumber:c.versionNumber as number|null}]));
  for(const row of selectedCarries){const id=row.item.scheduleId!,schedule=execution?.find(i=>i.id===row.item.id)?.schedule;if(!carryCandidates.has(id)&&schedule&&!schedule.actualAt)carryCandidates.set(id,{...schedule,subjectId:row.group.subjectId,categoryId:row.group.categoryId,versionNumber:material.candidates.find(c=>c.id===id)?.versionNumber??null,kind:'carry'});}
- const carryRows=[...carryCandidates.values()].sort((a,b)=>a.plannedAt.localeCompare(b.plannedAt)||a.id.localeCompare(b.id));
- function toggleCarry(id:string){
+ const carryRows=[...carryCandidates.values()].filter(c=>!discarded.some(row=>row.scheduleId===c.id)).sort((a,b)=>a.plannedAt.localeCompare(b.plannedAt)||a.id.localeCompare(b.id));
+ function toggleCarry(id:string,discard=false){
   if(busy)return;
   const selected=selectedCarries.find(row=>row.item.scheduleId===id);
+  if(discard&&!canDiscard(selected))return;
   if(selected){
    const {batch,item,group}=selected;if(!batch.canQuantity)return;
-   if(item.week||execution?.some(i=>i.id===item.id&&i.submittedAt)){setMessage('已分周或已提交的遗留须先移回并核对原记录。');return;}
+   if(item.week||hasSubmission(item)){setMessage('已分周或已提交的遗留须先移回并核对原记录。');return;}
    const remaining=batch.content.items.filter(i=>i.id!==item.id),independent=group.id.startsWith('carry:')&&!remaining.some(i=>i.groupId===group.id);
    const content={groups:independent?batch.content.groups.filter(g=>g.id!==group.id):batch.content.groups.map(g=>g.id===group.id?{...g,quantity:(g.quantity??0)-1}:g),items:remaining};
    let value=apply(current(),batch,content);if(batch.id&&!content.groups.length)value={...value,additions:value.additions.filter(b=>b.id!==batch.id)};
+   if(discard){
+    closePoolDetails();
+    value={...value,discardedCarries:[...discarded,{itemId:item.id,scheduleId:id,group}]};
+    requestAnimationFrame(()=>bin.current?.querySelector<HTMLElement>('[data-popover-trigger]')?.focus({preventScroll:true}));
+   }
    update(value);return;
   }
   const candidate=carryCandidates.get(id);if(!candidate||!candidate.categoryId||used.has(id))return;
@@ -116,6 +128,26 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   const item:PlanItem={id:crypto.randomUUID(),groupId:group.id,week:null,kind:'carry',scheduleId:id};
   if(finalized){const batchId=crypto.randomUUID();update({...current(),editorSteps:{...draft.editorSteps,[batchId]:'quantity'},additions:[...additions,{id:batchId,reason,content:{groups:[group],items:[item]}}]});}
   else update({...current(),content:{groups:[...draft.content.groups,group],items:[...draft.content.items,item]},editorSteps:{...draft.editorSteps,original:'quantity'}});
+ }
+ const canRestore=({scheduleId,group}:DiscardedCarry)=>carryCandidates.has(scheduleId)&&!used.has(scheduleId)&&taxonomy.subjectCategoryMappings.some(m=>m.subjectId===group.subjectId&&m.categoryId===group.categoryId);
+ function restoreCarry(entry:DiscardedCarry){
+  if(!canRecycle||busy||!canRestore(entry))return;
+  const {group,itemId,scheduleId}=entry,content=draft.content;
+  const groups=content.groups.some(g=>g.id===group.id)
+   ?content.groups.map(g=>g.id===group.id?{...g,quantity:(g.quantity??0)+1}:g)
+   :[...content.groups,{...group,quantity:1}];
+  const item:PlanItem={id:itemId,groupId:group.id,week:null,kind:'carry',scheduleId};
+  const remaining=discarded.filter(row=>row.itemId!==itemId);
+  const value:MonthlyPlanDraft={...current(),content:{groups,items:[...content.items,item]},editorSteps:{...draft.editorSteps,original:batches[0].step==='quantity'?'quantity':'weeks'}};
+  if(remaining.length)value.discardedCarries=remaining;
+  else delete value.discardedCarries;
+  update(value);
+  requestAnimationFrame(()=>bin.current?.querySelector<HTMLElement>('[data-popover-trigger]')?.focus({preventScroll:true}));
+ }
+ function discardAction(row?:SelectedCarry){
+  return canDiscard(row)&&<div className="monthly-carry-discard">
+   <button type="button" disabled={busy} onClick={()=>toggleCarry(row!.item.scheduleId!,true)}>放弃本月安排</button>
+  </div>;
  }
  function drop(id:string,week:number|null){
   const b=batches.find(b=>b.content.items.some(i=>i.id===id)),item=b?.content.items.find(i=>i.id===id);
@@ -165,7 +197,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
    </WeeklyCardDetails>
    {pool&&!bound&&quantityInput(b,g)}
    {!pool&&item&&b.canEdit&&step!=='quantity'&&<button type="button" className="monthly-chip-return" data-plan-return aria-label={'移回1篇'+name+'到待分配'} title="移回待分配" disabled={busy} draggable={false} onClick={()=>{distribute(b,item,null);if(items.length>1)requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(`[data-plan-item="${items[1].id}"] [data-plan-return]`)?.focus({preventScroll:true}));else focusPool(g,item);}}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 3 10 10M13 3 3 13"/></svg></button>}
-   {pool&&carry&&<WeeklyCardDetails variant="info" boundary=".monthly-plan-pool" label={'查看'+name+'遗留资料'}>{evidence(b,g,items[0])}</WeeklyCardDetails>}
+   {pool&&carry&&<WeeklyCardDetails variant="info" boundary=".monthly-plan-pool" label={'查看'+name+'遗留资料'}>{evidence(b,g,items[0])}{item&&discardAction({batch:b,group:g,item})}</WeeklyCardDetails>}
   </div>;
  }
  const remaining=active.reduce((n,b)=>n+b.content.items.filter(i=>!i.week).length,0);
@@ -180,9 +212,19 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
    </section>)}</div>
    <div className="monthly-pool-shell"><aside className="monthly-plan-pool" id={"monthly-plan-pool-"+draft.id} aria-label="待分配来源" data-drop-target={dragTarget==='pool'||undefined}
     onDragEnter={()=>{if(step!=='quantity'&&drag)setDragTarget('pool');}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragTarget(null);}} onDragOver={e=>{if(step!=='quantity'&&drag)e.preventDefault();}} onDrop={e=>{e.preventDefault();drop(drag??e.dataTransfer.getData('text/plain'),null);}}>
-    <header><h3>{step==='quantity'?'计划数量':'待分配'}</h3><span className="monthly-status">{step==='quantity'?`共 ${combined.items.length} 篇`:`剩余 ${remaining} 篇`}</span></header>
+    <header><div className="monthly-pool-heading"><h3>{step==='quantity'?'计划数量':'待分配'}</h3><span className="monthly-status" aria-live="polite">{step==='quantity'?`共 ${combined.items.length} 篇`:`剩余 ${remaining} 篇`}</span></div>
+     {canRecycle&&<div className="monthly-carry-bin" ref={bin} data-carry-bin data-drop-target={dragTarget==='carry-bin'||undefined}
+      onDragEnter={e=>{e.stopPropagation();setDragTarget(canDiscard(draggedCarry)?'carry-bin':null);}}
+      onDragLeave={e=>{e.stopPropagation();if(!e.currentTarget.contains(e.relatedTarget as Node))setDragTarget(null);}}
+      onDragOver={e=>{e.stopPropagation();if(canDiscard(draggedCarry)){e.preventDefault();e.dataTransfer.dropEffect='move';}}}
+      onDrop={e=>{e.preventDefault();e.stopPropagation();if(draggedCarry)toggleCarry(draggedCarry.item.scheduleId!,true);setDrag(null);setDragTarget(null);}}>
+      <WeeklyCardDetails boundary=".monthly-plan-pool" label="回收站" fitContent triggerContent={<><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg><span>回收站{discarded.length>0?' ('+discarded.length+')':''}</span></>}>
+       {discarded.length?<ul className="monthly-carry-bin-list">{discarded.map(entry=><li key={entry.itemId}><span>{entry.group.name}</span><button type="button" aria-label={'恢复 '+entry.group.name} disabled={busy||!canRestore(entry)} onClick={()=>restoreCarry(entry)}>恢复</button></li>)}</ul>:<p className="monthly-carry-bin-empty">暂无已放弃的遗留</p>}
+      </WeeklyCardDetails>
+     </div>}
+    </header>
     <div className="monthly-pool-scroll" data-popover-scroll-boundary>
-    {step==='quantity'&&carryRows.length>0&&<section className="monthly-carry-choices"><h4>未登记</h4>{carryRows.map(candidate=>{const selected=selectedCarries.find(row=>row.item.scheduleId===candidate.id);const invalid=!candidate.categoryId||!taxonomy.subjectCategoryMappings.some(m=>m.subjectId===candidate.subjectId&&m.categoryId===candidate.categoryId);return <div className="monthly-carry-option" key={candidate.id} data-carry-candidate={candidate.id}><label><input type="checkbox" aria-label={'纳入遗留 '+candidate.name} checked={!!selected} disabled={busy||invalid||!!selected&&(!selected.batch.canQuantity||!!selected.item.week||!!execution?.some(i=>i.id===selected.item.id&&i.submittedAt))} onChange={()=>toggleCarry(candidate.id)}/><span className="monthly-plan-kind" data-kind="carry">遗留</span><span>{candidate.name}</span></label><WeeklyCardDetails variant="info" boundary=".monthly-plan-pool" label={'查看'+candidate.name+'遗留资料'}><strong>{candidate.name}</strong>{candidate.versionNumber!=null&&<p>V{candidate.versionNumber}</p>}<p>原应发 {businessDateTime(candidate.plannedAt)}</p><a href={'/business/operations-schedule?display=ledger&row='+candidate.id} target="_blank" rel="noreferrer">原排期 ↗</a>{invalid&&<p>请先在原排期补全学科与分类。</p>}</WeeklyCardDetails></div>;})}</section>}
+    {step==='quantity'&&carryRows.length>0&&<section className="monthly-carry-choices"><h4>未登记</h4>{carryRows.map(candidate=>{const selected=selectedCarries.find(row=>row.item.scheduleId===candidate.id);const invalid=!candidate.categoryId||!taxonomy.subjectCategoryMappings.some(m=>m.subjectId===candidate.subjectId&&m.categoryId===candidate.categoryId);return <div className="monthly-carry-option" key={candidate.id} data-carry-candidate={candidate.id}><label><input type="checkbox" aria-label={'纳入遗留 '+candidate.name} checked={!!selected} disabled={busy||invalid||!!selected&&(!selected.batch.canQuantity||!!selected.item.week||hasSubmission(selected.item))} onChange={()=>toggleCarry(candidate.id)}/><span className="monthly-plan-kind" data-kind="carry">遗留</span><span>{candidate.name}</span></label><WeeklyCardDetails variant="info" boundary=".monthly-plan-pool" label={'查看'+candidate.name+'遗留资料'}><strong>{candidate.name}</strong>{candidate.versionNumber!=null&&<p>V{candidate.versionNumber}</p>}<p>原应发 {businessDateTime(candidate.plannedAt)}</p><a href={'/business/operations-schedule?display=ledger&row='+candidate.id} target="_blank" rel="noreferrer">原排期 ↗</a>{invalid&&<p>请先在原排期补全学科与分类。</p>}{discardAction(selected)}</WeeklyCardDetails></div>;})}</section>}
     {step!=='quantity'&&selectedCarries.length>0&&<div className="monthly-pool-carries">{selectedCarries.map(({batch,item,group})=>card(batch,group,[item],true))}</div>}
     {subjects.map(subject=><div className="monthly-pool-subject" key={subject}><h4>{taxonomy.subjects.find(s=>s.id===subject)?.name??subject}</h4>{batches.flatMap(b=>b.content.groups.filter(g=>g.subjectId===subject&&visibleGroup(g)).map(g=>{
      const items=b.content.items.filter(i=>i.groupId===g.id&&i.kind!=='carry'),free=items.filter(i=>!i.scheduleId),bound=items.filter(i=>!!i.scheduleId);
