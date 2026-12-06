@@ -1,6 +1,7 @@
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {effectiveCategoryName} from '../../db/content-config';
 import type { APIRoute } from 'astro';
+import {appendedAnnualPosition} from '../../db/annual-plan-order';
 import { lockAnnualPlanWrites } from '../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -58,6 +59,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         if (!category) return { kind: 'invalid-context' as const };
         categoryName = category.name;
       }
+      result.data.sortOrder=await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const snapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [plan] = await transaction.insert(operationsAnnualPlan).values({
         year: result.data.year,

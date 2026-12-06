@@ -3,6 +3,7 @@ import {z} from 'zod';
 import type {Database} from './client';
 import {operationsMonthlyPrivate as privateTable,operationsPromotionDailyMetric as metricTable,operationsPromotionCampaign as campaignTable,operationsContentSchedule as scheduleTable,operationsContentVersion as versionTable} from './schema';
 import {adjacentMonth,emptyCounts,type PrivateData} from './monthly-plan-types';
+import {temporaryPromotionPurpose} from './content-config-values';
 import {WorkflowError} from './schedule-workflow';
 import {readTaxonomy} from './taxonomy-store';
 import {lockPromotionWorkflow} from './promotion-pauses';
@@ -16,15 +17,16 @@ const legacyDataInput=z.object({total:counts,rows:z.array(counts.extend({subject
 export const privateInput=z.object({month:monthSchema,expectedRevision:z.number().int().min(-1),data:z.union([sourceDataInput,legacyDataInput])}).strict();
 export async function readCostMapping(db:Database,taxonomy?:Awaited<ReturnType<typeof readTaxonomy>>){
  taxonomy??=await readTaxonomy(db);
- const entries=Object.fromEntries(taxonomy.subjectCategories.map(t=>[t.subjectId+':'+t.id,t.purposeId]));
- return {entries,revision:Math.max(-1,...taxonomy.configurations.map(c=>c.revision)),taxonomy,updatedAt:taxonomy.configurations.map(c=>c.updatedAt??'').sort().at(-1)||null};
+ const fallback=Object.fromEntries(taxonomy.configurations.map(c=>[c.subjectId,temporaryPromotionPurpose(c.config)]));
+ const entries=Object.fromEntries(taxonomy.subjectCategories.map(t=>[t.subjectId+':'+t.id,t.purposeId??fallback[t.subjectId]]));
+ return {entries,fallback,revision:Math.max(-1,...taxonomy.configurations.map(c=>c.revision)),taxonomy,updatedAt:taxonomy.configurations.map(c=>c.updatedAt??'').sort().at(-1)||null};
 }
 export async function savePrivate(db:Database,input:z.infer<typeof privateInput>,actor:string){
  return db.transaction(async tx=>{await lockPromotionWorkflow(tx);const taxonomy=await readTaxonomy(tx);const keys=new Set<string>();
   const incoming=input.data;
   const source=isSourcePrivateData(incoming);
   const promotionRows=isSourcePrivateData(incoming)?incoming.promotion:incoming.rows;
-  for(const row of promotionRows){if(row.demand!=='total'&&!taxonomy.configurations.find(c=>c.subjectId===row.subjectId)?.config.purposes.some(p=>p.id===row.demand))throw new WorkflowError('推广用途已变化，请保留输入并重新核对。',422);const key=`${row.subjectId}:${row.demand}`;if(keys.has(key)||!taxonomy.subjects.some(s=>s.id===row.subjectId))throw new WorkflowError('学科明细重复或已失效，请核对。',422);keys.add(key);}
+  for(const row of promotionRows){if(row.demand!=='total'&&!taxonomy.configurations.find(c=>c.subjectId===row.subjectId)?.config.purposes.some(p=>p.id===row.demand))throw new WorkflowError('推广大类已变化，请保留输入并重新核对。',422);const key=`${row.subjectId}:${row.demand}`;if(keys.has(key)||!taxonomy.subjects.some(s=>s.id===row.subjectId))throw new WorkflowError('学科明细重复或已失效，请核对。',422);keys.add(key);}
   if(isSourcePrivateData(incoming)){const ids=new Set<string>(),names=new Set<string>();for(const row of incoming.nonPromotion){const name=`${row.subjectId}:${row.source.trim()}`;if(ids.has(row.id)||names.has(name)||!taxonomy.subjects.some(s=>s.id===row.subjectId))throw new WorkflowError('来源名称重复或学科已失效，请核对。',422);ids.add(row.id);names.add(name);}}
   const [old]=await tx.select().from(privateTable).where(eq(privateTable.month,input.month)).for('update');
   if(old&&isSourcePrivateData(old.data)&&!source)throw new WorkflowError('私域录入方式已更新，请刷新后继续；当前输入请先保留。',409);
@@ -32,7 +34,7 @@ export async function savePrivate(db:Database,input:z.infer<typeof privateInput>
   if(isSourcePrivateData(incoming)){
    const facts=await tx.selectDistinct({subjectId:versionTable.subjectId,categoryId:versionTable.categoryId}).from(metricTable).innerJoin(campaignTable,eq(campaignTable.id,metricTable.campaignId)).innerJoin(scheduleTable,eq(scheduleTable.id,campaignTable.scheduleId)).innerJoin(versionTable,eq(versionTable.id,scheduleTable.contentVersionId)).where(and(gte(metricTable.metricDate,input.month+'-01'),lt(metricTable.metricDate,adjacentMonth(input.month,1)+'-01'),isNull(scheduleTable.cancelledAt)));
    const mapping=await readCostMapping(tx,taxonomy);
-   const scope=facts.flatMap(f=>{const demand=mapping.entries[`${f.subjectId}:${f.categoryId??''}`];return demand?[{subjectId:f.subjectId,demand}]:[];});
+   const scope=facts.flatMap(f=>{const demand=mapping.entries[`${f.subjectId}:${f.categoryId??''}`]??mapping.fallback[f.subjectId];return [{subjectId:f.subjectId,demand}];});
    const normalized={...incoming,promotion:sourcePromotionRows(incoming,scope)};
    data={...normalized,...sourceCountsProjection(normalized)};
   }else data={...incoming,rows:incoming.rows.filter(r=>[r.added,r.consulted,r.converted].some(v=>v!==null))};
@@ -60,7 +62,9 @@ export function buildMonthlyPrivate(base:PrivateBase,context:Awaited<ReturnType<
  const row=context.rows.get(base.query.month),mapping=context.mapping;
  const stored=row?.data??{total:emptyCounts(),rows:[],note:''};
  const sourceData=isSourcePrivateData(stored)?stored:null;
- const promotionScope=base.categories.flatMap(c=>{const demand=mapping.entries[c.key];return demand?[{subjectId:c.subjectId,demand}]:[];});
+ const purposeFor=(subjectId:string,key:string)=>mapping.entries[key]??mapping.fallback[subjectId];
+ const promotionScope=base.categories.map(c=>({subjectId:c.subjectId,demand:purposeFor(c.subjectId,c.key)}));
+ const promotionFactKeys=[...new Set(promotionScope.map(c=>`${c.subjectId}:${c.demand}`))];
  const sourceRows=sourcePromotionRows(sourceData??emptySourcePrivateData(),promotionScope);
  const data:PrivateData=sourceData?sourceCountsProjection({...sourceData,promotion:sourceRows}):stored as PrivateData;
  const scope=base.promotionScope??base.categories.map(c=>({subjectId:c.subjectId,categoryId:c.key.split(':')[1]}));
@@ -68,13 +72,13 @@ export function buildMonthlyPrivate(base:PrivateBase,context:Awaited<ReturnType<
  const subjects=base.taxonomy.subjects.filter(s=>activeSubjects.has(s.id)&&(!base.query.subject||s.id===base.query.subject)).map(subject=>{
   const categories=base.categories.filter(c=>c.subjectId===subject.id);const spend=categories.some(c=>c.spend!==null)?categories.reduce((n,c)=>n+(c.spend??0),0):null;
   const total=data.rows.find(r=>r.subjectId===subject.id&&r.demand==='total')??emptyCounts();
-  const unmapped=categories.filter(c=>!mapping.entries[c.key]).reduce((n,c)=>n+(c.spend??0),0);
-  const demands=(base.taxonomy.configurations.find(c=>c.subjectId===subject.id)?.config.purposes??[]).map(p=>p.id).filter(d=>(sourceData?promotionScope.some(s=>s.subjectId===subject.id&&s.demand===d):scope.some(s=>s.subjectId===subject.id&&mapping.entries[`${s.subjectId}:${s.categoryId}`]===d))||data.rows.some(r=>r.subjectId===subject.id&&r.demand===d)).map(demand=>{const groups=categories.filter(c=>mapping.entries[c.key]===demand);const amount=groups.some(c=>c.spend!==null)?groups.reduce((n,c)=>n+(c.spend??0),0):null;const value=data.rows.find(r=>r.subjectId===subject.id&&r.demand===demand)??emptyCounts();return {demand,label:base.taxonomy.configurations.find(c=>c.subjectId===subject.id)!.config.purposes.find(p=>p.id===demand)!.name,spend:amount,counts:value,costs:privateCosts(sourceData&&unmapped>0?null:amount,value)};});
+  const unmapped=categories.filter(c=>!purposeFor(c.subjectId,c.key)).reduce((n,c)=>n+(c.spend??0),0);
+  const demands=(base.taxonomy.configurations.find(c=>c.subjectId===subject.id)?.config.purposes??[]).map(p=>p.id).filter(d=>(sourceData?promotionScope.some(s=>s.subjectId===subject.id&&s.demand===d):scope.some(s=>s.subjectId===subject.id&&purposeFor(s.subjectId,`${s.subjectId}:${s.categoryId}`)===d))||data.rows.some(r=>r.subjectId===subject.id&&r.demand===d)).map(demand=>{const groups=categories.filter(c=>purposeFor(c.subjectId,c.key)===demand);const amount=groups.some(c=>c.spend!==null)?groups.reduce((n,c)=>n+(c.spend??0),0):null;const value=data.rows.find(r=>r.subjectId===subject.id&&r.demand===demand)??emptyCounts();return {demand,label:base.taxonomy.configurations.find(c=>c.subjectId===subject.id)!.config.purposes.find(p=>p.id===demand)!.name,spend:amount,counts:value,costs:privateCosts(sourceData&&unmapped>0?null:amount,value)};});
   return {id:subject.id,name:subject.name,spend,counts:total,costs:privateCosts(sourceData&&unmapped>0?null:spend,total),demands,unmapped};
  });
  const active=data.rows.filter(r=>[r.added,r.consulted,r.converted].some(v=>v!==null));const values=[...Object.values(data.total),...active.flatMap(r=>[r.added,r.consulted,r.converted]),...(sourceData?.nonPromotion??[]).flatMap(r=>[r.added,r.consulted,r.converted])];
  const completeSubjects=subjects.every(s=>[s.counts,...s.demands.map(d=>d.counts)].every(v=>Object.values(v).filter(n=>typeof n!=='string').every(n=>n!==null)));
  const status=!values.some(v=>v!==null)?'missing':values.every(v=>v!==null)&&completeSubjects?'complete':'partial';
  const unmapped=subjects.reduce((n,s)=>n+s.unmapped,0),totalSpend=base.spend.spend;
- return {data,purposeCatalog:Object.fromEntries(base.taxonomy.configurations.map(c=>[c.subjectId,c.config.purposes])),promotionRows:sourceRows,sourceData:sourceData?{schemaVersion:2 as const,promotion:sourceRows,nonPromotion:sourceData.nonPromotion,note:sourceData.note}:null,sourceOptions:context.sourceOptions,subjectNames:Object.fromEntries(base.taxonomy.subjects.map(s=>[s.id,s.name])),totalSpend,revision:row?.revision??-1,updatedAt:row?.updatedAt.toISOString()??null,updatedBy:row?.updatedBy??null,status,totalCosts:privateUnitCosts(totalSpend,data.total),subjects,unmapped,mappingRevision:mapping.revision};
+ return {data,promotionFactKeys,purposeCatalog:Object.fromEntries(base.taxonomy.configurations.map(c=>[c.subjectId,c.config.purposes])),promotionRows:sourceRows,sourceData:sourceData?{schemaVersion:2 as const,promotion:sourceRows,nonPromotion:sourceData.nonPromotion,note:sourceData.note}:null,sourceOptions:context.sourceOptions,subjectNames:Object.fromEntries(base.taxonomy.subjects.map(s=>[s.id,s.name])),totalSpend,revision:row?.revision??-1,updatedAt:row?.updatedAt.toISOString()??null,updatedBy:row?.updatedBy??null,status,totalCosts:privateUnitCosts(totalSpend,data.total),subjects,unmapped,mappingRevision:mapping.revision};
 }

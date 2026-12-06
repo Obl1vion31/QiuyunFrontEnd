@@ -4,7 +4,7 @@ import type {Database} from './client';
 import {requireAdmin,type OperationsUser} from '../auth/permissions';
 import {WorkflowError,StaleWriteError} from './schedule-workflow';
 import {operationTypes} from './operation-types';
-import {initialContentConfiguration} from './content-config-values';
+import {initialContentConfiguration,withCorePromotionPurposes} from './content-config-values';
 import {operationsContentConfig as configs,operationsSubject as subjects,operationsCategory as categories,operationsSubjectCategory as mappings,operationsMonthlyCostMapping as legacyMapping} from './schema';
 
 const name=z.string().trim().min(1,'请填写名称。').max(80,'名称最多80字。');
@@ -17,7 +17,7 @@ export async function readContentConfigurations(db:Database) {
  const [subjectRows,categoryRows,mappingRows,rows,legacy]=await Promise.all([db.select().from(subjects).orderBy(asc(subjects.sortOrder),asc(subjects.name)),db.select().from(categories).orderBy(asc(categories.sortOrder),asc(categories.name)),db.select().from(mappings),db.select({subjectId:configs.subjectId,config:configs.config,revision:configs.revision,updatedAt:configs.updatedAt}).from(configs),db.select({entries:legacyMapping.entries}).from(legacyMapping).where(eq(legacyMapping.id,'global'))]);
  return {subjects:subjectRows,postCategories:categoryRows,subjectCategoryMappings:mappingRows,configurations:subjectRows.map(subject=>{
   const row=rows.find(r=>r.subjectId===subject.id);
-  return {subjectId:subject.id,revision:row?.revision??-1,config:row?.config??initialContentConfiguration(subject.id,categoryRows,mappingRows,legacy[0]?.entries),updatedAt:row?.updatedAt.toISOString()??null};
+  return {subjectId:subject.id,revision:row?.revision??-1,config:withCorePromotionPurposes(row?.config??initialContentConfiguration(subject.id,categoryRows,mappingRows,legacy[0]?.entries)),updatedAt:row?.updatedAt.toISOString()??null};
  })};
 }
 /** SQL读取与表单字典共用同一份按学科配置；冻结JSON从不调用此入口重写。 */
@@ -33,8 +33,8 @@ export async function saveContentConfiguration(db:Database,input:z.infer<typeof 
   const {config}=input,unique=(rows:Array<{id:string;name:string}>)=>new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.name.toLocaleLowerCase())).size===rows.length;
   if(!unique(config.types)||!unique(config.purposes))throw new WorkflowError('同一学科内的名称或标识不能重复。',422);
   const purposeIds=new Set(config.purposes.map(p=>p.id));
-  if(config.types.some(t=>t.purposeId&&!purposeIds.has(t.purposeId)))throw new WorkflowError('请选择本学科的有效推广用途。',422);
-  if(existing.config.types.some(t=>!config.types.some(n=>n.id===t.id))||existing.config.purposes.some(p=>!purposeIds.has(p.id)))throw new WorkflowError('已有类型和用途需保留身份，请使用改名或调整归属。',422);
+  if(config.types.some(t=>t.purposeId&&!purposeIds.has(t.purposeId)))throw new WorkflowError('请选择本学科的有效推广大类。',422);
+  if(existing.config.types.some(t=>!config.types.some(n=>n.id===t.id))||existing.config.purposes.some(p=>!purposeIds.has(p.id)))throw new WorkflowError('已有类型和大类需保留身份，请使用改名或调整归属。',422);
   for(const type of config.types.filter(t=>!existing.config.types.some(old=>old.id===t.id))){
    if(!type.id.startsWith('category-')||!z.uuid().safeParse(type.id.slice(9)).success)throw new WorkflowError('新增类型标识无效，请重新打开表单。',422);
    const global=current.postCategories.find(c=>c.id===type.id);
@@ -43,7 +43,7 @@ export async function saveContentConfiguration(db:Database,input:z.infer<typeof 
    await tx.insert(categories).values({id:type.id,name:type.name+' · '+type.id.slice(9),sortOrder:0});
    await tx.insert(mappings).values({subjectId:input.subjectId,categoryId:type.id});
   }
-  for(const purpose of config.purposes.filter(p=>!existing.config.purposes.some(old=>old.id===p.id)))if(!z.uuid().safeParse(purpose.id).success)throw new WorkflowError('新增用途标识无效，请重新打开表单。',422);
+  for(const purpose of config.purposes.filter(p=>!existing.config.purposes.some(old=>old.id===p.id)))if(!z.uuid().safeParse(purpose.id).success)throw new WorkflowError('新增大类标识无效，请重新打开表单。',422);
   const [old]=await tx.select().from(configs).where(eq(configs.subjectId,input.subjectId)).for('update');
   const now=new Date(),revision=existing.revision+1;
   const event={at:now.toISOString(),actorId:actor.id,actor:actor.username,before:existing.config,config};

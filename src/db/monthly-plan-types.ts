@@ -1,6 +1,6 @@
 export const demandTypes = ['course', 'handout', 'mock'] as const;
 export type DemandType = string;
-export const demandLabels: Record<DemandType, string> = {course:'课程', handout:'讲义', mock:'模考'};
+export const demandLabels: Record<DemandType, string> = {course:'课程', handout:'讲义', mock:'模考','real-question':'真题',temporary:'临时'};
 export type PrivateCounts = {added:number|null; consulted:number|null; converted:number|null};
 export type PrivateRow = PrivateCounts & {subjectId:string; demand:DemandType|'total'};
 export type PrivateData = {total:PrivateCounts; rows:PrivateRow[]; note:string};

@@ -29,7 +29,7 @@ export function PrivateSourceResults({value,previous,summaryOnly=false,collapsib
  return <div className="private-source-results" data-private-format="sources">
   {!summaryOnly&&<PromotionPrivateTotals value={value} previous={prior}/>}
   <SourceGroup title="推广来源" collapsible={collapsible} caption={value.unmapped>0?`${privateMoney(value.unmapped)} 待归类`:prior?'成本变化较上月':collapsible?'':'按学科与用途归集'}>
-   <div className="ps-table-scroll" role="region" aria-label="推广来源成本明细" tabIndex={0}><table className="ps-promotion-table"><thead><tr><th scope="col">学科／用途</th><th scope="col">实际消耗</th><th scope="col">私域增加成本</th><th scope="col">课程意向成本</th><th scope="col">成交成本</th></tr></thead>
+   <div className="ps-table-scroll" role="region" aria-label="推广来源成本明细" tabIndex={0}><table className="ps-promotion-table"><thead><tr><th scope="col">学科／推广大类</th><th scope="col">实际消耗</th><th scope="col">私域增加成本</th><th scope="col">课程意向成本</th><th scope="col">成交成本</th></tr></thead>
     {value.subjects.map(subject=>{const old=prior?.subjects.find(s=>s.id===subject.id);return <tbody key={subject.id} className="ps-subject"><tr className="ps-subtotal"><th scope="row">{subject.name}<span>学科小计</span></th><CostCells spend={subject.spend} counts={subject.counts} costs={subject.costs} previous={old}/></tr>{subject.demands.map(demand=><tr key={demand.demand} data-source-key={`${subject.id}:${demand.demand}`}><th scope="row">{demand.label}</th><CostCells {...demand} previous={old?.demands.find(d=>d.demand===demand.demand)}/></tr>)}</tbody>;})}
     {!value.subjects.length&&<tbody><tr><td colSpan={5} className="ps-empty">本月尚无推广来源记录</td></tr></tbody>}
    </table></div>

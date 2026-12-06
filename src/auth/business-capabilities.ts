@@ -28,6 +28,6 @@ export function isConfigurableBusinessWrite(path:string,method:string){
   path=path.replace(/\/+$/,'');
   if(method==='POST'&&/^\/api\/monthly-plans\/[^/]+\/links$/.test(path))return true;
   if(method==='POST')return /^\/api\/(?:non-promotion-checkpoints|operations-annual-plans(?:\/[^/]+\/restore|\/year\/\d{4}\/copy)?|operations-content(?:\/versions\/[^/]+\/revisions|\/[^/]+\/(?:delay-reasons|change-requests))?)$/.test(path);
-  if(method==='PATCH')return /^\/api\/(?:operations-annual-plans\/(?:year\/\d{4}|[^/]+)|operations-content\/[^/]+(?:\/publication)?)$/.test(path);
+  if(method==='PATCH')return /^\/api\/(?:operations-annual-plans\/(?:year\/\d{4}(?:\/order)?|[^/]+)|operations-content\/[^/]+(?:\/publication)?)$/.test(path);
   return method==='DELETE'&&/^\/api\/operations-content\/[^/]+$/.test(path);
 }

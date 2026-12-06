@@ -1,6 +1,7 @@
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {effectiveCategoryName} from '../../../db/content-config';
 import type { APIRoute } from 'astro';
+import {appendedAnnualPosition} from '../../../db/annual-plan-order';
 import { lockAnnualPlanWrites } from '../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -44,6 +45,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
       const [current] = await transaction.select({
         id: operationsAnnualPlan.id,
         version: operationsAnnualPlan.currentVersionNumber,
+        year:operationsAnnualPlan.year,sectionKey:operationsAnnualPlan.sectionKey,subjectId:operationsAnnualPlan.subjectId,sortOrder:operationsAnnualPlan.sortOrder,
       }).from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id, params.id!)).limit(1);
       if (!current) return { kind: 'missing' as const };
       if (current.version !== result.data.expectedVersionNumber) {
@@ -69,6 +71,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         if (!category) return { kind: 'invalid-context' as const };
         categoryName = category.name;
       }
+      result.data.sortOrder=current.year===result.data.year&&current.sectionKey===result.data.sectionKey&&current.subjectId===result.data.subjectId?current.sortOrder:await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const nextSnapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [previousVersion] = await transaction.select({ snapshot: operationsAnnualPlanVersion.snapshot })
         .from(operationsAnnualPlanVersion).where(and(
