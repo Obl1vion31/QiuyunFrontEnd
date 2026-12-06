@@ -1,6 +1,6 @@
 export interface LeadCostPoint {
  key:string;from:string;through:string;value:number|null;versionNumber:number;
- meetingId?:string;meetingVersion?:number;current?:boolean;
+ meetingId?:string;meetingVersion?:number;meetingName?:string;current?:boolean;
 }
 export interface LeadCostReview extends LeadCostPoint {
  contentId:string;stageType:string;scheduleId:string;finalizedAt:string;
@@ -16,7 +16,7 @@ export function promotionLeadCostTrend(current:LeadCostReview,history:LeadCostRe
   const previous=unique.get(key);
   if(!previous||row.finalizedAt>previous.finalizedAt)unique.set(key,row);
  }
- const points:LeadCostPoint[]=[...unique.values()].sort((a,b)=>a.through.localeCompare(b.through)||a.from.localeCompare(b.from)||a.versionNumber-b.versionNumber).slice(-4).map(({key,from,through,value,versionNumber,meetingId,meetingVersion})=>({key,from,through,value,versionNumber,meetingId,meetingVersion}));
+ const points:LeadCostPoint[]=[...unique.values()].sort((a,b)=>a.through.localeCompare(b.through)||a.from.localeCompare(b.from)||a.versionNumber-b.versionNumber).slice(-4).map(({key,from,through,value,versionNumber,meetingId,meetingVersion,meetingName})=>({key,from,through,value,versionNumber,meetingId,meetingVersion,meetingName}));
  points.push({key:current.key,from:current.from,through:current.through,value:current.value,versionNumber:current.versionNumber,current:true});
  return points;
 }

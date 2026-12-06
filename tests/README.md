@@ -8,6 +8,8 @@
 
 ## 本轮如何选择检查
 
+`meeting-promotion-history.test.ts`验证逐帖周会来源、有效版本、跨内容版本、真实零与缺失、补录和最近四次跨阶段走势。`meeting-promotion-history.browser.ts`使用实际Vercel包与隔离PGlite，覆盖旧定稿直接读取、来源跳转、键盘气泡、草稿刷新／保存／定稿、已有PDF保持与新PDF；桌面1920／1440／1024，390仅明显溢出。`PROMOTION_HISTORY_ENTRY`指定包入口、`PROMOTION_HISTORY_DIR`指定临时材料，沿用`PLAYWRIGHT_MODULE`及本机Chromium。
+
 `tests/weekly-meeting-trend.browser.ts` 使用实际Vercel包和隔离PGlite验证按会议取数、跨月末点与差值、有效版本选择、草稿刷新／保存／定稿、历史冻结、新旧PDF、三档桌面气泡及390明显溢出；`WEEKLY_TREND_DIR`指定临时材料。规则由`meeting-report-metrics.test.ts`覆盖。
 
 `tests/juguang-override-help.browser.ts` 在实际 Vercel 包和隔离 PGlite 验证单项／多项覆盖、无覆盖、共享原因气泡、键盘、继续编辑、必填、取消与保存回显；桌面1920／1440／1024，390只核对入口可达和明显溢出。`OVERRIDE_HELP_DIR`指定临时产物，沿用聚光协议夹具。

@@ -57,6 +57,7 @@
 
 - `meeting-discussion.ts`：定稿修订白名单；`meeting-discussion-values.ts` 为浏览器安全载荷提取。
 - `meeting-version-rules.ts`／`meeting-version-workflow.ts`：固定生效日、最新版本修订、限时回溯及事项前后值恢复，来源和更新时间共同防并发覆盖。
+- `meeting-promotion-history.ts`：同原帖历次有效周会逐帖来源、内容版本与最近四次跨阶段成本走势；`meeting-history.ts`提供新材料和旧定稿阅读所需投影，不从累计摘要重造历史，也不写回旧快照。
 - `meeting-rate-comparison.ts`：冻结同类样本、稳定键去重、pp差值及旧定稿纯展示兼容，不用实时数据回填历史。
 - `meeting-pdf.ts`／`meeting-pdf-render.tsx`：版本级私有PDF、指纹缓存与生成租约；复用网页组件和MiSans内联打印，不依赖外部渲染服务。
 

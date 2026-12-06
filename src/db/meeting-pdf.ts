@@ -1,8 +1,9 @@
+import {readPromotionMeetingHistories} from './meeting-history';
 import {createHash} from 'node:crypto';
 /** 版本级生成租约；PDF失败不回滚会议、不重复执行决定。 */
 import {and,eq,or,isNull,lt,inArray} from 'drizzle-orm';
 import type {Database} from './client';
-import {operationsReviewMeetingVersion as versions,operationsMeetingAttachment as attachments} from './schema';
+import {operationsReviewMeetingVersion as versions,operationsMeetingAttachment as attachments,operationsReviewMeeting as meetings} from './schema';
 import {WorkflowError} from './schedule-workflow';
 export async function ensureMeetingPdf(db:Database,versionId:string,actor:string,render?:(snapshot:any,versionNumber:number)=>Promise<Buffer>){
  const [version]=await db.select().from(versions).where(eq(versions.id,versionId));
@@ -20,7 +21,14 @@ export async function ensureMeetingPdf(db:Database,versionId:string,actor:string
   const renderPdf=render??(await import('./meeting-pdf-render')).renderMeetingPdf;
   const snapshot:any={...structuredClone(version.snapshot),displayInvalidated:!!version.invalidatedAt},imageIds=(snapshot.generated?.attachments??[]).map((a:any)=>a.id).filter(Boolean);
   if(imageIds.length){const images=await db.select().from(attachments).where(and(inArray(attachments.id,imageIds),eq(attachments.meetingId,version.meetingId)));snapshot.generated.attachments=snapshot.generated.attachments.map((a:any)=>{const image=images.find(i=>i.id===a.id&&i.source==='image');return image?{...a,dataUrl:`data:${image.mimeType};base64,${image.base64}`} :a;});}
-  const bytes=await renderPdf(snapshot,version.versionNumber);
+  if(snapshot.schemaVersion===4&&snapshot.generated?.promotions?.length){
+    const [meeting]=await db.select().from(meetings).where(eq(meetings.id,version.meetingId));
+    if(meeting?.meetingType==='weekly'){
+     const histories=await readPromotionMeetingHistories(db,{...meeting,meetingAt:snapshot.meeting?.meetingAt??meeting.meetingAt,periodEnd:snapshot.meeting?.periodEnd??meeting.periodEnd},snapshot.generated.promotions);
+     snapshot.generated.promotions=snapshot.generated.promotions.map((card:any)=>({...card,meetingHistory:histories[card.contentId]??[]}));
+    }
+   }
+   const bytes=await renderPdf(snapshot,version.versionNumber);
   if(!bytes.length||bytes.length>3145728)throw new Error('pdf-size');
   return await db.transaction(async tx=>{
    const [leaseOwner]=await tx.select().from(versions).where(eq(versions.id,versionId)).for('update');

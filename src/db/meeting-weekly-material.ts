@@ -1,6 +1,7 @@
 import {effectiveCategoryName} from './content-config';
 import {readScheduleComparison,type ScheduleComparison} from './schedule-baseline';
-import {promotionLeadCostTrend,type LeadCostPoint,type LeadCostReview} from './meeting-lead-trend';
+import type {LeadCostPoint} from './meeting-lead-trend';
+import {promotionMeetingHistories,promotionMeetingHistoryTrend,type PromotionMeetingHistoryEntry} from './meeting-promotion-history';
 import {weeklyReportMetrics,type WeeklyReportMetrics} from './meeting-report-metrics';
 import {sameNonPromotionCohort,type ContentRole} from './content-roles';
 import {rateComparison,type RateSample,type RateComparison} from './meeting-rate-comparison';
@@ -47,6 +48,7 @@ export interface Benchmark {
     samples?: Array<Record<string, unknown>>;
 }
 export interface WeeklyPromotionCard {
+    meetingHistory?:PromotionMeetingHistoryEntry[];
     leadCostTrend?:LeadCostPoint[];
     rateSamples?:RateSample[];rateAsOf?:string;rateComparison?:RateComparison;
     testCycleNumber?:number;
@@ -204,16 +206,7 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
     content.sort((a, b) => a.scheduleId.localeCompare(b.scheduleId));
     const previous = allMeetings.filter(m => m.id !== meeting.id && m.meetingType === meeting.meetingType && m.status === 'completed' && m.periodEnd <= end && m.meetingAt <= meeting.meetingAt).map(m => ({ meeting: m, version: allVersions.find(v => v.lifecycleStatus!=='draft' && !v.invalidatedAt && v.meetingId === m.id && v.versionNumber === m.currentVersionNumber) })).filter(p => p.version);
     const priorCards = (key: string, type: 'promotions' | 'nonPromotions', origin = false) => previous.flatMap(p => { const g = (p.version!.snapshot as any)?.generated; const cards = (type === 'promotions' ? [...(g?.promotions ?? []), ...(g?.promotionSnapshots ?? []).flatMap((ref: any) => (ref.snapshot?.rows ?? []).map((r: any) => ({ ...r, originKey: `${r.campaignId}:${r.stageType}:${r.originalStageStartedOn ?? r.startedOn}` })))] : g?.nonPromotions ?? []) as Array<any>; return cards.map(c => ({ ...c, key: c.key ?? `${c.scheduleId}:${c.checkpointType ?? `day_${c.checkpoint}`}` })).filter(c => (origin ? c.originKey : c.key) === key && !c.comparisonOnly).map(card => ({ card, savedAt: p.version!.createdAt, ref: { meetingId: p.meeting.id, name: p.meeting.name, versionNumber: p.version!.versionNumber, periodEnd: p.meeting.periodEnd } })); });
-    const leadReviews:LeadCostReview[]=previous.flatMap(p=>{
-        const snapshot=p.version!.snapshot as any;
-        const generated=snapshot.generated;
-        const cards=[...(generated?.promotions??[]),...(generated?.promotionSnapshots??[]).flatMap((ref:any)=>ref.snapshot?.rows??[])] as Array<Omit<WeeklyPromotionCard,'total'>&{total?:WeeklyPromotionCard['total'];actualLeadCost?:number|null}>;
-        return cards.flatMap(card=>{
-            const post=content.find(c=>c.scheduleId===card.scheduleId),range=card.dataRange===undefined&&card.facts?actualDataRange(card.facts):card.dataRange;
-            if(!range||!post)return [];
-            return [{key:`${p.meeting.id}:${card.key}`,contentId:post.contentId,scheduleId:card.scheduleId,stageType:card.stageType,versionNumber:post.versionNumber,from:range.from,through:range.through,value:card.total?card.total.actualLeadCost:card.actualLeadCost??null,meetingId:p.meeting.id,meetingVersion:p.version!.versionNumber,finalizedAt:(p.version!.finalizedAt??p.version!.createdAt).toISOString()}];
-        });
-    });
+    const postHistories=promotionMeetingHistories(meeting,allMeetings.map(history=>({meeting:history,versions:allVersions.filter(version=>version.meetingId===history.id)})),content);
     const lastFinalized = previous[0]?.version?.createdAt;
     const pool: WeeklyPromotionCard[] = [];
     for (const campaign of context.campaigns) {
@@ -310,19 +303,10 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
         const same = pool.filter(p => p.stageType === card.stageType && sameNonPromotionCohort(p,card));
         card.historical = benchPromotion(same.filter(p => (p as any)._cutoff && ((p as any)._cutoff < start)).map(p => ({ key: p.key, facts: (p as any)._historicalFacts as Fact[] })), card.key);
         card.peers = benchPromotion(same.filter(p => (p as any)._eligible && p.kind === 'current').map(p => ({ key: p.key, facts: p.facts })), card.key);
-        const owned=new Set(context.campaigns.filter(c=>content.find(p=>p.scheduleId===c.scheduleId)?.contentId===card.contentId).map(c=>c.id));
-        const earlierCycles=pool.filter(p=>p.contentId===card.contentId&&p.campaignId===card.campaignId&&p.stageType==='testing'&&p.startedOn<card.startedOn).map(p=>({name:p.contentName,versionNumber:p.versionNumber,stageType:p.stageType,from:cardDataRange(p)?.from,through:cardDataRange(p)?.through,periodLabel:`测试第${p.testCycleNumber??1}轮 · ${p.dataRange?.from??p.startedOn}—${p.dataRange?.through??p.testCycleEndedOn??p.endedOn}`,spend:p.total.spend,actualOpenCost:p.total.actualOpenCost,actualLeadCost:p.total.actualLeadCost}));
-        card.ownHistory = [...earlierCycles.sort((a,b)=>(b.through??'').localeCompare(a.through??'')),...(['testing','scaling'] as const).flatMap(stageType=>{
-          const before=facts.filter(f=>owned.has(f.campaignId)&&f.metricDate<start&&f.stageTypeSnapshot===stageType);
-          if(!before.length)return [];
-          const t=totals(before);
-          return [{name:card.contentName,versionNumber:card.versionNumber,stageType,from:before[0].metricDate,through:before.at(-1)!.metricDate,periodLabel:before[0].metricDate+'—'+before.at(-1)!.metricDate,spend:t.spend,actualOpenCost:t.actualOpenCost,actualLeadCost:t.actualLeadCost}];
-        })];
+        card.meetingHistory=postHistories[card.contentId]??[];
     }
-    for(const card of pool){const last=priorCards(card.originKey,'promotions',true)[0];if(last?.card?.total){const t=last.card.total,range=cardDataRange(last.card);card.ownHistory.unshift({name:card.contentName,versionNumber:card.versionNumber,stageType:card.stageType,from:range?.from,through:range?.through,periodLabel:'上期 '+last.ref.periodEnd,spend:t.spend,actualOpenCost:t.actualOpenCost,actualLeadCost:t.actualLeadCost});}}
     for(const card of pool){
-        const range=cardDataRange(card)??{from:card.startedOn,through:card.endedOn};
-        card.leadCostTrend=promotionLeadCostTrend({key:card.key,contentId:card.contentId,scheduleId:card.scheduleId,stageType:card.stageType,versionNumber:card.versionNumber,...range,value:card.total.actualLeadCost,finalizedAt:now.toISOString()},leadReviews);
+        card.leadCostTrend=promotionMeetingHistoryTrend(card,card.meetingHistory??[]);
     }
     const nonPool: WeeklyNonPromotionCard[] = [], pending: WeeklyMaterial['pending'] = [], excludedNonPromotions:NonNullable<WeeklyMaterial['excludedNonPromotions']>=[];
     const nonPosts=anchorReviewPosts(content.map(p=>({...p,id:p.scheduleId})),planning.plans,context,shanghaiDateKey(now),now).filter(p=>p.reviewActive);

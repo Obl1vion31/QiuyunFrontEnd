@@ -90,6 +90,7 @@ ContentTunnel.module.css
 
 `WeeklyReviewCards` 共用标题、版本与16px SVG资料图标；非推广已填／待填在同一网格按发布时间排列。推广数据区间取参与当前卡汇总的非零事实边界，明细保留零值和冻结的当日状态；点击率区间变化保留原值并待重新确认。`BusinessWeeklyMeeting` 在现有Toolbar更新自动标题预览，事项使用稳定的本地行键、半填草稿和仅新增行移除；不复制公共标题或新增详情控制器。
 
+- `PromotionMeetingHistory.tsx`：推广卡片的历次周会表与上次复盘摘要；会议版本与内容版本分别显示，来源链接打开准确会议版本，未知成本复用共享资料气泡。
 - `WeeklyMeetingPresentation.tsx`：冻结阅读布局；`BusinessMeetingDiscussion.tsx`：最新有效版本的模式切换、追加修订、限时回溯和会后定稿；`MeetingDiscussionText.tsx`：共用正文编辑入口。
 - `BusinessMeetingRecord.astro`：例会总览与历史共用的名称、状态、元信息及操作外壳，样式集中在 `meeting-records.css`。
 - `MeetingPdfArchive.tsx`：例会总览与历史共用的私有PDF状态；查看／下载直接可用，生成重试、上传与附件沿用原接口，维护操作接入公共气泡。
