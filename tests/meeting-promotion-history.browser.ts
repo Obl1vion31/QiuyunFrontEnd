@@ -12,7 +12,7 @@ import * as s from '../src/db/schema';
 const dir=process.env.PROMOTION_HISTORY_DIR??'.tools/test-artifacts/meeting-promotion-history';await mkdir(dir,{recursive:true});await rm(dir+'/result.json',{force:true});
 const clock=resolve(dir,'clock.txt');await writeFile(clock,'2026-12-03T23:00:00+08:00');
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);process.env.MEETING_CHROMIUM_PATH=chromium.executablePath();
-const f=await startFixture({clockFile:clock,entry:process.env.PROMOTION_HISTORY_ENTRY??'.tools/serve-vercel.mjs'}),{db,baseURL:base}=f;
+const f=await startFixture({clockFile:clock,entry:process.env.PROMOTION_HISTORY_ENTRY??'tests/vercel-server.fixture.mjs'}),{db,baseURL:base}=f;
 let browser:any,context:any,staff:any,page:any;const checks:string[]=[],errors:string[]=[];
 const draftBase={schemaVersion:4 as const,workflowVersion:7 as const,candidatesConfirmed:true,coreConclusion:'隔离样例：按真实周会逐次核对。',nextAction:'按原记录核对。',promotionInputs:{},promotionSelections:[],nonPromotionSelections:[],issues:[]};
 async function post(name:string,versionNumbers:number[]){
