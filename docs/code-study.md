@@ -281,7 +281,7 @@ flowchart LR
 
 延期归因在读模型集中生成：`scheduleRows[].delayAttribution` 为`operational`／`nonOperational`／`unknown`，非延期记录为null；`publication`补充`operationalDelayed`、`nonOperationalDelayed`、`unattributedDelayed`与`operationalDelayRate`。这些计数仅含当前应发月的已发布延期任务，原`operational`关注项保留含未登记任务的语义。全部／运营延期率均除以`registered`。卡片、分布和`operationalDelayed`明细使用同源字段；卡片选择为组件本地`delayScope`，只改卡片，不触发请求、明细切换或图表重播，业务筛选与刷新不重置。
 
-桌面激活侧栏月度入口，手机放在现有账号菜单；查看不建立编辑租约，私域普通写入按最后成功保存生效，保留角色校验、短事务锁及历史。`pnpm test:monthly` 使用隔离PGlite验证接口、双角色和五档视口，纯规则见 `tests/monthly-operations.test.ts`。
+桌面激活侧栏月度入口，手机放在现有账号菜单；查看不建立编辑租约，私域写入按读取版本核对，保留角色校验、短事务锁及历史。`pnpm test:monthly` 使用隔离PGlite验证接口、双角色和五档视口，纯规则见 `tests/monthly-operations.test.ts`。
 
 侧栏新增同组模块应加入 `BusinessConsoleSidebar` 的 `groups.modules`，复用同一渲染和4px组内间距，不能在分组外追加独立链接。月度运营属于“复盘与沉淀”，手机继续在账号菜单进入；移动底栏的既有项目数保持。
 
@@ -346,11 +346,11 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 ### 私域来源接入
 
-`monthly-private-sources.ts` 负责来源格式识别、按人次汇总、缺值传播及成本差值；`readMonthlyPrivate` 联合当月真实日度用途与有任一已填人数的保存行，无事实全空占位不入样；未填的实际推广大类仍保留空值。保存规范化使用当月事实的学科／分类去重查询，不为保存读取完整工作区。`sourceData` 是新来源结构，`data` 是只含推广的兼容投影；非推广绝不进入其总计。来源目录只用于复用名称及稳定ID，加入月份时三项人数重置为空。
+`monthly-private-sources.ts`集中处理V2／V3兼容、升级草稿、归属合计及成本投影。V3 promotion仅含本月推广，followups按sourceMonth＋subjectId＋demand唯一且没有added；unassigned保留未核对的旧意向和成交。非推广kind区分帖子、续费、转介绍，续费added为null且不参与完整度。只从真实日度及已填行生成本月自动行；参考月按需只读月数据，不加载整个月度工作区，不把来源月旧费用计入当前月。
 
-月度运营使用 `PrivateSourceEditor`，复用页面已有 `BusinessFormSheet` 容器、`business-dialog` 退出和公共未保存确认；固定头尾、正文单层滚动。保存后原位刷新结果，`onSaved`返回真实刷新成功与否；写入成功而读取失败时明确“已保存、结果未更新”，只重读重试，不再次PATCH。保存中继续输入使用草稿代次保留。推广来源只录明细，非推广可添加／更正／移除来源。管理员费用归属沿用原接口。
+月度运营使用 `PrivateSourceEditor`和原BusinessFormSheet／business-dialog。两部分录入，往月字段的原数由GET /api/monthly-private-data按录入月与sourceMonth读取，500ms后才反馈读取，关闭清理且按月份隔离响应。保存局部刷新；成功但重读失败只重读，不再次PATCH。旧记录原数保留并就地核对，零值移除需公共确认，×不删除真实自动投放来源。
 
-月会 `MonthlyCoreResults` 使用 `PromotionPrivateTotals`，来源区及月度运营使用 `PrivateSourceResults`，HTML与PDF共用。只对存在 `sourceData` 的材料启用新表格；不根据当前数据库给旧冻结快照补来源。`/api/monthly-private-data` 要求 `data.schemaVersion: 2`，旧标签页得到明确刷新反馈；普通更正仍允许旧revision，不能重新引入CAS冲突。详细口径见 DECISIONS；本地复验入口为 `pnpm test:private-sources`。
+月会MonthlyCoreResults与月度运营共用PrivateSourceResults，HTML和PDF按来源月展示两项后续结果。PATCH /api/monthly-private-data兼容格式2及3，验证expectedRevision与来源月，拒绝降级；0060只更新既有保护函数，不改业务行或新增表。新格式成本与原混合月度成本有独立costBasis，环比和走势只接相同方式；旧快照及已有PDF保持。
 
 首轮排期共用arrangement接口的draft动作保存工作说明，复用现有JSON记录而不增加表列；读取只将真实提交／退回／封存交给核对历史，草稿说明单独回填。新建运营类型默认值读取按学科content-config配置，operation-types.defaultOperationType仅作为兼容初值，operation-setup在来源分类变化及打开新建时应用；排期页面不再提供第二套一律非推广的默认逻辑，既有配置与人工选择优先。
 

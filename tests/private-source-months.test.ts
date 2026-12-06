@@ -25,6 +25,11 @@ test('来源月原有数量只取该月当前推广组，不能叠加该月记�
  assert.deepEqual(privateSourceReferences('2026-09',null),[]);
 });
 const old:LegacySourcePrivateData={schemaVersion:2,promotion:[{subjectId:'interview',demand:'course',added:8,consulted:8,converted:2}],nonPromotion:[],note:'原备注'};
+test('没有本月推广时不伪造三项0人数，往月和非推广仍独立记录',()=>{
+ const data={...source,promotion:[]};
+ assert.deepEqual(sourceCountsProjection(data).total,{added:null,consulted:null,converted:null});
+ assert.equal(data.followups.length,2);assert.equal(data.nonPromotion[0].kind,'renewal');
+});
 test('旧人数不猜来源：保留加微及待核对意向、成交，且不改写读取原对象',()=>{
  const before=structuredClone(old),data=upgradePrivateSources(old);
  assert.deepEqual(old,before);assert.equal(data.note,'原备注');

@@ -37,7 +37,7 @@ function MonthlyCostTrend({month,metric,label,points:allPoints,costBasis}:{month
  const points=allPoints?.map(point=>privateMetric&&(point.costBasis??'calendar_month')!==costBasis?{...point,[metric]:null}:point);
  const first=points?.findIndex(point=>point[metric]!=null)??-1,last=points?.findLastIndex(point=>point[metric]!=null)??-1;
  const visible=points?.slice(first,last+1)??[];
- if(visible.filter(point=>point[metric]!=null).length<2)return <dd className="mc-no-trend">暂无对比数据</dd>;
+ if(visible.filter(point=>point[metric]!=null).length<2)return <dd className="mc-no-trend">{privateMetric&&allPoints?.some(point=>point[metric]!=null&&(point.costBasis??'calendar_month')!==costBasis)?'与往月统计方式不同，暂不比较':'暂无对比数据'}</dd>;
  return <dd className="mc-trend" data-monthly-cost-trend={metric}>
   <SparkTrend motionKey={month} plotHeight={56} presentation="sparkline" interactive axis="month" label={label} points={visible.map(point=>({from:point.from,through:point.through,key:point.month,label:point.month+(point.inProgress?' · 进行中':''),value:point[metric]??null,valueLabel:privateMoney(point[metric]),current:point.month===points![last].month}))}/>
  </dd>;

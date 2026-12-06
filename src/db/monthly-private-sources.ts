@@ -36,7 +36,7 @@ export function sourceCountsProjection(data:SourcePrivateData):PrivateData{
   return {...row,...Object.fromEntries(followupFields.filter(key=>pending[key]!==0).map(key=>[key,null]))};
  });
  const subjects=[...new Set(promotion.map(row=>row.subjectId))];
- return {total:sumPrivateCounts(promotion),rows:subjects.flatMap(subjectId=>{
+ return {total:data.schemaVersion===3&&!promotion.length?emptyCounts():sumPrivateCounts(promotion),rows:subjects.flatMap(subjectId=>{
   const rows=promotion.filter(row=>row.subjectId===subjectId);
   return [{subjectId,demand:'total' as const,...sumPrivateCounts(rows)},...rows];
  }),note:data.note};

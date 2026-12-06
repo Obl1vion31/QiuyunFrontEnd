@@ -55,6 +55,9 @@ export async function savePrivate(db:Database,input:z.infer<typeof privateInput>
     if('kind' in row&&row.kind==='renewal'&&row.added!==null)throw new WorkflowError('老客续费不填写私域增加人数，请清空这一项。',422);
    }
   }
+  const mapping=source?await readCostMapping(tx,taxonomy):null;
+  const facts=source?await tx.selectDistinct({subjectId:versionTable.subjectId,categoryId:versionTable.categoryId}).from(metricTable).innerJoin(campaignTable,eq(campaignTable.id,metricTable.campaignId)).innerJoin(scheduleTable,eq(scheduleTable.id,campaignTable.scheduleId)).innerJoin(versionTable,eq(versionTable.id,scheduleTable.contentVersionId)).where(and(gte(metricTable.metricDate,input.month+'-01'),lt(metricTable.metricDate,adjacentMonth(input.month,1)+'-01'),isNull(scheduleTable.cancelledAt))):[];
+  const scope=facts.map(f=>({subjectId:f.subjectId,demand:mapping!.entries[f.subjectId+':'+(f.categoryId??'')]??mapping!.fallback[f.subjectId]}));
   if(source&&incoming.schemaVersion===3){
    const ids=new Set<string>(),months=new Set<string>(),pendingKeys=new Set<string>();
    for(const row of incoming.followups){
@@ -64,16 +67,16 @@ export async function savePrivate(db:Database,input:z.infer<typeof privateInput>
     ids.add(row.id);months.add(followupKey(row));
    }
    for(const row of incoming.unassigned){validateIdentity(row);if(pendingKeys.has(sourceKey(row)))throw new WorkflowError('待核对的来源重复，请重新打开此月份。',422);pendingKeys.add(sourceKey(row));}
-   const previous=upgradePrivateSources(old?.data),problem=attributionProblem(previous,incoming);
+   const previous=upgradePrivateSources(old?.data);
+   // Explicitly removed manual rows have no current ad fact to preserve.
+   previous.unassigned=previous.unassigned.filter(row=>scope.some(value=>sourceKey(value)===sourceKey(row))||incoming.promotion.some(value=>sourceKey(value)===sourceKey(row))||incoming.followups.some(value=>sourceKey(value)===sourceKey(row)));
+   const problem=attributionProblem(previous,incoming);
    if(problem)throw new WorkflowError(problem,422);
    // Older aggregate records are read-only evidence, never accepted from a changed client copy.
    if(previous.legacyRecord)incoming.legacyRecord=previous.legacyRecord;else delete incoming.legacyRecord;
   }
   let data:StoredPrivateData;
   if(source){
-   const facts=await tx.selectDistinct({subjectId:versionTable.subjectId,categoryId:versionTable.categoryId}).from(metricTable).innerJoin(campaignTable,eq(campaignTable.id,metricTable.campaignId)).innerJoin(scheduleTable,eq(scheduleTable.id,campaignTable.scheduleId)).innerJoin(versionTable,eq(versionTable.id,scheduleTable.contentVersionId)).where(and(gte(metricTable.metricDate,input.month+'-01'),lt(metricTable.metricDate,adjacentMonth(input.month,1)+'-01'),isNull(scheduleTable.cancelledAt)));
-   const mapping=await readCostMapping(tx,taxonomy);
-   const scope=facts.map(f=>({subjectId:f.subjectId,demand:mapping.entries[f.subjectId+':'+(f.categoryId??'')]??mapping.fallback[f.subjectId]}));
    const normalized:SourcePrivateData={...incoming,promotion:sourcePromotionRows(incoming,scope)};
    if(normalized.schemaVersion===3)normalized.followups=normalized.followups.filter(row=>followupFields.some(field=>row[field]!==null));
    data={...normalized,...sourceCountsProjection(normalized)};
@@ -131,9 +134,10 @@ export function buildMonthlyPrivate(base:PrivateBase,context:Awaited<ReturnType<
  const outcomeValues=normalized?.schemaVersion===3?normalized.followups.flatMap(value=>followupFields.map(field=>value[field])):[];
  const organicValues=(normalized?.nonPromotion??[]).flatMap(row=>privateFields.filter(field=>!('kind' in row&&row.kind==='renewal'&&field==='added')).map(field=>row[field]));
  const active=data.rows.filter(r=>privateFields.some(field=>r[field]!==null));
- const values=[...Object.values(data.total),...active.flatMap(r=>privateFields.map(field=>r[field])),...organicValues,...outcomeValues];
+ const pendingValues=normalized?.schemaVersion===3?normalized.unassigned.flatMap(row=>followupFields.map(field=>row[field])):[];
+ const values=[...(sourceRows.length||!normalized?Object.values(data.total):[]),...active.flatMap(r=>privateFields.map(field=>r[field])),...organicValues,...outcomeValues,...pendingValues];
  const completeSubjects=subjects.every(s=>[s.counts,...s.demands.map(d=>d.counts)].every(v=>privateFields.every(field=>v[field]!==null)));
- const status=!values.some(v=>v!==null)?'missing':values.every(v=>v!==null)&&completeSubjects?'complete':'partial';
+ const status=!values.some(v=>v!==null)?'missing':values.every(v=>v!==null)&&completeSubjects&&!(normalized?.schemaVersion===3&&normalized.unassigned.length)?'complete':'partial';
  const unmapped=subjects.reduce((n,s)=>n+s.unmapped,0),totalSpend=base.spend.spend;
  const followupReferences=normalized?.schemaVersion===3?[...new Set(normalized.followups.map(value=>value.sourceMonth))].flatMap(month=>privateSourceReferences(month,context.referenceData.get(month))):[];
  return {data,promotionFactKeys,purposeCatalog:Object.fromEntries(base.taxonomy.configurations.map(c=>[c.subjectId,c.config.purposes])),promotionRows:sourceRows,sourceData:normalized,sourceOptions:context.sourceOptions,subjectNames:Object.fromEntries(base.taxonomy.subjects.map(s=>[s.id,s.name])),followupReferences,costBasis:normalized?.schemaVersion===3?'source_month' as const:'calendar_month' as const,totalSpend,revision:row?.revision??-1,updatedAt:row?.updatedAt.toISOString()??null,updatedBy:row?.updatedBy??null,status,totalCosts:privateUnitCosts(totalSpend,data.total),subjects,unmapped,mappingRevision:mapping.revision};
