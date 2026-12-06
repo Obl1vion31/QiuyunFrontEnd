@@ -156,7 +156,7 @@ const categoryNames={'score-release-collection':'出分合集','first-analysis-s
      <div class="guide-table"><table><thead><tr><th>复盘方式</th><th>统计区间与开放时间</th></tr></thead><tbody>
       <tr><th scope="row">常规</th><td>原帖最早实发日至数据截至日。实发后{reviewCheckpoints.map(point=>point.days).join('／')}天为标准节点，允许前后一天；数据截至日不晚于昨天，启用首轮时先处理首轮。</td></tr>
       <tr><th scope="row">即时</th><td>原帖最早实发日至指定截止日，截止次日起录入。</td></tr>
-      <tr><th scope="row">推广后持续</th><td>本版推广正常结束次日至节点截止日。每满7天一次，最终日期不足7天也收尾，截止次日起录入。各节点共用固定起点，累计结果不相加。</td></tr>
+      <tr><th scope="row">推广后持续复盘帖</th><td>正常推广结束后开放，从本版本实际发布日期累计至截止日，包含推广期间。每7天及最终日期设置节点，截止次日起录入。填写累计阅读量、总曝光量，自动计算点击率；平均阅读时长按秒选填。累计结果不相加，旧口径记录只读保留。</td></tr>
      </tbody></table></div>
      <div class="guide-example"><h3>持续复盘日期示例</h3><p>推广在 <time>2026-11-05</time> 结束，最终日期为 <time>2026-11-24</time>：自动安排 <time>2026-11-12</time>、<time>2026-11-19</time>、<time>2026-11-24</time>，每次都从 <time>2026-11-06</time> 起统计。</p></div>
      <ul class="guide-notes">

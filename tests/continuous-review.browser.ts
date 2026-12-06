@@ -23,7 +23,7 @@ async function standard(name:string,published:string,instantDue?:string){
  const post=await seedLinkPost(db,name,published+'T10:00',{categoryId:'temporary'}),note=randomUUID().replaceAll('-','').slice(0,24);
  await db.update(s.operationsContent).set({operationType:instantDue?'non_promotion_instant':'non_promotion_standard',platformNoteId:note}).where(eq(s.operationsContent.id,post.content.id));
  await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date(published+'T10:00:00+08:00'),completionStatus:'on_time',publicationUrl:'https://www.xiaohongshu.com/explore/'+note}).where(eq(s.operationsContentSchedule.id,post.schedule.id));
- if(instantDue){await db.insert(s.operationsNonPromotionReviewPlan).values({contentId:post.content.id,anchorScheduleId:post.schedule.id,mode:'instant',day7:false,day15:false});await db.insert(s.operationsNonPromotionCustomCheckpoint).values({contentId:post.content.id,scheduleId:post.schedule.id,dueOn:instantDue,createdByLabel:'隔离验收'});}
+ if(instantDue){await db.insert(s.operationsNonPromotionReviewPlan).values({contentId:post.content.id,anchorScheduleId:post.schedule.id,mode:'instant',day7:false,day15:false});await db.insert(s.operationsNonPromotionCustomCheckpoint).values({contentId:post.content.id,scheduleId:post.schedule.id,dueOn:instantDue});}
  return post;
 }
 async function saveItem(item:any,extra:Record<string,unknown>={},status=201){return api('/api/non-promotion-reviews',{scheduleId:item.row.id,checkpointType:item.checkpoint.type,recordedThrough:item.dueOn,fingerprint:item.fingerprint,expectedStatisticsFrom:item.row.statisticsFrom??'',expectedStatisticsScope:item.statisticsScope,readCount:100,exposureCount:2500,threeSecondReadRate:58,conclusion:'阅读表现已核对',...extra},status);}

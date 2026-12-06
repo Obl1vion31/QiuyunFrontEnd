@@ -370,3 +370,5 @@ content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营�
 ## 全站提示文案
 
 business-messages.test.ts 验证正式表单校验与公共错误响应，覆盖中文字段、重复／更新冲突、角色指引、期限说明及保存结果未知。workspace-messages.browser.ts 使用实际 Vercel 包和隔离夹具核对关键提示、双角色、断网与部分成功、PDF 状态及桌面可读性；产物进入 .tools/test-artifacts/workspace-messages。
+
+持续复盘累计口径修改运行`tests/continuous-review-migration.test.ts`、`tests/continuous-review-validation.test.ts`、`tests/promotion-continuation.test.ts`，以及`node --import tsx tests/continuous-review.browser.ts`。浏览器使用实际Vercel包、显式本机`TEST_POSTGRES_URL`、已有`PLAYWRIGHT_MODULE`和项目内`CONTINUOUS_REVIEW_DIR`，验证全部方式／排序、真实零值保存与更正、旧口径只读、同类样本不随筛选改变及周会最新累计主值；截图必须实际查看。
