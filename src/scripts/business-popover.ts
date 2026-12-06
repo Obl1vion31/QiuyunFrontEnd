@@ -74,3 +74,5 @@ function initialize(){
 document.addEventListener('astro:page-load',initialize);
 document.addEventListener('astro:before-swap',()=>cleanup?.());
 initialize();
+// React 表单在客户端按需加载；显式模块标记不改变公共事件委托。
+export {};
