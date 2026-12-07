@@ -281,7 +281,9 @@ function initialize() {
   document.addEventListener('business:schedule-panel-view',event=>{if((event as CustomEvent).detail.view!=='detail'){++panelToken;stopLoading();}if((event as CustomEvent).detail.view!=='publication'){++publicationToken;stopPublicationRead();}},{signal});
   document.addEventListener('business:schedule-detail-resumed',()=>{if(panel?.dataset.scheduleId&&panel.dataset.ready!=='true')void showPanel(panel.dataset.scheduleId);},{signal});
   document.addEventListener('business:publication-opened', event => {
+    const priorFields=(publicationEditor?.values()??[]).flatMap(value=>['responsibility','reason'].map(name=>'delay:'+value.planRevision+':'+value.dayNumber+':'+name));
     publicationId = (event as CustomEvent).detail.id;publicationWorkflow=undefined;publicationEditor?.destroy();publicationEditor=undefined;publicationDrafts=new Map();renderedActual='';delayHost.replaceChildren();delayHost.hidden=true;
+    publication!.dispatchEvent(new CustomEvent('business:form-rebase',{detail:{fields:priorFields}}));
     void showPublication();
   }, { signal });
   publication.addEventListener('input', event => {
