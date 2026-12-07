@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {actualDataRange,reconcileClickRateRanges,sortMeetingNonPromotions,defaultMeetingName,refreshedMeetingName,hasMeetingIssueContent} from '../src/db/meeting-card-rules';
+import {actualDataRange,reconcileClickRateRanges,sortMeetingNonPromotions,groupMeetingNonPromotions,meetingNonPromotionCategoryKey,defaultMeetingName,refreshedMeetingName,hasMeetingIssueContent} from '../src/db/meeting-card-rules';
 import {meetingDraftSchema} from '../src/db/meeting-snapshots';
 import {meetingFinalizationIssue} from '../src/db/meeting-finalization';
 import type {WeeklyMeetingDraft} from '../src/db/schema';
@@ -39,4 +39,30 @@ test('半填写事项允许草稿保存，定稿定位缺少的问题',()=>{
  assert.equal(meetingDraftSchema.safeParse(draft).success,true);assert.equal(hasMeetingIssueContent(draft.issues[0]),true);
  assert.deepEqual(meetingFinalizationIssue(draft,'pre',[])?.target,{kind:'issue',index:0});
  assert.equal(hasMeetingIssueContent({problem:'',conclusion:'',status:'pending'}),false);
+});
+
+test('周会按具体分类分组，共享分类跨学科合并，同名独立分类和学科别名分开',()=>{
+ const rows=[
+  {key:'guide',categoryId:'guide',categoryName:'备考须知',subjectName:'TMUA'},
+  {key:'tmua',categoryId:'exam',categoryName:'考试信息',subjectName:'TMUA'},
+  {key:'step',categoryId:'exam',categoryName:'考试信息',subjectName:'STEP'},
+  {key:'other',categoryId:'interview-exam',categoryName:'考试信息',subjectName:'面试课'},
+  {key:'alias',categoryId:'exam',categoryName:'面试信息',subjectName:'面试课'},
+  {key:'unknown',categoryId:null,categoryName:null,subjectName:'TMUA'},
+ ];
+ const before=JSON.stringify(rows),exam=meetingNonPromotionCategoryKey(rows[1]),guide=meetingNonPromotionCategoryKey(rows[0]);
+ const groups=groupMeetingNonPromotions(rows,[exam,guide,exam]);
+ assert.deepEqual(groups.map(g=>g.label),['考试信息','备考须知','考试信息','面试信息','未分类']);
+ assert.deepEqual(groups[0].rows.map(r=>r.key),['tmua','step']);assert.deepEqual(groups[0].subjects,['TMUA','STEP']);
+ assert.equal(new Set(groups.map(g=>g.key)).size,5);assert.equal(JSON.stringify(rows),before);
+});
+test('旧快照分类顺序取保存记录，同帖往期对照跟随本次卡片，组内仍按实发日排序',()=>{
+ const rows=[
+  {key:'b:day_7',contentId:'b',scheduleId:'b',categoryId:'guide',categoryName:'备考须知',subjectName:'STEP',checkpointType:'day_7',publishedOn:'2026-11-02'},
+  {key:'a:day_15',contentId:'a',scheduleId:'a',categoryId:'exam',categoryName:'考试信息',subjectName:'TMUA',checkpointType:'day_15',publishedOn:'2026-11-01'},
+  {key:'a:day_7',contentId:'a',scheduleId:'a',categoryId:'old',categoryName:'旧分类',subjectName:'TMUA',checkpointType:'day_7',publishedOn:'2026-11-01',comparisonOnly:true},
+ ];
+ const groups=groupMeetingNonPromotions(rows);
+ assert.deepEqual(groups.map(g=>g.label),['备考须知','考试信息']);
+ assert.deepEqual(sortMeetingNonPromotions(groups[1].rows).map(r=>r.key),['a:day_7','a:day_15']);
 });

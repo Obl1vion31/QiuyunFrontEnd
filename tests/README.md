@@ -376,3 +376,7 @@ business-messages.test.ts 验证正式表单校验与公共错误响应，覆盖
 持续复盘累计口径修改运行`tests/continuous-review-migration.test.ts`、`tests/continuous-review-validation.test.ts`、`tests/promotion-continuation.test.ts`，以及`node --import tsx tests/continuous-review.browser.ts`。浏览器使用实际Vercel包、显式本机`TEST_POSTGRES_URL`、已有`PLAYWRIGHT_MODULE`和项目内`CONTINUOUS_REVIEW_DIR`，验证全部方式／排序、真实零值保存与更正、旧口径只读、同类样本不随筛选改变及周会最新累计主值；截图必须实际查看。
 
 `tests/private-categories-annual-order.browser.ts`使用实际Vercel运行包和隔离PostgreSQL，覆盖动态推广大类、未分类／零投放、手动行含0移除、保存失败与重开，以及年度分区六点拖动、完整成员、并发、隐藏行、新建追加、内容编辑／恢复保持和年度复制；当前年度权限仍按全员直接保存核对。`CATEGORY_ORDER_DIR`指定本轮截图目录，`TEST_POSTGRES_URL`与`PLAYWRIGHT_MODULE`使用本机现有运行时，最终截图与过程材料分目录。
+
+### 周会分类、实发归位与逐日延期仲裁
+
+`weekly-delay-acceptance.browser.ts`使用本机隔离PostgreSQL及实际Vercel运行包，覆盖周会具体分类/持续独立区、新生成PDF与旧原件、实发跨月日历/台账、逐日表正反拖选/表外松手/键盘/保存重开、漏填事务拒绝、原话保留及管理员最终判断与月度统计。通过`WEEKLY_DELAY_ENTRY`指定目标包入口，`WEEKLY_DELAY_DIR`指定本次任务目录；最终图进入`final`，过程PDF和日志进入`process`。同时选本轮受影响的`publication-workflow`、`schedule-delay-periods`、`schedule-display`、`performance-delay-review`及`performance-integration`规则；普通页面改动不扩大成全站专项。

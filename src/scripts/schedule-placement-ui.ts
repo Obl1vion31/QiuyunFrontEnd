@@ -46,7 +46,7 @@ export function initializePlacement(hooks:Hooks){
   if(!current)return;
   view.querySelector('[data-placement-source]')!.textContent=current.source.name+' · V'+current.source.version+' · 原应发 '+businessDateTime(current.source.at);
   options.replaceChildren();
-  for(const item of [{id:'move',name:'加入当天',caption:current.items.length?'保留当天已有帖子，新增这一篇。':'当天没有其他排期。',disabled:false},...current.items.map(row=>({id:row.id,name:'与「'+row.name+'」对换',caption:'V'+row.version+' · '+businessDateTime(row.at)+(row.unavailableReason?' · '+row.unavailableReason:''),disabled:!!row.unavailableReason}))]){
+  for(const item of [{id:'move',name:'加入当天',caption:current.items.length?'保留当天已有帖子，新增这一篇。':'当天没有可对换的未发布排期。',disabled:false},...current.items.map(row=>({id:row.id,name:'与「'+row.name+'」对换',caption:'V'+row.version+' · '+businessDateTime(row.at)+(row.unavailableReason?' · '+row.unavailableReason:''),disabled:!!row.unavailableReason}))]){
    const label=document.createElement('label'),radio=document.createElement('input'),text=document.createElement('span'),caption=document.createElement('small');
    radio.type='radio';radio.name='placementChoice';radio.value=item.id;radio.disabled=item.disabled;radio.checked=keepChoice===item.id&&!item.disabled;text.textContent=item.name;caption.textContent=item.caption;text.append(caption);label.append(radio,text);options.append(label);
   }

@@ -48,6 +48,7 @@ const {subjectCategories,postCategories,subjectCategoryMappings,subjects}=await 
 import { publicationLabels,publicationState,mayKeepEmptyPublicationLink } from '../../db/publication-rules.mjs';
 import { teamScheduleNotifications } from '../../db/schedule-workflow';
 import { businessDateTime } from '../../scripts/business-date';
+import {scheduleDisplayAt,compareScheduleDisplay,scheduleDisplayMonth} from '../../scripts/schedule-display';
 import { completionStatus, needsRegistration, requiresPlanApproval, delayThresholdMs, publicationDelayLabel } from '../../db/schedule-rules.mjs';
 
 export const prerender = false;
@@ -98,11 +99,12 @@ const previousMonth = new Date(Date.UTC(selectedYear, selectedMonthNumber - 2, 1
 const nextMonth = new Date(Date.UTC(selectedYear, selectedMonthNumber, 1)).toISOString().slice(0, 7);
 const hrefFor = (changes: Record<string, string>) => {
   const params = new URLSearchParams(Astro.url.searchParams);
+  params.delete('row');
   Object.entries(changes).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
   return `?${params.toString()}`;
 };
 const monthPickerParams = Array.from(Astro.url.searchParams.entries())
-  .filter(([name]) => name !== 'month')
+  .filter(([name]) => name !== 'month' && name !== 'row')
   .map(([name, value]) => ({ name, value }));
 const monthPicker = {
   name: 'month',
@@ -177,7 +179,7 @@ try {
 Astro.response.headers.set('Server-Timing', `db;dur=${(performance.now() - databaseStartedAt).toFixed(1)}`);
 
 const isOverdue = (row: typeof rows[number]) => needsRegistration(row, now);
-const monthRows = rows.filter((row) => monthKey(row.plannedPublishAt) === selectedMonth);
+const monthRows = rows.filter((row) => scheduleDisplayMonth(row) === selectedMonth);
 const promotionRows = rows.filter((row) => ['testing', 'scaling'].includes(rowStatus(row)));
 const activeRows = selectedView === 'promotion'
   ? (selectedPromotion === 'all' ? promotionRows : rows.filter(row => row.isPromoted && rowStatus(row) === selectedPromotion))
@@ -189,6 +191,7 @@ const activeRows = selectedView === 'promotion'
       if (selectedStatus === 'published') return Boolean(row.actualPublishAt);
       return true;
     });
+activeRows.sort(compareScheduleDisplay);
 const summary = {
   total: monthRows.length,
   pending: monthRows.filter((row) => !row.actualPublishAt).length,
@@ -204,7 +207,7 @@ const calendarCells = Array.from({ length: Math.ceil((firstWeekday + daysInMonth
   const day = index - firstWeekday + 1;
   const valid = day >= 1 && day <= daysInMonth;
   const key = valid ? `${selectedMonth}-${String(day).padStart(2, '0')}` : '';
-  return { day, key, valid, rows: valid ? activeRows.filter((row) => dayKey(row.plannedPublishAt) === key) : [] };
+  return { day, key, valid, rows: valid ? activeRows.filter((row) => dayKey(scheduleDisplayAt(row)) === key) : [] };
 });
 const revisionStates=contentRevisionStates(versionHistory,rows.map(row=>({id:row.versionId,contentId:row.contentId,versionNumber:row.versionNumber})));
 const clientRows = rows.map((row) => {
@@ -239,6 +242,15 @@ const clientRows = rows.map((row) => {
 const actorRole = Astro.locals.user?.role;
 const requestedRow = Astro.url.searchParams.get('row') || Astro.url.hash.slice(1);
 const queueView = selectedStatus === 'overdue' || selectedStatus === 'approvals';
+const linkedRow = requestedRow ? rows.find(row => row.id === requestedRow) : undefined;
+if (linkedRow && selectedView === 'schedule' && !queueView
+  && (scheduleDisplayMonth(linkedRow) !== selectedMonth || !activeRows.some(row => row.id === linkedRow.id))) {
+  const target = new URL(Astro.url);
+  target.searchParams.set('month', scheduleDisplayMonth(linkedRow));
+  target.searchParams.delete('status');
+  target.searchParams.delete('promotion');
+  return Astro.redirect(target.pathname + target.search, 302);
+}
 const queueLabel = selectedStatus === 'overdue' ? '尚未登记' : '待审批排期';
 const clientCategories=subjectCategories;
 ---
@@ -307,16 +319,16 @@ const clientCategories=subjectCategories;
               <MonthlyArrangementPanel month={selectedMonth} state={arrangementState} active={selectedView==='schedule'}>
               {(selectedDisplay === 'ledger' || selectedView === 'promotion') && <div class="table-wrap">
           <table>
-            <thead><tr><th>应发时间</th><th>版本</th><th>内容</th><th>推广阶段</th><th>发布状态</th><th>文档</th></tr></thead>
+            <thead><tr><th>发布时间</th><th>版本</th><th>内容</th><th>推广阶段</th><th>发布状态</th><th>文档</th></tr></thead>
             <tbody>
               {activeRows.map((row, index) => {
-                const newDay = index === 0 || dayKey(activeRows[index - 1].plannedPublishAt) !== dayKey(row.plannedPublishAt);
+                const newDay = index === 0 || dayKey(scheduleDisplayAt(activeRows[index - 1])) !== dayKey(scheduleDisplayAt(row));
                 const child = rows.find((candidate) => candidate.sourceVersionId === row.versionId);
                 const source = row.sourceVersionId ? rows.find((candidate) => candidate.versionId === row.sourceVersionId) : undefined;
                 return <>
-                  {newDay && <tr class="day-divider"><th colspan="6"><span class="timeline-dot"></span><strong>{dayKey(row.plannedPublishAt)}</strong>{dayKey(row.plannedPublishAt) === dayKey(now) && <b>今天</b>}<small>{activeRows.filter((candidate) => dayKey(candidate.plannedPublishAt) === dayKey(row.plannedPublishAt)).length} 条</small></th></tr>}
+                  {newDay && <tr class="day-divider"><th colspan="6"><span class="timeline-dot"></span><strong>{dayKey(scheduleDisplayAt(row))}</strong>{dayKey(scheduleDisplayAt(row)) === dayKey(now) && <b>今天</b>}<small>{activeRows.filter((candidate) => dayKey(scheduleDisplayAt(candidate)) === dayKey(scheduleDisplayAt(row))).length} 条</small></th></tr>}
                   <tr class:list={['schedule-row', { overdue: isOverdue(row) }]} data-inspect-id={row.id} tabindex="0">
-                    <td class="time-cell"><strong>{displayDateTime(row.plannedPublishAt).split(' ')[1]}</strong><small>{row.actualPublishAt ? `实发 ${displayDateTime(row.actualPublishAt).split(' ')[1]}` : '尚未登记'}</small></td>
+                    <td class="time-cell"><strong><time datetime={scheduleDisplayAt(row).toISOString()}>{displayDateTime(scheduleDisplayAt(row)).split(' ')[1]}</time></strong><small>{row.actualPublishAt ? '实发' : '应发'}</small></td>
                     <td><span class="version-chip">V{row.versionNumber}</span><small>{row.workType === 'revision' ? '改帖' : '新做帖'}</small></td>
                     <td class="content-cell"><strong>{row.contentName}</strong><small>{row.subjectName}{row.categoryName ? ` / ${row.categoryName}` : ''}{row.syncToMoments ? ' · 同步朋友圈' : ''}{source ? ` · 来源 V${source.versionNumber}` : ''}{child ? ` · 已派生 V${child.versionNumber}` : ''}</small></td>
                     <td><span class:list={['promotion-identity',{promoted:row.isPromoted}]}>{row.isPromoted?'推广':'非推广'}</span>{row.isPromoted&&<small>{promotionLabels[rowStatus(row)] ?? row.promotionStatus}</small>}</td>
@@ -339,9 +351,9 @@ const clientCategories=subjectCategories;
           {calendarCells.map((cell) => <div data-calendar-day={cell.valid?cell.key:undefined} class:list={['calendar-day', { outside: !cell.valid, today: cell.key === dayKey(now) }]}>
             {cell.valid && <><button type="button" class="day-number calendar-new" disabled={!monthCanCreate} data-calendar-new={cell.key} aria-label={`${cell.key} 新建帖子`}><strong>{cell.day}</strong><span aria-hidden="true">＋</span></button><div class="calendar-items">
               {cell.rows.map((row) => <button type="button" data-inspect-id={row.id} class:list={['calendar-item', `publish-${isOverdue(row)?'missing':completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)}`]}
-                title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · 应发 ${displayDateTime(row.plannedPublishAt)} · ${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}
-                aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，应发 ${displayDateTime(row.plannedPublishAt)}，${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}>
-                <span class="calendar-item-meta"><span class:list={['promotion-identity',{promoted:row.isPromoted}]}>{row.isPromoted?'推广':'非推广'}</span><time>{displayDateTime(row.plannedPublishAt).split(' ')[1]}</time></span>
+                title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · ${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?` · 应发 ${displayDateTime(row.plannedPublishAt)}`:''} · ${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}
+                aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?`，应发 ${displayDateTime(row.plannedPublishAt)}`:''}，${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}>
+                <span class="calendar-item-meta"><span class:list={['promotion-identity',{promoted:row.isPromoted}]}>{row.isPromoted?'推广':'非推广'}</span><time datetime={scheduleDisplayAt(row).toISOString()}>{displayDateTime(scheduleDisplayAt(row)).split(' ')[1]}</time></span>
                 <span class="calendar-item-name"><span>{row.contentName}</span><b>V{row.versionNumber}</b></span>
               </button>)}
             </div></>}
@@ -444,6 +456,7 @@ const clientCategories=subjectCategories;
           <input type="hidden" name="expectedPublicationRevision"/><input type="hidden" name="expectedPlanRevision"/><input type="hidden" name="expectedWriteVersion"/>
           <BusinessDateTimeFields name="actualPublishAt" id="publicationActualPublishAt" dateName="actualPublishDate" timeName="actualPublishTime" dateLabel="发布日期" timeLabel="发布时间" label="发布时间" required><small data-publication-error="actualPublishAt"></small><div class="datetime-followup" data-correction-toggle hidden><label class="time-correction-toggle"><input type="checkbox" name="correctTime"/>更正已有实发时间</label></div></BusinessDateTimeFields>
           <div class="field field-wide publication-status-field"><label>完成情况</label><output class="status-preview" data-publication-status>待登记</output></div>
+          <section class="field field-wide" data-publication-delay hidden></section><input type="hidden" name="dailyReasons" value="[]"/>
           <div class="field" data-publication-budget hidden>
             <label for="publicationTotalBudget">整帖总预算（元）<b data-publication-budget-required aria-hidden="true">*</b></label>
             <input id="publicationTotalBudget" name="totalBudget" type="number" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby="publication-budget-supplement publication-budget-error" disabled/>
@@ -482,7 +495,7 @@ const clientCategories=subjectCategories;
     </BusinessSheet>
     </BusinessConsoleFrame>
 
-    <script id="schedule-page-config" type="application/json" set:html={JSON.stringify({clientRows,clientCategories,actorRole,requestedRow,delayThresholdMs}).replace(/</g,'\\u003c')}/>
+    <script id="schedule-page-config" type="application/json" set:html={JSON.stringify({clientRows,clientCategories,actorRole,requestedRow,delayThresholdMs,selectedMonth}).replace(/</g,'\\u003c')}/>
     <script>import '../../scripts/schedule-page.js';</script>
 
     <script>import '../../scripts/operations-workflow';</script>

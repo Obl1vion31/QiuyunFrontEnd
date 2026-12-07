@@ -1,4 +1,5 @@
 import {saveResultUnknownMessage} from '../db/business-messages';
+import {scheduleDisplayMonth} from './schedule-display';
 import {promotionBudgetStartsOn} from '../db/promotion-budget-rules';
 import {trackFormChanges} from './form-changes';
 import {resetPublicationNote,updatePublicationNote} from './publication-note-identity';
@@ -10,7 +11,7 @@ import {applyBusinessPermissions,mayOperate} from './business-permissions';
 function initialize(){
 
       const root=document.querySelector('[data-inspector-name]');if(!root||root.dataset.scheduleReady)return;root.dataset.scheduleReady='true';
-      const {clientRows,clientCategories,actorRole,requestedRow,delayThresholdMs}=JSON.parse(document.querySelector('#schedule-page-config').textContent);
+      const {clientRows,clientCategories,actorRole,requestedRow,delayThresholdMs,selectedMonth}=JSON.parse(document.querySelector('#schedule-page-config').textContent);
       const rows = clientRows;
       const categories = clientCategories;
       const dialog = document.querySelector('#schedule-dialog');
@@ -92,12 +93,27 @@ function initialize(){
       bindBusinessBackdrop(sheet,()=>void closePanel(),pageLife.signal);
       sheet.addEventListener('close',()=>{delete document.documentElement.dataset.schedulePanelOpen;});
       const result=document.createElement('div');result.className='schedule-save-result';result.hidden=true;result.setAttribute('role','status');
-      const resultText=document.createElement('span'),retry=document.createElement('button');retry.type='button';retry.className='business-action-secondary';retry.textContent='重试读取';result.append(resultText,retry);
+      const resultText=document.createElement('span'),retry=document.createElement('button');retry.type='button';retry.className='business-action-secondary';retry.textContent='重试读取';
+      const viewMonth=document.createElement('a');viewMonth.className='business-action-secondary';viewMonth.hidden=true;result.append(resultText,viewMonth,retry);
+      const monthHref=(month,id)=>{
+        const url=new URL(location.href);url.searchParams.set('month',month);url.searchParams.set('view','schedule');
+        for(const key of ['status','promotion'])url.searchParams.delete(key);
+        if(id)url.searchParams.set('row',id);else url.searchParams.delete('row');url.hash='';
+        return url.pathname+url.search;
+      };
+      const showSavedLocation=(target,record)=>{
+        viewMonth.hidden=true;
+        if(target.pending){resultText.textContent='已提交审核，生效前保留原安排。';return;}
+        const month=record?scheduleDisplayMonth(record):target.month;
+        const outside=month&&month!==selectedMonth;
+        resultText.textContent=outside?`已保存，显示在 ${month}`:'已保存';
+        if(outside){viewMonth.textContent=record?.actualPublishAt||target.publication?'查看实发月份':'查看排期月份';viewMonth.href=monthHref(month,target.id);viewMonth.hidden=false;}
+      };
       let savedTarget=null;
       retry.addEventListener('click',async()=>{if(retry.dataset.reload==='true'){if(!document.querySelector('form[data-dirty=true]')||await businessConfirm('刷新将放弃当前页面未保存的修改，是否继续？')){document.documentElement.dataset.unsaved='false';location.reload();}}else if(savedTarget)void finishSaved(savedTarget,controller.selected!==savedTarget.id||!sheet.open);});
       async function finishSaved(target,preserveView=false){
         const originatingView=viewGeneration;
-        savedTarget=target;markClean();result.hidden=false;resultText.textContent='已保存，正在更新展示…';retry.hidden=true;delete retry.dataset.reload;retry.textContent='重试读取';
+        savedTarget=target;markClean();result.hidden=false;resultText.textContent='已保存，正在更新展示…';viewMonth.hidden=true;retry.hidden=true;delete retry.dataset.reload;retry.textContent='重试读取';
         form.querySelector('[type=submit]').disabled=true;publicationForm.querySelector('[type=submit]').disabled=true;form.querySelector('.sheet-body').inert=true;publicationForm.querySelector('.sheet-body').inert=true;
         try{
           await refreshRange();
@@ -107,7 +123,7 @@ function initialize(){
             const response=await fetch(url,{headers:{Accept:'text/html'},cache:'no-store',signal:pageLife.signal});if(!response.ok)throw Error();
             const fresh=new DOMParser().parseFromString(await response.text(),'text/html'),config=JSON.parse(fresh.querySelector('#schedule-page-config').textContent);record=config.clientRows.find(row=>row.id===target.id);if(record)rows.push(record);
           }
-          resultText.textContent=target.pending?'已提交审核，生效前保留原安排。':'已保存';savedTarget=null;
+          showSavedLocation(target,record);savedTarget=null;
           if(!sheet.open||preserveView||originatingView!==viewGeneration){const selected=rows.find(row=>row.id===controller.selected);if(selected&&sheet.dataset.view==='detail')fillInspector(selected);return;}
           if(record){activeRecord=record;if(controller.selected===record.id)fillInspector(record);controller.open(record.id,document.querySelector('[data-inspect-id="'+CSS.escape(record.id)+'"]')??document.querySelector('[data-open-new]'));inspector.focus({preventScroll:true});}
           else await closePanel();
@@ -548,7 +564,7 @@ function initialize(){
               result = await response.json();
             }
           }
-          if (response.ok) {await finishSaved({id:activeRecord.id,month:publicationControl('plannedPublishAt').value.slice(0,7),pending:response.status===202});return;}
+          if (response.ok) {await finishSaved({id:activeRecord.id,month:(publicationControl('actualPublishAt').value||activeRecord.actualPublishAt||activeRecord.plannedPublishAt).slice(0,7),publication:true,pending:response.status===202});return;}
           publicationMessage.textContent = result.message ?? '保存失败，请重试。';
           if(result.code==='NOTE_ID_CHANGED')document.dispatchEvent(new Event('business:publication-note-refresh'));
           for (const [name, errors] of Object.entries(result.fields ?? {})) {
@@ -678,7 +694,14 @@ function initialize(){
         saved:async(id)=>{try{await refreshRange();if(controller.selected===id&&['detail','placement'].includes(sheet.dataset.view)){const record=rows.find(row=>row.id===id);if(record)fillInspector(record);}return true;}catch{return false;}},
       });
       const initialRecord = rows.find(row => row.id === (requestedRow || location.hash.slice(1)));
-      if (initialRecord) openInspector(initialRecord);
+      if (initialRecord) {
+        const query=new URL(location.href).searchParams;
+        if(query.get('view')!=='promotion'&&!['overdue','approvals'].includes(query.get('status'))&&scheduleDisplayMonth(initialRecord)!==selectedMonth){
+          location.replace(monthHref(scheduleDisplayMonth(initialRecord),initialRecord.id));
+          return;
+        }
+        openInspector(initialRecord);
+      }
     
 }
 initialize();document.addEventListener('astro:page-load',initialize);

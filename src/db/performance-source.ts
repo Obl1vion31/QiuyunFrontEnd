@@ -12,6 +12,7 @@ import {addDays} from './stage-review-rules.mjs';
 import {nextDateKey, shanghaiDateKey} from './promotion-rules.mjs';
 import {delayResponsibilityLabels, delayStartsAt} from './schedule-rules.mjs';
 import {performanceDelayClock, type DelaySettlement} from './performance-delay';
+import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult} from './performance-delay-review';
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
@@ -247,20 +248,22 @@ function scheduleRows(
       ...timing, actualAt: actual?.toISOString() ?? null,
       month, backfill: backfill && month > actualMonth, lateMinutes: clock?.lateMinutes ?? 0, days,
     };
-    const basis = createHash('sha256').update(JSON.stringify([facts, sources])).digest('hex');
+    const legacyBasis = createHash('sha256').update(JSON.stringify([facts, sources])).digest('hex');
+    const basis = performanceDelayReviewBasis(post, timeline, reasonsBySchedule.get(post.id) ?? [], dependencies.get(post.id), event);
+    const dayItems = actual && clock ? performanceDelayDayItems(clock, actual, post.planRevision, reasonsBySchedule.get(post.id) ?? []) : [];
     const id = 'delay:' + post.id;
     const saved = decisions[id];
-    const decision = saved?.delayBasis === basis ? saved : undefined;
-    const reviewed = !!(decision?.confirmed && decision.note && decision.decisionEvidence &&
-      decision.waivedDelayDays !== undefined && decision.waivedDelayDays <= days);
-    const waivedDays = reviewed ? decision!.waivedDelayDays! : 0;
-    const delay: PerformanceDelay = {...facts, basis, waivedDays};
+    const state = delayReviewResult({days, basis, legacyBasis, dayItems}, saved);
+    const decision = state.reviewed ? saved : undefined;
+    const reviewed = !!actual && (state.reviewed || days === 0);
+    const waivedDays = reviewed ? days - state.chargedDays : 0;
+    const delay: PerformanceDelay = {...facts, basis, legacyBasis, dayItems, waivedDays};
     rows.push({
       id, scheduleId: post.id, title: post.title, kind: 'delay', date: actual ? shanghaiDateKey(actual) : month + '-01',
       group: postGroup(post), metric: '延期核对', observed: null, benchmark: null, proposedRate: null, finalRate: null,
       amount: reviewed ? yuan((days - waivedDays) * delayFen) : 0, status: reviewed ? 'ready' : 'pending',
-      note: reviewed ? (days - waivedDays > 0 ? '已核对计入' : '已核对，扣减为 0 元')
-        : days ? '请核对需求记录、顺延和应豁免档数。' : '实发或排期已更正，请核对本篇金额。',
+      note: actual && days === 0 ? '未产生计扣时段，扣款 0 元。' : reviewed ? (days - waivedDays > 0 ? '已核对计入' : '已核对，扣减为 0 元')
+        : days ? '请逐日核实最终归属和备注。' : '实发或排期已更正，请核对本篇金额。',
       sources, decision, delay,
     });
   }
@@ -404,7 +407,7 @@ export async function readPerformanceSources(
     return sourceObservation(row, baseline, target);
   });
   const proposedRows = [...proposedQuality, ...delays.map(row => ({
-    ...row, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},
+    ...row, decision: undefined, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},
   }))];
   return {rows, pendingDeliveries, baseline, proposedRows};
 }

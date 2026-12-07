@@ -1,5 +1,8 @@
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
-import {appendScheduleDelay,type DelayDay} from './schedule-delay';
+import {delayFields,delayMeta,type DelayDay} from './schedule-delay';
+import {createRecordDisclosure} from './business-record-disclosure';
+import {dailyDelayPeriods} from '../db/schedule-delay-periods';
+import {createDailyDelayEditor,type DailyReasonDraft} from './daily-delay-editor';
 import {businessConfirm} from './business-dialog';
 import {appendBusinessHistory,historyViewState,mergeInspectorHistory} from './schedule-business-history';
 import type {ScheduleBusinessEvent} from '../db/schedule-business-history';
@@ -34,16 +37,6 @@ const textField = (form: HTMLElement, name: string, labelText: string, multiline
   const label = element('label', labelText); const control = multiline ? element('textarea') : element('input');
   control.name = name; control.required = true; control.maxLength = 500; label.append(control); form.append(label); return control;
 };
-const responsibilityField = (host: HTMLElement, selected = '', name = 'responsibility') => {
-  const group=element('fieldset');group.append(element('legend','原因归属'));
-  const options=element('div');options.className='responsibility-options';
-  for(const value of ['self','external'] as const){
-    const label=element('label');const input=element('input');input.type='radio';input.name=name;input.value=value;input.required=true;
-    input.checked=(selected==='requester'?'external':selected)===value;label.append(input,document.createTextNode(delayResponsibilityLabels[value]));options.append(label);
-  }
-  group.append(options);host.append(group);return group;
-};
-const restoreResponsibility=(host:HTMLElement,value:string)=>host.querySelectorAll<HTMLInputElement>('input[type=radio]').forEach(input=>input.checked=input.value===value);
 async function getWorkflow(id: string, signal?: AbortSignal) {
   const response = await fetch(`/api/operations-content/${id}/workflow`, { cache: 'no-store', signal });
   const result = await response.json();
@@ -55,7 +48,7 @@ function bindForm(form: HTMLFormElement, endpoint: string, onSaved: () => void, 
   form.addEventListener('input', () => { form.dataset.dirty = 'true'; document.documentElement.dataset.unsaved = 'true'; });
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
-    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!; button.disabled = true; output.textContent = '正在保存…';
+    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!; button.disabled = true; form.inert=true; output.textContent = '正在保存…';
     try {
       const response = await fetch(endpoint, { method, body: new FormData(form), headers: { Accept: 'application/json' } });
       const result = await response.json();
@@ -82,21 +75,10 @@ function bindForm(form: HTMLFormElement, endpoint: string, onSaved: () => void, 
       document.dispatchEvent(new Event('business:workflow-updated')); onSaved();
       if(pane?.hasAttribute('data-inspector-contained')&&otherDrafts)document.dispatchEvent(new CustomEvent('business:schedule-execution-saved',{detail:{id:pane.dataset.selectedId,preserveInputs:true}}));
     } catch { output.textContent = saveResultUnknownMessage; }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; form.inert=false; }
   });
 }
 function submitButton(form: HTMLElement, text: string) { const button = element('button', text); button.type = 'submit'; button.className = 'business-action-primary'; form.append(button); }
-function reasonForm(day: DelayDay, scheduleId: string, onSaved: () => void) {
-  const form = element('form'); form.className = 'workflow-form business-form';
-  hidden(form, 'planRevision', String(day.planRevision)); hidden(form, 'dayNumber', String(day.dayNumber)); hidden(form, 'expectedUpdatedAt', day.saved?.updatedAt || '');
-  if (day.saved) hidden(form, 'expectedHistoryLength', String(day.saved.history.length));
-  const fields=element('div');fields.className='business-reason-fields';form.append(fields);
-  responsibilityField(fields, day.saved?.responsibility === 'unknown' ? '' : day.saved?.responsibility);
-  const text = textField(fields, 'reason', '延期说明'); text.value = day.saved?.reason || '';text.defaultValue=text.value;
-  for(const input of fields.querySelectorAll<HTMLInputElement>('input[type=radio]'))input.defaultChecked=input.checked;
-  text.setAttribute('placeholder', '例如：今日请假／今日确实未完成／今日正在修改中');
-  const actions=element('div');actions.className='delay-form-actions';const cancel=element('button','取消');cancel.type='button';cancel.className='business-action-secondary';actions.append(cancel);submitButton(actions, day.saved ? '保存更正' : '保存说明');form.append(actions); bindForm(form, `/api/operations-content/${scheduleId}/delay-reasons`, onSaved); return form;
-}
 let lifecycle: AbortController | undefined;
 function initialize() {
   lifecycle?.abort(); lifecycle = new AbortController(); const signal = lifecycle.signal;
@@ -107,7 +89,8 @@ function initialize() {
   let panelToken = 0; let publicationId = ''; let publicationToken = 0;
   const isAdmin = document.querySelector<HTMLElement>('[data-user-role]')?.dataset.userRole === 'admin';
   const reload = () => {if(panel?.closest('[data-inspector-contained]'))document.dispatchEvent(new CustomEvent('business:schedule-execution-saved',{detail:{id:panel.dataset.scheduleId}}));else{document.documentElement.dataset.unsaved='false';location.reload();}};
-  type ReasonDraft = {responsibility:string; reason:string; open:boolean};
+  type ReasonDraft = DailyReasonDraft;
+  let stopDelayEditor=()=>{};
   document.addEventListener('business:schedule-approval-decided',event=>{const id=(event as CustomEvent).detail?.id;if(id&&panel?.dataset.scheduleId===id)void showPanel(id);},{signal});
   async function showPanel(id: string, priorDrafts?:Map<string,ReasonDraft>) {
     const token = ++panelToken;
@@ -118,10 +101,11 @@ function initialize() {
     const delayOpen=switched?false:delayHost.querySelector<HTMLDetailsElement>('[data-schedule-delay-fold]')?.open??false;
     const delayExpanded=new Set(switched?[]:[...delayHost.querySelectorAll<HTMLDetailsElement>('details[data-delay-key][open]')].map(d=>d.dataset.delayKey!));
     const retained = priorDrafts ?? new Map<string,ReasonDraft>();
-    if (panel!.dataset.scheduleId === id) for (const form of [...panel!.querySelectorAll<HTMLFormElement>('form[data-dirty=true]'),...delayHost.querySelectorAll<HTMLFormElement>('form[data-dirty=true]')]) {
-      const data = new FormData(form);
-      if (data.has('dayNumber')) retained.set(`${data.get('planRevision')}:${data.get('dayNumber')}`, {responsibility:String(data.get('responsibility')),reason:String(data.get('reason')),open:form.closest('details')?.open ?? true});
+    if(panel!.dataset.scheduleId===id)for(const form of delayHost.querySelectorAll<HTMLFormElement>('form[data-dirty=true]')){
+      const raw=form.querySelector<HTMLInputElement>('[name=dailyReasons]')?.value;
+      if(raw)for(const value of JSON.parse(raw) as DailyReasonDraft[])retained.set(value.planRevision+':'+value.dayNumber,value);
     }
+    stopDelayEditor();
     panel!.dataset.scheduleId = id; panel!.dataset.ready = 'false'; panel!.hidden = true;
     stopLoading();
     historyHost.replaceChildren(element('h3','业务历史'));historyHost.hidden=false;
@@ -159,22 +143,37 @@ function initialize() {
         const warning=element('p','尚未登记');warning.className='workflow-registration-warning';warning.setAttribute('role','status');panel!.append(warning);
       }
       const delayLabel=document.querySelector<HTMLElement>('[data-inspector-delay-label]');if(delayLabel){delayLabel.textContent=workflow.delayLabel;delayLabel.hidden=!workflow.delayLabel;}
-      appendScheduleDelay(delayHost,workflow.days,workflow.schedule.plannedPublishAt,{expanded:delayExpanded,open:delayOpen,prepare:(day,row,heading,readOnly)=>{
-        if(day.archived||!mayOperate('schedule.reason'))return;
-        const form=reasonForm(day,id,()=>showPanel(id));form.hidden=!!day.saved;
-        const prior=retained.get(row.dataset.delayKey!);
-        const edit=element('button','更正');edit.type='button';edit.className='delay-edit';
-        const setEditing=(active:boolean)=>{form.hidden=!active;readOnly.hidden=active;edit.textContent=active?'编辑中':'更正';edit.disabled=active;};
-        if(day.saved){heading.append(edit);edit.addEventListener('click',()=>{setEditing(true);form.querySelector<HTMLInputElement>('input[type=radio]')?.focus({preventScroll:true});});}
-        row.append(form);
-        if(prior){restoreResponsibility(form,prior.responsibility);form.querySelector('textarea')!.value=prior.reason;form.dataset.dirty='true';if(day.saved)setEditing(true);else if(row instanceof HTMLDetailsElement)row.open=prior.open;}
-        form.querySelector<HTMLButtonElement>('button[type=button]')!.addEventListener('click',async()=>{
-          if(form.dataset.dirty==='true'&&!await businessConfirm('放弃本次延期说明修改？',{title:'放弃修改',confirmLabel:'放弃修改',cancelLabel:'继续编辑'}))return;
-          form.reset();form.dataset.dirty='false';form.querySelector('output')!.textContent='';
-          if(day.saved){setEditing(false);edit.focus({preventScroll:true});}else if(row instanceof HTMLDetailsElement)row.open=false;
-          const pane=panel!.closest<HTMLElement>('[data-inspector]')!;if(!pane.querySelector('form[data-dirty=true]'))getInspector(pane).setClean();
-        });
-      }});
+      const periods=dailyDelayPeriods(new Date(workflow.schedule.plannedPublishAt),new Date(workflow.schedule.actualPublishAt??Date.now()),new Date());
+      const boundaries=workflow.days.filter(day=>day.saved&&!periods.some(period=>period.dayNumber===day.dayNumber));
+      delayHost.hidden=!periods.length&&!boundaries.length;
+      if(!delayHost.hidden){
+        const fold=createRecordDisclosure('延期说明',periods.length,delayOpen);fold.dataset.scheduleDelayFold='';
+        const body=element('div');body.className='delay-fold-body';fold.append(body);delayHost.append(fold);
+        const summary=element('div');summary.className='daily-delay-intro';summary.append(element('small','每行一个延期时段'));body.append(summary);
+        const readOnly=element('div');body.append(readOnly);
+        const readEditor=createDailyDelayEditor(readOnly,periods,workflow.days,{planRevision:workflow.schedule.planRevision,readOnly:true});
+        let editEditor:ReturnType<typeof createDailyDelayEditor>|undefined;
+        stopDelayEditor=()=>{readEditor.destroy();editEditor?.destroy();};
+        if(periods.length&&mayOperate('schedule.reason')){
+          const edit=element('button',workflow.days.some(day=>!day.saved||day.saved.responsibility==='unknown')?'填写说明':'编辑说明');edit.type='button';edit.className='delay-edit';summary.append(edit);
+          const form=element('form');form.className='workflow-form business-form';form.noValidate=true;form.hidden=true;
+          const help=element('p','点选原因；按住上下拖动可连续选择多天，备注逐天填写。');help.className='daily-delay-help';form.append(help);
+          const editorHost=element('div');form.append(editorHost);editEditor=createDailyDelayEditor(editorHost,periods,workflow.days,{planRevision:workflow.schedule.planRevision,drafts:retained});
+          hidden(form,'dailyReasons','[]');const payload=form.querySelector<HTMLInputElement>('[name=dailyReasons]')!;
+          const sync=()=>{payload.value=JSON.stringify(editEditor!.values());};form.addEventListener('input',sync);sync();
+          form.addEventListener('submit',event=>{sync();if(!editEditor!.validate()){event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
+          const actions=element('div');actions.className='daily-delay-actions';const cancel=element('button','取消');cancel.type='button';cancel.className='business-action-secondary';actions.append(cancel);submitButton(actions,'保存说明');form.append(actions);
+          bindForm(form,'/api/operations-content/'+id+'/delay-reasons',()=>showPanel(id));body.append(form);
+          const setEditing=(active:boolean)=>{form.hidden=!active;readOnly.hidden=active;edit.hidden=active;};
+          edit.addEventListener('click',()=>{setEditing(true);form.querySelector<HTMLInputElement>('input[type=radio]')?.focus({preventScroll:true});});
+          cancel.addEventListener('click',async()=>{
+            if(form.dataset.dirty==='true'&&!await businessConfirm('放弃本次延期说明修改？',{title:'放弃修改',confirmLabel:'放弃修改',cancelLabel:'继续编辑'}))return;
+            form.dataset.dirty='false';const pane=panel!.closest<HTMLElement>('[data-inspector]')!;if(!pane.querySelector('form[data-dirty=true]'))getInspector(pane).setClean();void showPanel(id,new Map());
+          });
+          if(retained.size){form.dataset.dirty='true';setEditing(true);}
+        }
+        if(boundaries.length){const original=element('details');original.className='daily-delay-boundaries';original.append(element('summary','原始边界说明 ('+boundaries.length+')'));original.append(element('p','以下记录位于发布时刻的边界，保留原文，不另计一天。'));for(const day of boundaries){original.append(element('strong',businessDateTime(day.dueAt)),delayFields(day.saved!),delayMeta(day.saved!));}body.append(original);}
+      }
       for(const request of workflow.changeProposals??[]){
         if(!request.key.startsWith('proposal:'))continue;
         const section=element('section');section.className='workflow-application';section.append(element('h4','待审核修改'),element('p',`${request.title} · ${request.requestedBy}`));
@@ -226,6 +225,26 @@ function initialize() {
   };
   linkControl.addEventListener('input',validateLink,{signal});
   document.addEventListener('business:publication-opened',validateLink,{signal});
+  let publicationWorkflow:Workflow|undefined;
+  let publicationEditor:ReturnType<typeof createDailyDelayEditor>|undefined;
+  let publicationDrafts=new Map<string,DailyReasonDraft>();
+  let renderedActual='';
+  const delayHost=publication.querySelector<HTMLElement>('[data-publication-delay]')!;
+  const actualValue=()=>{const control=publication!.elements.namedItem('actualPublishAt') as HTMLInputElement;return control?.disabled?'':String(control?.value??'');};
+  const renderPublicationDelay=(force=false)=>{
+    if(!publicationWorkflow)return;
+    const raw=actualValue();const actual=new Date(raw?raw+':00+08:00':publicationWorkflow.schedule.actualPublishAt??'');
+    const periods=dailyDelayPeriods(new Date(publicationWorkflow.schedule.plannedPublishAt),actual,new Date());
+    const key=raw+':'+periods.length;if(!force&&key===renderedActual&&publicationEditor)return;
+    for(const value of publicationEditor?.values()??[])publicationDrafts.set(value.planRevision+':'+value.dayNumber,value);
+    publicationEditor?.destroy();publicationEditor=undefined;renderedActual=key;delayHost.replaceChildren();
+    delayHost.hidden=!periods.length;
+    if(!periods.length)return;
+    const intro=element('div');intro.className='daily-delay-intro';intro.append(element('h3','逐日延期说明'),element('span','共 '+periods.length+' 天'));delayHost.append(intro);
+    const help=element('p','点选原因；按住上下拖动可连续选择多天，备注逐天填写。');help.className='daily-delay-help';delayHost.append(help);
+    if(!mayOperate('schedule.reason')){const help=element('p','当前账号暂不能修改延期说明；缺少说明时，请联系管理员补充后再登记。');help.className='daily-delay-help';delayHost.append(help);}
+    publicationEditor=createDailyDelayEditor(delayHost,periods,publicationWorkflow.days,{readOnly:!mayOperate('schedule.reason'),planRevision:publicationWorkflow.schedule.planRevision,drafts:publicationDrafts,required:!publicationWorkflow.schedule.actualPublishAt||actual.getTime()!==new Date(publicationWorkflow.schedule.actualPublishAt).getTime()});
+  };
   const host = publication.querySelector<HTMLElement>('[data-publication-context]')!;
   const publicationMessage = publication.querySelector<HTMLElement>('[data-publication-message]')!;
   const retryPublication = publication.querySelector<HTMLButtonElement>('[data-publication-retry]')!;
@@ -241,6 +260,8 @@ function initialize() {
       const workflow = await getWorkflow(publicationId,read.signal);
       if (!read.isCurrent()) return;
       setPublicationNote(publication!,workflow.noteIdentity);
+      const initialDelayLoad=!publicationWorkflow;publicationWorkflow=workflow;renderedActual='';renderPublicationDelay();
+      if(initialDelayLoad){const fields=(publicationEditor?.values()??[]).flatMap(value=>['responsibility','reason'].map(name=>'delay:'+value.planRevision+':'+value.dayNumber+':'+name));publication!.dispatchEvent(new CustomEvent('business:form-rebase',{detail:{fields}}));}
       publication!.dataset.publicationReady = 'true';
       if (publicationMessage.textContent === '正在读取发布资料，请稍后保存。') publicationMessage.textContent = '';
     } catch (error) {
@@ -254,21 +275,26 @@ function initialize() {
     void showPublication();
   },{signal});
   document.addEventListener('business:inspector-selection',event=>{if(!(event as CustomEvent).detail.id){++panelToken;stopLoading();}},{signal});
-  signal.addEventListener('abort',()=>{stopLoading();stopPublicationRead();},{once:true});
+  signal.addEventListener('abort',()=>{stopLoading();stopPublicationRead();stopDelayEditor();publicationEditor?.destroy();},{once:true});
   document.addEventListener('business:schedule-selected', event => showPanel((event as CustomEvent).detail.id), { signal });
   document.addEventListener('business:review-plan-history-updated',event=>{const id=(event as CustomEvent).detail.id;if(panel?.dataset.scheduleId===id)void showPanel(id);},{signal});
   document.addEventListener('business:schedule-panel-view',event=>{if((event as CustomEvent).detail.view!=='detail'){++panelToken;stopLoading();}if((event as CustomEvent).detail.view!=='publication'){++publicationToken;stopPublicationRead();}},{signal});
   document.addEventListener('business:schedule-detail-resumed',()=>{if(panel?.dataset.scheduleId&&panel.dataset.ready!=='true')void showPanel(panel.dataset.scheduleId);},{signal});
   document.addEventListener('business:publication-opened', event => {
-    publicationId = (event as CustomEvent).detail.id;
+    publicationId = (event as CustomEvent).detail.id;publicationWorkflow=undefined;publicationEditor?.destroy();publicationEditor=undefined;publicationDrafts=new Map();renderedActual='';delayHost.replaceChildren();delayHost.hidden=true;
     void showPublication();
   }, { signal });
   publication.addEventListener('input', event => {
     if(['linkScope','linkEffectiveOn'].includes((event.target as HTMLInputElement).name))updatePublicationNote(publication!);
+    if(['actualPublishAt','actualPublishDate','actualPublishTime','correctTime'].includes((event.target as HTMLInputElement).name))queueMicrotask(renderPublicationDelay);
   }, { signal });
   document.addEventListener('business:publication-note-refresh',()=>{void showPublication();},{signal});
   publication.addEventListener('submit', event => {
     validateLink();
+    renderPublicationDelay(true);
+    if(publicationEditor&&!publicationEditor.validate()){event.preventDefault();event.stopImmediatePropagation();return;}
+    const payload=publication!.querySelector<HTMLInputElement>('[name=dailyReasons]')!;
+    payload.value=JSON.stringify((publicationEditor?.changedValues()??[]).filter(value=>value.responsibility&&value.reason));
     if (publication!.dataset.publicationReady !== 'true') {
       event.preventDefault(); event.stopImmediatePropagation();
       if (retryPublication.hidden) publicationMessage.textContent = '正在读取发布资料，请稍后保存。';

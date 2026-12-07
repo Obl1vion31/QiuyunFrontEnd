@@ -1,3 +1,8 @@
+import {readSavedDelayDecisions} from './performance-delay-reviews-read';
+import {readScheduleDependencies} from './schedule-dependency';
+import {performanceDelayClock} from './performance-delay';
+import {performanceDelayDayItems,performanceDelayReviewBasis,delayReviewResult} from './performance-delay-review';
+import type {PerformanceDecision} from './performance-types';
 import {effectiveCategoryName} from './content-config';
 import {monthWeeks,adjacentMonth} from './monthly-plan-types';
 import {eq,isNull} from 'drizzle-orm';
@@ -24,6 +29,7 @@ export interface MonthlyPost {
 interface MonthlySource {
  posts:MonthlyPost[];history:typeof s.operationsSchedulePlanHistory.$inferSelect[];reasons:typeof s.operationsScheduleDelayReason.$inferSelect[];
  metrics:PromotionFact[];context:Context;taxonomy:Awaited<ReturnType<typeof readTaxonomy>>;
+ delayDecisions?:Map<string,PerformanceDecision>;dependencies?:Awaited<ReturnType<typeof readScheduleDependencies>>;publications?:typeof s.operationsPublicationEvent.$inferSelect[];
 }
 const monthOf=(date:Date)=>shanghaiDateKey(date).slice(0,7);
 const cents=(value:number)=>Math.round(value*100)/100;
@@ -41,14 +47,20 @@ export function buildMonthlyOperations(source:MonthlySource,query:MonthlyQuery,n
   const movedOut=!currentMonth&&!post.actualPublishAt&&history.some(h=>monthOf(h.plannedPublishAt)===query.month);
   const status=completionStatus(post.plannedPublishAt,post.actualPublishAt),missing=needsRegistration(post,now);
   const reasons=source.reasons.filter(r=>r.scheduleId===post.id&&r.planRevision===post.planRevision).sort((a,b)=>a.dayNumber-b.dayNumber);
-  const operational=reasons.some(r=>r.responsibility==='self'),external=reasons.some(r=>['external','requester'].includes(r.responsibility));
-  const delayAttribution:DelayAttribution|null=status!=='delayed'?null:operational?'operational':reasons.length&&reasons.every(r=>['external','requester'].includes(r.responsibility))?'nonOperational':'unknown';
+  const clock=post.actualPublishAt ? performanceDelayClock(post.plannedPublishAt,post.actualPublishAt) : null;
+  const publication=post.actualPublishAt ? source.publications?.filter(event=>event.scheduleId===post.id).sort((a,b)=>a.revision-b.revision).findLast(event=>event.before.actualPublishAt!==event.after.actualPublishAt&&new Date(event.after.actualPublishAt).getTime()===post.actualPublishAt!.getTime()) : undefined;
+  const basis=performanceDelayReviewBasis(post,history,reasons,source.dependencies?.get(post.id),publication);
+  const dayItems=clock&&post.actualPublishAt ? performanceDelayDayItems(clock,post.actualPublishAt,post.planRevision,reasons) : [];
+  const decision=source.delayDecisions?.get(post.id),review=clock ? delayReviewResult({days:clock.days,basis,dayItems},decision) : null;
+  const finalDays=review?.reviewed&&!review.legacy ? decision!.delayDayReviews! : [];
+  const operational=finalDays.some(r=>r.responsibility==='self'),external=finalDays.some(r=>r.responsibility!=='self');
+  const delayAttribution:DelayAttribution|null=status!=='delayed'?null:!finalDays.length?'unknown':operational?'operational':'nonOperational';
   return {id:post.id,contentName:post.contentName,versionNumber:post.versionNumber,subjectName:post.subjectName,categoryName:post.categoryName,
-   plannedAt:post.plannedPublishAt.toISOString(),actualAt:post.actualPublishAt?.toISOString()??null,currentMonth,publishedThisMonth,movedOut,status,missing,
+   plannedAt:post.plannedPublishAt.toISOString(),actualAt:post.actualPublishAt?.toISOString()??null,currentMonth,publishedThisMonth,movedOut,status,missing,delayBoundaryOnly:status==='delayed'&&clock?.days===0,
    severe:missing&&now.getTime()-post.plannedPublishAt.getTime()>48*3600000,changedPending:currentMonth&&!post.actualPublishAt&&history.length>0,
-   operational:currentMonth&&(status==='delayed'||missing)&&operational,mixed:operational&&external,delayAttribution,
+   operational:currentMonth&&status==='delayed'&&operational,mixed:operational&&external,delayAttribution,
    history:history.map(h=>({from:h.plannedPublishAt.toISOString(),to:h.newPlannedPublishAt.toISOString(),at:h.endedAt.toISOString(),reason:h.reason})),
-   reasons:reasons.map(r=>({day:r.dayNumber,at:r.dueAt.toISOString(),responsibility:r.responsibility,reason:r.reason})),
+   reasons:finalDays.map(r=>({day:r.dayNumber,at:dayItems.find(day=>day.dayNumber===r.dayNumber)!.from,responsibility:r.responsibility,reason:r.reason})),
   };
  }).filter(p=>p.currentMonth||p.publishedThisMonth||p.movedOut).sort((a,b)=>Number(b.severe)-Number(a.severe)||Number(b.missing)-Number(a.missing)||b.plannedAt.localeCompare(a.plannedAt));
  const planned=scheduleRows.filter(p=>p.currentMonth),registered=planned.filter(p=>p.actualAt),delayed=registered.filter(p=>p.status==='delayed');
@@ -120,14 +132,15 @@ export function buildMonthlyWasteHistory(source:MonthlySource,query:MonthlyQuery
 export type MonthlyOperations=ReturnType<typeof buildMonthlyOperations>;
 
 export async function readMonthlySource(db:Database){
- const [posts,history,reasons,metrics,context,taxonomy]=await Promise.all([
+ const [posts,history,reasons,metrics,context,taxonomy,delayDecisions,publications]=await Promise.all([
   db.select({id:s.operationsContentSchedule.id,contentId:s.operationsContentVersion.contentId,contentName:s.operationsContentVersion.contentName,versionNumber:s.operationsContentVersion.versionNumber,
    subjectId:s.operationsContentVersion.subjectId,subjectName:s.operationsSubject.name,categoryId:s.operationsContentVersion.categoryId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),
    projectDocUrl:s.operationsContentVersion.projectDocUrl,publicationUrl:s.operationsContentSchedule.publicationUrl,plannedPublishAt:s.operationsContentSchedule.plannedPublishAt,actualPublishAt:s.operationsContentSchedule.actualPublishAt,planRevision:s.operationsContentSchedule.planRevision,isPromoted:s.operationsContentSchedule.isPromoted,promotionStatus:s.operationsContentSchedule.promotionStatus})
    .from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsSubject,eq(s.operationsContentVersion.subjectId,s.operationsSubject.id)).leftJoin(s.operationsCategory,eq(s.operationsContentVersion.categoryId,s.operationsCategory.id)).where(isNull(s.operationsContentSchedule.cancelledAt)),
-  db.select().from(s.operationsSchedulePlanHistory),db.select().from(s.operationsScheduleDelayReason),db.select().from(s.operationsPromotionDailyMetric),readPromotionContext(db),readTaxonomy(db),
+  db.select().from(s.operationsSchedulePlanHistory),db.select().from(s.operationsScheduleDelayReason),db.select().from(s.operationsPromotionDailyMetric),readPromotionContext(db),readTaxonomy(db),readSavedDelayDecisions(db),db.select().from(s.operationsPublicationEvent),
  ]);
- return {posts,history,reasons,metrics,context,taxonomy};
+ const dependencies=await readScheduleDependencies(db,posts.map(post=>post.id));
+ return {posts,history,reasons,metrics,context,taxonomy,delayDecisions,publications,dependencies};
 }
 
 export async function readMonthlyOperations(db:Database,query:MonthlyQuery,now=new Date()):Promise<MonthlyOperations>{return buildMonthlyOperations(await readMonthlySource(db),query,now);}

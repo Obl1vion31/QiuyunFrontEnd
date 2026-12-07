@@ -2,6 +2,28 @@ export type PerformanceKind = 'promotion' | 'non_promotion' | 'delay' | 'budget'
 export type PerformanceAttribution = 'operator' | 'external' | 'mixed';
 export type PerformanceMetric = 'default' | 'click' | 'reading' | 'both';
 
+export type DelayResponsibility = 'self' | 'external' | 'requester';
+export interface DelayReasonSnapshot {
+  id: string | null;
+  planRevision: number;
+  updatedAt: string | null;
+  historyLength: number;
+  responsibility: DelayResponsibility | 'unknown' | null;
+  reason: string;
+}
+export interface PerformanceDelayDay {
+  dayNumber: number;
+  from: string;
+  through: string;
+  original: DelayReasonSnapshot;
+}
+export interface PerformanceDelayDayReview {
+  dayNumber: number;
+  responsibility: DelayResponsibility;
+  reason: string;
+  original: DelayReasonSnapshot;
+}
+
 export interface PerformanceDecision {
   note: string;
   rate?: number;
@@ -13,6 +35,7 @@ export interface PerformanceDecision {
   attribution?: PerformanceAttribution;
   delayBasis?: string;
   waivedDelayDays?: number;
+  delayDayReviews?: PerformanceDelayDayReview[];
   decisionEvidence?: string;
   extraAmount?: number;
   agreementScope?: string;
@@ -49,6 +72,8 @@ export interface PerformanceDelay extends PerformanceDeliveryTiming {
   days: number;
   waivedDays: number;
   basis: string;
+  legacyBasis?: string;
+  dayItems?: PerformanceDelayDay[];
 }
 
 export interface PerformanceRow {

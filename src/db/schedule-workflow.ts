@@ -40,6 +40,12 @@ export const reasonSchema = z.object({
   expectedUpdatedAt: z.preprocess(value => value === '' ? null : value, z.string().nullable().optional()),
   expectedHistoryLength: z.coerce.number().int().min(0).optional(),
 });
+export const delayReasonBatchSchema = z.array(reasonSchema).min(1, '请填写需要保存的延期说明。').superRefine((rows,context)=>{
+  const seen=new Set<string>();for(const [index,row]of rows.entries()){const key=row.planRevision+':'+row.dayNumber;if(seen.has(key))context.addIssue({code:'custom',path:[index,'dayNumber'],message:'同一天的延期说明不能重复提交。'});seen.add(key);}
+});
+export const delayReasonSubmissionSchema=z.union([reasonSchema,z.object({dailyReasons:z.preprocess(value=>{
+  if(typeof value!=='string')return value;try{return JSON.parse(value);}catch{return undefined;}
+},delayReasonBatchSchema)})]);
 export const changeRequestSchema = z.object({
   plannedPublishAt: shanghaiDateTime, expectedPlanRevision: z.coerce.number().int().min(0),
   reason: z.string().trim().min(1, '请填写改期理由').max(500),
@@ -92,6 +98,7 @@ export async function saveDelayReason(transaction: Transaction, schedule: Schedu
     || (current && current.history.length !== input.expectedHistoryLength)) {
     throw new StaleWriteError(staleRecordMessage("这一天的延期说明"));
   }
+  if(current?.responsibility===input.responsibility&&current.reason===input.reason)return;
   const values = { responsibility: input.responsibility, reason: input.reason, source: 'manual' as const,
     changedById: actor.id, changedByLabel: actor.username, updatedAt: now };
   if (current) {

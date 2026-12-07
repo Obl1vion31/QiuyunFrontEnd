@@ -8,8 +8,9 @@ import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPe
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, performanceMonth} from './performance-source';
 import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
+import {delayReviewResult} from './performance-delay-review';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
-import {StaleWriteError, WorkflowError} from './schedule-workflow';
+import {StaleWriteError, WorkflowError, lockSchedule} from './schedule-workflow';
 
 export {performanceMonth} from './performance-source';
 
@@ -24,6 +25,12 @@ export function parsePerformanceVersion(value: string | null) {
   }
   return number;
 }
+const reasonSnapshotSchema = z.strictObject({
+  id:z.uuid().nullable(),planRevision:z.number().int().nonnegative(),updatedAt:z.iso.datetime().nullable(),
+  historyLength:z.number().int().nonnegative(),responsibility:z.enum(['self','external','requester','unknown']).nullable(),reason:z.string().max(500),
+});
+const delayDayReviewSchema = z.strictObject({dayNumber:z.number().int().positive(),
+  responsibility:z.enum(['self','external','requester']),reason:z.string().trim().min(1,'请填写核实备注。').max(500),original:reasonSnapshotSchema});
 const decisionSchema = z.strictObject({
   note: z.string().trim().max(1400),
   rate: z.number().finite().min(0.6).max(1.5).optional(),
@@ -35,6 +42,7 @@ const decisionSchema = z.strictObject({
   attribution: z.enum(['operator', 'external', 'mixed']).optional(),
   delayBasis: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   waivedDelayDays: z.number().int().nonnegative().optional(),
+  delayDayReviews:z.array(delayDayReviewSchema).optional(),
   decisionEvidence: z.string().trim().max(1200).optional(),
   extraAmount: z.number().finite().min(0).max(100000000).optional(),
   agreementScope: z.string().trim().max(300).optional(),
@@ -116,6 +124,7 @@ function agreementFor(month: string, records: Array<PerformanceAgreement>) {
 function employeeRow(row: PerformanceRow): PerformanceRow {
   const safe: PerformanceRow = {...row, sources: []};
   if (row.decision?.excluded) safe.note = '终审核对后不参与本月系数。';
+  if (safe.delay) {const {dayItems,legacyBasis,...delay}=safe.delay;safe.delay=delay;}
   delete safe.decision;
   delete safe.comparisonGroups;
   delete safe.dependencyDeadline;
@@ -211,21 +220,26 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
     const row = byKey.get(key);
     if (!row) throw new WorkflowError('有些帖子或观察节点已变更，请刷新后核对再提交。', 409);
     if (row.delay) {
-      if (decision.delayBasis !== row.delay.basis) throw new StaleWriteError('延期依据已变更，请刷新后重新核对。');
-      if (!decision.confirmed || !decision.note || !decision.decisionEvidence || decision.waivedDelayDays === undefined) {
-        throw new WorkflowError('请填写「' + row.title + '」的豁免档数、核对依据和理由。', 422);
+      const expectedBasis = decision.delayDayReviews !== undefined ? row.delay.basis : row.delay.legacyBasis ?? row.delay.basis;
+      if (decision.delayBasis !== expectedBasis) throw new StaleWriteError('延期依据已变更，请重新打开后逐日核实。');
+      if (decision.delayDayReviews !== undefined) {
+        if (!row.delay.actualAt || decision.waivedDelayDays !== undefined || !delayReviewResult(row.delay, decision).reviewed) {
+          throw new WorkflowError('请逐日核实「' + row.title + '」的最终归属和备注；日期不能重复或遗漏，原填写内容不能改写。',422);
+        }
+      } else {
+        if (!decision.confirmed || !decision.note || !decision.decisionEvidence || decision.waivedDelayDays === undefined) {
+          throw new WorkflowError('请填写「' + row.title + '」的豁免档数、核对依据和理由。', 422);
+        }
+        if (decision.waivedDelayDays > row.delay.days) throw new WorkflowError('「' + row.title + '」的豁免档数不能超过延期档数。', 422);
       }
-      if (decision.waivedDelayDays > row.delay.days) {
-        throw new WorkflowError('「' + row.title + '」的豁免档数不能超过延期档数。', 422);
-      }
-    } else if (decision.delayBasis !== undefined || decision.waivedDelayDays !== undefined) {
-      throw new WorkflowError('只有延期项目可以填写豁免档数。', 422);
+    } else if (decision.delayBasis !== undefined || decision.waivedDelayDays !== undefined || decision.delayDayReviews !== undefined) {
+      throw new WorkflowError('只有延期项目可以填写逐日仲裁。', 422);
     }
     const quality = row.kind === 'promotion' || row.kind === 'non_promotion';
     const changes = decision.rate !== undefined || !!decision.excluded || !!decision.excludedSourceIds?.length ||
       (decision.metric && decision.metric !== 'default') || !!decision.group || !!decision.attribution ||
       !!decision.extraAmount || !!decision.agreementScope || !!decision.emptyRun || !!decision.confirmed;
-    if (changes && !decision.note) throw new WorkflowError('请填写「' + row.title + '」的核对理由。', 422);
+    if (changes && !decision.note && decision.delayDayReviews === undefined) throw new WorkflowError('请填写「' + row.title + '」的核对理由。', 422);
     if (decision.rate !== undefined) {
       const allowed: readonly number[] = row.kind === 'promotion' ? promotionRates : row.kind === 'non_promotion' ? nonPromotionRates : [];
       if (!allowed.includes(decision.rate) || row.proposedRate === null || decision.excluded || row.finalRate !== decision.rate) {
@@ -265,6 +279,10 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     // 月度来源由唯一总运营承接，锁覆盖指派、协议与结果，避免并发确认重复记录。
     if (action !== 'preview') await lockPerformanceClose(tx);
     const now = requestedAt ?? new Date();
+    if (action === 'save' || action === 'finalize') {
+      const ids = Object.keys(input.decisions).filter(id => id.startsWith('delay:')).map(id => id.slice(6)).sort();
+      for (const id of ids) await lockSchedule(tx,id);
+    }
     const proposal = action === 'preview' || action === 'save' ? input.decisions : undefined;
     const current = await workspace(tx, actor, month, staff, now, proposal);
     const {scope, state, view} = current;

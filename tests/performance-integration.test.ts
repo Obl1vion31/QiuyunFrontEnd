@@ -9,6 +9,8 @@ import type {Database} from '../src/db/client';
 import {changePerformance, parsePerformanceVersion, performanceSubmissionSchema, readPerformance} from '../src/db/performance';
 import {readPerformanceSources} from '../src/db/performance-source';
 import {performanceRules} from '../src/db/performance-calculation';
+import {performanceDelayClock} from '../src/db/performance-delay';
+import {readScheduleWorkflow} from '../src/db/schedule-workflow';
 import type {OperationType} from '../src/db/operation-types';
 
 const supervisor = {id: 'isolated-performance-admin', username: 'perf-admin', name: '验收主管', role: 'admin' as const};
@@ -294,11 +296,14 @@ test('跨月整笔归账、封存后补登、未交付跟进和终审更正', as
       }).returning())[0];
     }
     async function publish(id: string, actual: string, recorded: string, correction = false) {
+      const workflow=await readScheduleWorkflow(db,id,date(actual),date(recorded));
+      const count=performanceDelayClock(workflow.schedule.plannedPublishAt,new Date(Math.min(date(actual).getTime(),date(recorded).getTime()))).days;
+      const dailyReasons=workflow.days.slice(0,count).map(day=>({planRevision:day.planRevision,dayNumber:day.dayNumber,responsibility:'self' as const,reason:day.saved?.reason??'隔离历史延期说明',expectedUpdatedAt:day.saved?.updatedAt.toISOString()??null,expectedHistoryLength:day.saved?.history.length}));
       await registerPublication(db,id,{
         actualPublishAt:date(actual),publicationUrl:'https://www.xiaohongshu.com/explore/'+id.replaceAll('-','').slice(0,24),projectDocUrl:'https://fictional.example.test/project',
         expectedPlanRevision:0,expectedPublicationRevision:correction ? 1 : 0,
         ...(correction ? {correctionReason:'平台实发日期已核实'} : {}),
-      },[],false,correction ? supervisor : operator,date(recorded));
+      },dailyReasons,false,correction ? supervisor : operator,date(recorded));
     }
     const inMonth = await create('月内补登');
     const december = await create('跨月才发');
@@ -328,7 +333,7 @@ test('跨月整笔归账、封存后补登、未交付跟进和终审更正', as
       }),now);
     const judge = (view: Awaited<ReturnType<typeof readPerformance>>, id: string, waivedDelayDays: number) => ({
       note:'核对已沟通顺延和需求时间',confirmed:true,decisionEvidence:'隔离凭据',waivedDelayDays,
-      delayBasis:view.rows.find(row=>row.scheduleId===id)?.delay?.basis,
+      delayBasis:view.rows.find(row=>row.scheduleId===id)?.delay?.legacyBasis ?? view.rows.find(row=>row.scheduleId===id)?.delay?.basis,
     });
 
     const nov = await read('2026-11');
@@ -380,4 +385,52 @@ test('跨月整笔归账、封存后补登、未交付跟进和终审更正', as
     assert.deepEqual(closedRevision.history.map(event=>event.total),[7000,6400]);
     assert.equal((await read('2026-11',correctionTime)).result?.total,6800);
   } finally { await pg.close(); }
+});
+
+
+test('逐日仲裁保留运营原话，完整判断才计金额及跨月责任；更正原话后失效，旧版冻结', async () => {
+  const pg=new PGlite();
+  try {
+    await migrateFixture(pg);
+    const db=drizzle(pg,{schema:s}) as unknown as Database;
+    await db.insert(s.authUser).values([supervisor,operator].map(user=>({...user,email:user.username+'@example.invalid'})));
+    const [content]=await db.insert(s.operationsContent).values({operationType:'promotion_only'}).returning();
+    const [version]=await db.insert(s.operationsContentVersion).values({contentId:content.id,versionNumber:0,workType:'new',contentName:'逐日跨月隔离样例',subjectId:'tmua',categoryId:'small-class-or-tutoring'}).returning();
+    const planned=date('2026-11-29T10:00:00'),actual=date('2026-12-02T12:00:00'),now=date('2027-01-03T12:00:00');
+    const [schedule]=await db.insert(s.operationsContentSchedule).values({contentVersionId:version.id,plannedPublishAt:planned,actualPublishAt:actual,createdAt:planned,isPromoted:false,completionStatus:'delayed',promotionStatus:'none'}).returning();
+    const savedReasons=await db.insert(s.operationsScheduleDelayReason).values(Array.from({length:4},(_,i)=>({scheduleId:schedule.id,planRevision:0,dayNumber:i+1,dueAt:new Date(planned.getTime()+2*3600000+i*86400000),responsibility:'self' as const,reason:'运营原话 '+(i+1),changedById:operator.id,changedByLabel:operator.username,updatedAt:actual}))).returning();
+    const {readMonthlyOperations}=await import('../src/db/monthly-operations');
+    const monthly=()=>readMonthlyOperations(db,{month:'2026-11',subject:'',category:''},now);
+    assert.equal((await monthly()).publication.unattributedDelayed,1);
+    const read=()=>readPerformance(db,supervisor,'2026-12',operator.id,now);
+    let view=await read();let row=view.rows.find(row=>row.scheduleId===schedule.id)!;
+    assert.equal(row.delay!.dayItems!.length,3); // 旧第4条恰好在实发边界，只读保留。
+    const judge={note:'',confirmed:true,delayBasis:row.delay!.basis,delayDayReviews:row.delay!.dayItems!.map(day=>({dayNumber:day.dayNumber,original:day.original,responsibility:(day.dayNumber===2?'self':'requester') as 'self'|'requester',reason:day.dayNumber===1?'核实为等待需求':day.original.reason}))};
+    const change=(action:string,decisions:Record<string,any>=view.decisions)=>changePerformance(db,supervisor,performanceSubmissionSchema.parse({month:view.month,staff:view.staff,revision:view.revision,basis:view.basis,action,decisions}),now);
+    const key=row.id;
+    await assert.rejects(change('save',{[key]:{...judge,delayDayReviews:judge.delayDayReviews.slice(1)}}),/逐日核实/);
+    await assert.rejects(change('save',{[key]:{...judge,delayDayReviews:[judge.delayDayReviews[0],judge.delayDayReviews[0],judge.delayDayReviews[2]]}}),/逐日核实/);
+    const forged=structuredClone(judge);forged.delayDayReviews[0].original.reason='伪造原话';
+    await assert.rejects(change('save',{[key]:forged}),/原填写内容不能改写/);
+    view=await change('save',{[key]:judge});
+    row=view.rows.find(row=>row.id===key)!;
+    assert.equal(row.amount,200);assert.equal(view.result!.delayDays,1);assert.equal(row.status,'ready');assert.equal(view.proposedResult!.delayAmount,600);
+    assert.equal(row.decision!.delayDayReviews![0].reason,'核实为等待需求');
+    assert.equal(row.decision!.delayDayReviews![0].original.reason,'运营原话 1');
+    assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason),savedReasons);
+    const summary=await monthly();assert.equal(summary.publication.operationalDelayed,1);assert.equal(summary.scheduleRows[0].mixed,true);
+    view=await change('finalize');
+    const changed=date('2027-01-03T13:00:00');
+    await db.update(s.operationsScheduleDelayReason).set({reason:'运营补充后的原话',updatedAt:changed}).where(eq(s.operationsScheduleDelayReason.id,savedReasons[0].id));
+    assert.equal((await monthly()).publication.unattributedDelayed,1);
+    const frozen=await read();assert.equal(frozen.result!.delayAmount,200);assert.equal(frozen.rows.find(r=>r.id===key)!.decision!.delayDayReviews![0].original.reason,'运营原话 1');
+    view=await change('reopen');assert.equal(view.rows.find(r=>r.id===key)!.status,'pending');assert.equal(view.canFinalize,false);
+    const refreshed=view.rows.find(r=>r.id===key)!;
+    const noCharge={note:'',confirmed:true,delayBasis:refreshed.delay!.basis,delayDayReviews:refreshed.delay!.dayItems!.map(day=>({dayNumber:day.dayNumber,original:day.original,responsibility:'external' as const,reason:day.original.reason}))};
+    view=await change('save',{[key]:noCharge});assert.equal(view.result!.delayAmount,0);assert.equal(view.canFinalize,true);
+    assert.equal((await monthly()).publication.nonOperationalDelayed,1);
+    // 更正为无延期后仍在原结算月份展示，但零档不能继续阻塞终审。
+    await db.update(s.operationsContentSchedule).set({actualPublishAt:planned,completionStatus:'on_time'}).where(eq(s.operationsContentSchedule.id,schedule.id));
+    const zero=await read();assert.equal(zero.rows.find(r=>r.id===key)!.delay!.days,0);assert.equal(zero.rows.find(r=>r.id===key)!.status,'ready');assert.equal(zero.canFinalize,true);
+  } finally {await pg.close();}
 });

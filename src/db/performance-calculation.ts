@@ -1,3 +1,4 @@
+import {chargedDelayDayCount} from './performance-delay-review';
 import type {PerformanceDecision, PerformanceResult, PerformanceRow, PerformanceRules} from './performance-types';
 
 export const baseFen = 400000;
@@ -180,7 +181,7 @@ export function calculatePerformance(rows: PerformanceRow[], zeroDelivery = fals
   const delayBySchedule = new Map<string, number>();
   for (const row of rows) {
     if (row.kind !== 'delay' || row.status !== 'ready' || row.amount <= 0 || delayBySchedule.has(row.scheduleId)) continue;
-    delayBySchedule.set(row.scheduleId, row.delay ? row.delay.days - row.delay.waivedDays : 1);
+    delayBySchedule.set(row.scheduleId, row.delay ? chargedDelayDayCount(row.delay, row.decision) : 1);
   }
   const delayDays = [...delayBySchedule.values()].reduce((sum, days) => sum + days, 0);
   const overspend = rows.filter(row => row.kind === 'budget' && row.status === 'ready')

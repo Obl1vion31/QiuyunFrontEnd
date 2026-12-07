@@ -1,5 +1,5 @@
 import {isCurrentContinuousMetric} from './review-statistics';
-import {effectiveCategoryName} from './content-config';
+import {effectiveCategoryName,readContentConfigurations} from './content-config';
 import {readScheduleComparison,type ScheduleComparison} from './schedule-baseline';
 import type {LeadCostPoint} from './meeting-lead-trend';
 import {promotionMeetingHistories,promotionMeetingHistoryTrend,type PromotionMeetingHistoryEntry} from './meeting-promotion-history';
@@ -25,7 +25,7 @@ import {checkpointsForPublishDate} from './stage-review-rules.mjs';
 import {anchorReviewPosts,readReviewPlanning} from './non-promotion-plan';
 import {reviewNodes,type ReviewMode} from './non-promotion-nodes';
 import {nonPromotionSource} from './non-promotion-record';
-import {actualDataRange,cardDataRange,type ActualDataRange} from './meeting-card-rules';
+import {actualDataRange,cardDataRange,groupMeetingNonPromotions,meetingNonPromotionCategoryKey,type ActualDataRange} from './meeting-card-rules';
 import { operationsContent as contents,operationsContentSchedule as schedules, operationsContentVersion as versions, operationsSubject as subjects, operationsCategory as categories, operationsPromotionDailyMetric as daily, operationsContentPerformanceMetric as performance, operationsNonPromotionReview as reviews, operationsReviewMeeting as meetings, operationsReviewMeetingVersion as meetingVersions, operationsPromotionStage as stages } from './schema';
 export const sourceHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value, (_key, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v)).digest('hex');
 export type MeetingRecord = typeof meetings.$inferSelect;
@@ -160,6 +160,7 @@ export interface WeeklyMaterial {
     };
     promotions: WeeklyPromotionCard[];
     nonPromotions: WeeklyNonPromotionCard[];
+    nonPromotionCategoryOrder?:string[];
     nonPromotionContext: WeeklyNonPromotionCard[];
     excludedNonPromotions?:Array<{key:string;contentName:string;checkpointType:string;reason:string;eventId:string}>;
     pending: Array<{
@@ -193,14 +194,14 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
         return {...base,fingerprint:sourceHash({periodStart:meeting.periodStart,periodEnd:meeting.periodEnd,monthly:monthly.fingerprint})};
     }
 
-    const [context, facts, content, performanceRows, reviewRows, events, allMeetings, allVersionsIncludingInvalid, stageRows] = await Promise.all([
+    const [context, facts, content, performanceRows, reviewRows, events, allMeetings, allVersionsIncludingInvalid, stageRows, categoryCatalog] = await Promise.all([
         readPromotionContext(db), db.select().from(daily).orderBy(asc(daily.metricDate), asc(daily.id)),
         db.select({ scheduleId: schedules.id, contentId: versions.contentId, contentName: versions.contentName, versionNumber: versions.versionNumber, subjectId: versions.subjectId, subjectName: subjects.name, categoryId: versions.categoryId, categoryName: effectiveCategoryName(versions.subjectId,versions.categoryId,categories.name), contentRole:contents.contentRole,operationType:contents.operationType,isPromoted: schedules.isPromoted, actualPublishAt: schedules.actualPublishAt }).from(schedules).innerJoin(versions, eq(schedules.contentVersionId, versions.id)).innerJoin(contents,eq(versions.contentId,contents.id)).innerJoin(subjects, eq(versions.subjectId, subjects.id)).leftJoin(categories, eq(versions.categoryId, categories.id)),
         db.select().from(performance), db.select().from(reviews), readCheckpointEvents(db),
         db.select({id:meetings.id,meetingType:meetings.meetingType,status:meetings.status,periodStart:meetings.periodStart,periodEnd:meetings.periodEnd,meetingAt:meetings.meetingAt,createdAt:meetings.createdAt,currentVersionNumber:meetings.currentVersionNumber,name:meetings.name}).from(meetings).orderBy(desc(meetings.periodEnd)),
         db.select({id:meetingVersions.id,meetingId:meetingVersions.meetingId,versionNumber:meetingVersions.versionNumber,createdAt:meetingVersions.createdAt,finalizedAt:meetingVersions.finalizedAt,lifecycleStatus:meetingVersions.lifecycleStatus,invalidatedAt:meetingVersions.invalidatedAt,snapshot:weeklyHistorySnapshot})
           .from(meetingVersions).where(and(ne(meetingVersions.meetingId,meeting.id),ne(meetingVersions.lifecycleStatus,'draft'),isNull(meetingVersions.invalidatedAt))),
-        db.select().from(stages),
+        db.select().from(stages), readContentConfigurations(db),
     ]);
     const allVersions=allVersionsIncludingInvalid.filter(v=>!v.invalidatedAt);
     const planning=await readReviewPlanning(db,context);
@@ -364,7 +365,9 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
     const monthlyPlans=meeting.meetingType==='weekly'?(await Promise.all(months.map(month=>readMonthlyPlan(db,month,now)))).filter((p):p is MonthlyPlanView=>!!p?.firstFinalizedAt):undefined;
     const scheduleComparison=meeting.meetingType==='weekly'?await readScheduleComparison(db,start,end,now):undefined;
     const reportMetrics=weeklyReportMetrics(context,facts,meeting,allMeetings.map(prior=>({meeting:prior,versions:allVersions.filter(v=>v.meetingId===prior.id)})),now);
-    const base = { ...(scheduleComparison?{scheduleComparison}:{}),schemaVersion: 4 as const, periodStart: start, periodEnd: end, summary, reportMetrics, promotions, nonPromotions, nonPromotionContext: nonPool, pending,excludedNonPromotions,...(monthlyPlans?.length?{monthlyPlans}:{}) };
+    const configuredCategories=categoryCatalog.configurations.flatMap(c=>c.config.types.map(t=>meetingNonPromotionCategoryKey({categoryId:t.id,categoryName:t.name})));
+    const nonPromotionCategoryOrder=groupMeetingNonPromotions(nonPromotions.filter(r=>r.statisticsScope!=='version_cumulative'),configuredCategories).map(g=>g.key);
+    const base = { ...(scheduleComparison?{scheduleComparison}:{}),nonPromotionCategoryOrder,schemaVersion: 4 as const, periodStart: start, periodEnd: end, summary, reportMetrics, promotions, nonPromotions, nonPromotionContext: nonPool, pending,excludedNonPromotions,...(monthlyPlans?.length?{monthlyPlans}:{}) };
     return { ...base, fingerprint: sourceHash({...base,...(scheduleComparison?{scheduleComparison:{...scheduleComparison,asOf:undefined}}:{})}) };
 }
 export function selectWeeklyMaterial(material: WeeklyMaterial, promotionKeys: string[], nonSelections: Array<{
@@ -376,7 +379,7 @@ export function selectWeeklyMaterial(material: WeeklyMaterial, promotionKeys: st
     const primary = material.nonPromotions.filter(p => keys.has(p.key)).map(p => ({ ...p, comparisonOnly: false }));
     const posts=new Set(primary.map(p=>p.contentId));
     const comparison = material.nonPromotionContext.filter(p=>posts.has(p.contentId)&&!keys.has(p.key)).map(p=>({...p,comparisonOnly:true}));
-    return { ...(material.scheduleComparison?{scheduleComparison:material.scheduleComparison}:{}),promotions, nonPromotions: [...primary, ...comparison],excludedNonPromotions:material.excludedNonPromotions??[] };
+    return { ...(material.scheduleComparison?{scheduleComparison:material.scheduleComparison}:{}),...(material.nonPromotionCategoryOrder?{nonPromotionCategoryOrder:material.nonPromotionCategoryOrder}:{}),promotions, nonPromotions: [...primary, ...comparison],excludedNonPromotions:material.excludedNonPromotions??[] };
 }
 
 /** 仅供可编辑草稿兼容：补齐缺失的当日状态，不刷新指标、来源指纹或人工输入。 */

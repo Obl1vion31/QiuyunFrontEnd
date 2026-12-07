@@ -1,6 +1,6 @@
 /** 比较业务值而非输入事件。异步适配器只将自己实际回填的字段重设为基线。 */
 export function trackFormChanges(form:HTMLFormElement,onChange:()=>void=()=>{}){
- const ignored=/^(?:expected|monthlyExpected|monthlyRequest|recordId$|sourceScheduleId$|action$|requestKey$|confirmPromotionReset$)/;
+ const ignored=/^(?:expected|monthlyExpected|monthlyRequest|recordId$|dailyReasons$|sourceScheduleId$|action$|requestKey$|confirmPromotionReset$)/;
  const values=()=>{
   const result=new Map<string,string>();
   for(const field of Array.from(form.elements)){

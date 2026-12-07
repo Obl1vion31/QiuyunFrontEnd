@@ -258,6 +258,7 @@
 .weekly-takeaways .weekly-next-action small{grid-column:2;font:400 12px/20px var(--console-font);color:var(--console-muted)}
 /* Comparison summaries belong to the metric; only supporting records collapse. */
 .weekly-report,.weekly-frozen{container-type:inline-size}
+.weekly-non-category-list{display:grid;gap:28px;min-width:0}.weekly-non-category{min-width:0}.weekly-non-category-heading{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}.weekly-non-category-heading h3{margin:0;font:600 16px/24px var(--console-font)}.weekly-non-category-heading :is(span,small){font:400 13px/20px var(--console-font);color:var(--console-muted)}
 .weekly-card-grid.weekly-record-grid{grid-template-columns:1fr;align-items:start;gap:16px}
 @container (min-width:1000px){.weekly-card-grid.weekly-record-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .weekly-record-grid>.weekly-stage-card{height:auto;align-self:start;gap:12px;padding:16px;border-radius:12px}

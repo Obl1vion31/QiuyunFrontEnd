@@ -16,7 +16,7 @@ import type {WeeklyMeetingDraft} from '../db/schema';
 import {promotionActualLabels,promotionNextOptions,nextActualPromotionState} from '../db/promotion-successors.mjs';
 import type {WeeklyPostReference} from '../db/meeting-note-ids';
 import {businessDate} from '../scripts/business-date';
-import {cardDataRange,sortMeetingNonPromotions,missingClickRateDateRanges} from '../db/meeting-card-rules';
+import {cardDataRange,sortMeetingNonPromotions,groupMeetingNonPromotions,missingClickRateDateRanges} from '../db/meeting-card-rules';
 
 import {checkpointLabel,reviewModeLabels} from '../db/non-promotion-nodes';
 const money=(v:number|null|undefined)=>v==null?'—':`¥${v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -97,7 +97,7 @@ export function NonPromotionCards({rows,context=[],noteIds={},postReferences={},
   const all=[...selected,...others].sort((a,b)=>(a.dueOn??'').localeCompare(b.dueOn??'')||a.key.localeCompare(b.key));
   const visible=all.filter(r=>!r.checkpointType.startsWith('custom:')||primary.has(r.key)),history=all.filter(r=>r.checkpointType.startsWith('custom:')&&!primary.has(r.key)&&!r.placeholder),upcoming=all.filter(r=>r.checkpointType.startsWith('custom:')&&!primary.has(r.key)&&r.placeholder);
   return <article className="weekly-stage-card weekly-non-card" key={id} data-weekly-non={first.scheduleId}>
-   <header><div><CardTitle name={first.contentName} version={first.versionNumber} reference={postReferences[first.scheduleId]}/><small>{first.reviewMode?reviewModeLabels[first.reviewMode]:'非推广复盘'}{rolesForCategory(first.categoryId).length?' · '+contentRoleLabel(first.contentRole):''} · 发布于 {first.publishedOn||(first.actualPublishAt?businessDate(first.actualPublishAt):'未记录')}</small></div></header>
+   <header><div><CardTitle name={first.contentName} version={first.versionNumber} reference={postReferences[first.scheduleId]}/><small>{first.subjectName&&`${first.subjectName} · `}{first.reviewMode?reviewModeLabels[first.reviewMode]:'非推广复盘'}{rolesForCategory(first.categoryId).length?' · '+contentRoleLabel(first.contentRole):''} · 发布于 {first.publishedOn||(first.actualPublishAt?businessDate(first.actualPublishAt):'未记录')}</small></div></header>
    <div className="weekly-node-table-wrap"><table className="weekly-node-table weekly-node-results"><thead><tr><th>复盘节点</th><th>阅读量</th><th>点击率 <span className="weekly-comparison-label">较同类</span></th><th>3 秒阅读率 <span className="weekly-comparison-label">较同类</span></th></tr></thead><tbody>{visible.map(r=><tr key={r.key} className={primary.has(r.key)?'is-current':''}><th scope="row" data-weekly-checkpoint={r.checkpointType}><div className="weekly-node-identity"><strong>{checkpointLabel(r.checkpointType)}</strong>{!r.placeholder&&<span className="weekly-node-status">{status(r,primary.has(r.key))}</span>}</div>{r.checkpointKind==='custom'&&<small className="weekly-node-date">{r.statisticsFrom?r.statisticsFrom+' 至 ':r.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':'截至 '}{r.recordedThrough||r.dueOn||'未记录'}</small>}</th>{r.placeholder?<td colSpan={3}><span className="weekly-node-empty">{r.placeholder==='skipped'?'不复盘':r.placeholder==='future'?'未到复盘时间':<a href={`/business/non-promotion-review?view=pending&row=${encodeURIComponent(r.key)}`} target="_blank" rel="noreferrer">待补录 · 前往补录 ↗</a>}</span></td>:(['readCount','clickRate','threeSecondReadRate'] as const).map(field=><td key={field}>{field==='readCount'?<strong className={r.readCount==null?'weekly-missing-value':'weekly-node-result'}>{r.readCount==null?'未记录':r.readCount.toLocaleString('zh-CN')}</strong>:<RateMetric value={r[field]} comparison={r.rateComparison} field={field} custom={r.checkpointKind==='custom'}/>}</td>)}</tr>)}</tbody></table></div><div className="weekly-nodes-mobile">{visible.map(r=>node(r,primary.has(r.key)))}</div>
    {visible.filter(r=>!r.placeholder&&(r.conclusion||onConclusion&&primary.has(r.key))).map(r=><div className="weekly-node-conclusion" key={r.key}><strong>{checkpointLabel(r.checkpointType)}结论</strong>{onConclusion&&primary.has(r.key)?<DiscussionText label={`${r.contentName} 结论`} value={r.conclusion??''} onChange={v=>onConclusion(r.key,v)}/>:<p>{r.conclusion}</p>}</div>)}
    <details className="weekly-record-details"><summary>原始记录与历史{history.length>0&&<span> · 往期 {history.length} 次</span>}</summary><div className="weekly-record-evidence">
@@ -110,11 +110,15 @@ export function NonPromotionCards({rows,context=[],noteIds={},postReferences={},
  })}</div>;
 }
 
-export function NonPromotionSections({rows,context=[],noteIds={},postReferences={},onConclusion,excluded=[],id}:NonProps&{excluded?:Array<{key:string;contentName:string;checkpointType:string;reason:string}>;id?:string}){
+export function NonPromotionSections({rows,context=[],noteIds={},postReferences={},onConclusion,excluded=[],id,categoryOrder}:NonProps&{excluded?:Array<{key:string;contentName:string;checkpointType:string;reason:string}>;id?:string;categoryOrder?:readonly string[]}){
  const continuous=rows.filter(r=>r.statisticsScope==='version_cumulative'),ordinaryRows=rows.filter(r=>r.statisticsScope!=='version_cumulative'),ordinaryPrimary=new Set(ordinaryRows.filter(r=>!r.comparisonOnly).map(r=>r.contentId||r.scheduleId)),ordinary=continuous.length?ordinaryRows.filter(r=>ordinaryPrimary.has(r.contentId||r.scheduleId)):ordinaryRows;
+ const categories=groupMeetingNonPromotions(ordinary,categoryOrder),names=categories.map(g=>g.label);
  return <>
   <section id={id} className="weekly-frozen-cards" aria-label="非推广帖复盘"><header className="weekly-section-heading"><h2>非推广帖复盘</h2><span>{new Set(ordinary.filter(r=>!r.comparisonOnly).map(r=>r.contentId||r.scheduleId)).size} 篇 · {ordinary.filter(r=>!r.comparisonOnly).length} 个节点</span></header>
-   <NonPromotionCards rows={ordinary} context={context.filter(r=>r.statisticsScope!=='version_cumulative')} noteIds={noteIds} postReferences={postReferences} onConclusion={onConclusion}/>
+   <div className="weekly-non-category-list">{categories.map(group=><section className="weekly-non-category" key={group.key} data-weekly-non-category={group.key} aria-label={group.label+(names.filter(name=>name===group.label).length>1?' · '+group.subjects.join('、'):'')}>
+    <header className="weekly-non-category-heading"><h3>{group.label}{names.filter(name=>name===group.label).length>1&&<small> · {group.subjects.join('、')}</small>}</h3><span>{new Set(group.rows.filter(r=>!r.comparisonOnly).map(r=>r.contentId||r.scheduleId)).size} 篇</span></header>
+    <NonPromotionCards rows={group.rows} context={context.filter(r=>r.statisticsScope!=='version_cumulative')} noteIds={noteIds} postReferences={postReferences} onConclusion={onConclusion}/>
+   </section>)}</div>
    {!!excluded.length&&<details className="weekly-source"><summary>本期不复盘 ({excluded.length} 项)</summary>{excluded.map(n=><p key={n.key}>{n.contentName} · {checkpointLabel(n.checkpointType)} · {n.reason}</p>)}</details>}
    {!ordinary.length&&<p className="weekly-empty">本次未选非推广节点</p>}
   </section>

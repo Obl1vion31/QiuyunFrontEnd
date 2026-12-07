@@ -6,25 +6,25 @@ const post=(id:string,planned='2026-10-01T10:00:00+08:00',actual:string|null=nul
 const campaign=(id:string,scheduleId=id,extra={})=>({id,scheduleId,startedOn:'2026-10-01',dailyReviewEnabledOn:'2026-10-01',endedOn:null,initialStage:'testing',currentStage:'testing',currentStatus:'testing',...extra});
 const fact=(id:string,campaignId:string,metricDate:string,spend='10',extra={})=>({id,campaignId,metricDate,spend,stageTypeSnapshot:'testing',dailyStatus:'active',actualStatusSnapshot:'testing',platformOpenCount:1,actualOpenCount:1,platformLeadCount:1,actualLeadCount:1,reviewDecision:'test_continue',note:null,recordKind:'regular',sourceStageStartedOn:'2026-10-01',...extra});
 function source(posts:any[]=[],campaigns:any[]=[],metrics:any[]=[],extra:any={}){return {posts,history:[],reasons:[],metrics,context:{campaigns,metrics,stateChanges:[],meetingDecisions:[],pauses:[],targets:[],holds:[],waitRanges:[]},taxonomy:{subjects:[],postCategories:[],subjectCategoryMappings:[]},...extra} as Parameters<typeof buildMonthlyOperations>[0];}
-const delayReason=(scheduleId:string,responsibility:string,dayNumber=1,planRevision=1)=>({scheduleId,planRevision,dayNumber,dueAt:now,responsibility,reason:'隔离归因样本',changedByLabel:'test_admin'});
+const delayReason=(scheduleId:string,responsibility:string,dayNumber=1,planRevision=1)=>({id:scheduleId+':'+dayNumber,updatedAt:now,history:[],scheduleId,planRevision,dayNumber,dueAt:now,responsibility,reason:'隔离归因样本',changedByLabel:'test_admin'});
 
-test('全部7/25与运营2/25共用已发布分母，未登记运营原因不混入延期发布',()=>{
+test('全部7/25保留已发布分母，运营自述和未登记说明不直接计终审责任',()=>{
  const posts=Array.from({length:27},(_,i)=>post(String(i),'2026-10-01T10:00:00+08:00',i<18?'2026-10-01T11:00:00+08:00':i<25?'2026-10-03T10:00:00+08:00':null));
  const reasons=[delayReason('18','self'),delayReason('19','self'),...Array.from({length:5},(_,i)=>delayReason(String(20+i),'external')),delayReason('25','self')];
  const data=buildMonthlyOperations(source(posts,[],[],{reasons}),query,now),p=data.publication;
  assert.equal(p.planned,27);assert.equal(p.registered,25);assert.equal(p.onTime,18);assert.equal(p.delayed,7);
- assert.equal(p.operationalDelayed,2);assert.equal(p.nonOperationalDelayed,5);assert.equal(p.unattributedDelayed,0);assert.equal(p.operational,3);
- assert.equal(p.delayRate?.toFixed(1),'28.0');assert.equal(p.operationalDelayRate?.toFixed(1),'8.0');
+ assert.equal(p.operationalDelayed,0);assert.equal(p.nonOperationalDelayed,0);assert.equal(p.unattributedDelayed,7);assert.equal(p.operational,0);
+ assert.equal(p.delayRate?.toFixed(1),'28.0');assert.equal(p.operationalDelayRate?.toFixed(1),'0.0');
  assert.equal(p.onTime+p.operationalDelayed+p.nonOperationalDelayed+p.unattributedDelayed+p.missing+p.pending,p.planned);
  assert.equal(data.scheduleRows.find(r=>r.id==='25')?.delayAttribution,null);
 });
 
-test('混合归因归运营，旧修订不参与，缺失或部分未知不冒充非运营原因',()=>{
+test('混合自述、旧修订和缺失说明都不能冒充管理员仲裁',()=>{
  const posts=['mixed','old','requester','unknown','empty','partial'].map(id=>post(id,undefined,'2026-10-03T10:00:00+08:00'));
  const reasons=[delayReason('mixed','self'),delayReason('mixed','external',2),delayReason('old','self',1,0),delayReason('old','external'),delayReason('requester','requester'),delayReason('unknown','unknown'),delayReason('partial','external'),delayReason('partial','unknown',2)];
  const data=buildMonthlyOperations(source(posts,[],[],{reasons}),query,now),p=data.publication;
- assert.equal(p.delayed,6);assert.equal(p.operationalDelayed,1);assert.equal(p.nonOperationalDelayed,2);assert.equal(p.unattributedDelayed,3);
- assert.equal(data.scheduleRows.find(r=>r.id==='mixed')?.mixed,true);assert.equal(data.scheduleRows.find(r=>r.id==='old')?.delayAttribution,'nonOperational');
+ assert.equal(p.delayed,6);assert.equal(p.operationalDelayed,0);assert.equal(p.nonOperationalDelayed,0);assert.equal(p.unattributedDelayed,6);
+ assert.equal(data.scheduleRows.find(r=>r.id==='mixed')?.mixed,false);assert.equal(data.scheduleRows.find(r=>r.id==='old')?.delayAttribution,'unknown');
  assert.equal(data.scheduleRows.find(r=>r.id==='partial')?.delayAttribution,'unknown');assert.equal(p.operationalDelayed+p.nonOperationalDelayed+p.unattributedDelayed,p.delayed);
 });
 
@@ -33,11 +33,11 @@ test('两种延期率区分无分母与真实零，并随学科与分类读取�
  const onTime=post('on',undefined,'2026-10-01T11:00:00+08:00'),late=post('late',undefined,'2026-10-03T10:00:00+08:00',{subjectId:'step',subjectName:'STEP',categoryId:'other'});
  const input=source([onTime,late],[],[],{reasons:[delayReason('late','self')]});
  const zero=buildMonthlyOperations(input,{...query,subject:'tmua'},now).publication;assert.equal(zero.delayRate,0);assert.equal(zero.operationalDelayRate,0);assert.equal(zero.registered,1);
- const filtered=buildMonthlyOperations(input,{...query,subject:'step',category:'other'},now).publication;assert.equal(filtered.operationalDelayed,1);assert.equal(filtered.operationalDelayRate,100);
+ const filtered=buildMonthlyOperations(input,{...query,subject:'step',category:'other'},now).publication;assert.equal(filtered.operationalDelayed,0);assert.equal(filtered.operationalDelayRate,0);
 });
 test('月份边界在上海时区，发布延期率只用本月应发中的已登记任务作分母',()=>{
  const data=buildMonthlyOperations(source([post('on','2026-10-01T10:00:00+08:00','2026-10-01T11:59:00+08:00'),post('late','2026-10-01T10:00:00+08:00','2026-10-01T12:00:00+08:00'),post('pending','2026-10-31T10:00:00+08:00'),post('cross','2026-09-30T20:00:00+08:00','2026-10-01T00:00:00+08:00'),post('old','2026-09-29T10:00:00+08:00')]),query,now);
- assert.equal(data.publication.planned,3);assert.equal(data.publication.registered,2);assert.equal(data.publication.delayRate,50);assert.equal(data.publication.published,3);assert.equal(data.publication.crossMonthPublished,1);assert.equal(data.publication.onTime+data.publication.delayed+data.publication.missing+data.publication.pending,3);
+ assert.equal(data.scheduleRows.find(row=>row.id==='late')?.delayBoundaryOnly,true);assert.equal(data.publication.planned,3);assert.equal(data.publication.registered,2);assert.equal(data.publication.delayRate,50);assert.equal(data.publication.published,3);assert.equal(data.publication.crossMonthPublished,1);assert.equal(data.publication.onTime+data.publication.delayed+data.publication.missing+data.publication.pending,3);
  assert.equal(monthlyQuery(new URLSearchParams(),new Date('2026-10-31T16:00:00Z')).month,'2026-11');assert.throws(()=>monthlyQuery(new URLSearchParams('month=2026-13')));
 });
 test('48小时严格超过才重点提醒，未登记仍与最终延期发布分开',()=>{
@@ -46,8 +46,8 @@ test('48小时严格超过才重点提醒，未登记仍与最终延期发布分
 });
 test('运营原因按当前修订去重，混合归因及改出又移回不会重复计数',()=>{
  const history=(id:string,scheduleId:string,from:string,to:string)=>({id,scheduleId,revision:0,plannedPublishAt:new Date(from),newPlannedPublishAt:new Date(to),endedAt:now,reason:'明确改期'});
- const data=buildMonthlyOperations(source([post('mixed'),post('moved','2026-11-01T10:00:00+08:00'),post('back')],[],[],{history:[history('1','moved','2026-10-02','2026-11-01'),history('2','back','2026-10-02','2026-11-01'),history('3','back','2026-11-01','2026-10-03')],reasons:[{scheduleId:'mixed',planRevision:1,dayNumber:1,dueAt:now,responsibility:'self',reason:'运营原因',changedByLabel:'Admin'},{scheduleId:'mixed',planRevision:1,dayNumber:2,dueAt:now,responsibility:'external',reason:'外部原因'},{scheduleId:'mixed',planRevision:1,dayNumber:3,dueAt:now,responsibility:'self',reason:'另一日'},{scheduleId:'back',planRevision:0,dayNumber:1,dueAt:now,responsibility:'self',reason:'旧原因'}]}),query,now);
- assert.equal(data.publication.operational,1);assert.equal(data.scheduleRows.find(r=>r.id==='mixed')?.mixed,true);assert.equal(data.publication.movedOut,1);assert.equal(data.publication.changedPending,1);assert.equal(data.scheduleRows.find(r=>r.id==='back')?.operational,false);
+ const data=buildMonthlyOperations(source([post('mixed'),post('moved','2026-11-01T10:00:00+08:00'),post('back')],[],[],{history:[history('1','moved','2026-10-02','2026-11-01'),history('2','back','2026-10-02','2026-11-01'),history('3','back','2026-11-01','2026-10-03')],reasons:[{id:'mixed-a',updatedAt:now,history:[],scheduleId:'mixed',planRevision:1,dayNumber:1,dueAt:now,responsibility:'self',reason:'运营原因',changedByLabel:'Admin'},{id:'mixed-a',updatedAt:now,history:[],scheduleId:'mixed',planRevision:1,dayNumber:2,dueAt:now,responsibility:'external',reason:'外部原因'},{id:'mixed-a',updatedAt:now,history:[],scheduleId:'mixed',planRevision:1,dayNumber:3,dueAt:now,responsibility:'self',reason:'另一日'},{id:'back-a',updatedAt:now,history:[],scheduleId:'back',planRevision:0,dayNumber:1,dueAt:now,responsibility:'self',reason:'旧原因'}]}),query,now);
+ assert.equal(data.publication.operational,0);assert.equal(data.scheduleRows.find(r=>r.id==='mixed')?.mixed,false);assert.equal(data.publication.movedOut,1);assert.equal(data.publication.changedPending,1);assert.equal(data.scheduleRows.find(r=>r.id==='back')?.operational,false);
 });
 test('跨月失败、V0失败与V1活跃分开，费用回到消耗月；成本按总人数计算',()=>{
  const campaigns=[campaign('v0','v0',{startedOn:'2026-09-30',endedOn:'2026-11-01',currentStage:null,currentStatus:'test_discarded'}),campaign('v1')];

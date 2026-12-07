@@ -1,3 +1,4 @@
+import {dailyDelayPeriods} from './schedule-delay-periods';
 import {readPromotionBudget, savePromotionBudget} from './promotion-budget';
 import {promotionBudgetStartsOn} from './promotion-budget-rules';
 import {staleRecordMessage} from './business-messages';
@@ -65,6 +66,12 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     await pruneScheduleDelayReasons(tx,{...schedule,actualPublishAt:actual},now);
     for(const reason of dailyReasons)await saveDelayReason(tx,schedule,reason,actor,now,actual);
     const workflow=await readScheduleWorkflow(tx,id,actual,now);
+    if(actualChanged){
+      const required=dailyDelayPeriods(schedule.plannedPublishAt,actual,now);
+      const missing=required.filter(period=>{const entry=workflow.days.find(day=>day.dayNumber===period.dayNumber)?.saved;return !entry||!['self','requester','external'].includes(entry.responsibility)||!entry.reason.trim();});
+      if(missing.length)throw new WorkflowError('请补充第 '+missing.map(day=>day.dayNumber).join('、')+' 天的延期原因和备注，再保存发布登记。',422);
+    }
+
     if(actualChanged&&campaignRows.length) {
       const ids=campaignRows.map(row=>row.id);
       await tx.delete(decisions).where(inArray(decisions.campaignId,ids));

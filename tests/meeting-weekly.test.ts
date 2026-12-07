@@ -6,6 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { migrateFixture } from './migrate-fixture';
 import * as s from '../src/db/schema';
+import {readContentConfigurations} from '../src/db/content-config';
+import {groupMeetingNonPromotions,meetingNonPromotionCategoryKey} from '../src/db/meeting-card-rules';
 import { readWeeklyMaterial, selectWeeklyMaterial, testingCheckpointDate, sourceHash } from '../src/db/meeting-weekly-material';
 const pg = new PGlite(), db = drizzle(pg, { schema: s });
 before(() => migrateFixture(pg));
@@ -139,4 +141,36 @@ test('实际状态从测试转放量即可纳入，完成判断独立于展示�
  await db.insert(s.operationsPromotionDayDecision).values({campaignId:a.campaign.id,businessDate:'2026-10-11',stageType:'scaling',actualStatus:'scaling',reason:'测试结果已完整'});
  const material=await readWeeklyMaterial(db,await meeting());
  assert.ok(material.promotions.some(row=>row.campaignId===a.campaign.id&&row.stageType==='testing'));
+});
+
+test('具体分类目录顺序进入材料指纹和定稿选择，目录调整不改已冻结顺序',async()=>{
+ const before=await db.select().from(s.operationsContentConfig).where(eq(s.operationsContentConfig.subjectId,'tmua'));
+ const catalog=await readContentConfigurations(db),config=catalog.configurations.find(c=>c.subjectId==='tmua')!.config;
+ const exam=config.types.find(t=>t.id==='exam-information')!,guide=config.types.find(t=>t.id==='exam-guide')!;
+ assert(exam&&guide);
+ const setOrder=async(first:typeof exam,second:typeof exam)=>{
+  const value={...config,types:[first,second,...config.types.filter(t=>t.id!==exam.id&&t.id!==guide.id)]};
+  await db.insert(s.operationsContentConfig).values({subjectId:'tmua',config:value,updatedBy:'隔离测试'}).onConflictDoUpdate({target:s.operationsContentConfig.subjectId,set:{config:value}});
+ };
+ try{
+  const posts=await Promise.all([seed('分类顺序考试信息','testing',false),seed('分类顺序备考须知','testing',false)]);
+  for(const [index,post]of posts.entries()){
+   await db.update(s.operationsContentVersion).set({categoryId:index?guide.id:exam.id}).where(eq(s.operationsContentVersion.id,post.v.id));
+   await db.insert(s.operationsContentPerformanceMetric).values({scheduleId:post.schedule.id,checkpointType:'day_7',recordedThrough:'2026-10-14',clickRate:'4.00',threeSecondReadRate:'60.00'});
+  }
+  const m=await meeting();await setOrder(guide,exam);
+  const material=await readWeeklyMaterial(db,m),expected=[meetingNonPromotionCategoryKey({categoryId:guide.id,categoryName:guide.name}),meetingNonPromotionCategoryKey({categoryId:exam.id,categoryName:exam.name})];
+  assert.deepEqual(material.nonPromotionCategoryOrder!.filter(key=>expected.includes(key)),expected);
+  const frozen=selectWeeklyMaterial(material,[],posts.map(post=>({scheduleId:post.schedule.id,checkpointType:'day_7'})));
+  assert.deepEqual(frozen.nonPromotionCategoryOrder,material.nonPromotionCategoryOrder);
+  const saved=JSON.stringify(frozen);await setOrder(exam,guide);
+  const updated=await readWeeklyMaterial(db,m);assert.notEqual(updated.fingerprint,material.fingerprint);
+  assert.deepEqual(updated.nonPromotionCategoryOrder!.filter(key=>expected.includes(key)),[...expected].reverse());
+  assert.equal(JSON.stringify(frozen),saved);assert.deepEqual(groupMeetingNonPromotions(frozen.nonPromotions,frozen.nonPromotionCategoryOrder).map(group=>group.label),[guide.name,exam.name]);
+  const legacy={...material};delete legacy.nonPromotionCategoryOrder;
+  assert.equal('nonPromotionCategoryOrder' in selectWeeklyMaterial(legacy,[],[]),false);
+ }finally{
+  if(before[0])await db.update(s.operationsContentConfig).set({config:before[0].config}).where(eq(s.operationsContentConfig.subjectId,'tmua'));
+  else await db.delete(s.operationsContentConfig).where(eq(s.operationsContentConfig.subjectId,'tmua'));
+ }
 });

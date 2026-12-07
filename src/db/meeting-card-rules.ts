@@ -52,6 +52,24 @@ export function sortMeetingNonPromotions<T extends DatedNon>(rows:T[]):T[]{
  const date=(r:T)=>known.get(id(r))??(r.publishedOn?`${r.publishedOn}T00:00:00.000Z`:'9999');
  return [...rows].sort((a,b)=>date(a).localeCompare(date(b))||(a.scheduleId??a.key.split(':')[0]).localeCompare(b.scheduleId??b.key.split(':')[0])||(a.checkpointType==='day_7'?0:1)-(b.checkpointType==='day_7'?0:1)||a.key.localeCompare(b.key));
 }
+type NonPromotionCategoryRow={categoryId?:string|null;categoryName?:string|null;subjectName?:string;contentId?:string;scheduleId?:string;comparisonOnly?:boolean};
+/** 分类名称按会议当时保存的值识别；同名的独立分类、同ID的学科别名均不误并。 */
+export function meetingNonPromotionCategoryKey(row:NonPromotionCategoryRow){return JSON.stringify([row.categoryId??null,row.categoryName??null]);}
+export function groupMeetingNonPromotions<T extends NonPromotionCategoryRow>(rows:T[],categoryOrder?:readonly string[]){
+ const identity=(row:T)=>row.contentId||row.scheduleId,anchors=new Map<string,T>();
+ for(const row of rows)if(!row.comparisonOnly&&identity(row)&&!anchors.has(identity(row)!))anchors.set(identity(row)!,row);
+ const groups=new Map<string,{key:string;label:string;subjects:string[];rows:T[]}>();
+ for(const row of rows){
+  // 同帖的往期对照跟随本次复盘，避免分类更正后同一张卡被拆开。
+  const anchor=anchors.get(identity(row)!)??row,key=meetingNonPromotionCategoryKey(anchor);
+  if(!groups.has(key))groups.set(key,{key,label:anchor.categoryName||'未分类',subjects:[],rows:[]});
+  const group=groups.get(key)!;group.rows.push(row);
+  if(row.subjectName&&!group.subjects.includes(row.subjectName))group.subjects.push(row.subjectName);
+ }
+ const positions=new Map([...new Set(categoryOrder??[])].map((key,index)=>[key,index]));
+ // 旧快照没有目录顺序时，保留保存记录的首次出现顺序，不读取现有目录。
+ return [...groups.values()].sort((a,b)=>(positions.get(a.key)??positions.size)-(positions.get(b.key)??positions.size));
+}
 type NamedMeeting={name:string;periodStart:string;periodEnd:string;meetingType?:string};
 export function defaultMeetingName(from:string,to:string,type='weekly'){
  const short=(value:string,year=false)=>year?value.replaceAll('-','.'):value.slice(5).replace('-','.');

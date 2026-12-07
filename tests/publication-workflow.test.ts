@@ -116,3 +116,30 @@ test('链接更新及时间更正保留首次确认，重复保存不追加确�
 test('同步要求按当前排期复核，旧版本及遗漏字段不能绕过',async()=>{
  const s=await seed();await db.update(schema.operationsContentSchedule).set({syncToMoments:true,planRevision:1}).where(eq(schema.operationsContentSchedule.id,s.id));await assert.rejects(registerPublication(db,s.id,sent(s),[],false,employee,now),/已更新/);await assert.rejects(registerPublication(db,s.id,{...sent(s),expectedPlanRevision:1},[],false,employee,now),(error:any)=>error.status===422);
 });
+
+test('延期首次登记必须补齐有效时段，漏填会撤销整批说明和发布写入',async()=>{
+ const planned=new Date(now.getTime()-50*3600000),s=await seed(null,planned);
+ const w=await read(s.id);assert.equal(w.days.length,3);
+ const reason=(dayNumber:number)=>({planRevision:0,dayNumber,responsibility:'requester' as const,reason:'需求等待核实',expectedUpdatedAt:null});
+ await assert.rejects(registerPublication(db,s.id,sent(s),[],false,employee,now),/第 1、2 天/);
+ await assert.rejects(registerPublication(db,s.id,sent(s),[reason(1)],false,employee,now),/第 2 天/);
+ assert.equal((await read(s.id)).schedule.actualPublishAt,null);
+ assert.equal((await db.select().from(schema.operationsScheduleDelayReason).where(eq(schema.operationsScheduleDelayReason.scheduleId,s.id))).length,0);
+ await registerPublication(db,s.id,sent(s),[reason(1),reason(2)],false,employee,now);
+ assert.equal((await read(s.id)).schedule.actualPublishAt?.getTime(),now.getTime());
+ assert.equal((await db.select().from(schema.operationsScheduleDelayReason).where(eq(schema.operationsScheduleDelayReason.scheduleId,s.id))).length,2);
+});
+test('历史已发延期只补链接时不追加强制补填或更改原发布时间',async()=>{
+ const s=await seed(now,new Date(now.getTime()-50*3600000));
+ await registerPublication(db,s.id,{...revision(s),publicationUrl:link},[],false,employee,now);
+ const w=await read(s.id);assert.equal(w.schedule.actualPublishAt?.getTime(),now.getTime());assert.equal(w.days.filter(day=>day.saved).length,0);
+});
+
+test('相同逐日说明不追加历史或更新时间，补链接不无故改变仲裁依据',async()=>{
+ const s=await seed(null,new Date(now.getTime()-30*3600000)),before=await read(s.id);
+ await registerPublication(db,s.id,sent(s),before.days.map(day=>({planRevision:0,dayNumber:day.dayNumber,responsibility:'self' as const,reason:'当天修改未完成',expectedUpdatedAt:null})),false,employee,now);
+ const saved=await read(s.id),original=saved.days.map(day=>({updatedAt:day.saved!.updatedAt.toISOString(),history:day.saved!.history}));
+ const reasons=saved.days.map(day=>({planRevision:0,dayNumber:day.dayNumber,responsibility:'self' as const,reason:day.saved!.reason,expectedUpdatedAt:day.saved!.updatedAt.toISOString(),expectedHistoryLength:day.saved!.history.length}));
+ await registerPublication(db,s.id,{...sent(saved.schedule),publicationUrl:'https://xhslink.cn/o/updatedLink'},reasons,false,employee,new Date(now.getTime()+60000));
+ const after=await read(s.id);assert.deepEqual(after.days.map(day=>({updatedAt:day.saved!.updatedAt.toISOString(),history:day.saved!.history})),original);
+});

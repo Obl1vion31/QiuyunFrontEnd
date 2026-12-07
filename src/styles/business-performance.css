@@ -323,3 +323,45 @@
 @media (prefers-reduced-transparency: reduce) {
   .performance-surface { background: #f9fcfd; }
 }
+
+/* 逐日仲裁是完整核对任务，沿用公共 Inspector，仅按任务扩大内容宽度。 */
+#performance-review-inspector[data-daily-delay="true"] { width:min(960px,calc(100vw - 48px)); }
+#performance-review-inspector[data-daily-delay="true"] .performance-inspector-body { padding:24px 28px 28px;gap:24px; }
+.performance-delay-context h3 { margin:0 0 10px;font:600 22px/1.4 var(--console-font); }
+.performance-delay-context p { margin:0;color:var(--console-muted);font-size:var(--console-text); }
+.performance-delay-context p span { display:inline-block;margin-inline-start:20px; }
+.performance-delay-context .performance-arbitration-state { margin-top:12px;color:var(--console-ink); }
+.performance-day-heading { display:flex;align-items:baseline;gap:14px;margin-bottom:12px; }
+.performance-day-heading h3 { margin:0;font:600 var(--console-emphasis)/1.4 var(--console-font); }
+.performance-day-heading p { margin:0;color:var(--console-muted);font-size:var(--console-text); }
+.performance-day-scroll { max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#b1c7d1 transparent; }
+.performance-day-table { width:100%;min-width:700px;border-collapse:separate;border-spacing:0;background:#fcfefe; }
+.performance-day-period-col { width:19%; }
+.performance-day-original-col { width:26%; }
+.performance-day-final-col { width:23%; }
+.performance-day-table :is(th,td) { padding:12px 10px;text-align:left;vertical-align:middle;font:400 var(--console-text)/var(--console-text-leading) var(--console-font);border-bottom:1px solid #e2eaed; }
+.performance-day-table thead th { padding-block:12px;background:#eaf1f6;color:#344b5d;font-weight:550;white-space:nowrap; }
+.performance-day-table thead th:first-child { border-start-start-radius:8px; }
+.performance-day-table thead th:last-child { border-start-end-radius:8px; }
+.performance-day-table tbody tr:last-child :is(th,td) { border-bottom:0; }
+.performance-day-table tbody tr[data-adjusted] { background:#fff8ed; }
+.performance-day-period { display:grid;gap:2px;white-space:nowrap;font-variant-numeric:tabular-nums; }
+.performance-day-period small { color:var(--console-muted); }
+.performance-day-table .performance-day-original p { margin:3px 0 0;color:var(--console-ink);font:400 var(--console-text)/var(--console-text-leading) var(--console-font);white-space:pre-wrap;overflow-wrap:anywhere; }
+.performance-day-original>span { color:#536474; }
+.performance-day-table :is(input,select,textarea) { width:100%;min-width:0;height:var(--console-control-regular,40px);font:400 var(--console-text)/var(--console-text-leading) var(--console-font); }
+.performance-day-table textarea { min-height:52px;height:auto;padding:7px 9px;resize:vertical;field-sizing:content;overflow-y:hidden;white-space:pre-wrap; }
+.performance-day-table td:has(select) { position:relative; }
+.performance-day-adjusted { display:block;margin-top:3px;color:var(--console-blue); }
+.performance-day-final-note { margin:0;white-space:pre-wrap;overflow-wrap:anywhere; }
+.performance-day-summary { margin-top:22px;font-variant-numeric:tabular-nums; }
+.performance-day-summary p { margin:0 0 8px;font:500 16px/1.5 var(--console-font); }
+.performance-day-summary strong { color:var(--console-blue);font-size:19px; }
+.performance-day-summary small,.performance-legacy-delay { color:var(--console-muted); }
+.performance-legacy-delay { margin:0 0 12px; }
+.performance-sr-only { position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+@media(max-width:900px) {
+  #performance-review-inspector[data-daily-delay="true"] { width:100%; }
+  #performance-review-inspector[data-daily-delay="true"] .performance-inspector-body { padding:18px 16px; }
+  .performance-delay-context p span { margin-inline-start:0;display:block;margin-top:4px; }
+}
