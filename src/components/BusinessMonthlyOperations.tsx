@@ -22,18 +22,37 @@ const scheduleHref=(id:string)=>`/business/operations-schedule?display=ledger&ro
 const useChartLayoutEffect=typeof window==='undefined'?useEffect:useLayoutEffect;
 function PublicationExecutionRow({row}:{row:MonthlyWorkspace['scheduleRows'][number]}) {
  const [expanded,setExpanded]=useState(false);
- const hasDetails=row.reasons.length>0||row.history.length>0;
+ const totalDays=row.reasons.length;
+ const operationalDays=row.reasons.filter(reason=>reason.responsibility==='self').length;
+ const nonOperationalDays=totalDays-operationalDays;
+ const hasDetails=totalDays>0||row.history.length>0;
  const panelId='monthly-publication-details-'+row.id;
- const attribution=row.reasons.length
-  ? `${row.reasons.some(reason=>reason.responsibility==='self')?'运营原因':'非运营原因'}${row.mixed?' · 混合':''}`
-  : row.delayBoundaryOnly?'未产生计扣时段':row.missing||row.status==='delayed'?'待管理员仲裁':'';
- const action=row.reasons.length?`查看逐日仲裁 (${row.reasons.length})`:`查看改期记录 (${row.history.length})`;
+ const attribution=row.delayBoundaryOnly?'未产生计扣时段':row.status==='delayed'?'未归类 · 待仲裁':'';
+ const action=expanded?'收起':'查看';
  return <Fragment>
   <tr data-publication-row={row.id} className={row.severe?styles.severeRow:''}>
    <td><strong>{row.contentName} <small>V{row.versionNumber}</small></strong><span>{row.subjectName} · {row.categoryName??'未分类'}</span></td>
    <td>{businessDateTime(row.plannedAt)}</td><td>{row.actualAt?businessDateTime(row.actualAt):'—'}</td>
    <td><span className={`${styles.tag} ${row.status==='delayed'?styles.pink:row.missing?styles.amber:''}`}>{row.status==='delayed'?'延期已发布':row.actualAt?'按时已发布':row.missing?'尚未登记':'正常待发'}</span>{row.movedOut&&<small>已改出本月</small>}</td>
-   <td><div className={styles.publicationReasonCell}>{attribution&&<span>{attribution}</span>}{hasDetails?<button type="button" className={styles.textButton} data-publication-detail-toggle={row.id} aria-expanded={expanded} aria-controls={panelId} onClick={()=>setExpanded(value=>!value)}>{expanded?'收起':action}</button>:!attribution?'—':null}</div></td>
+   <td className={styles.publicationReasonColumn}>
+    <div className={styles.publicationReasonCell}>
+     {!totalDays&&attribution&&<span>{attribution}</span>}
+     {hasDetails ? <button
+      type="button"
+      className={totalDays?styles.publicationReasonToggle:styles.textButton}
+      data-publication-detail-toggle={row.id}
+      aria-expanded={expanded}
+      aria-controls={panelId}
+      aria-label={totalDays?`运营 ${operationalDays} 天，非运营 ${nonOperationalDays} 天，${action}逐日仲裁`:undefined}
+      onClick={()=>setExpanded(value=>!value)}
+     >
+      {totalDays ? <>
+       <span>运营 <b>{operationalDays}</b> 天<span className={styles.publicationReasonDivider}> · </span>非运营 <b>{nonOperationalDays}</b> 天</span>
+       <i className={styles.publicationReasonChevron} aria-hidden="true"/>
+      </> : `${action}改期记录 (${row.history.length})`}
+     </button> : !attribution&&'—'}
+    </div>
+   </td>
    <td><a href={scheduleHref(row.id)} target="_blank" rel="noopener">查看 ↗</a></td>
   </tr>
   {hasDetails&&<tr id={panelId} data-publication-detail={row.id} className={styles.publicationDetailRow} hidden={!expanded}>
@@ -127,7 +146,7 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
     <section ref={details} tabIndex={-1} className={styles.details} aria-label="可追溯明细">
      <header className={styles.detailHeader}><h2>可追溯明细</h2><div className={styles.switch} role="group" aria-label="明细类型"><button aria-pressed={view==='publication'} onClick={()=>{setView('publication');setDetail('planned');}}>发布执行</button><button aria-pressed={view==='promotion'} onClick={()=>{setView('promotion');setDetail('all');}}>推广消耗</button></div></header>
      <div className={styles.detailFilters}>{view==='publication'?<><label>查看<select aria-label="发布明细范围" value={detail} onChange={e=>setDetail(e.target.value as Detail)}>{filters.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><span>按已保存仲裁统计，每篇只计一次；未仲裁的单独列出。</span></>:<><button aria-pressed={detail==='all'} onClick={()=>setDetail('all')}>全部消耗</button><button aria-pressed={detail==='wasted'} onClick={()=>setDetail('wasted')}>测试空跑</button><button aria-pressed={detail==='gaps'} onClick={()=>setDetail('gaps')}>待补数据</button>{detail.startsWith('subject:')&&<span>{data.subjects.find(s=>s.id===detail.slice(8))?.name}</span>}<span>成本＝合计消耗 ÷ 合计人数；缺失不补零。</span></>}</div>
-     {view==='publication'?<div className={styles.tableScroll}><table className={styles.publicationTable}><thead><tr><th>帖子 / 版本</th><th>最新应发时间</th><th>登记的实发时间</th><th>执行状态</th><th>原因与调整</th><th>原记录</th></tr></thead><tbody>{scheduleRows.map(row=><PublicationExecutionRow key={row.id} row={row}/>)}{!scheduleRows.length&&<tr><td colSpan={6} className={styles.empty}>当前范围暂无记录</td></tr>}</tbody></table></div>:detail==='gaps'?<div className={styles.gaps}>{data.missingRows.map(row=><div key={row.campaignId}><div><strong>{row.contentName} · V{row.versionNumber}</strong><details><summary>待补 {row.dates.length} 天 · {row.dates[0]} 至 {row.dates.at(-1)}</summary><div className={styles.dateList}>{row.dates.map(date=><span key={date}>{date}</span>)}</div></details></div><a href={`/business/daily-promotion-review?view=history&campaign=${row.campaignId}&from=${data.from}&to=${data.through}`} target="_blank" rel="noopener">去补录 ↗</a></div>)}{!data.missingRows.length&&<p className={styles.empty}>所选月份暂无待补日度数据</p>}</div>:detail==='wasted'?<><p className={styles.costNote}>截至当前已确认失败；后续淘汰、补录或更正会更新原消耗月份。淘汰后残留包含在月内消耗中。</p><div className={styles.tableScroll}><table className={styles.wastedTable}><thead><tr><th>帖子 / 版本</th><th>学科 / 分类</th><th>测试轮次</th><th>淘汰日期</th><th>本月空跑</th><th>整轮累计</th><th>原记录</th></tr></thead><tbody>{data.wastedRows.map(row=><tr key={row.key} className={styles.discarded}><td><strong>{row.contentName} <small>V{row.versionNumber}</small></strong></td><td>{row.subjectName}<span>{row.categoryName??'未分类'}</span></td><td>第 {row.cycle} 轮<span>{row.startedOn} 开始</span></td><td>{row.discardedOn}</td><td>{money(row.monthSpend)}{row.residualSpend>0&&<span>含残留 {money(row.residualSpend)}</span>}</td><td>{money(row.totalSpend)}</td><td><a href={scheduleHref(row.scheduleId)} target="_blank" rel="noopener">查看 ↗</a></td></tr>)}{!data.wastedRows.length&&<tr><td colSpan={7} className={styles.empty}>本月暂无已确认测试空跑记录</td></tr>}</tbody></table></div></>:<>
+     {view==='publication'?<div className={styles.tableScroll}><table className={styles.publicationTable}><thead><tr><th>帖子 / 版本</th><th>最新应发时间</th><th>登记的实发时间</th><th>执行状态</th><th scope="col" className={styles.publicationReasonColumn}>延期归属 / 改期</th><th>原记录</th></tr></thead><tbody>{scheduleRows.map(row=><PublicationExecutionRow key={row.id} row={row}/>)}{!scheduleRows.length&&<tr><td colSpan={6} className={styles.empty}>当前范围暂无记录</td></tr>}</tbody></table></div>:detail==='gaps'?<div className={styles.gaps}>{data.missingRows.map(row=><div key={row.campaignId}><div><strong>{row.contentName} · V{row.versionNumber}</strong><details><summary>待补 {row.dates.length} 天 · {row.dates[0]} 至 {row.dates.at(-1)}</summary><div className={styles.dateList}>{row.dates.map(date=><span key={date}>{date}</span>)}</div></details></div><a href={`/business/daily-promotion-review?view=history&campaign=${row.campaignId}&from=${data.from}&to=${data.through}`} target="_blank" rel="noopener">去补录 ↗</a></div>)}{!data.missingRows.length&&<p className={styles.empty}>所选月份暂无待补日度数据</p>}</div>:detail==='wasted'?<><p className={styles.costNote}>截至当前已确认失败；后续淘汰、补录或更正会更新原消耗月份。淘汰后残留包含在月内消耗中。</p><div className={styles.tableScroll}><table className={styles.wastedTable}><thead><tr><th>帖子 / 版本</th><th>学科 / 分类</th><th>测试轮次</th><th>淘汰日期</th><th>本月空跑</th><th>整轮累计</th><th>原记录</th></tr></thead><tbody>{data.wastedRows.map(row=><tr key={row.key} className={styles.discarded}><td><strong>{row.contentName} <small>V{row.versionNumber}</small></strong></td><td>{row.subjectName}<span>{row.categoryName??'未分类'}</span></td><td>第 {row.cycle} 轮<span>{row.startedOn} 开始</span></td><td>{row.discardedOn}</td><td>{money(row.monthSpend)}{row.residualSpend>0&&<span>含残留 {money(row.residualSpend)}</span>}</td><td>{money(row.totalSpend)}</td><td><a href={scheduleHref(row.scheduleId)} target="_blank" rel="noopener">查看 ↗</a></td></tr>)}{!data.wastedRows.length&&<tr><td colSpan={7} className={styles.empty}>本月暂无已确认测试空跑记录</td></tr>}</tbody></table></div></>:<>
       <div className={styles.tableScroll}><table className={styles.costTable}><thead><tr><th>学科 / 帖子分类</th><th>合计消耗</th><th>测试空跑</th><th>实际开口</th><th>实际留资</th><th>开口成本</th><th>留资成本</th></tr></thead><tbody>{data.categories.filter(g=>!detail.startsWith('subject:')||g.subjectId===detail.slice(8)).map(group=><tr key={group.key}><td><button className={styles.groupButton} aria-pressed={detail===`group:${group.key}`} onClick={()=>setDetail(detail===`group:${group.key}`?'all':`group:${group.key}`)}>{group.subjectName} · {group.categoryName??'未分类'}<small>{group.posts} 篇 · 点击查看组成</small></button></td><td>{money(group.spend)}</td><td>{money(group.wasted)}</td><td>{count(group.actualOpenCount)}</td><td>{count(group.actualLeadCount)}</td><td>{money(group.actualOpenCost)}</td><td>{money(group.actualLeadCost)}</td></tr>)}{!data.categories.length&&<tr><td colSpan={7} className={styles.empty}>本月尚无已登记推广数据</td></tr>}</tbody></table></div>
       <div className={styles.postList}><header><h3>消耗组成</h3><span>{spendRows.length} 篇</span></header><div className={styles.tableScroll}><table className={styles.costTable}><thead><tr><th>帖子 / 版本</th><th>当前状态</th><th>本月消耗</th><th>测试空跑</th><th>实际开口</th><th>实际留资</th><th>原记录</th></tr></thead><tbody>{spendRows.map(row=><tr key={row.scheduleId} className={['test_discarded','formal_discarded'].includes(row.status)?styles.discarded:row.status==='ended'?styles.ended:''}><td><strong>{row.contentName} <small>V{row.versionNumber}</small></strong><span>{row.subjectName} · {row.categoryName??'未分类'}</span></td><td><span className={styles.tag}>{row.statusLabel}</span></td><td>{money(row.spend)}</td><td>{money(row.wasted)}</td><td>{count(row.actualOpenCount)}</td><td>{count(row.actualLeadCount)}</td><td><a href={scheduleHref(row.scheduleId)} target="_blank" rel="noopener">查看 ↗</a></td></tr>)}{!spendRows.length&&<tr><td colSpan={7} className={styles.empty}>当前范围暂无消耗记录</td></tr>}</tbody></table></div></div>
      </>}

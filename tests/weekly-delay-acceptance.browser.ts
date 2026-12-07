@@ -65,14 +65,32 @@ async function monthlyScreens(page:any,scheduleId:string){
  await page.getByLabel('延期率统计范围',{exact:true}).selectOption('operational');await shot(page,'06a-monthly-operational-delay-rate');
  await page.getByLabel('发布明细范围',{exact:true}).selectOption('operationalDelayed');
  const row=page.locator('[data-publication-row="'+scheduleId+'"]'),toggle=page.locator('[data-publication-detail-toggle="'+scheduleId+'"]'),detail=page.locator('[data-publication-detail="'+scheduleId+'"]');
- await row.scrollIntoViewIfNeeded();const before=await row.boundingBox();assert(before&&before.height<110,'正常发布行保持紧凑');assert(await detail.isHidden());await shot(page,'06-monthly-final-arbitration-statistics');
- await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');await detail.waitFor({state:'visible'});assert.equal(await detail.locator(':scope > td').getAttribute('colspan'),'6');
+ const heading=page.getByRole('columnheader',{name:'延期归属 / 改期',exact:true});await heading.waitFor();
+ const assertSummary=async(expanded:boolean)=>{
+  assert.equal(await toggle.getAttribute('aria-label'),'运营 1 天，非运营 8 天，'+(expanded?'收起':'查看')+'逐日仲裁');
+  assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+  assert.deepEqual(await toggle.locator('b').allTextContents(),['1','8']);
+  assert(await toggle.locator('b').nth(0).isVisible()&&await toggle.locator('b').nth(1).isVisible(),'两种归属天数默认可见');
+ };
+ const summaryBox=()=>toggle.evaluate((button:HTMLButtonElement)=>{
+  const cell=button.closest('td')!,span=button.querySelector('span')!,box=button.getBoundingClientRect(),col=cell.getBoundingClientRect(),text=span.getBoundingClientRect();
+  return {left:box.left-col.left,right:col.right-box.right,width:box.width,height:box.height,textHeight:text.height,lineHeight:parseFloat(getComputedStyle(span).lineHeight),padding:parseFloat(getComputedStyle(cell).paddingLeft)};
+ });
+ const hoverStable=async()=>{
+  const before=await summaryBox();await toggle.hover();await settleBusinessUI(page);const after=await summaryBox();
+  for(const key of ['left','right','width','height'] as const)assert(Math.abs(before[key]-after[key])<1.5,'悬停不改变归属汇总的位置或尺寸 '+key);
+  assert(after.left>=after.padding-1&&after.right>=after.padding-1,'完整汇总位于所属列内');
+  assert(after.textHeight<=after.lineHeight+1,'运营与非运营天数保持一行');
+ };
+ await row.scrollIntoViewIfNeeded();const before=await row.boundingBox();assert(before&&before.height<110,'正常发布行保持紧凑');assert(await detail.isHidden());await assertSummary(false);await hoverStable();await shot(page,'06-monthly-final-arbitration-statistics');
+ const summaryBefore=await summaryBox();await toggle.focus();await page.keyboard.press('Enter');await detail.waitFor({state:'visible'});await assertSummary(true);assert.equal(await detail.locator(':scope > td').getAttribute('colspan'),'6');
+ const summaryAfter=await summaryBox();for(const key of ['left','width','height'] as const)assert(Math.abs(summaryBefore[key]-summaryAfter[key])<1.5,'展开保留汇总锚点和尺寸 '+key);
  assert(await detail.evaluate((node:HTMLElement)=>node.previousElementSibling?.hasAttribute('data-publication-row')),'逐日说明紧随所属帖子');
  const daily=detail.locator('section[aria-label="逐日仲裁记录"] > table');assert.equal(await daily.locator('tbody > tr').count(),9);assert.equal(await daily.locator('thead th').count(),3);assert.equal(await daily.locator('input,textarea,select').count(),0);
  const after=await row.boundingBox();assert(after&&Math.abs(after.height-before.height)<2,'展开支持记录不撑高主行');await detail.scrollIntoViewIfNeeded();await shot(page,'06b-monthly-full-width-daily-details');
- await page.setViewportSize({width:1024,height:900});await detail.scrollIntoViewIfNeeded();await shot(page,'06c-monthly-full-width-details-1024');await page.setViewportSize({width:390,height:844});await detail.scrollIntoViewIfNeeded();await shot(page,'06d-monthly-overflow-390',undefined,true);await page.setViewportSize({width:1440,height:1050});
- await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert(await detail.isHidden());
- checks.push('月度主行收起紧凑，展开为紧随其后的六列全宽只读逐日表；9条最终仲裁齐全，1024及390无页面溢出');
+ await page.setViewportSize({width:1024,height:900});await detail.scrollIntoViewIfNeeded();await assertSummary(true);await shot(page,'06c-monthly-full-width-details-1024');await page.setViewportSize({width:390,height:844});await detail.scrollIntoViewIfNeeded();await shot(page,'06d-monthly-overflow-390',undefined,true);
+ await page.setViewportSize({width:1024,height:900});await toggle.focus();await page.keyboard.press('Space');assert(await detail.isHidden());await assertSummary(false);await heading.click();await toggle.scrollIntoViewIfNeeded();await hoverStable();await shot(page,'06e-monthly-reason-summary-1024');await page.setViewportSize({width:1440,height:1050});
+ checks.push('月度归属汇总默认显示运营1天/非运营8天，悬停与展开锚点稳定，Enter/空格可展开收起；九条全宽只读记录与1024汇总均可读，390无页面溢出');
 }
 try{
  const boss=await login(admin),staff=await login(employee),employeeContext=await context(staff),adminContext=await context(boss);
@@ -82,10 +100,14 @@ try{
   const monthlyPost=await seed('TMUA 备考须知 · 逐日延期验收','2026-11-21T10:00','2026-11-30T11:59','tmua','exam-guide');
   await db.update(s.operationsContentSchedule).set({completionStatus:'delayed'}).where(eq(s.operationsContentSchedule.id,monthlyPost.schedule.id));
   await db.insert(s.operationsScheduleDelayReason).values(Array.from({length:9},(_,index)=>({scheduleId:monthlyPost.schedule.id,planRevision:monthlyPost.schedule.planRevision,dayNumber:index+1,dueAt:new Date(stamp('2026-11-21T12:00').getTime()+index*86400000),responsibility:index<3?'self' as const:index<7?'requester' as const:'external' as const,reason:'第'+(index+1)+'天原话：'+(index<3?'调整内容与核对资料。':index<7?'等待需求方确认最后信息。':'等待外部素材返回。'),changedByLabel:employee.username})));
+  await adminPage.goto(baseURL+'/business/monthly-operations?month=2026-11');const unclassified=adminPage.locator('[data-publication-row="'+monthlyPost.schedule.id+'"]');await unclassified.waitFor();assert.equal((await unclassified.locator(':scope > td').nth(4).innerText()).trim(),'未归类 · 待仲裁');assert.equal(await unclassified.locator('[data-publication-detail-toggle]').count(),0,'没有可展开记录时不生成空汇总按钮');checks.push('员工已填九天原因但管理员尚未保存时仍为未归类，保持原有责任语义');
   const result=await api(boss,'/api/performance?month=2026-11'),workspace=result.workspace??result,row=workspace.rows.find((r:any)=>r.kind==='delay'&&r.scheduleId===monthlyPost.schedule.id);assert(row?.delay?.dayItems?.length===9);
   await api(boss,'/api/performance',{month:'2026-11',staff:workspace.staff,revision:workspace.revision,basis:workspace.basis,action:'save',decisions:{[row.id]:{note:'',confirmed:true,delayBasis:row.delay.basis,delayDayReviews:row.delay.dayItems.map((day:any)=>({dayNumber:day.dayNumber,responsibility:day.dayNumber===1?'self':'external',reason:day.dayNumber===2?'核实后属于外部等待，保留运营原填说明。':day.original.reason,original:day.original}))}}});
   const monthly=await api(boss,'/api/monthly-operations?month=2026-11');assert.equal(monthly.publication.operationalDelayed,1);assert.equal(monthly.scheduleRows.find((r:any)=>r.id===monthlyPost.schedule.id).reasons.length,9);
   await monthlyScreens(adminPage,monthlyPost.schedule.id);
+  const allOperatorResult=await api(boss,'/api/performance?month=2026-11'),allOperatorWorkspace=allOperatorResult.workspace??allOperatorResult,allOperatorRow=allOperatorWorkspace.rows.find((item:any)=>item.id===row.id);
+  await api(boss,'/api/performance',{month:'2026-11',staff:allOperatorWorkspace.staff,revision:allOperatorWorkspace.revision,basis:allOperatorWorkspace.basis,action:'save',decisions:{...allOperatorWorkspace.decisions,[row.id]:{note:'',confirmed:true,delayBasis:allOperatorRow.delay.basis,delayDayReviews:allOperatorRow.delay.dayItems.map((day:any)=>({dayNumber:day.dayNumber,responsibility:'self',reason:day.original.reason,original:day.original}))}}});
+  await adminPage.reload();const allOperatorToggle=adminPage.locator('[data-publication-detail-toggle="'+monthlyPost.schedule.id+'"]');await allOperatorToggle.waitFor();assert.equal(await allOperatorToggle.getAttribute('aria-label'),'运营 9 天，非运营 0 天，查看逐日仲裁');assert.deepEqual(await allOperatorToggle.locator('b').allTextContents(),['9','0']);checks.push('单边责任显示运营9天/非运营0天，不回退为混合标签或丢失真实零值');
  }else{
  const late=await seed('TMUA 备考须知 · 逐日延期验收','2026-11-21T10:00',null,'tmua','exam-guide',true);
  const missing=await register(staff,late,'2026-11-30T11:59',[],422);assert.match(missing.message,/第.*1.*9.*延期/);
