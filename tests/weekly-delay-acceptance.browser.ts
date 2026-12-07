@@ -3,11 +3,10 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import {eq} from 'drizzle-orm';
+import {eq,sql} from 'drizzle-orm';
 import * as s from '../src/db/schema';
 import {scheduleWriteVersion} from '../src/db/schedule-write-version';
 import {meetingNonPromotionCategoryKey} from '../src/db/meeting-card-rules';
-import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import {startPostgresFixture} from './postgres.fixture';
 import {admin,employee} from './auth.fixture';
 import {businessFetch} from './business-request.helper';
@@ -85,7 +84,9 @@ try{
  await drag(page,form,4,7,'requester','04-dragging-range-highlight',true);
  const saved=page.waitForResponse((response:any)=>response.url().endsWith('/'+late.schedule.id+'/publication')&&response.request().method()==='PATCH');await form.getByRole('button',{name:'保存发布登记',exact:true}).click();const response=await saved;assert.equal(response.status(),200,await response.text());await page.waitForLoadState('networkidle');
  const original=await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,late.schedule.id));assert.equal(original.length,9);for(const day of original)assert.equal(day.reason,notes[day.dayNumber-1]);
- await publication(page,late.schedule.id);assert.equal(await page.locator('[data-publication-delay] tr[data-delay-day]').count(),9);assert.equal(await page.locator('[data-publication-delay] tr[data-delay-day="1"] textarea').inputValue(),notes[0]);await page.locator('[data-publication-delay]').scrollIntoViewIfNeeded();await shot(page,'04b-saved-reopened-reasons');await page.locator('[data-close-publication]').first().click();
+ const reopened=await publication(page,late.schedule.id);assert.equal(await page.locator('[data-publication-delay] tr[data-delay-day]').count(),9);assert.equal(await page.locator('[data-publication-delay] tr[data-delay-day="1"] textarea').inputValue(),notes[0]);await page.waitForFunction(()=>document.querySelector<HTMLFormElement>('#publication-form')?.dataset.dirty==='false');
+ const lastCause=await reopened.locator('tr[data-delay-day="9"] input:checked').inputValue();await reopened.locator('tr[data-delay-day="1"] input[value=external]').check();await page.waitForFunction(()=>document.querySelector<HTMLFormElement>('#publication-form')?.dataset.dirty==='true');assert.equal(await reopened.locator('tr[data-delay-day="9"] input:checked').inputValue(),lastCause);await reopened.locator('tr[data-delay-day="1"] input[value=self]').check();await page.waitForFunction(()=>document.querySelector<HTMLFormElement>('#publication-form')?.dataset.dirty==='false');
+ await page.locator('[data-publication-delay]').scrollIntoViewIfNeeded();await shot(page,'04b-saved-reopened-reasons');await page.locator('[data-close-publication]').first().click();
  checks.push('运营九天正向/反向拖选、表外释放、备注不串行、真实保存与重开保持');
  const cross=await seed('面试课真题 · 跨月实发归位','2026-11-30T10:00','2026-12-02T15:30','interview','interview-information');
  await db.update(s.operationsContentSchedule).set({completionStatus:'delayed'}).where(eq(s.operationsContentSchedule.id,cross.schedule.id));
@@ -95,6 +96,7 @@ try{
  await page.goto(baseURL+'/business/operations-schedule?month=2026-11&row='+cross.schedule.id);assert.equal(new URL(page.url()).searchParams.get('month'),'2026-12');checks.push('跨月实发只在实际月份出现一次；台账使用实发时间；旧月份深链接正确定位');
  const workspace=await api(boss,'/api/performance?month=2026-11'),ws=workspace.workspace??workspace;
  const delay=ws.rows.find((row:any)=>row.kind==='delay'&&row.scheduleId===late.schedule.id);assert(delay?.delay?.dayItems?.length===9);
+ await api(staff,'/api/performance',{month:'2026-11',staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'save',decisions:{}},'POST',403);checks.push('已保存延期异步回填不误报未保存，首日单独更改能正确识别，员工不能提交绩效仲裁');
  await adminPage.goto(baseURL+'/business/performance?month=2026-11');await adminPage.locator('[data-performance-ready=true]').waitFor();await adminPage.locator('[data-performance-open="'+delay.id+'"]:visible').first().click();const inspector=adminPage.locator('#performance-review-inspector');await inspector.waitFor({state:'visible'});
  for(let day=1;day<=9;day++){const row=inspector.locator('[data-delay-review-day="'+day+'"]');assert.equal(await row.locator('.performance-day-original p').innerText(),notes[day-1]);assert.equal(await row.locator('.performance-day-original input,.performance-day-original textarea').count(),0);await row.locator('[name=delayResponsibility'+day+']').selectOption(day===1?'self':'external');if(day===2)await row.locator('[name=delayReason'+day+']').fill('核实后属于外部等待，保留运营原填说明。');}
  assert.equal(await inspector.locator('[data-arbitration-operational]').innerText(),'1');await inspector.locator('[data-delay-arbitration]').scrollIntoViewIfNeeded();await shot(adminPage,'05-admin-original-and-final-responsibility');
@@ -116,16 +118,35 @@ try{
  await api(boss,'/api/meeting-reviews/'+meeting.id,{action:'finalize_pre',draft,expectedUpdatedAt:record.updatedAt},'PATCH');
  await adminPage.goto(baseURL+'/business/meeting-review?meeting='+meeting.id);await adminPage.locator('[data-weekly-non-category]').first().waitFor();const groupKeys=await adminPage.locator('[data-weekly-non-category]').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>n.dataset.weeklyNonCategory));assert.deepEqual(groupKeys,material.nonPromotionCategoryOrder);
  for(const [category,label]of categories){const group=adminPage.locator('[data-weekly-non-category='+JSON.stringify(meetingNonPromotionCategoryKey({categoryId:category,categoryName:label}))+']');assert.equal(await group.locator('[data-weekly-non]').count(),2);assert.match(await group.innerText(),/TMUA/);assert.match(await group.innerText(),/STEP/);}
- await adminPage.locator('section[aria-label="非推广帖复盘"]').evaluate((el:HTMLElement)=>el.scrollIntoView({block:'start'}));await shot(adminPage,'01-weekly-specific-category-groups');
+ await adminPage.locator('section[aria-label="非推广帖复盘"]').evaluate((el:HTMLElement)=>{el.scrollIntoView({block:'start'});window.scrollBy(0,-110);});await shot(adminPage,'01-weekly-specific-category-groups');
  await adminPage.setViewportSize({width:1024,height:900});await shot(adminPage,'01c-weekly-category-groups-1024');await adminPage.setViewportSize({width:390,height:844});await shot(adminPage,'01d-weekly-overflow-390',undefined,true);await adminPage.setViewportSize({width:1440,height:1050});
  const continuousCard=adminPage.locator('[data-weekly-continuous="'+continuous.post.schedule.id+'"]');assert.equal(await continuousCard.count(),1);assert.match(await continuousCard.innerText(),/1,200/);assert.match(await continuousCard.innerText(),/30,000/);assert.match(await continuousCard.innerText(),/18.5 秒/);await continuousCard.scrollIntoViewIfNeeded();await shot(adminPage,'01b-independent-continuous-review');
  const frozen=(await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.meetingId,meeting.id))).find(v=>v.lifecycleStatus==='finalized')!;assert(frozen);const savedSnapshot=JSON.stringify(frozen.snapshot);
- record=(await api(boss,'/api/meeting-reviews/'+meeting.id)).meeting;
- const postResult=await api(boss,'/api/meeting-reviews/'+meeting.id,{action:'finalize_version_draft',stage:'post',sourceVersionId:frozen.id,expectedUpdatedAt:record.updatedAt,discussion:discussionFromDraft((frozen.snapshot as any).draft)},'PATCH');assert.equal(postResult.pdfStatus,'ready');
+ const editMode=adminPage.locator('[data-meeting-mode] input[value=edit]');if(await editMode.count())await editMode.check();
+ const finalized=adminPage.waitForResponse((response:any)=>response.url()===baseURL+'/api/meeting-reviews/'+meeting.id&&response.request().method()==='PATCH'&&response.request().postDataJSON()?.action==='finalize_version_draft');const confirmed=respondToBusinessConfirm(adminPage,true);await adminPage.getByRole('button',{name:/^会后定稿 V/}).click();await confirmed;const finalResponse=await finalized;assert.equal(finalResponse.status(),200);const postVersion=(await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.meetingId,meeting.id))).find(v=>v.lifecycleStatus==='finalized'&&(v.snapshot as any).finalizationStage==='post');assert(postVersion);assert.equal(postVersion.pdfStatus,'ready');const postResult={versionId:postVersion.id};
  const [attachment]=await db.select().from(s.operationsMeetingAttachment).where(eq(s.operationsMeetingAttachment.meetingVersionId,postResult.versionId));assert(attachment);const pdf=Buffer.from(attachment.base64,'base64');assert.equal(pdf.subarray(0,4).toString(),'%PDF');await writeFile(resolve(processDir,'weekly-category-multipage.pdf'),pdf);
  const second=await api(boss,'/api/meeting-versions/'+postResult.versionId+'/pdf',{});assert.equal(second.id,attachment.id);
  assert.equal(JSON.stringify((await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,frozen.id)))[0].snapshot),savedSnapshot);
  await writeFile(resolve(processDir,'weekly-category-snapshot.json'),JSON.stringify(frozen.snapshot));checks.push('分类组及跨学科同类合并；独立持续复盘四项结果；定稿PDF生成与重复请求复用、前版快照不变');
+ const lockPost=await seed('独立并发验收 · 延期说明等待终审保护区','2026-11-20T10:00','2026-11-21T11:00');
+ const reasonForm=new FormData();for(const[key,value]of Object.entries({planRevision:String(lockPost.schedule.planRevision),dayNumber:'1',responsibility:'self',reason:'终审保护区释放后才保存的原说明'}))reasonForm.set(key,value);
+ let pendingReason:Promise<any>|undefined,reasonResult:any,requestFinished=false,observedWaiting=false;
+ try{
+  await db.transaction(async tx=>{
+   await tx.execute(sql`select pg_advisory_xact_lock(842170138)`);
+   pendingReason=businessFetch(baseURL+'/api/operations-content/'+lockPost.schedule.id+'/delay-reasons',{method:'POST',headers:{Origin:baseURL,Cookie:staff,Accept:'application/json'},body:reasonForm}).then(async response=>({status:response.status,data:await response.json()}),error=>({error:String(error)})).finally(()=>{requestFinished=true;});
+   const deadline=Date.now()+5000;
+   while(Date.now()<deadline){
+    const waiting=await fixture.maintenance`select count(*)::int as count from pg_locks where locktype='advisory' and objid=842170138 and mode='ShareLock' and not granted`;
+    if(waiting[0].count>0){observedWaiting=true;break;}
+    if(requestFinished)assert.fail('延期接口在终审独占锁释放前已返回：'+JSON.stringify(await pendingReason));
+    await new Promise(resolve=>setTimeout(resolve,20));
+   }
+   assert(observedWaiting,'实际接口应等待终审共享锁');assert.equal(requestFinished,false);
+   assert.equal((await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,lockPost.schedule.id))).length,0,'等待期间不能写入原说明');
+  });
+ }finally{if(pendingReason)reasonResult=await pendingReason;}
+ assert.equal(reasonResult?.status,200,JSON.stringify(reasonResult));const unlocked=await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,lockPost.schedule.id));assert.equal(unlocked.length,1);assert.equal(unlocked[0].reason,'终审保护区释放后才保存的原说明');checks.push('真实延期说明接口在终审独占锁期间等待共享锁、未提前写入，释放后返回200并保存');
  assert.deepEqual(errors,[]);await writeFile(resolve(evidence,'acceptance-result.json'),JSON.stringify({checks,shots,pdf:resolve(processDir,'weekly-category-multipage.pdf'),viewport:{width:1440,height:1050},baseURL},null,2));console.log(JSON.stringify({checks,shots,pdf:resolve(processDir,'weekly-category-multipage.pdf')},null,2));
  await employeeContext.close();await adminContext.close();
 }catch(error){if(lastPage&&!lastPage.isClosed())await lastPage.screenshot({path:resolve(processDir,'failure.png'),fullPage:true}).catch(()=>{});await writeFile(resolve(processDir,'server.log'),fixture.logs());throw error;}

@@ -21,7 +21,7 @@ import { getInspector } from './business-inspector';
 import { beginBusinessRead } from './business-read';
 import { extractPublicationLink } from '../db/publication-link.mjs';
 import { publicationLabels } from '../db/publication-rules.mjs';
-import { isDelayed, delayResponsibilityLabels } from '../db/schedule-rules.mjs';
+import { isDelayed } from '../db/schedule-rules.mjs';
 type Application = { id: string; status: string; originalPlannedPublishAt: string; requestedPublishAt: string; reason: string; requestedByLabel: string; decisionReason: string | null; decidedByLabel: string | null };
 type Reservation={history:Array<{status:string;actorLabel:string;at:string;reason:string|null}>;id:string;scheduledPublishAt:string;status:string;planRevision:number;requestedByLabel:string;decidedByLabel:string|null;decisionReason:string|null};
 type ChangeProposal={key:string;name:string;title:string;requestedBy:string;reason:string;endpoint:string;scheduleId:string|null;diff:Array<{label:string;before:string;after:string}>};
@@ -99,7 +99,6 @@ function initialize() {
     const historyState=switched?undefined:historyViewState(historyHost);
     const delayHost=document.querySelector<HTMLElement>('[data-schedule-delay]')!;
     const delayOpen=switched?false:delayHost.querySelector<HTMLDetailsElement>('[data-schedule-delay-fold]')?.open??false;
-    const delayExpanded=new Set(switched?[]:[...delayHost.querySelectorAll<HTMLDetailsElement>('details[data-delay-key][open]')].map(d=>d.dataset.delayKey!));
     const retained = priorDrafts ?? new Map<string,ReasonDraft>();
     if(panel!.dataset.scheduleId===id)for(const form of delayHost.querySelectorAll<HTMLFormElement>('form[data-dirty=true]')){
       const raw=form.querySelector<HTMLInputElement>('[name=dailyReasons]')?.value;
