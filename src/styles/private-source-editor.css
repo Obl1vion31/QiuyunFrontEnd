@@ -30,8 +30,8 @@
 .ps-source-form .ps-remove{display:grid;place-items:center;flex:none;width:32px;height:40px;margin:0;padding:0;border:0;border-radius:6px;color:var(--console-muted);background:transparent;cursor:pointer}
 .ps-source-form .ps-remove:hover{color:#a13b28;background:#f8efed}
 .ps-source-form .ps-remove:disabled{background:transparent;cursor:default}
-.ps-organic-identity{display:flex;align-items:center;gap:8px;min-width:0}
-.ps-source-form .ps-organic-identity>select{flex:0 0 82px;width:82px}
+.ps-source-form .ps-organic-source{display:flex;align-items:center;gap:8px;min-width:0}
+.ps-source-form .ps-organic-source>select{flex:0 0 82px;width:82px}
 .ps-source-identity{display:flex;flex:1;align-items:center;gap:4px;min-width:0}
 .ps-source-identity>input{flex:1}
 .ps-source-kind{display:inline-flex;align-items:center;justify-content:space-between;gap:4px;max-width:100%;min-height:40px;padding:0;border:0;background:transparent;color:var(--console-ink);font:400 14px/22px var(--console-font);white-space:nowrap;cursor:pointer}
