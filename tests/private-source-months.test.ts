@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emptyMonthlySourceData,upgradePrivateSources,attributionProblem,sourceCountsProjection,privateUnitCosts,followupKey,privateSourceReferences,samePrivateCostBasis} from '../src/db/monthly-private-sources';
+import {emptyMonthlySourceData,upgradePrivateSources,sourceCountsProjection,privateUnitCosts,followupKey,privateSourceReferences,samePrivateCostBasis} from '../src/db/monthly-private-sources';
 import {privateInput} from '../src/db/monthly-private';
 import type {LegacySourcePrivateData,MonthlySourcePrivateData} from '../src/db/monthly-plan-types';
 
@@ -30,29 +30,25 @@ test('没有本月推广时不伪造三项0人数，往月和非推广仍独立�
  assert.deepEqual(sourceCountsProjection(data).total,{added:null,consulted:null,converted:null});
  assert.equal(data.followups.length,2);assert.equal(data.nonPromotion[0].kind,'renewal');
 });
-test('旧人数不猜来源：保留加微及待核对意向、成交，且不改写读取原对象',()=>{
+test('已有8个意向、2个成交直接属于记录月份，不产生待核对且读取不改原对象',()=>{
  const before=structuredClone(old),data=upgradePrivateSources(old);
  assert.deepEqual(old,before);assert.equal(data.note,'原备注');
- assert.deepEqual(data.promotion[0],{subjectId:'interview',demand:'course',added:8,consulted:null,converted:null});
- assert.deepEqual(data.unassigned,[{subjectId:'interview',demand:'course',consulted:8,converted:2}]);
- assert.deepEqual(sourceCountsProjection(data).total,{added:8,consulted:null,converted:null});
- assert.equal(privateSourceReferences('2026-10',old)[0].status,'unassigned');
- assert.equal(privateSourceReferences('2026-10',old)[0].consulted,null);
+ assert.deepEqual(data.promotion[0],old.promotion[0]);assert.deepEqual(data.unassigned,[]);
+ assert.deepEqual(sourceCountsProjection(data).total,{added:8,consulted:8,converted:2});
+ assert.equal(privateSourceReferences('2026-11',old)[0].status,'recorded');
+ assert.equal(privateSourceReferences('2026-11',old)[0].consulted,8);
 });
-test('旧人数可分给本月和指定月份，两组合计不符时拒绝',()=>{
- const previous=upgradePrivateSources(old),next=structuredClone(previous);
- next.unassigned=[];next.promotion[0].consulted=5;next.promotion[0].converted=1;
- next.followups=[{...source.followups[0],consulted:3,converted:1}];
- assert.equal(attributionProblem(previous,next),null);
- next.followups[0].consulted=2;
- assert.match(attributionProblem(previous,next)!,/合计/);
+test('兼容曾被拆出的本月人数，只还原一次，不累加、不生成往月记录',()=>{
+ const broken={...emptyMonthlySourceData(),promotion:[{...old.promotion[0],consulted:null,converted:null}],unassigned:[{subjectId:'interview',demand:'course',consulted:8,converted:2}]};
+ const copy=structuredClone(broken),restored=upgradePrivateSources(broken);
+ assert.deepEqual(restored.promotion,old.promotion);assert.deepEqual(restored.unassigned,[]);assert.deepEqual(restored.followups,[]);
+ assert.deepEqual(upgradePrivateSources(restored),restored);assert.deepEqual(broken,copy);
 });
-test('保留待核对状态时不能额外新增同源往月结果，也不能篡改原数',()=>{
- const previous=upgradePrivateSources(old),next=structuredClone(previous);
- next.followups=[source.followups[0]];
- assert.match(attributionProblem(previous,next)!,/核对归属/);
- next.followups=[];next.unassigned[0].converted=0;
- assert.match(attributionProblem(previous,next)!,/原有人数/);
+test('新录入不能再写入待核对状态，已有数量可直接更正',()=>{
+ const draft=upgradePrivateSources(old);draft.promotion[0].consulted=9;
+ assert(privateInput.safeParse({month:'2026-11',expectedRevision:0,data:draft}).success);
+ draft.unassigned=[{subjectId:'interview',demand:'course',consulted:8,converted:2}];
+ assert.equal(privateInput.safeParse({month:'2026-11',expectedRevision:0,data:draft}).success,false);
 });
 test('真实零保留，未知原数不变成0，新旧成本不做直接比较',()=>{
  const data=upgradePrivateSources({...old,promotion:[{...old.promotion[0],consulted:0,converted:null}]});
@@ -67,7 +63,7 @@ test('V3读取草稿不泄漏储存的总计投影，保留已选月份和备注
  assert.deepEqual(draft.followups,source.followups);
 });
 
-test('未核对来源中的真实0仍保留，正数不猜到所选来源月',()=>{
+test('来源月原有正数和真实0都直接保留',()=>{
  const refs=privateSourceReferences('2026-10',{...old,promotion:[{...old.promotion[0],converted:0}]});
- assert.equal(refs[0].status,'unassigned');assert.equal(refs[0].consulted,null);assert.equal(refs[0].converted,0);
+ assert.equal(refs[0].status,'recorded');assert.equal(refs[0].consulted,8);assert.equal(refs[0].converted,0);
 });

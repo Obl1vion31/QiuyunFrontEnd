@@ -1,4 +1,4 @@
-import type {DemandType,PrivateCounts,PrivateData,SourcePrivateData,StoredPrivateData,LegacySourcePrivateData,MonthlySourcePrivateData,UnassignedPromotionRow} from './monthly-plan-types';
+import type {DemandType,PrivateCounts,PrivateData,SourcePrivateData,StoredPrivateData,LegacySourcePrivateData,MonthlySourcePrivateData} from './monthly-plan-types';
 import {emptyCounts} from './monthly-plan-types';
 
 export const privateFields=['added','consulted','converted'] as const;
@@ -13,28 +13,23 @@ export const samePrivateCostBasis=(a:Parameters<typeof privateCostBasis>[0],b:Pa
 
 export function upgradePrivateSources(data?:StoredPrivateData|null):MonthlySourcePrivateData{
  if(!data)return emptyMonthlySourceData();
- if(isSourcePrivateData(data)&&data.schemaVersion===3)return structuredClone({schemaVersion:3,promotion:data.promotion,followups:data.followups,unassigned:data.unassigned,nonPromotion:data.nonPromotion,note:data.note,...(data.legacyRecord?{legacyRecord:data.legacyRecord}:{})});
  if(!isSourcePrivateData(data))return {...emptyMonthlySourceData(),note:data.note,legacyRecord:structuredClone(data)};
- const unassigned:UnassignedPromotionRow[]=[];
- const promotion=data.promotion.map(row=>{
-  // Added contacts belong to the recorded month; old outcomes have no acquisition month.
-  if((row.consulted??0)>0||(row.converted??0)>0){
-   unassigned.push({subjectId:row.subjectId,demand:row.demand,consulted:row.consulted,converted:row.converted});
-   return {...row,consulted:null,converted:null};
-  }
-  return {...row};
- });
- return {...emptyMonthlySourceData(),promotion,unassigned,nonPromotion:data.nonPromotion.map(row=>({...row,kind:null})),note:data.note};
+ if(data.schemaVersion===2)return {...emptyMonthlySourceData(),promotion:structuredClone(data.promotion),nonPromotion:data.nonPromotion.map(row=>({...row,kind:null})),note:data.note};
+ // Earlier readers moved existing monthly outcomes to this compatibility field.
+ // The owner confirmed these counts belong to the recorded month; restore once, never add twice.
+ const promotion=structuredClone(data.promotion);
+ for(const previous of data.unassigned){
+  const current=promotion.find(row=>sourceKey(row)===sourceKey(previous));
+  if(current){current.consulted=previous.consulted;current.converted=previous.converted;}
+  else promotion.push({...previous,added:null});
+ }
+ return structuredClone({schemaVersion:3,promotion,followups:data.followups,unassigned:[],nonPromotion:data.nonPromotion,note:data.note,...(data.legacyRecord?{legacyRecord:data.legacyRecord}:{})});
 }
 export function sumPrivateCounts(rows:PrivateCounts[]):PrivateCounts{
  return Object.fromEntries(privateFields.map(key=>[key,rows.some(row=>row[key]===null)?null:rows.reduce((n,row)=>n+(row[key]??0),0)])) as PrivateCounts;
 }
 export function sourceCountsProjection(data:SourcePrivateData):PrivateData{
- const promotion=data.promotion.map(row=>{
-  const pending=data.schemaVersion===3?data.unassigned.find(value=>sourceKey(value)===sourceKey(row)):undefined;
-  if(!pending)return row;
-  return {...row,...Object.fromEntries(followupFields.filter(key=>pending[key]!==0).map(key=>[key,null]))};
- });
+ const promotion=data.promotion;
  const subjects=[...new Set(promotion.map(row=>row.subjectId))];
  return {total:data.schemaVersion===3&&!promotion.length?emptyCounts():sumPrivateCounts(promotion),rows:subjects.flatMap(subjectId=>{
   const rows=promotion.filter(row=>row.subjectId===subjectId);
@@ -47,34 +42,7 @@ export function privateUnitCosts(spend:number|null,counts:PrivateCounts){
 export function sourcePromotionRows(data:SourcePrivateData,scope:Array<{subjectId:string;demand:DemandType}>){
  const keys=new Map(scope.map(row=>[sourceKey(row),row]));
  for(const row of data.promotion)if(privateFields.some(key=>row[key]!==null))keys.set(sourceKey(row),row);
- if(data.schemaVersion===3)for(const row of data.unassigned)keys.set(sourceKey(row),row);
  return [...keys.values()].map(row=>({subjectId:row.subjectId,demand:row.demand,...(data.promotion.find(value=>sourceKey(value)===sourceKey(row))??emptyCounts())}));
-}
-export function attributionProblem(previous:MonthlySourcePrivateData,next:MonthlySourcePrivateData):string|null{
- const before=new Map(previous.unassigned.map(row=>[sourceKey(row),row]));
- for(const row of next.unassigned){
-  const old=before.get(sourceKey(row));
-  if(!old||followupFields.some(key=>row[key]!==old[key]))return '待核对的原有人数不能直接改写，请先核对归属。';
- }
- for(const old of previous.unassigned){
-  const key=sourceKey(old),kept=next.unassigned.some(row=>sourceKey(row)===key);
-  const original=previous.promotion.find(row=>sourceKey(row)===key);
-  const current=next.promotion.find(row=>sourceKey(row)===key);
-  const afterFollowups=next.followups.filter(row=>sourceKey(row)===key);
-  if(kept){
-   if(followupFields.some(field=>(original?.[field]??null)!==(current?.[field]??null)))return '这项人数的来源月份尚未核对，请先点击“核对归属”。';
-   const oldFollowups=previous.followups.filter(row=>sourceKey(row)===key);
-   const signature=(rows:typeof oldFollowups)=>rows.map(row=>[followupKey(row),row.consulted,row.converted].join('|')).sort().join(';');
-   if(signature(oldFollowups)!==signature(afterFollowups))return '这项人数的来源月份尚未核对，请先点击“核对归属”。';
-  }else{
-   for(const field of followupFields){
-    if(old[field]===null)continue;
-    const values=[current?.[field]??null,...afterFollowups.map(row=>row[field])];
-    if(values.some(value=>value===null)||values.reduce<number>((sum,value)=>sum+(value??0),0)!==old[field])return '分配后的意向、成交合计须与原有人数一致；请先保存归属，再更正人数。';
-   }
-  }
- }
- return null;
 }
 export type PrivateSourceReference={
  sourceMonth:string;subjectId:string;demand:string;consulted:number|null;converted:number|null;
@@ -82,11 +50,7 @@ export type PrivateSourceReference={
 };
 export function privateSourceReferences(sourceMonth:string,data?:StoredPrivateData|null):PrivateSourceReference[]{
  if(!data||!isSourcePrivateData(data))return [];
- return data.promotion.map(row=>{
-  const pending=data.schemaVersion===3?data.unassigned.find(value=>sourceKey(value)===sourceKey(row)):row;
-  const known=!pending||followupFields.every(field=>(pending[field]??0)===0);
-  return {sourceMonth,subjectId:row.subjectId,demand:row.demand,consulted:known?row.consulted:pending?.consulted===0?0:null,converted:known?row.converted:pending?.converted===0?0:null,status:known?'recorded' as const:'unassigned' as const};
- });
+ return upgradePrivateSources(data).promotion.map(row=>({sourceMonth,subjectId:row.subjectId,demand:row.demand,consulted:row.consulted,converted:row.converted,status:'recorded' as const}));
 }
 export function privateCostChange(value:number|null,previous:number|null){
  if(value===null||previous===null)return null;

@@ -15,13 +15,12 @@
 .ps-entry-table tbody th{font:500 14px/22px var(--console-font)}
 .ps-entry-table strong{font-weight:500}
 .ps-entry-table th:last-child{width:6%}
-:is(.ps-current-entry,.ps-organic-entry) th:first-child{width:14%}
-:is(.ps-current-entry,.ps-organic-entry) th:nth-child(2){width:32%}
-:is(.ps-current-entry,.ps-organic-entry) th:is(:nth-child(3),:nth-child(4),:nth-child(5)){width:16%}
+:is(.ps-current-entry,.ps-organic-entry) th:first-child{width:40%}
+:is(.ps-current-entry,.ps-organic-entry) th:is(:nth-child(2),:nth-child(3),:nth-child(4)){width:18%}
 .ps-followup-entry th:first-child{width:26%}
 .ps-followup-entry th:nth-child(2){width:13%}
-.ps-followup-entry th:nth-child(3){width:23%}
-.ps-followup-entry th:is(:nth-child(4),:nth-child(5)){width:16%}
+.ps-followup-entry th:nth-child(3){width:19%}
+.ps-followup-entry th:is(:nth-child(4),:nth-child(5)){width:18%}
 .ps-source-form .ps-entry-table :is(input,select),.ps-note textarea{box-sizing:border-box;width:100%;min-width:0;height:var(--console-control-height);margin:0;padding:8px 9px;border:1px solid #abb5af;border-radius:var(--console-control-radius);background:var(--console-surface);color:var(--console-ink);font:400 14px/22px var(--console-font)}
 .ps-source-form .ps-entry-table input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
 .ps-source-form .ps-entry-table input[type=month]{padding-left:7px;padding-right:5px}
@@ -31,7 +30,9 @@
 .ps-source-form .ps-remove{display:grid;place-items:center;flex:none;width:32px;height:40px;margin:0;padding:0;border:0;border-radius:6px;color:var(--console-muted);background:transparent;cursor:pointer}
 .ps-source-form .ps-remove:hover{color:#a13b28;background:#f8efed}
 .ps-source-form .ps-remove:disabled{background:transparent;cursor:default}
-.ps-source-identity{display:flex;align-items:center;gap:4px;min-width:0}
+.ps-organic-identity{display:flex;align-items:center;gap:8px;min-width:0}
+.ps-source-form .ps-organic-identity>select{flex:0 0 82px;width:82px}
+.ps-source-identity{display:flex;flex:1;align-items:center;gap:4px;min-width:0}
 .ps-source-identity>input{flex:1}
 .ps-source-kind{display:inline-flex;align-items:center;justify-content:space-between;gap:4px;max-width:100%;min-height:40px;padding:0;border:0;background:transparent;color:var(--console-ink);font:400 14px/22px var(--console-font);white-space:nowrap;cursor:pointer}
 .ps-source-kind svg{flex:none;color:var(--console-muted)}
@@ -54,18 +55,6 @@
 .ps-followup-entry .ps-reference-value{min-height:20px;white-space:normal;overflow-wrap:anywhere}
 .business-form.ps-source-form .ps-entry-table .ps-reference-value button.ps-text-action{height:auto;min-height:20px;margin:0;padding:0;font:400 12px/20px var(--console-font)}
 .ps-entry-empty{padding:18px 0!important;color:var(--console-muted);font:400 13px/22px var(--console-font)}
-.ps-attribution{margin:18px 0 8px}
-.ps-attribution>header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
-.ps-attribution-item{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0}
-.ps-attribution-item>div{display:grid;gap:3px}
-.ps-attribution-item strong{font:500 14px/22px var(--console-font)}
-.ps-attribution-item span{color:var(--console-muted);font:400 13px/20px var(--console-font)}
-.ps-allocation{margin:16px 0}
-.ps-allocation>h4{margin-bottom:8px}
-.ps-allocation-table{min-width:480px}
-.ps-allocation-table th:first-child{width:190px}
-.ps-inline-actions{display:flex;align-items:center;gap:8px;margin-top:12px}
-.ps-inline-actions>span{flex:1}
 .ps-text-action{padding:0;border:0;background:transparent;color:var(--console-blue);font:400 13px/20px var(--console-font);cursor:pointer}
 .ps-text-action:hover{text-decoration:underline;text-underline-offset:3px}
 .ps-note{display:grid;gap:6px;color:var(--console-ink);font:500 14px/22px var(--console-font)}
@@ -73,5 +62,5 @@
 .ps-source-form .dialog-actions>output{flex:1 1 100%;color:#a13b28;font:400 13px/20px var(--console-font)}
 .ps-source-form .dialog-actions>output:empty{display:none}
 .ps-source-form :is(input,textarea)::selection{background:#dbe5ff;color:var(--console-ink)}
-@media(max-width:650px){.ps-source-form .ps-entry-table{min-width:600px}.ps-inline-actions{flex-wrap:wrap}.ps-followup-description{align-items:flex-start}}
+@media(max-width:650px){.ps-source-form .ps-entry-table{min-width:600px}.ps-followup-description{align-items:flex-start}}
 @media(prefers-reduced-motion:reduce){.ps-followups-editor>summary::before{transition:none}}

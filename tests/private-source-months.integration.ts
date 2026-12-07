@@ -31,11 +31,9 @@ try{
  for(const month of ['2026-09','2026-10']){
   const [record]=await db.select().from(s.operationsMonthlyPrivate).where(eq(s.operationsMonthlyPrivate.month,month));
   const draft=upgradePrivateSources(record.data);
-  for(const pending of draft.unassigned){const row=draft.promotion.find(value=>sourceKey(value)===sourceKey(pending))!;row.consulted=pending.consulted;row.converted=pending.converted;}
-  draft.unassigned=[];
   await api('/api/monthly-private-data',{month,expectedRevision:record.revision,data:draft});
  }
- pass('旧人数经明确核对后升级，原已填人数保留');
+ pass('旧人数按记录月保留，无需核对即可升级');
  const references=await api('/api/monthly-private-data?month=2026-11&sourceMonth=2026-10',undefined,200,staff);
  assert.equal(references.sourceMonth,'2026-10');assert.equal(references.rows.find((r:any)=>r.subjectId==='tmua'&&r.demand==='course').consulted,3);
  assert.deepEqual((await api('/api/monthly-private-data?month=2026-11&sourceMonth=2025-01')).rows,[]);
@@ -93,5 +91,12 @@ try{
  await api('/api/monthly-private-data',{month:'2026-05',expectedRevision:-1,data:renewalOnly});const only=await api('/api/monthly-operations?month=2026-05');assert.equal(only.privateData.status,'complete');assert.deepEqual(only.privateData.data.total,{added:null,consulted:null,converted:null});
  const crossYear=emptyMonthlySourceData();crossYear.followups=[{id:crypto.randomUUID(),sourceMonth:'2026-12',subjectId:'tmua',demand:'course',consulted:1,converted:0}];await api('/api/monthly-private-data',{month:'2027-01',expectedRevision:-1,data:crossYear});assert.equal((await api('/api/monthly-operations?month=2027-01')).privateData.sourceData.followups[0].sourceMonth,'2026-12');
  pass('只录续费不要求私域增加、无推广不补0、跨年来源分别保存');
+ const compatible={...emptyMonthlySourceData(),promotion:[{subjectId:'interview',demand:'course',added:8,consulted:null,converted:null}],unassigned:[{subjectId:'interview',demand:'course',consulted:8,converted:2}]};
+ await db.insert(s.operationsMonthlyPrivate).values({month:'2026-04',data:compatible,updatedBy:'test_admin'});
+ const beforeRead=(await db.select().from(s.operationsMonthlyPrivate).where(eq(s.operationsMonthlyPrivate.month,'2026-04')))[0];
+ const read=await api('/api/monthly-operations?month=2026-04');assert.deepEqual(read.privateData.sourceData.promotion[0],{subjectId:'interview',demand:'course',added:8,consulted:8,converted:2});assert.deepEqual(read.privateData.sourceData.unassigned,[]);assert.deepEqual((await db.select().from(s.operationsMonthlyPrivate).where(eq(s.operationsMonthlyPrivate.month,'2026-04')))[0],beforeRead);
+ const restored=upgradePrivateSources(read.privateData.sourceData);restored.promotion[0].consulted=9;await api('/api/monthly-private-data',{month:'2026-04',expectedRevision:read.privateData.revision,data:restored});assert.equal((await api('/api/monthly-operations?month=2026-04')).privateData.sourceData.promotion[0].consulted,9);
+ const stalePending=structuredClone(restored);stalePending.unassigned=compatible.unassigned;await api('/api/monthly-private-data',{month:'2026-04',expectedRevision:1,data:stalePending},422);
+ pass('原月人数直接恢复，读取不写库，可直接更正且拒绝再次写入核对状态');
  console.log(JSON.stringify({checks:checks.length,passed:true}));
 }finally{await fixture.stop();}

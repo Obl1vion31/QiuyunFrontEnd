@@ -8,7 +8,7 @@
 
 ## 本轮如何选择检查
 
-来源月份修改使用 `private-source-months.test.ts`、`private-source-months.integration.ts`及`private-source-months.browser.ts`。后两项接本机TEST_POSTGRES_URL和实际Vercel包；浏览器用PRIVATE_MONTHS_DIR指定任务目录。覆盖具体来源月、两项新增、原数核对、续费不适用字段、零值移除、版本冲突、防降级、保存后只重读、桌面单行表头及新旧月会PDF；390仅明显溢出和关闭入口。
+来源月份修改使用 `private-source-months.test.ts`、`private-source-months.integration.ts`及`private-source-months.browser.ts`。后两项接本机TEST_POSTGRES_URL和实际Vercel包；浏览器用PRIVATE_MONTHS_DIR指定任务目录。覆盖具体来源月、两项新增、原数只读、本月人数直接更正及真题来源移入、续费不适用字段、零值移除、版本冲突、防降级、保存后只重读、桌面单行表头及新旧月会PDF；390仅明显溢出和关闭入口。
 
 `meeting-promotion-history.test.ts`验证逐帖周会来源、有效版本、跨内容版本、真实零与缺失、补录和最近四次跨阶段走势。`meeting-promotion-history.browser.ts`使用实际Vercel包与隔离PGlite，覆盖旧定稿直接读取、来源跳转、键盘气泡、草稿刷新／保存／定稿、已有PDF保持与新PDF；桌面1920／1440／1024，390仅明显溢出。`PROMOTION_HISTORY_ENTRY`可覆盖默认的`vercel-server.fixture.mjs`运行包入口，`PROMOTION_HISTORY_DIR`指定临时材料，沿用`PLAYWRIGHT_MODULE`及本机Chromium。
 

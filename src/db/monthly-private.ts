@@ -7,7 +7,7 @@ import {temporaryPromotionPurpose} from './content-config-values';
 import {WorkflowError} from './schedule-workflow';
 import {readTaxonomy} from './taxonomy-store';
 import {lockPromotionWorkflow} from './promotion-pauses';
-import {emptySourcePrivateData,isSourcePrivateData,sourceCountsProjection,sourcePromotionRows,privateUnitCosts,upgradePrivateSources,attributionProblem,sourceKey,followupKey,privateSourceReferences,privateFields,followupFields} from './monthly-private-sources';
+import {emptySourcePrivateData,isSourcePrivateData,sourceCountsProjection,sourcePromotionRows,privateUnitCosts,upgradePrivateSources,sourceKey,followupKey,privateSourceReferences,privateFields,followupFields} from './monthly-private-sources';
 
 export const monthSchema=z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const number=z.number().int().nonnegative().nullable();
@@ -20,7 +20,7 @@ const sourceDataInput=z.object({schemaVersion:z.literal(2),promotion:z.array(cou
 const monthlyDataInput=z.object({
  schemaVersion:z.literal(3),promotion:z.array(counts.extend(identity)).max(200),
  followups:z.array(outcomes.extend({...identity,id:z.uuid(),sourceMonth:monthSchema})).max(200),
- unassigned:z.array(outcomes.extend(identity)).max(200),
+ unassigned:z.array(outcomes.extend(identity)).max(0,'录入页面已更新，请保留输入并重新打开此月份。'),
  nonPromotion:z.array(counts.extend({...organic,kind:z.enum(['post','renewal','referral']).nullable()})).max(200),
  note:z.string().max(2000),legacyRecord:legacyDataInput.optional(),
 }).strict();
@@ -60,19 +60,14 @@ export async function savePrivate(db:Database,input:z.infer<typeof privateInput>
   const facts=source?await tx.selectDistinct({subjectId:versionTable.subjectId,categoryId:versionTable.categoryId}).from(metricTable).innerJoin(campaignTable,eq(campaignTable.id,metricTable.campaignId)).innerJoin(scheduleTable,eq(scheduleTable.id,campaignTable.scheduleId)).innerJoin(versionTable,eq(versionTable.id,scheduleTable.contentVersionId)).where(and(gte(metricTable.metricDate,input.month+'-01'),lt(metricTable.metricDate,adjacentMonth(input.month,1)+'-01'),isNull(scheduleTable.cancelledAt))):[];
   const scope=facts.map(f=>({subjectId:f.subjectId,demand:mapping!.entries[f.subjectId+':'+(f.categoryId??'')]??mapping!.fallback[f.subjectId]}));
   if(source&&incoming.schemaVersion===3){
-   const ids=new Set<string>(),months=new Set<string>(),pendingKeys=new Set<string>();
+   const ids=new Set<string>(),months=new Set<string>();
    for(const row of incoming.followups){
     validateIdentity(row);
-    if(row.sourceMonth>=input.month)throw new WorkflowError('来源月份请选择'+input.month+'之前的月份。本月推广带来的客户请在“本月推广”填写。',422);
+    if(row.sourceMonth>=input.month)throw new WorkflowError('来源月份请选择'+input.month+'之前的月份。本月推广带来的客户请在“本月新增”填写。',422);
     if(ids.has(row.id)||months.has(followupKey(row)))throw new WorkflowError('该来源月份、学科和推广大类已存在，请在已有行填写。',422);
     ids.add(row.id);months.add(followupKey(row));
    }
-   for(const row of incoming.unassigned){validateIdentity(row);if(pendingKeys.has(sourceKey(row)))throw new WorkflowError('待核对的来源重复，请重新打开此月份。',422);pendingKeys.add(sourceKey(row));}
    const previous=upgradePrivateSources(old?.data);
-   // Explicitly removed manual rows have no current ad fact to preserve.
-   previous.unassigned=previous.unassigned.filter(row=>scope.some(value=>sourceKey(value)===sourceKey(row))||incoming.promotion.some(value=>sourceKey(value)===sourceKey(row))||incoming.followups.some(value=>sourceKey(value)===sourceKey(row)));
-   const problem=attributionProblem(previous,incoming);
-   if(problem)throw new WorkflowError(problem,422);
    // Older aggregate records are read-only evidence, never accepted from a changed client copy.
    if(previous.legacyRecord)incoming.legacyRecord=previous.legacyRecord;else delete incoming.legacyRecord;
   }
@@ -112,12 +107,12 @@ export async function readMonthlyPrivate(db:Database,base:PrivateBase,includeSou
 export function buildMonthlyPrivate(base:PrivateBase,context:Awaited<ReturnType<typeof readMonthlyPrivateContext>>){
  const row=context.rows.get(base.query.month),mapping=context.mapping;
  const stored=row?.data??{total:emptyCounts(),rows:[],note:''};
- const sourceData=isSourcePrivateData(stored)?stored:null;
+ const sourceData=isSourcePrivateData(stored)?upgradePrivateSources(stored):null;
  const purposeFor=(subjectId:string,key:string)=>mapping.entries[key]??mapping.fallback[subjectId];
  const promotionScope=base.categories.map(c=>({subjectId:c.subjectId,demand:purposeFor(c.subjectId,c.key)}));
  const promotionFactKeys=[...new Set(promotionScope.map(sourceKey))];
  const sourceRows=sourcePromotionRows(sourceData??emptySourcePrivateData(),promotionScope);
- const normalized:SourcePrivateData|null=sourceData?sourceData.schemaVersion===3?{...upgradePrivateSources(sourceData),promotion:sourceRows}:{schemaVersion:2,promotion:sourceRows,nonPromotion:sourceData.nonPromotion,note:sourceData.note}:null;
+ const normalized=sourceData?{...sourceData,promotion:sourceRows}:null;
  const data:PrivateData=normalized?sourceCountsProjection(normalized):stored as PrivateData;
  const scope=base.promotionScope??base.categories.map(c=>({subjectId:c.subjectId,categoryId:c.key.split(':')[1]}));
  const activeSubjects=new Set(sourceData?[...base.categories.map(c=>c.subjectId),...sourceRows.map(r=>r.subjectId)]:[...scope.map(s=>s.subjectId),...data.rows.map(r=>r.subjectId)]);
@@ -135,10 +130,9 @@ export function buildMonthlyPrivate(base:PrivateBase,context:Awaited<ReturnType<
  const outcomeValues=normalized?.schemaVersion===3?normalized.followups.flatMap(value=>followupFields.map(field=>value[field])):[];
  const organicValues=(normalized?.nonPromotion??[]).flatMap(row=>privateFields.filter(field=>!('kind' in row&&row.kind==='renewal'&&field==='added')).map(field=>row[field]));
  const active=data.rows.filter(r=>privateFields.some(field=>r[field]!==null));
- const pendingValues=normalized?.schemaVersion===3?normalized.unassigned.flatMap(row=>followupFields.map(field=>row[field])):[];
- const values=[...(sourceRows.length||!normalized?Object.values(data.total):[]),...active.flatMap(r=>privateFields.map(field=>r[field])),...organicValues,...outcomeValues,...pendingValues];
+ const values=[...(sourceRows.length||!normalized?Object.values(data.total):[]),...active.flatMap(r=>privateFields.map(field=>r[field])),...organicValues,...outcomeValues];
  const completeSubjects=subjects.every(s=>[s.counts,...s.demands.map(d=>d.counts)].every(v=>privateFields.every(field=>v[field]!==null)));
- const status=!values.some(v=>v!==null)?'missing':values.every(v=>v!==null)&&completeSubjects&&!(normalized?.schemaVersion===3&&normalized.unassigned.length)?'complete':'partial';
+ const status=!values.some(v=>v!==null)?'missing':values.every(v=>v!==null)&&completeSubjects?'complete':'partial';
  const unmapped=subjects.reduce((n,s)=>n+s.unmapped,0),totalSpend=base.spend.spend;
  const followupReferences=normalized?.schemaVersion===3?[...new Set(normalized.followups.map(value=>value.sourceMonth))].flatMap(month=>privateSourceReferences(month,context.referenceData.get(month))):[];
  return {data,promotionFactKeys,purposeCatalog:Object.fromEntries(base.taxonomy.configurations.map(c=>[c.subjectId,c.config.purposes])),promotionRows:sourceRows,sourceData:normalized,sourceOptions:context.sourceOptions,subjectNames:Object.fromEntries(base.taxonomy.subjects.map(s=>[s.id,s.name])),followupReferences,costBasis:normalized?.schemaVersion===3?'source_month' as const:'calendar_month' as const,totalSpend,revision:row?.revision??-1,updatedAt:row?.updatedAt.toISOString()??null,updatedBy:row?.updatedBy??null,status,totalCosts:privateUnitCosts(totalSpend,data.total),subjects,unmapped,mappingRevision:mapping.revision};

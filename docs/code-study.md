@@ -346,9 +346,9 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 ### 私域来源接入
 
-`monthly-private-sources.ts`集中处理V2／V3兼容、升级草稿、归属合计及成本投影。V3 promotion仅含本月推广，followups按sourceMonth＋subjectId＋demand唯一且没有added；unassigned保留未核对的旧意向和成交。非推广kind区分帖子、续费、转介绍，续费added为null且不参与完整度。只从真实日度及已填行生成本月自动行；参考月按需只读月数据，不加载整个月度工作区，不把来源月旧费用计入当前月。
+`monthly-private-sources.ts`集中处理V2／V3兼容、升级草稿、记录月人数及成本投影。V3 promotion仅含本月推广，followups按sourceMonth＋subjectId＋demand唯一且没有added；unassigned只用于兼容曾拆出的旧数，读取时原样还原至记录月份，新的提交必须为空。非推广kind区分帖子、续费、转介绍，续费added为null且不参与完整度。只从真实日度及已填行生成本月自动行；参考月按需只读月数据，不加载整个月度工作区，不把来源月旧费用计入当前月。
 
-月度运营使用 `PrivateSourceEditor`和原BusinessFormSheet／business-dialog。两部分录入，往月字段的原数由GET /api/monthly-private-data按录入月与sourceMonth读取，500ms后才反馈读取，关闭清理且按月份隔离响应。保存局部刷新；成功但重读失败只重读，不再次PATCH。旧记录原数保留并就地核对，零值移除需公共确认，×不删除真实自动投放来源。
+月度运营使用 `PrivateSourceEditor`和原BusinessFormSheet／business-dialog。两部分录入，往月字段的原数由GET /api/monthly-private-data按录入月与sourceMonth读取，500ms后才反馈读取，关闭清理且按月份隔离响应。保存局部刷新；成功但重读失败只重读，不再次PATCH。旧记录原数直接保留在本月输入中，不建立核对流程，零值移除需公共确认，×不删除真实自动投放来源。
 
 月会MonthlyCoreResults与月度运营共用PrivateSourceResults，HTML和PDF按来源月展示两项后续结果。PATCH /api/monthly-private-data兼容格式2及3，验证expectedRevision与来源月，拒绝降级；0060只更新既有保护函数，不改业务行或新增表。新格式成本与原混合月度成本有独立costBasis，环比和走势只接相同方式；旧快照及已有PDF保持。
 
