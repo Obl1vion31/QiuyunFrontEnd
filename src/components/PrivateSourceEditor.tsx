@@ -15,6 +15,7 @@ type ReferenceState={rows:PrivateSourceReference[];status:'loading'|'ready'|'err
 const kinds:Array<{id:OrganicSourceKind;name:string}>=[{id:'post',name:'非推广帖'},{id:'renewal',name:'老客续费'},{id:'referral',name:'老生转介绍'}];
 const names=['私域增加','课程意向','成交'];
 const recorded=(row:Outcome)=>followupFields.some(field=>row[field]!==null);
+const count=(value:number|null)=>value===null?'—':value.toLocaleString('zh-CN');
 function Cross(){return <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m4 4 8 8M12 4l-8 8"/></svg>;}
 function Chevron(){return <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m4 6 4 4 4-4"/></svg>;}
 function Remove({label,onClick}:{label:string;onClick:()=>void}){return <button type="button" className="ps-remove" aria-label={label} title={label} onClick={onClick}><Cross/></button>;}
