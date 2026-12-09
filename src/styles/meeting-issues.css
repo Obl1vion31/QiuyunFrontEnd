@@ -5,7 +5,7 @@
 .weekly-frozen .meeting-issue-heading h2{font-size:20px;line-height:28px}
 .weekly-frozen .meeting-issue-heading p{margin:0;color:var(--console-muted,#52697b);font-size:14px;line-height:22px}
 .weekly-frozen .meeting-issue-heading button{margin-left:auto;white-space:nowrap;min-height:36px;padding:6px 12px;font:inherit;font-size:14px;line-height:22px}
-.meeting-issue-scroll{overflow-x:auto;margin-top:12px}
+.meeting-issue-scroll{position:relative;overflow-x:auto;margin-top:12px}
 .meeting-issue-table,.monthly-issue-review-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:22px}
 .meeting-issue-table{min-width:560px}
 .meeting-issue-problem-col{width:32%}.meeting-issue-status-col{width:128px}.meeting-issue-action-col{width:40px}
