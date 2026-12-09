@@ -80,7 +80,6 @@ export async function savePlacement(db:Database,id:string,input:Input,actor:Oper
   if(target&&target.planRevision!==input.targetPlanRevision)throw new StaleWriteError('对换帖子的应发时间已更新，本次未保存。请重新核对。');
   const next=placedTime(input.day,target?.plannedPublishAt??source.plannedPublishAt,input.time);
   const back=target?placedTime(shanghaiDateKey(source.plannedPublishAt),source.plannedPublishAt,input.returnTime):undefined;
-  if(next<=now||back&&back<=now)throw new WorkflowError('调整后的应发时间已经过去，请为对应帖子选择未来的时刻。',422);
   const sourceRow=await rowById(tx,id);
   await monthGate(tx,sourceRow,next,input.reason,actor);
   await requireSchedulePlanReason(tx,source,next,input.reason);

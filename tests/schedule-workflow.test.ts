@@ -40,7 +40,7 @@ test('历史补齐仅生成当前排期未知原因，不复制旧文本，重�
   let workflow = await readScheduleWorkflow(db,schedule.id,undefined,now);
   assert.equal(workflow.days.length,10); assert.ok(workflow.days.every(day => day.saved?.reason==='未知'&&day.saved.source==='historical'));
   await db.transaction(async tx => saveDelayReason(tx,await lockSchedule(tx,schedule.id),{ planRevision:0,dayNumber:1,responsibility:'requester',reason:'人工核对后的说明',expectedUpdatedAt:workflow.days[0].saved!.updatedAt.toISOString(),expectedHistoryLength:0 },employee,now));
-  await assert.rejects(db.transaction(tx => saveDelayReason(tx,schedule,{planRevision:0,dayNumber:1,responsibility:'self',reason:'同毫秒的过期更正',expectedUpdatedAt:now.toISOString(),expectedHistoryLength:0},employee,now)),/已被更新/);
+  await assert.rejects(db.transaction(tx => saveDelayReason(tx,schedule,{planRevision:0,dayNumber:1,responsibility:'self',reason:'同毫秒的过期更正',expectedUpdatedAt:now.toISOString(),expectedHistoryLength:0},employee,now)),{code:'STALE_WRITE'});
   await db.transaction(tx => backfillHistoricalDelayReasons(tx,schedule.id,now));
   workflow = await readScheduleWorkflow(db,schedule.id,undefined,now);
   assert.equal(workflow.days[0].saved?.reason,'人工核对后的说明'); assert.equal(workflow.days[0].saved?.history.length,1);
@@ -48,10 +48,10 @@ test('历史补齐仅生成当前排期未知原因，不复制旧文本，重�
   await db.transaction(tx => backfillHistoricalDelayReasons(tx,empty.id,now));
   assert.equal((await readScheduleWorkflow(db,empty.id,undefined,now)).days[0].saved?.reason,'未知');
 });
-test('提交不改排期，重复申请被拒绝，同意后只按新排期计时并删除旧欠填', async () => {
+test('允许申请过去的应发时间，管理员批准后按新时间计算延期', async () => {
   const schedule = await seed(new Date('2026-10-14T08:00:00+08:00'));
-  const future = new Date('2026-10-17T08:00:00+08:00');
-  const input = { plannedPublishAt:future,expectedPlanRevision:0,reason:'需求侧调整发布节奏' };
+  const past = new Date('2026-10-15T15:00:00+08:00');
+  const input = { plannedPublishAt:past,expectedPlanRevision:0,reason:'需求侧调整发布节奏' };
   const request = await createChangeRequest(db,schedule.id,input,employee,now);
   assert.equal((await readScheduleWorkflow(db,schedule.id,undefined,now)).schedule.plannedPublishAt.getTime(),schedule.plannedPublishAt.getTime());
   await assert.rejects(createChangeRequest(db,schedule.id,input,employee,now),/待审批申请/);
@@ -59,9 +59,10 @@ test('提交不改排期，重复申请被拒绝，同意后只按新排期计�
   await decideChangeRequest(db,schedule.id,request.id,{action:'approve',reason:''},admin,now);
   const workflow = await readScheduleWorkflow(db,schedule.id,undefined,now);
   assert.equal(workflow.schedule.planRevision,1); assert.equal(workflow.overdueDays,0);
+  assert.equal(workflow.schedule.plannedPublishAt.getTime(),past.getTime());
   assert.equal(workflow.days.filter(day=>!day.saved).length,0); assert.equal(workflow.history.length,1);
   assert.equal(workflow.applications[0].decidedByLabel,admin.username);
-  assert.equal((await readScheduleWorkflow(db,schedule.id,undefined,new Date('2026-10-17T16:00:00+08:00'))).overdueDays,1);
+  assert.equal((await readScheduleWorkflow(db,schedule.id,undefined,new Date('2026-10-15T17:00:00+08:00'))).overdueDays,1);
   await assert.rejects(decideChangeRequest(db,schedule.id,request.id,{action:'approve',reason:''},admin,now),/申请已处理/);
 });
 test('员工直接改期使旧申请失效，旧申请不能重放', async () => {
@@ -80,7 +81,7 @@ test('逐日理由只接受到期日期，必填责任方与文字，拒绝覆�
   assert.equal(reasonSchema.safeParse({...input,reason:'  '}).success,false);
   await assert.rejects(db.transaction(tx=>saveDelayReason(tx,schedule,{...input,dayNumber:2},employee,now)),/尚未进入延期/);
   await db.transaction(tx=>saveDelayReason(tx,schedule,input,employee,now));
-  await assert.rejects(db.transaction(tx=>saveDelayReason(tx,schedule,input,employee,now)),/已被更新/);
+  await assert.rejects(db.transaction(tx=>saveDelayReason(tx,schedule,input,employee,now)),{code:'STALE_WRITE'});
   const notifications=await teamScheduleNotifications(db,now);
   assert.ok(notifications.overdueIds.includes(schedule.id)); assert.ok(!notifications.missingReasonIds.includes(schedule.id));
 });
