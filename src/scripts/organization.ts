@@ -1,5 +1,6 @@
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import { closeBusinessDialog } from './business-dialog';
+import { setBusinessFormSurface } from './business-form-surface';
 import { positionKeys, positionNames, type OrganizationWorkspace, type PositionKey, type OrganizationReference } from '../data/organization';
 
 function initializeOrganization() {
@@ -51,6 +52,7 @@ function initializeOrganization() {
     if (!editor || !form || busy) return;
     target = next; trigger = source; message!.textContent = '';
     const position = next.kind === 'position';
+    setBusinessFormSurface(editor, form.querySelector<HTMLElement>('.sheet-body,.form-dialog-body')!, position ? 'sheet' : 'dialog');
     roleFields!.hidden = !position; roleFields!.disabled = !position;
     memberFields!.hidden = position; memberFields!.disabled = position;
     const title = editor.querySelector('#organization-editor-title')!;

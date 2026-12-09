@@ -10,6 +10,7 @@ import puppeteer from 'puppeteer-core';
 import chromium from '@sparticuz/chromium';
 import WeeklyMeetingPresentation from '../components/WeeklyMeetingPresentation';
 import weeklyCss from '../styles/meeting-weekly.css?raw';
+import issueCss from '../styles/meeting-issues.css?raw';
 import monthlyCss from '../styles/monthly-meeting.css?raw';
 import changeCss from '../styles/metric-change.css?raw';
 import privateSourceCss from '../styles/private-sources.css?raw';
@@ -20,7 +21,7 @@ const fontFiles=import.meta.glob('../../public/fonts/misans-5.0.0/*.woff2',{eage
 const fonts=fontCss.replace(/url\('([^']+)'\)/g,(_match,name)=>`url('${Object.entries(fontFiles).find(([path])=>path.endsWith('/'+name))?.[1]??''}')`);
 export async function renderMeetingPdf(snapshot:any,versionNumber:number){
  const markup=renderToStaticMarkup(<><header className="meeting-print-heading"><h1>{snapshot.meeting?.name??'例会复盘'}</h1><p>{snapshot.meeting?.periodStart}—{snapshot.meeting?.periodEnd} · V{versionNumber} · 会后定稿{snapshot.displayInvalidated?' · 已回溯失效':''}</p></header><WeeklyMeetingPresentation snapshot={{...snapshot,versionNumber}}/></>);
- const css=fonts+tokens+(monthlyCss+weeklyCss+changeCss+opsChartCss+reportCss+privateSourceCss+monthlyCostCss+scheduleComparisonCss+printCss).replace(/@import[^;]+;/g,'');
+ const css=fonts+tokens+(monthlyCss+weeklyCss+changeCss+opsChartCss+reportCss+privateSourceCss+monthlyCostCss+scheduleComparisonCss+printCss+issueCss).replace(/@import[^;]+;/g,'');
  let browser;
  try{
   chromium.setGraphicsMode=false;

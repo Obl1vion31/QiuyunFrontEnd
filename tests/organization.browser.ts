@@ -51,12 +51,32 @@ try {
       const member = page.locator('[data-org-members]>tr').filter({ hasText: '测试运营同事' });
       await member.getByRole('button', { name: '编辑任职' }).click(); const sheet = page.locator('#organization-editor'); await sheet.waitFor({ state: 'visible' }); await shot(page, 'admin-member-editor-1440');
       assert.equal(await sheet.locator('[name=positions]:checked').count(), 3);
+      assert.equal(await sheet.getAttribute('data-form-surface'), 'dialog');
+      const memberBox = await sheet.boundingBox();
+      assert.ok(memberBox && Math.abs(memberBox.width - 520) < 2 && memberBox.height < 470,
+        'four roles use a compact content-height dialog');
+      assert.ok(Math.abs(memberBox.x + memberBox.width / 2 - await page.evaluate(() => document.documentElement.clientWidth / 2)) < 10, 'member editor is centered');
+      assert.equal(await sheet.getByRole('button', { name:'保存', exact:true }).isDisabled(), true);
+      assert.equal(await sheet.locator('.org-position-choices').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 2);
+      for (const width of [1024, 390]) {
+        await page.setViewportSize({ width, height:1000 });
+        const box = await sheet.boundingBox();
+        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
+        if (width === 390) assert.equal(await sheet.locator('.org-position-choices').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
+        await shot(page, '07-member-editor-' + width);
+      }
+      await page.setViewportSize({ width:1440,height:1000 });
       await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'hidden' }); assert.equal(await page.locator('[data-business-confirm][open]').count(), 0);
       await member.getByRole('button', { name: '编辑任职' }).click(); await sheet.getByLabel('视觉设计', { exact: true }).uncheck();
       await page.keyboard.press('Escape'); await respondToBusinessConfirm(page, false); assert(await sheet.isVisible()); assert.equal(await sheet.getByLabel('视觉设计', { exact: true }).isChecked(), false);
       await sheet.getByLabel('视觉设计', { exact: true }).check(); await sheet.getByRole('button', { name: '取消', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
       assert.equal(await page.locator('[data-business-confirm][open]').count(), 0);
       await page.getByRole('radio', { name: '岗位与协作', exact: true }).check(); await page.locator('[data-edit-position=media]').click(); await sheet.waitFor({ state: 'visible' });
+      assert.equal(await sheet.getAttribute('data-form-surface'), 'sheet');
+      const dutiesBox = await sheet.boundingBox();
+      assert.ok(dutiesBox && Math.abs(dutiesBox.width - 680) < 2 && dutiesBox.height === 1000,
+        'long responsibilities and references retain the original drawer');
+      await shot(page, '07-duties-drawer-1440');
       const original = await sheet.locator('[name=responsibilities]').inputValue(); await sheet.locator('[name=responsibilities]').fill(original + ' 隔离保存检查。');
       await page.route('**/api/organization', async (route: any) => route.request().method() === 'PATCH' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: '隔离断网：请重试。' }) }) : route.continue());
       await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.getByRole('alert').filter({ hasText: '隔离断网' }).waitFor(); await shot(page, 'admin-save-error-1440');

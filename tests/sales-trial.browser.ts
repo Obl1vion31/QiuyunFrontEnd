@@ -298,6 +298,36 @@ try {
   await button(pending, '更正来源').click();
   assert.equal(await input(source, 'otherSource').inputValue(), '验收活动群');
   await input(source, 'sourceStatus').selectOption('unknown');
+  assert.equal(await source.getAttribute('data-form-surface'), 'dialog');
+  const shortSource = await source.boundingBox();
+  assert.ok(shortSource && Math.abs(shortSource.width - 520) < 2 && shortSource.height < 470,
+    'unknown source uses a compact content-height dialog');
+  assert.ok(Math.abs(shortSource.x + shortSource.width / 2 - await page.evaluate(() => document.documentElement.clientWidth / 2)) < 10, 'short source is centered');
+  const note = input(source, 'unknownNote');
+  const singleLineNote = await note.boundingBox();
+  assert.ok(singleLineNote && singleLineNote.height < 55, 'optional unknown note starts as one line');
+  await shot(page, '06-source-unknown-single-line-1440');
+  await note.fill('核对说明第一行。\n第二行：客户暂时记不清来源。\n第三行：后续补充说明。');
+  const multilineNote = await note.boundingBox();
+  assert.ok(multilineNote && multilineNote.height > singleLineNote.height + 25, 'note grows with multiline input');
+  await page.evaluate(() => { (window as any).__sourceForm = document.querySelector('[data-preview-form=source]'); });
+  await input(source, 'sourceStatus').selectOption('confirmed');
+  assert.equal(await source.getAttribute('data-form-surface'), 'sheet');
+  assert.ok(Math.abs((await source.boundingBox())!.width - 680) < 2, 'post search retains original drawer width');
+  await input(source, 'postQuery').fill('保留来源查询草稿');
+  await input(source, 'sourceStatus').selectOption('other');
+  assert.equal(await input(source, 'otherSource').inputValue(), '验收活动群');
+  await input(source, 'sourceStatus').selectOption('unknown');
+  assert.equal(await note.inputValue(), '核对说明第一行。\n第二行：客户暂时记不清来源。\n第三行：后续补充说明。');
+  assert(await page.evaluate(() => (window as any).__sourceForm === document.querySelector('[data-preview-form=source]')),
+    'changing source surface preserves the actual form node');
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const box = await source.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1, 'short source remains within viewport');
+    await shot(page, '06-source-unknown-' + width);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await shot(page, '14-source-unknown-1440');
   await button(source, '保存来源').click();
   await source.waitFor({ state: 'hidden' });
@@ -327,10 +357,21 @@ try {
   await shot(page, '30-source-search-loading-1440');
   await source.getByRole('radio', { name: new RegExp(organicTitle) }).waitFor();
   assert.equal(await source.getByRole('radio').count(), 2);
+  await input(source, 'sourceStatus').selectOption('unknown');
+  await input(source, 'sourceStatus').selectOption('confirmed');
+  assert.equal(await source.getByRole('radio').count(), 2, 'completed search results survive source-mode changes');
+  assert.equal(await input(source, 'postQuery').inputValue(), '来源联调');
   await shot(page, '31-source-both-results-1440');
   await source.getByRole('radio', { name: new RegExp(organicTitle) }).click();
   const selectedSource = source.locator('[data-selected-post]');
   await selectedSource.getByText('非推广', { exact: true }).waitFor();
+  assert.equal(await link(selectedSource, '查看原帖').getAttribute('href'), postUrl(organicNote));
+  await source.locator('[data-source-extra] > summary').click();
+  await input(source, 'evidence').fill('隔离验收：客户提供原帖截图。');
+  await input(source, 'sourceStatus').selectOption('unknown');
+  await input(source, 'sourceStatus').selectOption('confirmed');
+  assert.equal(await input(source, 'evidence').inputValue(), '隔离验收：客户提供原帖截图。');
+  assert.equal(await source.locator('[data-source-extra]').getAttribute('open'), '');
   assert.equal(await link(selectedSource, '查看原帖').getAttribute('href'), postUrl(organicNote));
   await shot(page, '32-source-organic-1440');
   await button(source, '保存来源').click();

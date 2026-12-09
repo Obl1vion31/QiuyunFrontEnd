@@ -206,18 +206,28 @@ function readDecision(form: HTMLFormElement, row: PerformanceRow): PerformanceDe
 
 const delayResponsibilityNames: Record<string,string> = {self:'运营原因',requester:'需求原因',external:'其他非运营',unknown:'未知'};
 
-function DelayDayReviewFields({row,perDelay,readOnly=false}:{row:PerformanceRow;perDelay:number;readOnly?:boolean}) {
+type DelayReviewValues = Record<number,{responsibility:string;reason:string}>;
+type DelayReviewSummary = {rowId:string;operational:number;unknown:number};
+function initialDelayReviewValues(row:PerformanceRow):DelayReviewValues {
+  return Object.fromEntries((row.delay?.dayItems??[]).map(day=>{
+    const saved=row.decision?.delayDayReviews?.find(item=>item.dayNumber===day.dayNumber);
+    return [day.dayNumber,{responsibility:saved?.responsibility??(day.original.responsibility==='unknown'?'':day.original.responsibility??''),reason:saved?.reason??''}];
+  }));
+}
+function summarizeDelayReview(row:PerformanceRow,values:DelayReviewValues):DelayReviewSummary {
+  const days=row.delay?.dayItems??[];
+  return {rowId:row.id,operational:days.filter(day=>values[day.dayNumber]?.responsibility==='self').length,unknown:days.filter(day=>!values[day.dayNumber]?.responsibility).length};
+}
+function DelayDayReviewFields({row,readOnly=false,onSummaryChange}:{row:PerformanceRow;readOnly?:boolean;onSummaryChange?:(summary:DelayReviewSummary)=>void}) {
   const days=row.delay?.dayItems ?? [];
-  const initial=(number:number)=>row.decision?.delayDayReviews?.find(day=>day.dayNumber===number);
-  const [values,setValues]=useState(()=>Object.fromEntries(days.map(day=>[day.dayNumber,{
-    responsibility:initial(day.dayNumber)?.responsibility ?? (day.original.responsibility==='unknown' ? '' : day.original.responsibility ?? ''),
-    reason:initial(day.dayNumber)?.reason ?? '',
-  }])));
-  const changed=(number:number,key:'responsibility'|'reason',value:string)=>setValues(current=>({...current,[number]:{...current[number], [key]:value}}));
-  const operational=days.filter(day=>values[day.dayNumber]?.responsibility==='self').length;
-  const unknown=days.filter(day=>!values[day.dayNumber]?.responsibility).length;
+  const [values,setValues]=useState(()=>initialDelayReviewValues(row));
+  const changed=(number:number,key:'responsibility'|'reason',value:string)=>{
+    const next={...values,[number]:{...values[number],[key]:value}};
+    setValues(next);
+    onSummaryChange?.(summarizeDelayReview(row,next));
+  };
   return <section className="performance-day-review" data-delay-arbitration>
-    <div className="performance-day-heading"><h3>逐日核实</h3><p>对照原填写，修改最终归属和备注。</p></div>
+    <div className="performance-day-heading"><h3>逐日核实</h3><span>共 {days.length} 天</span></div>
     {row.decision?.waivedDelayDays !== undefined && row.decision.delayDayReviews === undefined && <p className="performance-legacy-delay">原记录未保存逐日判断。保存本次仲裁后，将按下面的结果更新扣款。</p>}
     <div className="performance-day-scroll"><table className="performance-day-table">
       <colgroup><col className="performance-day-period-col"/><col className="performance-day-original-col"/><col className="performance-day-final-col"/><col/></colgroup>
@@ -225,24 +235,23 @@ function DelayDayReviewFields({row,perDelay,readOnly=false}:{row:PerformanceRow;
       <tbody>{days.map(day=>{
         const value=values[day.dayNumber];
         const adjusted=!!value?.responsibility && (value.responsibility!==day.original.responsibility || !!value.reason.trim()&&value.reason.trim()!==day.original.reason);
-        const from=businessDateTime(day.from),through=businessDateTime(day.through);
+        const from=businessDateTime(day.from),through=businessDateTime(day.through),sameDay=from.slice(0,10)===through.slice(0,10);
         return <tr key={day.dayNumber} data-delay-review-day={day.dayNumber} data-adjusted={adjusted||undefined}>
-          <th scope="row"><span className="performance-day-period"><small>第{day.dayNumber}天</small><span>{from.slice(5,10)} → {through.slice(5,10)}</span><small>{from.slice(11)}—{through.slice(11)}</small></span><span className="performance-sr-only">{from} 至 {through}</span></th>
+          <th scope="row"><span className="performance-day-period" title={from+' 至 '+through}><small>第{day.dayNumber}天</small><span>{from.slice(5,10)}{!sameDay&&' → '+through.slice(5,10)}</span><small>{from.slice(11)}—{through.slice(11)}</small></span><span className="performance-sr-only">{from} 至 {through}</span></th>
           <td className="performance-day-original"><span>{day.original.responsibility ? delayResponsibilityNames[day.original.responsibility] : '未填写'}</span><p>{day.original.reason || '未填写延期说明'}</p></td>
           <td>{readOnly ? <span>{delayResponsibilityNames[value?.responsibility] ?? '未判断'}</span> : <><select name={'delayResponsibility'+day.dayNumber} aria-label={'第'+day.dayNumber+'天最终归属'} required value={value?.responsibility} onChange={event=>changed(day.dayNumber,'responsibility',event.target.value)}>
             <option value="">请选择</option><option value="self">运营原因</option><option value="requester">需求原因</option><option value="external">其他非运营</option>
           </select>{adjusted&&<small className="performance-day-adjusted">已调整</small>}</>}</td>
-          <td>{readOnly ? <p className="performance-day-final-note">{value?.reason || day.original.reason}</p> : <textarea rows={2} name={'delayReason'+day.dayNumber} aria-label={'第'+day.dayNumber+'天核实备注'} value={value?.reason} onChange={event=>changed(day.dayNumber,'reason',event.target.value)} placeholder={day.original.reason ? '沿用原备注' : '填写核实备注'} required={!day.original.reason.trim()} maxLength={500}/>}</td>
+          <td>{readOnly ? <p className="performance-day-final-note">{value?.reason || day.original.reason}</p> : <textarea rows={1} name={'delayReason'+day.dayNumber} aria-label={'第'+day.dayNumber+'天核实备注'} value={value?.reason} onChange={event=>changed(day.dayNumber,'reason',event.target.value)} placeholder={day.original.reason ? '沿用原备注' : '填写核实备注'} required={!day.original.reason.trim()} maxLength={500}/>}</td>
         </tr>;
       })}</tbody>
     </table></div>
-    <div className="performance-day-summary" aria-live="polite"><p>运营责任 <strong data-arbitration-operational>{operational}</strong> 天<span> · </span>非运营 <strong>{days.length-operational-unknown}</strong> 天{unknown>0&&<><span> · </span>待核实 <strong>{unknown}</strong> 天</>}<span> · </span>{readOnly?'核定扣款':'预计扣款'} <strong data-arbitration-amount>{asMoney(operational*perDelay)}</strong></p><small>按最终归属计算，运营责任每日 {wholeMoney.format(perDelay)} 元。</small></div>
   </section>;
 }
 
-function ReviewFields({ row, agreementApplies, rules }: { row: PerformanceRow; agreementApplies: boolean; rules: PerformanceRules }) {
+function ReviewFields({ row, agreementApplies, rules, onDelaySummaryChange }: { row: PerformanceRow; agreementApplies: boolean; rules: PerformanceRules; onDelaySummaryChange?:(summary:DelayReviewSummary)=>void }) {
   const value = row.decision;
-  if (row.delay?.dayItems) return <DelayDayReviewFields row={row} perDelay={rules.perDelay}/>;
+  if (row.delay?.dayItems) return <DelayDayReviewFields row={row} onSummaryChange={onDelaySummaryChange}/>;
   const rateOptions = row.kind === 'promotion' ? rules.promotionRates : rules.nonPromotionRates;
   return <>
     {isQuality(row) && <div className="performance-fields">
@@ -302,6 +311,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const [notice, setNotice] = useState('');
   const [noticeError, setNoticeError] = useState(false);
   const [detailMessage, setDetailMessage] = useState('');
+  const [arbitrationSummary,setArbitrationSummary]=useState<DelayReviewSummary|null>(null);
   const [agreementMessage, setAgreementMessage] = useState('');
   const [agreementError, setAgreementError] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -318,6 +328,9 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const historical = workspace.viewingVersion !== undefined;
   const canEdit = workspace.canReview && !historical && workspace.status === 'draft';
   const { rules } = workspace;
+  const daySummary=row?.delay?.dayItems&&(canEdit||row.decision?.delayDayReviews)
+    ? arbitrationSummary?.rowId===row.id ? arbitrationSummary : summarizeDelayReview(row,initialDelayReviewValues(row))
+    : null;
   useEffect(()=>{if(surface)surface.dataset.dailyDelay=String(!!row?.delay?.dayItems);},[surface,row?.id]);
   const pending = workspace.rows.filter(needsReview);
   const pendingDelayAmount = pending.reduce((sum, row) => sum + (row.delay?.days ?? 0) * rules.perDelay, 0);
@@ -341,12 +354,13 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         localParameters: ['view'],
         render: id => {
           setSelected(id);
+          setArbitrationSummary(null);
           setProposal(null);
           setDetailMessage('');
         },
         select: id => {
           setSelected(id);
-          if (id === null) setProposal(null);
+          if (id === null) {setProposal(null);setArbitrationSummary(null);}
           root.current?.querySelectorAll<HTMLButtonElement>('[data-inspect-id]').forEach(button => {
             button.setAttribute('aria-expanded', String(button.dataset.inspectId === id));
           });
@@ -629,12 +643,14 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     </details>}
     {surface && createPortal(<>
       <header>
-        <div><h2 id="performance-review-inspector-title" title={row?.title}>{row?.delay?.dayItems ? '延期仲裁' : row?.title ?? '绩效核对详情'}</h2>{row && <p>{kinds[row.kind]} · {row.date}</p>}</div>
+        {row?.delay?.dayItems ? <div className="performance-delay-context">
+          <h2 id="performance-review-inspector-title"><span>延期仲裁</span><strong>{row.title}</strong></h2>
+          <div className="performance-delay-meta"><span>应发 {businessDateTime(delay!.plannedAt)}</span><span>实发 {delay!.actualAt ? businessDateTime(delay!.actualAt) : '尚未登记'}</span><span>{delay!.month} 核算 · {row.status==='pending'?'待保存仲裁':'已保存仲裁'}</span></div>
+        </div> : <div><h2 id="performance-review-inspector-title" title={row?.title}>{row?.title ?? '绩效核对详情'}</h2>{row && <p>{kinds[row.kind]} · {row.date}</p>}</div>}
         <button type="button" aria-label="关闭核对详情" data-close-inspector>×</button>
       </header>
       <div data-inspector-body className="performance-inspector-body">
         {row && <>
-          {delay?.dayItems && <section className="performance-delay-context"><h3>{row.title}</h3><p>应发 {businessDateTime(delay.plannedAt)}<span>实发 {delay.actualAt ? businessDateTime(delay.actualAt) : '尚未登记'}</span></p><p className="performance-arbitration-state">{row.status==='pending'?'待保存仲裁':'已保存仲裁'} · {delay.month} 核算</p></section>}
           {!delay?.dayItems && <section className="performance-observation">
             <h3>{delay ? '发布与核算' : row.metric || kinds[row.kind]}</h3>
             <dl className="performance-observation-grid">
@@ -671,14 +687,14 @@ export default function BusinessPerformance({ initial, initialView, children }: 
             event.preventDefault();
             void review('save');
           }} onChange={() => { setProposal(null); setDetailMessage(''); }}>
-            <fieldset className="performance-review-edit" disabled={!!busy}><ReviewFields row={row} agreementApplies={workspace.agreementApplies} rules={rules} /></fieldset>
+            <fieldset className="performance-review-edit" disabled={!!busy}><ReviewFields row={row} agreementApplies={workspace.agreementApplies} rules={rules} onDelaySummaryChange={setArbitrationSummary}/></fieldset>
           </form> : <>
             {row.decision?.note && <section className="performance-observation"><h3>终审理由</h3><p>{row.decision.note}</p>
               {row.decision.decisionEvidence && <p>{row.decision.decisionEvidence}</p>}
               {row.decision.agreementScope && <p>协议计入条款 {row.decision.agreementScope}</p>}
             </section>}
           </>}
-          {delay?.dayItems && !canEdit && row.decision?.delayDayReviews && <DelayDayReviewFields key={row.id} row={row} perDelay={rules.perDelay} readOnly/>}
+          {delay?.dayItems && !canEdit && row.decision?.delayDayReviews && <DelayDayReviewFields key={row.id} row={row} readOnly/>}
           {delay && <details className="performance-observation performance-delay-evidence">
             <summary>原始记录{row.sources.length > 0 && ' (' + row.sources.length + ')'}</summary>
             <dl className="performance-observation-grid">
@@ -692,9 +708,14 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       </div>
       <footer className="business-inspector-actions performance-inspector-actions">
         <div className="performance-inspector-feedback">
+          {daySummary&&<div className="performance-day-summary" aria-live="polite">
+            <div><span>{canEdit?'本帖预计扣款':'本帖核定扣款'}</span> <strong data-arbitration-amount>{asMoney(daySummary.operational*rules.perDelay)}</strong></div>
+            <p>运营 <strong data-arbitration-operational>{daySummary.operational}</strong> 天<span> · </span>非运营 <strong>{(row?.delay?.dayItems?.length??0)-daySummary.operational-daySummary.unknown}</strong> 天{daySummary.unknown>0&&<><span> · </span>待核实 <strong>{daySummary.unknown}</strong> 天</>}</p>
+            <small>运营责任每日 {wholeMoney.format(rules.perDelay)} 元</small>
+          </div>}
           {detailMessage && <p role="alert" className="performance-error">{detailMessage}</p>}
           {proposal?.result && workspace.result && <p role="status" data-performance-preview>
-            <strong>{asMoney(workspace.result.total)} → {asMoney(proposal.result.total)}</strong>
+            {row?.delay?.dayItems&&<span>本月试算</span>}<strong>{asMoney(workspace.result.total)} → {asMoney(proposal.result.total)}</strong>
             <span>{'（' + signedMoney(proposal.result.total - workspace.result.total) + '）'}</span>
           </p>}
         </div>

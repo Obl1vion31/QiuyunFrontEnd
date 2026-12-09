@@ -66,7 +66,7 @@ flowchart LR
 
 绩效与报酬共用工作台壳层、工具栏、展示切换、详情 Inspector 和确认框。月度视图接 `/api/performance`，按账号只读原排期和复盘。核对、试算、终审及其版本由服务端维护。历史记录按版本链接读取当时确认的口径、来源与结果，员工只能查看本人。预算日期和历史记录由 `promotion-budget-rules.ts` 解析，供推广及绩效使用。测试预算在实际开始的事务内保存，持续复盘整帖预算随发布登记保存。当日、次日与复盘更正共用同行的测试预算字段，测试预算和次日安排表头均复用 `BusinessFieldHelp`，分别解释 20% 停投规则和例会决定星号。放量沿用整帖预算余额，管理员调整沿用原投放入口。需求提出、收到和补充时间由排期中的 BusinessScheduleDependency 录入，复用共享日期时间输入和需求记录的 JSON 审计。绩效服务以真实发布时间和发布事件归月，终审快照保存已结排期，延期核对按证据豁免档数并预览金额。未交付从月度核算展开。两个工作台在公共侧栏底部及移动账号菜单提供相同的切换动作。窄屏侧栏导航固定单行，超窄时仅在内部横向滚动。协议表单以 `data-guard-local-history` 接入前后退的公共草稿保护，放弃后复位表单。
 
-销售视图使用 `BusinessNavigationLoading`、`BusinessConsoleToolbar` 和 `BusinessViewSwitch`。统计切换与月份同在顶栏。来源队列直接打开共用表单 Sheet，查找由只读 `/api/sales-source-posts` 复用助手的内容身份查询与正式发布链接解析。核对时保存真实排期 ID、发布版本与笔记快照，样例关联进入待重新核对，销售按帖统计只汇总已确认的实际来源。客户资料仍由台账 Inspector 展示。销售记录继续使用同一账号的本地存储，单咨询旧档案在读取时兼容，微信号可在资料中补填。销售台账以明确列宽使添加时间与行级动作完整可见，客户名和咨询方向数量共用 Inspector 入口。行尾删除复用带危险样式的公共确认框，默认聚焦取消，确认后在原 IndexedDB 账号事务内删除档案及已合并的原登记，并以提交结果刷新列表。
+销售视图使用 `BusinessNavigationLoading`、`BusinessConsoleToolbar` 和 `BusinessViewSwitch`。统计切换与月份同在顶栏。来源队列打开共用表单，来源未知和其他来源用短弹窗，确认帖子时由 setBusinessFormSurface 适配为长抽屉。查找由只读 `/api/sales-source-posts` 复用助手的内容身份查询与正式发布链接解析。核对时保存真实排期 ID、发布版本与笔记快照，样例关联进入待重新核对，销售按帖统计只汇总已确认的实际来源。客户资料仍由台账 Inspector 展示。销售记录继续使用同一账号的本地存储，单咨询旧档案在读取时兼容，微信号可在资料中补填。销售台账以明确列宽使添加时间与行级动作完整可见，客户名和咨询方向数量共用 Inspector 入口。行尾删除复用带危险样式的公共确认框，默认聚焦取消，确认后在原 IndexedDB 账号事务内删除档案及已合并的原登记，并以提交结果刷新列表。
 
 推广发布ID由`publication-note-identity`在原发布Sheet就近展示，完整链接本地预览、短链服务端解析；链接指向另一篇笔记时才展开原表单的生效范围与已有日记录数量。服务端`confirmPublicationNote`在原发布事务保存链接区间，`noteLinkOn`供每日与历史详情按数据日取链接。历史缺链保留原手填，共用身份指纹不包含同ID的来源补齐。
 
@@ -91,9 +91,11 @@ flowchart LR
 
 历史月份兼容由`monthly-arrangement.isLegacyScheduleMonth`共用：2026-11为预排期起点，之前缺少已确认计划时`readArrangement`返回只读`legacyV0`状态，`MonthlyArrangementPanel`沿原V0外壳显示当前排期；`schedule-edit-policy`共用边界并保留原因要求。页面和实际写入同时兼容，不创建计划或确认记录；真实基准／冻结快照仍由原入口读取。
 
+周会与月会由 [MeetingIssueBoard](../src/components/MeetingIssueBoard.tsx) 共用事项空状态、编辑表和进度输入。月会用 [MonthlyMeetingIssues](../src/components/MonthlyMeetingIssues.tsx) 组织只读回顾及本次待办，沿用会议草稿与快照。简短字段和备注沿用原生多行输入，按内容增高。绩效逐日仲裁复用原 Inspector，单正文滚动，底部并列本帖预计金额及服务器返回的整月试算。
+
 先按[本轮检查选择](../tests/README.md#本轮如何选择检查)确定受影响的共享消费者和验收路径；下列实例及专项覆盖说明用于定位，不要求每次全部执行。首屏、角色、动效与PDF分别按实际变动触发，相关结果在输入未变时复用。
 
-`OrganizationWorkspace`复用公共Toolbar／ViewSwitch、SectionHeader、ToolbarActions和FormSheet。`organization.ts`按已知SSR模型就近编辑，保存局部更新职责、负责人及人员行，不替换公共节点；同路径视图前后退接入`business:local-history-pop`，草稿关闭和导航复用公共确认与退出动画。流程IntersectionObserver只在可见后启动一次，填写和保存不重播。`GET/PATCH /api/organization`复用会话与同源保护，服务端严格校验且仅管理员可写；短事务锁使任职替换与审计前后值一致，重复同值不追加更正。账号权限及现有业务事实不随任职更改。
+`OrganizationWorkspace`复用公共Toolbar／ViewSwitch、SectionHeader、ToolbarActions和FormSheet。`organization.ts`按已知SSR模型就近编辑，保存局部更新职责、负责人及人员行，不替换公共节点；同路径视图前后退接入`business:local-history-pop`，草稿关闭和导航复用公共确认与退出动画。人员任职用短弹窗，职责及资料编辑用长抽屉。销售及组织在同一原生表单用 setBusinessFormSurface 套用公共外壳，沿用原草稿和关闭流程。流程IntersectionObserver只在可见后启动一次，填写和保存不重播。`GET/PATCH /api/organization`复用会话与同源保护，服务端严格校验且仅管理员可写；短事务锁使任职替换与审计前后值一致，重复同值不追加更正。账号权限及现有业务事实不随任职更改。
 
 排期移动与对换由`schedule-placement-ui.ts`接入现有单层Sheet的placement视图；日历使用独立拖放类型，不干扰月计划来源拖放。GET/POST `/api/operations-content/[id]/placement`仅按需读取源帖及目标日，事务内使用现有改期函数、双方资源锁、共享月份门禁和执行历史；请求键收在既有JSON执行历史中，不增加表。普通保存仍走原入口。
 

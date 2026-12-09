@@ -1,0 +1,29 @@
+.weekly-frozen .meeting-issue-board{min-width:0;padding:20px}
+.weekly-frozen .meeting-issue-board.meeting-issue-empty{padding:16px 20px}
+.weekly-frozen .meeting-issue-heading{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:8px 16px;margin:0}
+.weekly-frozen .meeting-issue-heading h2,.weekly-frozen .meeting-issue-heading h3{margin:0;color:var(--console-ink,#23323f);font-size:16px;line-height:24px;font-weight:650}
+.weekly-frozen .meeting-issue-heading h2{font-size:20px;line-height:28px}
+.weekly-frozen .meeting-issue-heading p{margin:0;color:var(--console-muted,#52697b);font-size:14px;line-height:22px}
+.weekly-frozen .meeting-issue-heading button{margin-left:auto;white-space:nowrap;min-height:36px;padding:6px 12px;font:inherit;font-size:14px;line-height:22px}
+.meeting-issue-scroll{overflow-x:auto;margin-top:12px}
+.meeting-issue-table,.monthly-issue-review-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:22px}
+.meeting-issue-table{min-width:560px}
+.meeting-issue-problem-col{width:32%}.meeting-issue-status-col{width:128px}.meeting-issue-action-col{width:40px}
+.weekly-frozen .meeting-issue-table th,.weekly-frozen .meeting-issue-table td,.weekly-frozen .monthly-issue-review-table th,.weekly-frozen .monthly-issue-review-table td{padding:8px 8px;text-align:left;vertical-align:top;border:0}
+.weekly-frozen .meeting-issue-table th,.weekly-frozen .monthly-issue-review-table th{color:var(--console-muted,#52697b);font-weight:550;padding-top:0;padding-bottom:4px}
+.weekly-frozen .meeting-issue-table th:first-child,.weekly-frozen .meeting-issue-table td:first-child,.weekly-frozen .monthly-issue-review-table th:first-child,.weekly-frozen .monthly-issue-review-table td:first-child{padding-left:0}
+.weekly-frozen .meeting-issue-table th:last-child,.weekly-frozen .meeting-issue-table td:last-child{padding-right:0}
+.weekly-frozen .meeting-issue-table td p,.weekly-frozen .monthly-issue-review-table td p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.weekly-frozen .meeting-issue-board .meeting-issue-table textarea{display:block;box-sizing:border-box;width:100%;height:auto;min-height:var(--console-control-height,40px);field-sizing:content;resize:vertical;padding:7px 10px;font:inherit;line-height:22px;overflow-wrap:anywhere}
+.weekly-frozen .meeting-issue-table select{box-sizing:border-box;width:100%;min-height:38px;padding:7px 8px;font:inherit;line-height:22px}
+.weekly-frozen .meeting-issue-remove{display:grid;place-items:center;min-width:32px;min-height:38px;margin:0;padding:0;border:0;background:transparent;color:var(--console-muted,#52697b);font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.weekly-frozen .meeting-issue-remove:hover{background:var(--console-hover,#edf3fa);color:var(--console-ink,#23323f)}
+.weekly-frozen .meeting-issue-remove:focus-visible{outline:2px solid var(--console-accent,#2d5ed8);outline-offset:2px}
+.weekly-frozen .monthly-meeting-issues>h2{margin-bottom:18px}
+.monthly-issue-review+.meeting-issue-board{margin-top:24px}
+.weekly-frozen .meeting-issue-board.meeting-issue-embedded{padding:0;background:none;border:0;box-shadow:none;border-radius:0}
+.monthly-issue-review-table{min-width:650px}.monthly-issue-review-table th:nth-child(1){width:29%}.monthly-issue-review-table th:nth-child(2){width:39%}.monthly-issue-review-table th:nth-child(3){width:15%}.monthly-issue-review-table th:nth-child(4){width:17%}
+.monthly-issue-review-table small{display:block;margin-top:4px;color:var(--console-muted,#52697b);font-size:12px;line-height:18px}.monthly-issue-review-table a{white-space:nowrap}
+.weekly-frozen .monthly-issue-review .monthly-caption{margin:6px 0 0}
+@media(max-width:600px){.weekly-frozen .meeting-issue-heading{gap:8px 10px}.weekly-frozen .meeting-issue-heading p{flex-basis:100%;order:2}.weekly-frozen .meeting-issue-heading button{margin-left:auto}.weekly-frozen .meeting-issue-board{padding:16px}.weekly-frozen .meeting-issue-board.meeting-issue-empty{padding:14px 16px}}
+@media print{.weekly-frozen .meeting-issue-heading h2{font-size:12pt;line-height:1.4}.weekly-frozen .meeting-issue-heading h3{font-size:10pt;line-height:1.4}.weekly-frozen .meeting-issue-board,.weekly-frozen .meeting-issue-board.meeting-issue-empty{padding:3mm}.weekly-frozen .meeting-issue-board.meeting-issue-embedded{padding:0}.weekly-frozen .meeting-issue-table,.weekly-frozen .monthly-issue-review-table{font-size:8pt;line-height:1.45}.weekly-frozen .meeting-issue-table th,.weekly-frozen .meeting-issue-table td,.weekly-frozen .monthly-issue-review-table th,.weekly-frozen .monthly-issue-review-table td{font-size:8pt;line-height:1.45;padding:1.5mm}.weekly-frozen .meeting-issue-heading button,.meeting-issue-remove{display:none!important}.weekly-frozen .meeting-issue-board,.weekly-frozen .monthly-meeting-issues[data-monthly-issues]{break-inside:auto}.meeting-issue-scroll{overflow:visible}.meeting-issue-table,.monthly-issue-review-table{min-width:0}.meeting-issue-status-col{width:19%}.monthly-issue-review-table th:nth-child(4){width:22%}.meeting-issue-table tr,.monthly-issue-review-table tr{break-inside:avoid}.weekly-frozen .meeting-issue-table td,.weekly-frozen .monthly-issue-review-table td{padding-top:6px;padding-bottom:6px}}

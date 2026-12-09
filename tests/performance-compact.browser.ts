@@ -1,0 +1,112 @@
+/** 紧凑逐日仲裁：真实目标包、隔离 PostgreSQL，覆盖短／长／只读及共享关闭保护。 */
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {eq} from 'drizzle-orm';
+import * as s from '../src/db/schema';
+import type {PerformanceWorkspace} from '../src/db/performance-types';
+import {startPostgresFixture} from './postgres.fixture';
+import {admin,employee} from './auth.fixture';
+import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.helper';
+
+const evidence=resolve(process.env.PERFORMANCE_EVIDENCE_DIR??'.tools/test-artifacts/compact-performance');
+await mkdir(evidence,{recursive:true});
+const clockFile=resolve(evidence,'clock.txt');await writeFile(clockFile,'2026-12-07T04:00:00+08:00');
+const fixture=await startPostgresFixture({clockFile,entry:process.env.PERFORMANCE_SERVER_ENTRY??'tests/vercel-server.fixture.mjs',accounts:[admin,employee]});
+const {db,baseURL}=fixture;
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const browser=await chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});
+const checks:string[]=[],shots:string[]=[],errors:string[]=[];
+const stamp=(value:string)=>new Date(value+':00+08:00');
+const web='/business/performance?month=2026-11',api='/api/performance?month=2026-11';
+async function seed(title:string,planned:string,actual:string){
+ const [content]=await db.insert(s.operationsContent).values({operationType:'non_promotion_standard'}).returning();
+ const [version]=await db.insert(s.operationsContentVersion).values({contentId:content.id,contentName:title,versionNumber:0,workType:'new',subjectId:'tmua',categoryId:'non-promotional-handout'}).returning();
+ const [schedule]=await db.insert(s.operationsContentSchedule).values({contentVersionId:version.id,plannedPublishAt:stamp(planned),actualPublishAt:stamp(actual),completionStatus:'delayed',planRevision:1,createdAt:stamp('2026-11-01T00:00')}).returning();
+ return schedule;
+}
+async function context(actor:{username:string;password:string}){
+ const ctx=await browser.newContext({viewport:{width:1440,height:1050},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce'});
+ const login=await ctx.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(login.status(),200);
+ return ctx;
+}
+async function read(ctx:any):Promise<PerformanceWorkspace>{const response=await ctx.request.get(baseURL+api);assert.equal(response.status(),200,await response.text());const data=await response.json();return data.workspace??data;}
+async function shot(page:any,name:string){await settleBusinessUI(page);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'整页不横向溢出');const path=resolve(evidence,name+'.png');await page.screenshot({path,animations:'disabled'});shots.push(path);}
+async function geometry(panel:any){
+ return panel.evaluate((node:HTMLElement)=>{
+  const body=node.querySelector<HTMLElement>('[data-inspector-body]')!;
+  const [panel,head,bodyBox,footer]=[node,node.querySelector(':scope>header'),body,node.querySelector(':scope>footer')].map(el=>{if(!el)throw new Error('缺少面板节点');const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};});
+  return {panel,head,body:bodyBox,footer,scrollHeight:body.scrollHeight,clientHeight:body.clientHeight,
+   scrolls:[...node.querySelectorAll<HTMLElement>('*')].filter(el=>['auto','scroll'].includes(getComputedStyle(el).overflowY)&&el.scrollHeight>el.clientHeight+1).map(el=>el.hasAttribute('data-inspector-body')?'body':el.className)};
+ });
+}
+async function save(page:any,panel:any){
+ const answer=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='save');
+ const confirm=page.locator('[data-business-confirm][open]');
+ await panel.getByRole('button',{name:'保存仲裁',exact:true}).click();
+ const needsConfirm=await Promise.race([answer.then(()=>false),confirm.waitFor({state:'visible',timeout:5000}).then(()=>true).catch(()=>false)]);
+ if(needsConfirm)await page.locator('[data-confirm-accept]').click();
+ const response=await answer;assert.equal(response.status(),200,await response.text());await panel.waitFor({state:'hidden'});
+}
+let page:any;
+try{
+ const short=await seed('面试课推广讲义帖1 · 紧凑仲裁验收','2026-11-07T22:00','2026-11-08T22:00');
+ const long=await seed('TMUA 备考须知 · 九天仲裁验收','2026-11-21T10:00','2026-11-30T11:59');
+ const unknown=await seed('面试课题库 · 原填写未知验收','2026-11-10T10:00','2026-11-10T16:00');
+ const ctx=await context(admin);page=await ctx.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));
+ let ws=await read(ctx);
+ for(const id of [short.id,long.id]){
+  const row=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===id);assert(row?.delay?.dayItems);
+  await db.insert(s.operationsScheduleDelayReason).values(row.delay.dayItems.map(day=>({scheduleId:id,planRevision:1,dayNumber:day.dayNumber,dueAt:new Date(day.from),responsibility:id===short.id?'external' as const:day.dayNumber<=3?'self' as const:day.dayNumber<=7?'requester' as const:'external' as const,reason:id===short.id?'未收到讲义内容介绍':day.dayNumber<=3?'调整内容并核对原始资料。':day.dayNumber<=7?'等待需求方确认最终信息。':'等待外部素材返回。',changedByLabel:'隔离测试运营'})));
+ }
+ ws=await read(ctx);
+ const shortId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===short.id)!.id,longId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===long.id)!.id,unknownId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===unknown.id)!.id;
+ const original=await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id));
+ const open=async(id:string)=>{await page.goto(baseURL+web+'&review='+id);await page.locator('[data-performance-ready=true]').waitFor();const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;};
+ let panel=await open(shortId);
+ assert.equal(await panel.locator('[data-delay-review-day]').count(),1);
+ assert.equal(await panel.locator('.performance-day-period>span').innerText(),'11-08','同日时段日期只显示一次');
+ assert.equal(await panel.locator('.performance-day-period>small').last().innerText(),'00:00—22:00');
+ let g=await geometry(panel);assert(g.panel.height<560,'一天记录按内容收紧');assert(g.scrollHeight<=g.clientHeight+1,'短记录没有空白滚动正文');
+ assert(g.head.bottom<=g.body.y+1&&g.body.bottom<=g.footer.y+1,'头、正文、底部不重叠');
+ assert.equal(await panel.locator('footer [data-arbitration-amount]').innerText(),'¥0.00');
+ await shot(page,'05a-one-day-compact-1440');
+ const note=panel.locator('[name=delayReason1]'),shortHeight=(await note.boundingBox())!.height;
+ await note.fill('核实说明：'+('收到需求后继续等待外部素材，已对照实际沟通记录。'.repeat(8)));
+ assert((await note.boundingBox())!.height>shortHeight+20,'备注随内容增高');
+ await panel.getByRole('button',{name:'关闭核对详情'}).click();await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();assert(await panel.isVisible());assert.match(await note.inputValue(),/^核实说明/);
+ const discard=respondToBusinessConfirm(page,true);await panel.getByRole('button',{name:'关闭核对详情'}).click();await discard;await panel.waitFor({state:'hidden'});
+ panel=await open(shortId);assert.equal(await panel.locator('[name=delayReason1]').inputValue(),'','放弃后重新打开不残留备注');
+ await panel.locator('[name=delayResponsibility1]').selectOption('self');assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
+ const preview=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().postDataJSON()?.action==='preview');await panel.getByRole('button',{name:'预览金额',exact:true}).click();assert.equal((await preview).status(),200);await panel.locator('[data-performance-preview]').waitFor();assert.match(await panel.locator('[data-performance-preview]').innerText(),/^本月试算/);assert.equal(await panel.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');
+ await shot(page,'05b-post-deduction-and-monthly-preview');await save(page,panel);
+ checks.push('一天内容收紧、同日日期一次、备注长高、关闭取消保留/放弃清空、本帖扣款与真实月度预览分开');
+ panel=await open(longId);
+ for(let day=1;day<=9;day++)await panel.locator('[name=delayResponsibility'+day+']').selectOption(day===1?'self':'external');
+ await panel.locator('[name=delayReason2]').fill('核实后属于外部等待，保留运营原填写内容。');
+ await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);
+ assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
+ g=await geometry(panel);assert(g.scrollHeight>g.clientHeight+20,'九天只滚动正文');assert.deepEqual(g.scrolls,['body']);
+ const top=g;await shot(page,'05c-nine-days-fixed-summary-1440');
+ await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=el.scrollHeight);g=await geometry(panel);assert(Math.abs(top.head.y-g.head.y)<=1&&Math.abs(top.footer.y-g.footer.y)<=1,'正文滚动时头尾位置固定');
+ assert(await panel.getByRole('button',{name:'保存仲裁',exact:true}).isVisible());await shot(page,'05d-nine-days-last-row-and-footer');
+ await page.setViewportSize({width:1024,height:900});await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);await shot(page,'05e-nine-days-1024');
+ await page.setViewportSize({width:390,height:844});assert(await panel.getByRole('button',{name:'关闭核对详情'}).isVisible());await shot(page,'05f-narrow-close-and-actions');
+ await page.setViewportSize({width:1440,height:1050});await save(page,panel);
+ assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id)),original,'管理员仲裁保留运营原话');
+ checks.push('九天单一纵向滚动、固定头尾、桌面1024、窄屏关闭与操作可达、仲裁保存不改运营原话');
+ panel=await open(unknownId);assert.equal(await panel.locator('[name=delayResponsibility1]').inputValue(),'');assert.match(await panel.locator('.performance-day-summary').innerText(),/待核实 1 天/);
+ await panel.locator('[name=delayResponsibility1]').selectOption('requester');await panel.locator('[name=delayReason1]').fill('核实后确认在等待需求内容。');await save(page,panel);
+ ws=await read(ctx);
+ const decisions={...ws.decisions};
+ for(const row of ws.rows.filter(r=>r.kind==='non_promotion'&&r.status==='pending'))decisions[row.id]={excluded:true,confirmed:true,note:'本轮隔离样例仅验收延期仲裁，未登记复盘不参与效果系数。'};
+ const prepareFinal=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'save',decisions}});assert.equal(prepareFinal.status(),200,await prepareFinal.text());
+ ws=await read(ctx);assert(ws.canFinalize,JSON.stringify(ws.rows.map(r=>({kind:r.kind,status:r.status}))));
+ const final=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'finalize'}});assert.equal(final.status(),200,await final.text());
+ const readonly=await open(longId);assert.equal(await readonly.locator('[data-delay-review-day]').count(),9);assert.equal(await readonly.locator('input,select,textarea').count(),0);assert.match(await readonly.locator('.performance-day-summary').innerText(),/本帖核定扣款/);assert.equal(await readonly.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');assert.equal(await readonly.getByRole('button',{name:'保存仲裁',exact:true}).count(),0);await shot(page,'05g-confirmed-readonly-summary');await page.keyboard.press('Escape');await readonly.waitFor({state:'hidden'});
+ const staff=await context(employee),personal=await read(staff);assert.equal(personal.canReview,false);assert(personal.rows.filter(row=>row.delay).every(row=>!row.delay?.dayItems&&!row.decision),'员工原有可见范围保持，不新增运营原话与仲裁草稿');
+ checks.push('未知原填写不默认运营、补齐后可终审、确认结果只读与Esc关闭、员工原有可见范围保持');
+ assert.deepEqual(errors,[]);
+ await writeFile(resolve(evidence,'result.json'),JSON.stringify({checks,shots,errors},null,2));console.log(JSON.stringify({checks,shots},null,2));
+}catch(error){if(page)await shot(page,'05-failure').catch(()=>{});await writeFile(resolve(evidence,'failure.json'),JSON.stringify({error:String(error),checks,shots,errors,logs:fixture.logs()},null,2));throw error;}
+finally{await browser.close();await fixture.stop();}

@@ -1,5 +1,6 @@
 import { navigate } from 'astro:transitions/client';
 import { businessConfirm, bindBusinessBackdrop, closeBusinessDialog } from '../scripts/business-dialog';
+import { setBusinessFormSurface } from '../scripts/business-form-surface';
 import { getInspector } from '../scripts/business-inspector';
 import { readBusiness } from '../scripts/business-read';
 import { readableOperationError } from '../db/business-messages';
@@ -217,9 +218,19 @@ function start(config: Config) {
     feedback.textContent = error instanceof Error ? error.message : '本浏览器暂时无法读取销售记录。请重新打开页面。';
     feedback.hidden = false;
   }
+  function fitUnknownNote(form: HTMLFormElement) {
+    if (CSS.supports('field-sizing', 'content')) return;
+    const note = field(form, 'unknownNote') as HTMLTextAreaElement;
+    if (!note.getClientRects().length) return;
+    note.style.height = 'auto';
+    note.style.height = `${note.scrollHeight + 2}px`;
+  }
   function setSourcePicker(form: HTMLFormElement) {
     const status = field(form, 'sourceStatus').value;
     const isPost = status === 'confirmed';
+    const dialog = form.closest('dialog')!;
+    setBusinessFormSurface(dialog, form.querySelector<HTMLElement>('[data-preview-form-body]')!, isPost ? 'sheet' : 'dialog');
+    dialog.classList.toggle('sales-quick-dialog', !isPost);
     const extra = form.querySelector<HTMLDetailsElement>('[data-source-extra]')!;
     form.querySelector<HTMLElement>('[data-post-picker]')!.hidden = !isPost;
     form.querySelector<HTMLElement>('[data-source-options]')!.hidden = !isPost;
@@ -228,6 +239,7 @@ function start(config: Config) {
     form.querySelector<HTMLElement>('[data-unknown-source]')!.hidden = status !== 'unknown';
     for (const name of ['otherEntry', 'otherSource']) field(form, name).disabled = status !== 'other';
     field(form, 'unknownNote').disabled = status !== 'unknown';
+    if (status === 'unknown' && dialog.open) fitUnknownNote(form);
   }
   function choosePost(form: HTMLFormElement, post?: Post) {
     if (!post) return;
@@ -380,6 +392,7 @@ function start(config: Config) {
     baselines.set(form, signature(form));
     document.documentElement.dataset.unsaved = 'false';
     dialog.showModal();
+    if (kind === 'source') fitUnknownNote(form);
     form.querySelector<HTMLElement>('[data-preview-form-body] :is(input:not([type=hidden]),select,textarea)')?.focus();
   }
 
@@ -397,14 +410,14 @@ function start(config: Config) {
     dialog.addEventListener('cancel', event => { event.preventDefault(); void dismiss(form); });
     form.addEventListener('input', event => {
       if ((event.target as HTMLInputElement).name === 'postQuery') resetPostSearch(form);
+      if ((event.target as HTMLInputElement).name === 'unknownNote') fitUnknownNote(form);
       form.querySelector('[data-save-error]')!.textContent = '';
       document.documentElement.dataset.unsaved = String(signature(form) !== baselines.get(form));
     });
     form.addEventListener('change', event => {
       const input = event.target as HTMLInputElement;
       if (input.name === 'sourceStatus') {
-        resetPostSearch(form);
-        form.querySelector<HTMLDetailsElement>('[data-source-extra]')!.open = false;
+        postSearch?.abort();
         setSourcePicker(form);
       }
       if (input.name === 'candidate') {

@@ -12,7 +12,7 @@ const assets=resolve('.vercel/output/static');
 const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2','.ico':'image/x-icon'};
 http.createServer(async(req,res)=>{
  try{
-  const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=resolve(assets,'.'+path);
+  const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),file=resolve(assets,'.'+(path==='/'?'/index.html':path));
   if(file.startsWith(assets+sep)){
    const info=await stat(file).catch(()=>null);
    if(info?.isFile()){res.setHeader('Content-Type',types[extname(file)]??'application/octet-stream');res.setHeader('Cache-Control','no-store');if(req.method==='HEAD')res.end();else createReadStream(file).pipe(res);return;}

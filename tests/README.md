@@ -158,6 +158,8 @@ HTTP回归直接调用正式入口，使用本机隔离PostgreSQL。普通内容
 
 ## 界面一致性验收
 
+表单、短弹窗及空状态调整先检查真实内容和受影响的共用入口。周／月会事项与投入区见 [compact-meeting.browser.ts](compact-meeting.browser.ts)，逐日仲裁见 [performance-compact.browser.ts](performance-compact.browser.ts)，来源及任职见 [sales-trial.browser.ts](sales-trial.browser.ts) 和 [organization.browser.ts](organization.browser.ts)。按需要选择专项，使用隔离数据库与实际构建包。先量单行控件的实际高度，再确认长内容增高、正文滚动、保存重开及草稿保护；纸面受影响时实际生成并查看 PDF。
+
 表格对齐按 DESIGN 的类型规则验收：录入表的实际表头文字或标题／单位／说明整组应与所在列中心一致（误差不超过 1 CSS px），正文按语义对齐；阅读型表格核对对应阅读锚点，不统一强制居中。推广专项同时测量例会上标与主文字位置、行高、普通安排无上标，以及浮层原安排不含展示标记；版本资料入口使用中英文标签，测量实际文字 Range 与 SVG 的中心及间距，并实际查看局部截图。
 
 公共几何、共享表单或Inspector变化时可选`pnpm test:ui`，复用有效构建，使用隔离库和虚构账号。该专项覆盖1440、390、320px及六页工具栏、标题和正文留白，公共误差不超过1 CSS px；局部文案或无关修改不默认运行整套。推广每日与历史切换同时比较顶栏、按钮的DOM身份与坐标。
