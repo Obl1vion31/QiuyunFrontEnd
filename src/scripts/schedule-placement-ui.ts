@@ -93,8 +93,6 @@ export function initializePlacement(hooks:Hooks){
   const nextDefault=target?local(target.at):current.day+'T'+local(current.source.at).slice(11);
   const chosen=fast?nextDefault:control('placementNextDate').value+'T'+control('placementNextTime').value;
   const back=control('placementReturnDate').value+'T'+control('placementReturnTime').value;
-  const invalid=[{name:current.source.name,at:chosen},...(target?[{name:target.name,at:back}]:[])].find(row=>new Date(row.at+':00+08:00').getTime()<=Date.now());
-  if(invalid){message.textContent='「'+invalid.name+'」的 '+invalid.at.replace('T',' ')+' 已经过去，请选择未来的时刻。';return;}
   const payload={action:target?'swap':'move',day:current.day,...(target?{targetScheduleId:target.id,targetPlanRevision:target.planRevision}:{}),expectedPlanRevision:current.source.planRevision,fingerprint:current.fingerprint,requestKey,reason:control('reason').value,
    ...(!fast&&chosen!==nextDefault?{time:control('placementNextTime').value}:{}),
    ...(target&&back!==local(current.source.at)?{returnTime:control('placementReturnTime').value}:{})};
@@ -119,8 +117,7 @@ export function initializePlacement(hooks:Hooks){
   try{
    const result=await readBusiness(node,async read=>{const r=await fetch('/api/operations-content/'+row.id+'/placement?date='+day,{signal:read.signal,cache:'no-store'}),value=await r.json();if(!r.ok)throw Error(value.message);return value as Preview;},{signal:hooks.signal,isCurrent:()=>generation===dropGeneration,label:'正在核对目标日排期…'});
    if(!result||generation!==dropGeneration)return;
-   const at=result.day+'T'+local(result.source.at).slice(11);
-   if(!result.items.length&&!result.reasonMessage&&new Date(at+':00+08:00').getTime()>Date.now()){
+   if(!result.items.length&&!result.reasonMessage){
     record=row;current=result;fromDetail=false;written=false;requestKey=crypto.randomUUID();control('reason').value='';render();tracker.capture();await save(true);
    }else await open(row,day,false,result);
   }catch(error){announce(readableOperationError(error,'读取失败，请重试。'));}finally{node.removeAttribute('aria-busy');}

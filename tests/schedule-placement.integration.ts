@@ -36,9 +36,43 @@ try{
  checks.push('目标日新增和源帖改期分别要求重核对，失败无写入');
  const past=await seedLinkPost(db,'8号原定上午、尚未登记','2026-11-08T09:00'),future=await seedLinkPost(db,'10号待对换：长标题讲义与解析','2026-11-10T14:00');
  const r=await preview(past.schedule.id,'2026-11-10'),t=r.items.find((v:any)=>v.id===future.schedule.id),swap=input(r,{action:'swap',targetScheduleId:future.schedule.id,targetPlanRevision:t.planRevision});
- const beforePair=[await row(past.schedule.id),await row(future.schedule.id)];await save(past.schedule.id,swap,boss,422);assert.deepEqual([await row(past.schedule.id),await row(future.schedule.id)],beforePair);
- await save(past.schedule.id,{...swap,returnTime:'15:30'});assert.equal((await row(future.schedule.id)).plannedPublishAt.toISOString(),'2026-11-08T07:30:00.000Z');
- checks.push('换回8号已过时刻整批拒绝；手动补选未来时刻后双方一次成功，原失败没有半笔历史');
+ const beforePair=[await row(past.schedule.id),await row(future.schedule.id)];
+ await save(past.schedule.id,{...swap,returnTime:'25:30'},boss,422);
+ assert.deepEqual([await row(past.schedule.id),await row(future.schedule.id)],beforePair);
+ await save(past.schedule.id,swap,staff);
+ assert.equal((await row(past.schedule.id)).plannedPublishAt.toISOString(),'2026-11-10T06:00:00.000Z');
+ const swappedBack=await row(future.schedule.id);
+ assert.equal(swappedBack.plannedPublishAt.toISOString(),'2026-11-08T01:00:00.000Z');
+ assert.equal(swappedBack.actualPublishAt,null);
+ checks.push('对换双方一次保存，允许换回已过的原时刻，格式无效时整批拒绝');
+
+ const submitted=await seedLinkPost(db,'员工补改过去应发时间','2026-11-06T19:00');
+ const applyPath=baseURL+'/api/operations-content/'+submitted.schedule.id+'/change-requests';
+ const submittedResponse=await fetch(applyPath,{method:'POST',headers:{Cookie:staff,Origin:baseURL},
+  body:new URLSearchParams({plannedPublishAt:'2026-11-07T18:00',expectedPlanRevision:'0',reason:'补排期回归验收'}),
+ });
+ assert.equal(submittedResponse.status,201,await submittedResponse.text());
+ assert.equal((await row(submitted.schedule.id)).plannedPublishAt.toISOString(),'2026-11-07T10:00:00.000Z');
+
+ const [employeeRow]=await db.select().from(s.authUser).where(eq(s.authUser.username,employee.username));
+ const historical=await seedLinkPost(db,'历史待审改期','2026-11-09T11:00');
+ const previousTarget=new Date('2026-11-07T18:30:00+08:00');
+ const [application]=await db.insert(s.operationsScheduleChangeRequest).values({
+  scheduleId:historical.schedule.id,planRevision:0,originalPlannedPublishAt:historical.schedule.plannedPublishAt,
+  requestedPublishAt:previousTarget,reason:'历史改期申请验收',createdAt:new Date('2026-11-07T09:00:00+08:00'),
+  requestedById:employeeRow.id,requestedByLabel:employee.username,
+ }).returning();
+ const decidePath=baseURL+'/api/operations-content/'+historical.schedule.id+'/change-requests/'+application.id;
+ for(const [cookie,status] of [[staff,403],[boss,200]] as const){
+  const decision=await fetch(decidePath,{method:'PATCH',headers:{Cookie:cookie,Origin:baseURL},
+   body:new URLSearchParams({action:'approve'}),
+  });
+  assert.equal(decision.status,status,await decision.text());
+ }
+ assert.equal((await row(historical.schedule.id)).plannedPublishAt.toISOString(),previousTarget.toISOString());
+ const [approved]=await db.select().from(s.operationsScheduleChangeRequest).where(eq(s.operationsScheduleChangeRequest.id,application.id));
+ assert.equal(approved.status,'approved');
+ checks.push('普通员工从改期申请入口可直接保存过去时间，旧待审记录仍由管理员批准并生效');
  const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,setup.planId));const item=plan.content.items[0];
  await db.insert(s.operationsMonthlyPlanAssignment).values({planId:plan.id,itemId:item.id,scheduleId:a.schedule.id,history:[]});
  const cross=await preview(a.schedule.id,'2026-11-20');assert(cross.reasonMessage);await save(a.schedule.id,input(cross),staff,422);await save(a.schedule.id,input(cross,{reason:'周会调整讲义准备时间'}),staff);
@@ -51,7 +85,6 @@ try{
  assert.deepEqual((await Promise.all(requests)).map(r=>r.status).sort(),[200,409]);
  assert.equal([await row(conA.schedule.id),await row(conC.schedule.id)].filter(v=>v.plannedPublishAt.toISOString()==='2026-11-22T03:00:00.000Z').length,1);
  checks.push('真正同时抢同一对换目标，仅一方整批成功');
- const employeeRow=(await db.select().from(s.authUser).where(eq(s.authUser.username,employee.username)))[0];
  await db.insert(s.operationsAccountPermission).values({userId:employeeRow.id,operation:'schedule.reschedule',mode:'disabled'});
  await call('/api/operations-content/'+conA.schedule.id+'/placement?date=2026-11-25',undefined,staff,403);
  await db.delete(s.operationsAccountPermission).where(eq(s.operationsAccountPermission.userId,employeeRow.id));
@@ -62,8 +95,17 @@ try{
  assert.equal(frozen.pdfStatus,'ready');
  const sealedPreview=await preview(a.schedule.id,'2026-11-26');await save(a.schedule.id,input(sealedPreview),staff,422);await save(a.schedule.id,input(sealedPreview,{reason:'封存后根据完成进度移期'}),staff);
  assert.deepEqual((await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,setup.planId)))[0],sealed);assert.deepEqual((await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,frozen.id)))[0],frozen);
- const old=await seedLinkPost(db,'7号之前的复盘事实','2026-11-06T10:00');const pastBefore=await readScheduleComparison(db,'2026-11-01','2026-11-07',new Date('2026-11-08T04:00:00Z'));const oldPreview=await preview(old.schedule.id,'2026-11-27');await save(old.schedule.id,input(oldPreview,{reason:'8号会议调整后续执行'}));const pastAfter=await readScheduleComparison(db,'2026-11-01','2026-11-07',new Date('2026-11-08T04:00:00Z'));
+ const old=await seedLinkPost(db,'7号之前的复盘事实','2026-11-06T10:00');
+ const backdated=await seedLinkPost(db,'8号补排入复盘区间','2026-11-27T11:00');
+ const now=new Date('2026-11-08T04:00:00Z');
+ const pastBefore=await readScheduleComparison(db,'2026-11-01','2026-11-07',now);
+ const oldPreview=await preview(old.schedule.id,'2026-11-27');await save(old.schedule.id,input(oldPreview,{reason:'8号会议调整后续执行'}));
+ const backdatedPreview=await preview(backdated.schedule.id,'2026-11-07');
+ await save(backdated.schedule.id,input(backdatedPreview,{reason:'8号会议后补排7号'}),staff);
+ const pastAfter=await readScheduleComparison(db,'2026-11-01','2026-11-07',now);
  assert.deepEqual(pastAfter,pastBefore);
+ const current=await readScheduleComparison(db,'2026-11-01','2026-11-07',now,'current');
+ assert(current.rows.some(row=>row.id===backdated.schedule.id&&row.missing));
  checks.push('账号禁用改期不放行；月会仅管理员封存；封存后原因必填，V0／会议版本保持，8号调整不改写1—7号截止对照');
  await writeFile(dir+'/checks.json',JSON.stringify({checks,isolatedPostgres:true},null,2));for(const check of checks)console.log('PASS '+check);
 }finally{await f.stop();}

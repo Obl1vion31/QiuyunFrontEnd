@@ -47,6 +47,19 @@ try{
   await detail(p,a.schedule.id);await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill(original+' 加载中已填写');release();await p.waitForFunction(()=>document.querySelector('#schedule-form')?.getAttribute('data-operation-loaded')==='true');await p.unroute('**/api/non-promotion-checkpoints?scheduleId=*');
   await p.locator('#schedule-form').getByRole('button',{name:'取消',exact:true}).click();await respondToBusinessConfirm(p,false);assert.equal(await p.locator('#contentName').inputValue(),original+' 加载中已填写');await p.locator('#contentName').fill(original);await p.locator('#schedule-form').getByRole('button',{name:'取消',exact:true}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();await close(p);
   checks.push(role+'：打开编辑、改回原值、Esc无误报；慢回填保留真实输入，取消确认可继续编辑');
+
+  await detail(p,a.schedule.id);await edit(p);
+  await p.locator('#schedule-form [name=plannedPublishTime]').fill('09:00');
+  const edited=p.waitForResponse((response:any)=>response.request().method()==='PATCH'&&response.url()===baseURL+'/api/operations-content/'+a.schedule.id);
+  await p.locator('#schedule-form [type=submit]').click();
+  const editResponse=await edited;assert.equal(editResponse.status(),200,await editResponse.text());
+  await p.locator('#schedule-panel[data-view=detail]').waitFor();
+  const editedRow=await schedule(a.schedule.id);
+  assert.equal(editedRow.plannedPublishAt.toISOString(),'2026-11-08T01:00:00.000Z');
+  assert.equal(editedRow.actualPublishAt,null);
+  await p.locator('.calendar-item[data-inspect-id="'+a.schedule.id+'"][aria-label*="尚未登记"]').waitFor();
+  await shot(p,role+'-edited-past-1440');await close(p);
+  checks.push(role+'：编辑排期可保存当天已过的时刻，回显尚未登记');
   await placement(p,a.schedule.id,'2026-11-10');assert.equal(await p.locator('#placement-form [name=placementChoice]').count(),4);assert.equal(await p.locator('#placement-form [value="'+c.schedule.id+'"]').count(),1);assert(await p.locator('#placement-form [name=placementChoice][value="'+published.schedule.id+'"]').isDisabled());
   await p.locator('#placement-form [value="'+b.schedule.id+'"]').check();await shots(p,role+'-placement-choice');
   if(!i){await p.locator('#schedule-panel').screenshot({path:dir+'/guide/placement-choice-raw.png'});}
@@ -56,11 +69,17 @@ try{
   const source=p.locator('.calendar-item[data-inspect-id="'+a.schedule.id+'"]'),day=p.locator('[data-calendar-day="2026-11-10"] .day-number');await source.dragTo(day);
   await p.locator('#schedule-panel[data-view=placement]').waitFor();await p.locator('#placement-form [value="'+b.schedule.id+'"]').check();const navigationCount=navigations;
   const saved=p.waitForResponse((r:any)=>r.url().endsWith('/placement')&&r.request().method()==='POST');await p.locator('#placement-form [type=submit]').click();assert.equal((await saved).status(),200);await p.locator('#schedule-panel').waitFor({state:'hidden'});
-  assert.equal(navigations,navigationCount);assert.equal((await schedule(a.schedule.id)).plannedPublishAt.toISOString(),'2026-11-10T02:00:00.000Z');assert.equal((await schedule(b.schedule.id)).plannedPublishAt.toISOString(),'2026-11-08T07:00:00.000Z');
+  assert.equal(navigations,navigationCount);assert.equal((await schedule(a.schedule.id)).plannedPublishAt.toISOString(),'2026-11-10T02:00:00.000Z');assert.equal((await schedule(b.schedule.id)).plannedPublishAt.toISOString(),'2026-11-08T01:00:00.000Z');
   await shot(p,role+'-swapped-1440');await restore(context,a.schedule.id,'2026-11-08','15:00');await restore(context,b.schedule.id,'2026-11-10','10:00');await p.reload();await settleBusinessUI(p);
-  const move=p.waitForResponse((r:any)=>r.url().endsWith('/placement')&&r.request().method()==='POST');await p.locator('.calendar-item[data-inspect-id="'+a.schedule.id+'"]').dragTo(p.locator('[data-calendar-day="2026-11-12"] .day-number'));assert.equal((await move).status(),200);await p.waitForFunction((id:string)=>!!document.querySelector('[data-calendar-day="2026-11-12"] [data-inspect-id="'+id+'"]'),a.schedule.id);assert.equal(await p.locator('#schedule-panel[open]').count(),0);await shots(p,role+'-empty-day-moved');
+  const move=p.waitForResponse((r:any)=>r.url().endsWith('/placement')&&r.request().method()==='POST');
+  await p.locator('.calendar-item[data-inspect-id="'+b.schedule.id+'"]').dragTo(p.locator('[data-calendar-day="2026-11-07"] .day-number'));
+  const moveResponse=await move;assert.equal(moveResponse.status(),200,await moveResponse.text());
+  await p.locator('[data-calendar-day="2026-11-07"] [data-inspect-id="'+b.schedule.id+'"][aria-label*="尚未登记"]').waitFor();
+  assert.equal((await schedule(b.schedule.id)).plannedPublishAt.toISOString(),'2026-11-07T02:00:00.000Z');
+  assert.equal(await p.locator('#schedule-panel[open]').count(),0);
+  await shots(p,role+'-empty-day-moved');
   if(!i)await p.screenshot({path:dir+'/guide/placement-empty-raw.png'});
-  await restore(context,a.schedule.id,'2026-11-08','15:00');await p.reload();await settleBusinessUI(p);
+  await restore(context,b.schedule.id,'2026-11-10','10:00');await p.reload();await settleBusinessUI(p);
   await placement(p,a.schedule.id,'2026-11-10');await p.locator('#placement-form [value="'+b.schedule.id+'"]').check();
   await p.route('**/placement',async(route:any)=>{if(route.request().method()==='POST')await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'保存暂时不可用，输入已保留。'})});else await route.continue();});
   await p.locator('#placement-form [type=submit]').click();await p.locator('[data-placement-message]').filter({hasText:'保存暂时不可用'}).waitFor();assert(await p.locator('#placement-form [value="'+b.schedule.id+'"]').isChecked());assert.equal((await schedule(a.schedule.id)).plannedPublishAt.toISOString(),'2026-11-08T07:00:00.000Z');await p.unroute('**/placement');
@@ -73,7 +92,7 @@ try{
   await restore(context,a.schedule.id,'2026-11-08','15:00');await p.reload();await settleBusinessUI(p);
   checks.push(role+'：写入成功后展示读取失败，原面板可重试读取且未重复POST');
   await p.goto(baseURL+'/business/meeting-review');await p.locator('[data-open-create]').click();assert.equal(await p.locator('[data-create] [name=periodStart]').inputValue(),'2026-11-01');assert.equal(await p.locator('[data-create] [name=periodEnd]').inputValue(),'2026-11-07');await shot(p,role+'-weekly-range-1440');
-  checks.push(role+'：真实拖拽对换、空日直接移动、隐藏筛选候选和已发布禁选、失败保留选择、单层面板、无整页导航；8号周会默认1—7号');
+  checks.push(role+'：真实拖拽换回过去时间、拖至过去空日直接移动、隐藏筛选候选和已发布禁选、失败保留选择、单层面板、无整页导航；8号周会默认1—7号');
   videos[role]=await p.video().path();await context.close();
  }
  const phaseContexts:any[]=[];for(const actor of [admin,employee]){const ctx=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});assert.equal((await ctx.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor})).status(),200);phaseContexts.push(ctx);}

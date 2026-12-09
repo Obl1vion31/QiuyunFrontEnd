@@ -129,7 +129,6 @@ export async function changeSchedulePlan(transaction: Transaction, schedule: Sch
   await requireBusinessOperation(transaction,actor,operation);
   if (plannedAt.getTime() === schedule.plannedPublishAt.getTime()) return;
   await requireSchedulePlanReason(transaction,schedule,plannedAt,reason);
-  if (!schedule.actualPublishAt && plannedAt <= now) throw new WorkflowError('尚未实发的排期，请选择未来的发送时间。', 422);
   await transaction.insert(plans).values({ scheduleId: schedule.id, revision: schedule.planRevision,
     plannedPublishAt: schedule.plannedPublishAt, effectiveAt: schedule.planEffectiveAt, delayThresholdHours: schedule.delayThresholdHours,
     endedAt: schedule.actualPublishAt ?? now, newPlannedPublishAt: plannedAt,
@@ -154,7 +153,6 @@ export async function createChangeRequest(database: Database, scheduleId: string
     }
     if (!requiresPlanApproval(schedule, now)) throw new WorkflowError('当前改期无需审批，请直接编辑排期。');
     if (schedule.planRevision !== input.expectedPlanRevision) throw new StaleWriteError(staleRecordMessage("这篇帖子的排期"));
-    if (input.plannedPublishAt <= now) throw new WorkflowError('请选择未来的发送时间。', 422);
     if (input.plannedPublishAt.getTime() === schedule.plannedPublishAt.getTime()) throw new WorkflowError('新的应发时间与当前时间相同。', 422);
     const [pending] = await transaction.select({ id: requests.id }).from(requests)
       .where(and(eq(requests.scheduleId, scheduleId), eq(requests.status, 'pending'))).limit(1);
@@ -180,7 +178,6 @@ export async function decideChangeRequest(database: Database, scheduleId: string
       return { obsolete: true };
     }
     if (input.action === 'approve') {
-      if (application.requestedPublishAt <= now) throw new WorkflowError('申请中的新时间已经过去，请驳回后重新申请。');
       await changeSchedulePlan(transaction, schedule, application.requestedPublishAt, application.reason, actor, now);
     }
     await transaction.update(requests).set({ status: input.action === 'approve' ? 'approved' : 'rejected',
