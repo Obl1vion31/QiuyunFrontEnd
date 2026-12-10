@@ -53,7 +53,7 @@ export default function PerformanceGradeRange({ kind, observed, baseline, applie
           return <div key={band.rate} className="performance-range-band" data-performance-range-band={band.rate} data-right-edge={end === upper || undefined}
             data-level={band.rate < 1 ? 'below' : band.rate > 1 ? 'above' : 'average'}
             style={{ left: position(start) + '%', width: width + '%' }} title={formatRate(band.rate) + ' 档 · ' + rangeText(band)}>
-            {width >= 11 && <span>{formatRate(band.rate)}</span>}
+            {width >= 8 && <span>{formatRate(band.rate)}</span>}
           </div>;
         })}
         <div className="performance-range-mark performance-range-mark-reference" data-performance-range-point="baseline"
