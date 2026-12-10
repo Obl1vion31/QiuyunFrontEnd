@@ -54,38 +54,61 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     const readNow = date('2027-02-02T10:00:00');
     const settlement = async (action: string, options: Record<string, unknown> = {}, now = readNow) =>
       changePerformance(db, supervisor, performanceSubmissionSchema.parse({action, month: '2027-01', staff: operator.id, revision: 0, ...options}), now);
-    const bill = {note: '核对到实际多花 50 元', confirmed: true, extraAmount: 50, decisionEvidence: '隔离审批记录'};
-    const decisions = (agreementScope?: string) => ({['budget:' + post.id]: {...bill, agreementScope}});
-    assert.equal((await settlement('preview', {decisions: decisions()})).result!.total, 7000);
+    const budgetId = 'budget:' + post.id;
+    const bill = {note: '', confirmed: true, extraAmount: 50, budgetDecision: 'deduct', budgetNotice: '已告知，隔离沟通记录'};
+    const decisions = (agreementScope?: string) => ({
+      [budgetId]: {...bill, ...(agreementScope ? {agreementScope} : {decisionEvidence: '隔离审批记录'})},
+    });
+    const pending = await settlement('preview', {decisions: decisions()});
+    assert.equal(pending.result!.total, 7000);
+    assert.deepEqual(pending.rows.find(row => row.id === budgetId)?.budgetFacts, {
+      overspend: 50, test: {date: '2027-01-05', plan: 1000, limit: 1200, spent: 1250},
+    });
+    await assert.rejects(settlement('preview', {decisions: {
+      [budgetId]: {...bill, decisionEvidence: '隔离审批记录', budgetNotice: ''},
+    }}), /告知记录/);
+    await assert.rejects(settlement('preview', {decisions: {
+      [budgetId]: {note: '沿用旧格式', confirmed: true, extraAmount: 50, decisionEvidence: '隔离审批记录'},
+    }}), /选择扣款或不扣款/);
     await assert.rejects(settlement('preview', {decisions: decisions('补充协议第 2 条')}), /生效协议/);
-    const config = await settlement('agreement', {agreement: {effectiveMonth: '2027-01', reference: '隔离补充协议'}}, date('2026-12-15T10:00:00'));
-    assert.equal(config.revision, 1);
+    const savedPending = await settlement('save', {decisions: decisions()});
+    assert.equal(savedPending.result!.overspendAmount, 0);
+    const config = await settlement('agreement', {
+      revision: savedPending.revision, agreement: {effectiveMonth: '2027-01', reference: '隔离补充协议'},
+    }, date('2026-12-15T10:00:00'));
     assert.equal(config.agreementApplies, true);
+    assert.equal(config.result!.overspendAmount, 0, '登记协议并不会自动采用以前没有条款的扣款决定');
     const prior = await readPerformance(db, supervisor, '2026-12', operator.id, readNow);
     assert.equal(prior.agreementApplies, false);
     assert.equal(prior.rules.priorFixedAmount, 7000);
-    assert.equal((await settlement('preview', {revision: 1, decisions: decisions()})).result!.overspendAmount, 0);
-    const draft = await settlement('save', {revision: 1, decisions: decisions('补充协议第 2 条')});
+    const draft = await settlement('save', {revision: config.revision, decisions: decisions('补充协议第 2 条')});
     assert.equal(draft.rows.find(row => row.kind === 'budget')?.budgetOver, true);
     assert.equal(draft.rows.find(row => row.kind === 'budget')?.humanConfirmed, true);
     assert.equal(draft.result!.overspendAmount, 50);
+    assert.equal(draft.settledBudgetAmounts, undefined);
     assert.equal(draft.result!.total, 6950);
     assert.equal(draft.proposedResult!.total, 7000);
-    await assert.rejects(settlement('finalize', {revision: 2, basis: '0'.repeat(64)}), /重新预览/);
-    const confirmed = await settlement('finalize', {revision: 2, basis: draft.basis});
+    await assert.rejects(settlement('finalize', {revision: draft.revision, basis: '0'.repeat(64)}), /重新预览/);
+    const confirmed = await settlement('finalize', {revision: draft.revision, basis: draft.basis});
     assert.equal(confirmed.status, 'confirmed');
     assert.equal(confirmed.history[0].total, 6950);
-    const reopen = await settlement('reopen', {revision: 3});
+    assert.equal(confirmed.rows.find(row => row.id === budgetId)?.amount, 50);
+    const reopen = await settlement('reopen', {revision: confirmed.revision});
     assert.equal(reopen.status, 'draft');
+    const waived = await settlement('preview', {revision: reopen.revision, decisions: {
+      [budgetId]: {confirmed: true, budgetDecision: 'no_deduction', note: '核实后由项目承担'},
+    }});
+    assert.equal(waived.result!.overspendAmount, 0);
+    assert.equal(waived.settledBudgetAmounts?.[budgetId], 50, '更正的试算不会改写上次已终审的金额');
     const employee = await readPerformance(db, operator, '2027-01', operator.id, readNow);
     assert.equal(employee.result!.total, 6950);
     assert.equal(employee.rows.find(row => row.kind === 'budget')?.humanConfirmed, true);
-    assert.equal(employee.rows.find(row => row.kind === 'budget')?.budgetOver, undefined);
+    assert.equal(employee.rows.find(row => row.kind === 'budget')?.budgetFacts, undefined);
     assert.equal(employee.rows.every(row => !row.decision && row.sources.length === 0), true);
-    const revised = await settlement('save', {revision: 4, decisions: {
-      ['budget:' + post.id]: {...bill, note: '更正后确认 25 元', extraAmount: 25, agreementScope: '补充协议第 2 条'},
+    const revised = await settlement('save', {revision: reopen.revision, decisions: {
+      [budgetId]: {...bill, note: '更正后确认 25 元', extraAmount: 25, agreementScope: '补充协议第 2 条'},
     }});
-    const current = await settlement('finalize', {revision: 5, basis: revised.basis});
+    const current = await settlement('finalize', {revision: revised.revision, basis: revised.basis});
     assert.equal(current.result!.total, 6975);
     const old = await readPerformance(db, supervisor, '2027-01', operator.id, readNow, 1);
     assert.equal(old.viewingVersion, 1);
@@ -107,9 +130,12 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     const {requiresBudgetEntry, ...priorRules} = stored.snapshot.rules;
     assert.equal(stored.snapshot.rules.promotionBudgets, undefined);
     assert.equal(requiresBudgetEntry, true);
-    const versionFourRows = stored.snapshot.rows.map(row => row.kind === 'budget' ? {
-      ...row, sources: [...row.sources, {id: 'budget:放量额度', label: '放量额度', value: 300}],
-    } : row);
+    const versionFourRows = stored.snapshot.rows.map(row => {
+      if (row.kind !== 'budget') return row;
+      const {budgetFacts, ...storedRow} = row;
+      return {...storedRow, sources: [...row.sources, {id: 'budget:放量额度', label: '放量额度', value: 300}],
+        decision: {note: '原版已核对', confirmed: true, extraAmount: 50, decisionEvidence: '原凭证', agreementScope: '原条款'}};
+    });
     await db.update(s.operationsPerformanceVersion).set({
       snapshot: {...stored.snapshot, rows: versionFourRows, rules: {...stored.snapshot.rules, version: 4}},
     }).where(versionOne);
@@ -126,7 +152,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(previousVersion.rules.version, 2);
     assert.equal(previousVersion.rules.requiresBudgetEntry, undefined);
     assert.deepEqual(previousVersion.rules.promotionBudgets, promotionBudgets);
-    const oldRows = stored.snapshot.rows.map(row => ({
+    const oldRows = versionFourRows.map(row => ({
       ...row, sources: row.sources.filter(item => row.kind !== 'budget' || item.label !== '测试预算'),
     }));
     await db.update(s.operationsPerformanceVersion).set({
@@ -175,6 +201,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const missingTotal = await promote('本期发布缺整帖预算且测试超支', 'promotion_then_continuous', '2026-12-02');
     const missingBoth = await promote('本期发布缺测试与整帖预算', 'promotion_then_continuous', '2026-12-02');
     const continuousRecorded = await promote('本期持续复盘已填预算', 'promotion_then_continuous', '2026-12-03');
+    const bothLimits = await promote('同一天同时超过测试和整帖上限', 'promotion_then_continuous', '2026-12-03');
     const legacy = await promote('旧推广未填运营类型', null);
     const adjusted = await promote('事后批准增额', 'promotion_only', '2026-12-01');
     const oldApproval = await promote('历史已有明确批准', 'promotion_only');
@@ -208,6 +235,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
           before: original, after: testEntry},
         {at: date('2026-12-01T10:00:00').toISOString(), actorId: supervisor.id, reason: '十二月新审批',
           before: testEntry, after: budgets}]},
+      {contentId: bothLimits.post.id, ...continuousEntry, totalCapFen: 25000, updatedAt: date('2026-12-03T10:00:00')},
       {contentId: flatRecord.post.id, ...original, testPlanFen: 50000, updatedAt: date('2026-12-01T10:00:00')},
       {contentId: missingTotal.post.id, ...original, testPlanFen: 10000, updatedAt: date('2026-12-02T10:00:00')},
     ]);
@@ -227,6 +255,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
       spend(continuousRecorded, '2026-12-03', '240.00'),
       spend(continuousRecorded, '2026-12-04', '500.00', 'scaling'),
       spend(continuousRecorded, '2027-01-02', '260.00', 'scaling'), spend(continuousRecorded, '2027-01-03', '0.01', 'scaling'),
+      spend(bothLimits, '2026-12-03', '276.53'), spend(bothLimits, '2027-01-04', '10.00'),
       spend(legacy, '2026-11-06', '1200.00'),
       spend(adjusted, '2026-12-12', '980.00'), spend(adjusted, '2027-01-04', '100.00'),
       spend(oldApproval, '2026-11-12', '1200.01'),
@@ -284,8 +313,18 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(budget(december, adjusted).status, 'pending', '增额前的当月消耗按当时额度核对');
     assert.match(budget(december, adjusted).warning!, /超过当日适用额度/);
     assert.equal(source(budget(december, adjusted), '测试预算'), 1000);
+    assert.deepEqual(budget(december, adjusted).budgetFacts, {
+      overspend: 20, test: {date: '2026-12-12', plan: 800, limit: 960, spent: 980},
+    });
+    assert.equal(budget(december, pure).budgetFacts?.overspend, 0);
+    assert.deepEqual(budget(december, bothLimits).budgetFacts, {
+      overspend: 36.53, test: {date: '2026-12-03', plan: 200, limit: 240, spent: 276.53},
+      total: {date: '2026-12-03', limit: 250, spent: 276.53},
+    }, '同一笔钱同时超两个上限也只记一次');
     const january = await readBudgetRows('2027-01');
+    assert.equal(budget(january, bothLimits).budgetFacts?.overspend, 10);
     assert.equal(budget(january, pure).status, 'pending', '同一原帖跨月累计用完额度后再花才提示');
+    assert.equal(budget(january, pure).budgetFacts?.overspend, 0.01, '只计本月新增的超支');
     assert.equal(budget(january, continuous).status, 'ready', '本月零消耗不新增核对');
     assert.equal(budget(january, continuous).budgetCheck, 'record_only');
     assert.equal(budget(january, continuousRecorded).status, 'pending', '放量和测试累计超过已登记的整帖额度');

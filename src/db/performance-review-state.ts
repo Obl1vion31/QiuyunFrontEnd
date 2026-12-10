@@ -1,4 +1,4 @@
-import type {PerformanceExclusion, PerformanceRow} from './performance-types';
+import type {PerformanceDecision, PerformanceExclusion, PerformanceRow} from './performance-types';
 
 export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | undefined {
   if (row.status !== 'excluded') return undefined;
@@ -12,13 +12,19 @@ export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | 
   if (row.note.includes('没有可')) return 'no_baseline';
 }
 
+export function budgetDecisionFor(decision: PerformanceDecision | undefined) {
+  if (!decision?.confirmed) return undefined;
+  // 旧核对只保存金额和说明。
+  return decision.budgetDecision ?? (decision.note ? (decision.extraAmount ? 'deduct' : 'no_deduction') : undefined);
+}
+
 export function performanceWasConfirmed(row: PerformanceRow) {
   if (row.humanConfirmed) return true;
   const decision = row.decision;
   if (!decision || row.status === 'pending') return false;
   if (row.kind === 'delay') return decision.confirmed === true || !!decision.delayDayReviews?.length;
+  if (row.kind === 'budget') return budgetDecisionFor(decision) !== undefined;
   if (!decision.note) return false;
-  if (row.kind === 'budget') return decision.confirmed === true;
   return decision.confirmed === true || decision.rate !== undefined || decision.excluded === true ||
     decision.emptyRun === true || !!decision.excludedSourceIds?.length || !!decision.trialSourceIds?.length ||
     !!decision.group || !!(decision.metric && decision.metric !== 'default');
@@ -28,7 +34,7 @@ export function performanceNeedsReview(row: PerformanceRow) {
   if (row.status === 'pending') return row.missing !== false;
   if (row.status === 'excluded') return false;
   const decision = row.decision;
-  const acknowledged = !!decision?.note &&
+  const acknowledged = row.kind === 'budget' ? performanceWasConfirmed(row) : !!decision?.note &&
     (decision.confirmed === true || decision.rate !== undefined || !!decision.trialSourceIds?.length);
   return row.kind !== 'delay' && !!row.warning && !acknowledged;
 }

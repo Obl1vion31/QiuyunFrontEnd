@@ -3,6 +3,8 @@ export type PerformanceAttribution = 'operator' | 'external' | 'mixed';
 export type PerformanceMetric = 'default' | 'click' | 'reading' | 'both';
 export type PerformanceExclusion = 'no_baseline' | 'history_excluded' | 'missing_history_counts' | 'missing_counts' | 'manual' | 'empty_run' | 'no_spend';
 
+export type BudgetDeductionDecision = 'deduct' | 'no_deduction';
+
 export type DelayResponsibility = 'self' | 'external' | 'requester';
 export interface DelayReasonSnapshot {
   id: string | null;
@@ -41,6 +43,8 @@ export interface PerformanceDecision {
   decisionEvidence?: string;
   extraAmount?: number;
   agreementScope?: string;
+  budgetDecision?: BudgetDeductionDecision;
+  budgetNotice?: string;
   emptyRun?: boolean;
   confirmed?: boolean;
 }
@@ -81,6 +85,18 @@ export interface PerformanceDelay extends PerformanceDeliveryTiming {
   dayItems?: PerformanceDelayDay[];
 }
 
+export interface PerformanceBudgetComparison {
+  date: string;
+  limit: number;
+  spent: number;
+}
+
+export interface PerformanceBudgetFacts {
+  overspend: number;
+  test?: PerformanceBudgetComparison & {plan: number};
+  total?: PerformanceBudgetComparison;
+}
+
 export interface PerformanceRow {
   id: string;
   scheduleId: string;
@@ -96,6 +112,7 @@ export interface PerformanceRow {
   budgetCheck?: 'record_only' | 'within_budget';
   budgetMissing?: 'test' | 'total' | 'both';
   budgetOver?: true;
+  budgetFacts?: PerformanceBudgetFacts;
   humanConfirmed?: true;
   emptyRunEligible?: boolean;
   benchmark: number | null;
@@ -181,6 +198,7 @@ export interface PerformanceWorkspace {
   rows: PerformanceRow[];
   pendingDeliveries?: PerformancePendingDelivery[];
   decisions: Record<string, PerformanceDecision>;
+  settledBudgetAmounts?: Record<string, number>;
   canFinalize: boolean;
   scopeNote?: string;
 }

@@ -339,6 +339,76 @@
 .performance-raw[open] > summary { margin-block-end: 8px; }
 .performance-raw > ul + p { margin-block-start: 8px; }
 .performance-observation .performance-warning { color: #774c19; font-weight: 550; }
+
+.performance-budget-overview {
+  display: grid;
+  gap: 10px;
+  margin-block-end: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.performance-budget-result,
+.performance-budget-decision,
+.performance-budget-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+.performance-budget-result {
+  padding-block-end: 9px;
+  border-block-end: 1px solid var(--console-line);
+}
+.performance-budget-result > div { display: grid; gap: 2px; }
+.performance-budget-result > div > span,
+.performance-budget-decision > span { color: var(--console-muted); }
+.performance-budget-result > div > strong { color: var(--console-ink); font: 650 26px/1.2 var(--console-font); }
+.performance-budget-decision strong,
+.performance-budget-over strong { font-weight: 650; }
+.performance-budget-over {
+  padding: 6px 9px;
+  border-radius: 6px;
+  color: #754617;
+  background: #fff1dc;
+}
+.performance-budget-limits { margin: 0; }
+.performance-budget-limits small {
+  display: block;
+  color: var(--console-muted);
+  font-weight: 400;
+}
+.performance-observation .performance-budget-overview > p { margin: 0; }
+.performance-budget-sources { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+.performance-budget-sources .performance-raw { margin: 0; }
+.performance-budget-sources .performance-raw[open] { flex-basis: 100%; }
+.performance-inspector-body[data-budget-editor] { gap: 12px; }
+.performance-budget-choices,
+.performance-budget-fields {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.performance-budget-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.performance-budget-choices label { position: relative; }
+.performance-budget-choices input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.performance-budget-choices input:focus-visible + span {
+  outline: 2px solid var(--console-blue);
+  outline-offset: 2px;
+}
+.performance-budget-choices input:not(:disabled):hover + span { filter: brightness(.96); }
+.performance-budget-choices input:disabled + span { opacity: .6; cursor: default; }
+
 .performance-observation ul { margin: 0; padding-inline-start: 16px; overflow-wrap: anywhere; }
 .performance-observation li + li { margin-top: 4px; }
 .performance-observation li small { display: block; color: var(--console-muted); }

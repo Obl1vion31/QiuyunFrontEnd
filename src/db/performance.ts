@@ -48,6 +48,8 @@ const decisionSchema = z.strictObject({
   decisionEvidence: z.string().trim().max(1200).optional(),
   extraAmount: z.number().finite().min(0).max(100000000).optional(),
   agreementScope: z.string().trim().max(300).optional(),
+  budgetDecision: z.enum(['deduct', 'no_deduction']).optional(),
+  budgetNotice: z.string().trim().max(1200).optional(),
   emptyRun: z.boolean().optional(),
   confirmed: z.boolean().optional(),
 });
@@ -137,6 +139,7 @@ function employeeRow(row: PerformanceRow): PerformanceRow {
   delete safe.warning;
   delete safe.budgetMissing;
   delete safe.budgetOver;
+  delete safe.budgetFacts;
   delete safe.dependencyDeadline;
   return safe;
 }
@@ -203,7 +206,9 @@ async function workspace(
     month, rules: performanceRules, agreement: base.agreement, agreementApplies: base.agreementApplies,
     result, proposedResult, rows, pendingDeliveries,
   };
-  const view = {...base, rows, pendingDeliveries, decisions: activeDecisions, result, proposedResult,
+  const settledBudgetAmounts = versions[0] && Object.fromEntries(versions[0].snapshot.rows
+    .filter(row => row.kind === 'budget' && row.amount > 0).map(row => [row.id, row.amount]));
+  const view = {...base, rows, pendingDeliveries, decisions: activeDecisions, result, proposedResult, settledBudgetAmounts,
     canFinalize: mayFinalize(month, rows, now), basis: fingerprint(snapshot)};
   return {scope, state, view, baseline, snapshot};
 }
@@ -247,7 +252,7 @@ function validateDecisions(
     const changes = decision.rate !== undefined || !!decision.excluded || !!decision.excludedSourceIds?.length ||
       decision.trialSourceIds !== undefined || (decision.metric && decision.metric !== 'default') || !!decision.group || !!decision.attribution ||
       !!decision.extraAmount || !!decision.agreementScope || !!decision.emptyRun || !!decision.confirmed;
-    if (changes && !decision.note && decision.delayDayReviews === undefined) {
+    if (changes && !decision.note && decision.delayDayReviews === undefined && !decision.budgetDecision) {
       throw new WorkflowError('请填写「' + row.title + '」的核对理由。', 422);
     }
     if (decision.rate !== undefined && !(row.proposedRate === null && decision.rate === prior?.rate)) {
@@ -256,14 +261,31 @@ function validateDecisions(
         throw new WorkflowError('「' + row.title + '」没有可调档的结果或系数不适用。', 422);
       }
     }
-    if (decision.attribution || (!!decision.extraAmount && row.kind !== 'budget') ||
+    if (decision.attribution ||
+      (row.kind !== 'budget' && (decision.extraAmount !== undefined || decision.budgetDecision !== undefined || decision.budgetNotice !== undefined)) ||
       (decision.leadTarget !== undefined && row.kind !== 'promotion') ||
       ((decision.metric && decision.metric !== 'default') && row.kind !== 'non_promotion') ||
       ((!!decision.group || !!decision.excludedSourceIds?.length || !!decision.excluded) && !quality) ||
       (!!decision.emptyRun && (row.kind !== 'promotion' || !row.emptyRunEligible))) {
       throw new WorkflowError('「' + row.title + '」的核对项与记录类型不匹配。', 422);
     }
-    if ((decision.attribution || decision.extraAmount || decision.leadTarget) && !decision.decisionEvidence) {
+    if (row.kind === 'budget') {
+      if (decision.budgetDecision === 'deduct') {
+        if (!decision.confirmed || !decision.extraAmount || decision.extraAmount < 0.01 || !decision.budgetNotice ||
+          !(decision.decisionEvidence || decision.agreementScope)) {
+          throw new WorkflowError('请填写扣款金额、告知记录和扣款依据。', 422);
+        }
+      } else if (decision.budgetDecision === 'no_deduction') {
+        if (!decision.confirmed || !decision.note || decision.extraAmount || decision.agreementScope || decision.budgetNotice) {
+          throw new WorkflowError('请说明本笔不扣的原因。', 422);
+        }
+      } else if (!prior || prior.budgetDecision !== undefined || decision.budgetNotice !== undefined ||
+        prior.note !== decision.note || prior.extraAmount !== decision.extraAmount || prior.confirmed !== decision.confirmed ||
+        prior.decisionEvidence !== decision.decisionEvidence || prior.agreementScope !== decision.agreementScope) {
+        throw new WorkflowError('请重新打开这笔记录并选择扣款或不扣款。', 422);
+      }
+    }
+    if ((decision.attribution || decision.extraAmount && !decision.budgetDecision || decision.leadTarget) && !decision.decisionEvidence) {
       throw new WorkflowError('请填写「' + row.title + '」的核对依据。', 422);
     }
     if (decision.agreementScope && (!agreementApplies || row.kind !== 'budget' || !decision.extraAmount || !decision.confirmed)) {

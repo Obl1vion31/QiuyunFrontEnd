@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import {mkdir, writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import * as s from '../src/db/schema';
+import type {PerformanceWorkspace} from '../src/db/performance-types';
+import {startPostgresFixture} from './postgres.fixture';
+import {admin, employee} from './auth.fixture';
+import {respondToBusinessConfirm, settleBusinessUI} from './business-confirm.helper';
+
+const evidence = resolve(process.env.PERFORMANCE_EVIDENCE_DIR ?? '.tools/test-artifacts/performance-budget');
+await mkdir(evidence, {recursive: true});
+const clockFile = resolve(evidence, 'clock.txt');
+await writeFile(clockFile, '2026-12-10T10:00:00+08:00');
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ?? new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+const fixture = await startPostgresFixture({clockFile, entry: 'tests/vercel-server.fixture.mjs', accounts: [admin, employee]});
+const {db, baseURL} = fixture;
+const api = baseURL + '/api/performance';
+const web = baseURL + '/business/performance?month=2026-12';
+const browser = await chromium.launch({headless: true, executablePath: process.env.PERFORMANCE_CHROMIUM}).catch(async (error: unknown) => {
+  await fixture.stop();
+  throw error;
+});
+
+try {
+  const [content] = await db.insert(s.operationsContent).values({operationType: 'promotion_then_continuous'}).returning();
+  const [version] = await db.insert(s.operationsContentVersion).values({
+    contentId: content.id, versionNumber: 0, workType: 'new', contentName: 'TMUA 模考与变式训练 · 隔离验收',
+    subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+  }).returning();
+  const published = new Date('2026-12-03T10:00:00+08:00');
+  const [schedule] = await db.insert(s.operationsContentSchedule).values({
+    contentVersionId: version.id, plannedPublishAt: published, planEffectiveAt: published, actualPublishAt: published,
+    createdAt: published, completionStatus: 'on_time', isPromoted: true, promotionStatus: 'testing',
+  }).returning();
+  const [campaign] = await db.insert(s.operationsPromotionCampaign).values({
+    scheduleId: schedule.id, startedOn: '2026-12-03', initialStage: 'testing', currentStage: 'testing',
+    currentStatus: 'testing', dailyReviewEnabledOn: '2026-12-03',
+  }).returning();
+  await db.insert(s.operationsPromotionBudget).values({
+    contentId: content.id, testPlanFen: 20000, totalCapFen: 100000, updatedAt: published,
+  });
+  await db.insert(s.operationsPromotionDailyMetric).values({
+    campaignId: campaign.id, metricDate: '2026-12-03', dailyStatus: 'active', stageTypeSnapshot: 'testing', spend: '276.53',
+    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'test_continue',
+  });
+
+  const context = await browser.newContext({viewport: {width: 1440, height: 900}, locale: 'zh-CN',
+    timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce'});
+  const login = async (ctx: typeof context, data: {username: string; password: string}) => {
+    const response = await ctx.request.post(baseURL + '/api/auth/sign-in/username', {headers: {Origin: baseURL}, data});
+    assert.equal(response.status(), 200);
+  };
+  await login(context, admin);
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (error: Error) => errors.push(error.message));
+  const panel = page.locator('#performance-review-inspector');
+  const summary = panel.locator('[data-performance-budget]');
+  const execution = panel.locator('[data-budget-execution]');
+  const amount = panel.locator('[data-budget-settled-amount]');
+  const choice = (name: string) => panel.getByRole('radio', {name, exact: true});
+  const id = 'budget:' + content.id;
+  const inspectUrl = web + '&review=' + encodeURIComponent(id);
+  const open = async (suffix = '') => {
+    await page.goto(inspectUrl + suffix);
+    await page.locator('[data-performance-ready=true]').waitFor();
+    await panel.waitFor({state: 'visible'});
+  };
+  const picture = async (name: string) => {
+    await settleBusinessUI(page);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await panel.screenshot({path: resolve(evidence, name + '.png'), animations: 'disabled'});
+  };
+  const receive = (action: string) => page.waitForResponse((response: any) => response.url() === api &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.action === action);
+  const preview = async () => {
+    const waiting = receive('preview');
+    await panel.getByRole('button', {name: '预览金额', exact: true}).click();
+    const response = await waiting;
+    assert.equal(response.status(), 200, await response.text());
+    await panel.locator('[data-performance-preview]').waitFor();
+    return await response.json() as PerformanceWorkspace;
+  };
+  const save = async () => {
+    const waiting = receive('save');
+    await panel.getByRole('button', {name: '保存扣款决定'}).click();
+    const response = await waiting;
+    assert.equal(response.status(), 200, await response.text());
+    await panel.waitFor({state: 'hidden'});
+    return await response.json() as PerformanceWorkspace;
+  };
+
+  await open('&view=review');
+  assert.equal(await execution.innerText(), '未执行');
+  assert.equal(await amount.innerText(), '¥0.00');
+  assert.match(await summary.innerText(), /超出测试上限\s+¥36.53\s+测试上限\s+¥240.00\s+¥200.00 × 120%\s+累计测试花费\s+¥276.53/);
+  assert.match(await summary.innerText(), /整帖上限\s+¥1,000.00\s+累计整帖花费\s+¥276.53/);
+  assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
+  await picture('01-待确认-1440');
+  await choice('扣款').check();
+  await panel.getByLabel('扣款金额（元）').waitFor();
+  assert.equal(await panel.getByLabel('扣款金额（元）').inputValue(), '36.53');
+  assert.equal(await panel.locator('[data-budget-decision]').innerText(), '拟扣 ¥36.53');
+  await panel.getByLabel('告知记录').fill('已告知，隔离沟通记录');
+  await panel.getByLabel('扣款依据').fill('核实了当天预算与消耗');
+  assert.equal((await preview()).result?.overspendAmount, 0);
+  assert.equal(await execution.innerText(), '未执行');
+  await picture('02-拟扣未执行-1440');
+  const proposed = await save();
+  assert.equal(proposed.decisions[id].budgetNotice, '已告知，隔离沟通记录');
+
+  await open();
+  await panel.getByRole('button', {name: '修改扣款决定'}).click();
+  await choice('不扣款').check();
+  await panel.getByLabel('不扣款原因').fill('核实后由项目承担');
+  assert.equal((await save()).result?.overspendAmount, 0);
+  await open();
+  assert.equal(await panel.locator('[data-budget-decision]').innerText(), '本笔不扣');
+  assert.equal(await execution.innerText(), '无需执行');
+  await picture('03-本笔不扣-1440');
+
+  const workspace = await (await context.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
+  const agreement = await context.request.post(api, {headers: {Origin: baseURL}, data: {
+    action: 'agreement', month: workspace.month, staff: workspace.staff, revision: workspace.revision,
+    agreement: {effectiveMonth: '2026-12', reference: '仅验收使用的补充协议'},
+  }});
+  assert.equal(agreement.status(), 200, await agreement.text());
+  await page.setViewportSize({width: 1024, height: 850});
+  await open();
+  await panel.getByRole('button', {name: '修改扣款决定'}).click();
+  await choice('扣款').check();
+  await panel.getByLabel('告知记录').fill('重新告知，隔离沟通记录');
+  await panel.getByLabel('扣款依据').fill('补充协议第 2 条及隔离核实记录');
+  const trial = await preview();
+  assert.equal(trial.result?.overspendAmount, 36.53);
+  assert.equal(await amount.innerText(), '¥0.00');
+  assert.equal(await execution.innerText(), '待月结');
+  assert.match(await summary.innerText(), /本月试算已计入 ¥36.53/);
+  await picture('04-试算计入待月结-1024');
+  await save();
+
+  await writeFile(clockFile, '2027-01-02T10:00:00+08:00');
+  await login(context, admin);
+  await page.goto(web);
+  await page.locator('[data-performance-ready=true]').waitFor();
+  const waitForFinal = receive('finalize');
+  const accept = respondToBusinessConfirm(page, true);
+  await page.getByRole('button', {name: '确认本月结果', exact: true}).click();
+  await accept;
+  const final = await waitForFinal;
+  assert.equal(final.status(), 200, await final.text());
+  await page.setViewportSize({width: 1440, height: 900});
+  await open();
+  assert.equal(await amount.innerText(), '¥36.53');
+  assert.equal(await execution.innerText(), '已执行');
+  assert.match(await summary.innerText(), /已计入 12 月终审结算/);
+  assert.equal(await panel.getByRole('button', {name: '修改扣款决定'}).count(), 0);
+  await picture('05-已执行-1440');
+  await page.setViewportSize({width: 390, height: 844});
+  await open('&version=1');
+  assert.equal(await execution.innerText(), '已执行');
+  await panel.getByRole('button', {name: '关闭详情'}).click();
+  await panel.waitFor({state: 'hidden'});
+
+  const staff = await browser.newContext();
+  await login(staff, employee);
+  const employeeView = await (await staff.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
+  assert.equal(employeeView.rows.find(row => row.id === id)?.amount, 36.53);
+  assert.equal(employeeView.rows.find(row => row.id === id)?.decision, undefined);
+  assert.deepEqual(errors, []);
+  process.stdout.write('投放超过 ¥36.53、扣与不扣、试算、终审、旧版和员工可见范围均已验证。\n');
+} finally {
+  await browser.close();
+  await fixture.stop();
+}
