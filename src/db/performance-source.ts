@@ -20,6 +20,7 @@ import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStart
 import {businessDateTime} from '../scripts/business-date';
 import {readScheduleDependencies, type ScheduleDependency} from './schedule-dependency';
 import {delayFen, fen, performanceRules, sourceObservation, yuan, type NonPromotionObservation, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
+import {performanceWasConfirmed} from './performance-review-state';
 import type {PerformanceDecision, PerformanceDelay, PerformancePendingDelivery, PerformanceRow, PerformanceSource} from './performance-types';
 
 type Context = Awaited<ReturnType<typeof readPromotionContext>>;
@@ -298,6 +299,8 @@ async function budgetRows(
     const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
     const operationType = promotionBudgetType(post.operationType, true);
     let spent = 0;
+    let spendDays = 0;
+    let checkedDays = 0;
     let over = false;
     let missingTest = false;
     let missingTotal = false;
@@ -312,6 +315,7 @@ async function budgetRows(
       if (!item.metricDate.startsWith(month)) continue;
       spent += value;
       if (value <= 0) continue;
+      spendDays++;
       const cutoff = new Date(item.metricDate + 'T23:59:59.999+08:00').toISOString();
       const amounts = historical
         ? promotionBudgetOverrides(acceptedHistory, cutoff, false)
@@ -324,7 +328,10 @@ async function budgetRows(
       }
       const relevant = calculatePromotionBudget(amounts, totals);
       const remaining = testing ? relevant.testRemainingFen : relevant.totalRemainingFen;
-      over ||= remaining !== null && remaining < 0;
+      if (remaining !== null) {
+        checkedDays++;
+        over ||= remaining < 0;
+      }
     }
     const budgetAt = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1).toISOString();
     const budget = resolvePromotionBudget(operationType, history, budgetAt);
@@ -333,6 +340,7 @@ async function budgetRows(
       missingTotal ? '有投放消耗，尚未登记整帖预算' : '',
       over ? '本月投放超过当日适用额度' : '',
     ].filter(Boolean).join('。') || undefined;
+    const withinBudget = checkedDays > 0 && checkedDays === spendDays;
     const id = 'budget:' + post.contentId;
     const decision = decisions[id];
     const checked = !!decision?.confirmed && !!decision.note;
@@ -346,8 +354,11 @@ async function budgetRows(
       id, scheduleId: post.id, title: post.title, kind: 'budget', date: monthItems[0].metricDate, group: postGroup(post),
       metric: '本月已登记消耗（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
       amount: yuan(amount), status: !checked && warning ? 'pending' : 'ready',
-      note: checked && decision.extraAmount ? (amount > 0 ? '已按生效协议计入可控超支。' : '已确认费用，留作复盘。') :
-        warning ?? (historical ? '按历史记录保留已登记的投放消耗。' : '已按登记额度核对投放消耗。'),
+      budgetCheck: warning ? undefined : withinBudget ? 'within_budget' : 'record_only',
+      budgetMissing: missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined,
+      budgetOver: over || undefined,
+      note: checked ? (amount > 0 ? '已按生效协议计入可控超支。' : '已确认，本月不扣。') :
+        warning ?? (withinBudget ? '未超预算。' : '仅记录花费。'),
       sources: planned.flatMap(([label, value]) => value == null ? [] : [{id: 'budget:' + label, label, value: yuan(value)}]),
       decision, warning,
     };
@@ -425,7 +436,9 @@ export async function readPerformanceSources(
     return calculated;
   });
   const monthBySchedule = new Map(allPosts.map(post => [post.id, performanceMonth(post.plannedPublishAt)]));
-  const rows = [...quality, ...delays, ...budgets].map(row => ({...row, scheduleMonth: monthBySchedule.get(row.scheduleId)})).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const rows = [...quality, ...delays, ...budgets].map(row => ({
+    ...row, scheduleMonth: monthBySchedule.get(row.scheduleId), humanConfirmed: performanceWasConfirmed(row) || undefined,
+  })).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   const proposedQuality = current.map(row => {
     const decision = decisions[row.id];
     const target = decision?.leadTarget ? {note: '', leadTarget: decision.leadTarget} : undefined;

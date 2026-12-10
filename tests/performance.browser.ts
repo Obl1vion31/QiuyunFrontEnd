@@ -122,33 +122,31 @@ try {
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.getByRole('table', {name: '推广绩效档位', exact: true}).waitFor();
   await snapshot(page, '01c-admin-rules');
-  await page.getByRole('radio', {name: '待核对', exact: true}).check();
+  await page.getByRole('radio', {name: '待处理', exact: true}).check();
   const inspector = page.locator('#performance-review-inspector');
   const pureRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === pure.id);
   const externalRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === external.id);
   assert.ok(pureRow?.delay && externalRow?.delay, '已登记且超时的本月帖子可核对');
   const submitReview = async (rowId: string, waiver: number, note: string, previewTotal?: number) => {
     const open = page.locator('[data-performance-open="' + rowId + '"]:visible');
-    if (!(await open.count())) await page.getByRole('radio', {name: '月度核算', exact: true}).check();
     await open.click();
     await inspector.waitFor({state: 'visible'});
-    await inspector.locator('[name=waivedDelayDays]').fill(String(waiver));
-    await inspector.locator('[name=note]').fill(note);
-    await inspector.locator('[name=decisionEvidence]').fill('隔离试验的需求记录');
+    await inspector.locator('[name=delayResponsibility1]').selectOption(waiver === 0 ? 'self' : 'external');
+    await inspector.locator('[name=delayReason1]').fill(note);
+    const received = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().postDataJSON()?.action === 'preview');
+    await inspector.getByRole('button', {name: '预览金额', exact: true}).click();
+    const projection = await received;
+    assert.equal(projection.status(), 200, await projection.text());
+    await inspector.locator('[data-performance-preview]').waitFor({state: 'visible'});
     if (previewTotal !== undefined) {
-      const received = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().method() === 'POST');
-      await inspector.getByRole('button', {name: '预览金额', exact: true}).click();
-      const answer = await received;
-      assert.equal(answer.status(), 200, await answer.text());
-      const data = await answer.json();
+      const data = await projection.json();
       const preview: PerformanceWorkspace = data.workspace ?? data;
       assert.equal(preview.result?.delayAmount, 200);
       assert.equal(preview.result?.total, previewTotal);
-      await inspector.locator('[data-performance-preview]').waitFor({state: 'visible'});
       await snapshot(page, '02-review-inspector');
     }
-    const saved = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().method() === 'POST');
-    await inspector.getByRole('button', {name: '保存核对', exact: true}).click();
+    const saved = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().postDataJSON()?.action === 'save');
+    await inspector.getByRole('button', {name: '保存责任', exact: true}).click();
     const answer = await saved;
     assert.equal(answer.status(), 200, await answer.text());
     await inspector.waitFor({state: 'hidden'});
@@ -162,7 +160,7 @@ try {
   await page.getByRole('radio', {name: '月度核算', exact: true}).check();
   const confirm = respondToBusinessConfirm(page, true);
   const finalSave = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().method() === 'POST');
-  await page.getByRole('button', {name: '终审确认', exact: true}).click();
+  await page.getByRole('button', {name: '确认本月结果', exact: true}).click();
   await confirm;
   const final = await finalSave;
   assert.equal(final.status(), 200, await final.text());
@@ -185,7 +183,7 @@ try {
   await employeePage.goto(baseURL + web);
   await employeePage.locator('[data-performance-workspace]').waitFor();
   await snapshot(employeePage, '03-employee-confirmed');
-  assert.equal(await employeePage.getByRole('button', {name: '终审确认', exact: true}).count(), 0);
+  assert.equal(await employeePage.getByRole('button', {name: '确认本月结果', exact: true}).count(), 0);
   assert.equal(await employeePage.locator('[data-workspace-switch=sales]').count(), 0);
   await employeePage.setViewportSize({width: 390, height: 844});
   await snapshot(employeePage, '04-employee-narrow');
@@ -199,9 +197,11 @@ try {
   const draft = await get();
   assert.equal(draft.status, 'draft');
   assert.equal((await get(employeeContext)).history.length, 1);
+  const previousDelay = draft.decisions[pureRow.id];
+  assert.ok(previousDelay?.delayDayReviews?.length);
   const updated = await write(draft, 'save', { decisions: {
-    ...draft.decisions, [pureRow.id]: { delayBasis: draft.rows.find(row => row.id === pureRow.id)?.delay?.basis,
-      waivedDelayDays: 1, note: '二次核查更正', decisionEvidence: '已核实需求时间', confirmed: true },
+    ...draft.decisions, [pureRow.id]: {...previousDelay, delayDayReviews: previousDelay.delayDayReviews.map(day =>
+      ({...day, responsibility: 'external', reason: '二次核查已核实需求时间'}))},
   } });
   assert.equal(updated.status(), 200, await updated.text());
   const corrected = await get();
@@ -219,13 +219,13 @@ try {
   await page.goto(baseURL + web);
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /7,000/);
-  await page.locator('.performance-history:not([data-performance-deliveries]) summary').click();
+  await page.getByText('历史版本 (2 版)', {exact: true}).click();
   await page.locator('[data-performance-version="1"]').click();
   await page.waitForURL(/(?:[?&])version=1(?:&|$)/);
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /6,800/);
   assert.equal(await page.getByRole('button', {name: '更正本月', exact: true}).count(), 0);
-  assert.equal(await page.getByRole('radio', {name: '待核对', exact: true}).count(), 0);
+  assert.equal(await page.getByRole('radio', {name: '待处理', exact: true}).count(), 0);
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();

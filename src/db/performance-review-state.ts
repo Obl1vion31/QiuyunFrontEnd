@@ -7,7 +7,21 @@ export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | 
   if (row.decision?.excluded) return 'manual';
   if (row.decision?.emptyRun) return 'empty_run';
   if (row.sources.length && row.sources.every(source => source.excluded)) return 'history_excluded';
+  if (row.sources.some(source => source.unavailable === 'missing_counts') &&
+    row.sources.every(source => source.unavailable)) return 'missing_history_counts';
   if (row.note.includes('没有可')) return 'no_baseline';
+}
+
+export function performanceWasConfirmed(row: PerformanceRow) {
+  if (row.humanConfirmed) return true;
+  const decision = row.decision;
+  if (!decision || row.status === 'pending') return false;
+  if (row.kind === 'delay') return decision.confirmed === true || !!decision.delayDayReviews?.length;
+  if (!decision.note) return false;
+  if (row.kind === 'budget') return decision.confirmed === true;
+  return decision.confirmed === true || decision.rate !== undefined || decision.excluded === true ||
+    decision.emptyRun === true || !!decision.excludedSourceIds?.length || !!decision.trialSourceIds?.length ||
+    !!decision.group || !!(decision.metric && decision.metric !== 'default');
 }
 
 export function performanceNeedsReview(row: PerformanceRow) {

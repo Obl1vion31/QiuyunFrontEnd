@@ -66,6 +66,8 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(prior.rules.priorFixedAmount, 7000);
     assert.equal((await settlement('preview', {revision: 1, decisions: decisions()})).result!.overspendAmount, 0);
     const draft = await settlement('save', {revision: 1, decisions: decisions('补充协议第 2 条')});
+    assert.equal(draft.rows.find(row => row.kind === 'budget')?.budgetOver, true);
+    assert.equal(draft.rows.find(row => row.kind === 'budget')?.humanConfirmed, true);
     assert.equal(draft.result!.overspendAmount, 50);
     assert.equal(draft.result!.total, 6950);
     assert.equal(draft.proposedResult!.total, 7000);
@@ -77,6 +79,8 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(reopen.status, 'draft');
     const employee = await readPerformance(db, operator, '2027-01', operator.id, readNow);
     assert.equal(employee.result!.total, 6950);
+    assert.equal(employee.rows.find(row => row.kind === 'budget')?.humanConfirmed, true);
+    assert.equal(employee.rows.find(row => row.kind === 'budget')?.budgetOver, undefined);
     assert.equal(employee.rows.every(row => !row.decision && row.sources.length === 0), true);
     const revised = await settlement('save', {revision: 4, decisions: {
       ['budget:' + post.id]: {...bill, note: '更正后确认 25 元', extraAmount: 25, agreementScope: '补充协议第 2 条'},
@@ -168,7 +172,8 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const pure = await promote('纯推广', 'promotion_only');
     const continuous = await promote('十一月持续复盘', 'promotion_then_continuous');
     const missingTest = await promote('需要登记本期测试预算', 'promotion_then_continuous');
-    const missingTotal = await promote('本期发布缺整帖预算', 'promotion_then_continuous', '2026-12-02');
+    const missingTotal = await promote('本期发布缺整帖预算且测试超支', 'promotion_then_continuous', '2026-12-02');
+    const missingBoth = await promote('本期发布缺测试与整帖预算', 'promotion_then_continuous', '2026-12-02');
     const continuousRecorded = await promote('本期持续复盘已填预算', 'promotion_then_continuous', '2026-12-03');
     const legacy = await promote('旧推广未填运营类型', null);
     const adjusted = await promote('事后批准增额', 'promotion_only', '2026-12-01');
@@ -204,6 +209,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
         {at: date('2026-12-01T10:00:00').toISOString(), actorId: supervisor.id, reason: '十二月新审批',
           before: testEntry, after: budgets}]},
       {contentId: flatRecord.post.id, ...original, testPlanFen: 50000, updatedAt: date('2026-12-01T10:00:00')},
+      {contentId: missingTotal.post.id, ...original, testPlanFen: 10000, updatedAt: date('2026-12-02T10:00:00')},
     ]);
     function spend(post: Awaited<ReturnType<typeof promote>>, metricDate: string, spend: string, stageTypeSnapshot: 'testing' | 'scaling' = 'testing') {
       return {
@@ -216,7 +222,8 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
       spend(continuous, '2026-11-02', '240.00'), spend(continuous, '2026-11-30', '760.00', 'scaling'),
       spend(continuous, '2026-12-02', '0.01', 'scaling'), spend(continuous, '2027-01-02', '0.00', 'scaling'),
       spend(missingTest, '2026-11-04', '241.00'), spend(missingTest, '2026-12-05', '0.01'),
-      spend(missingTotal, '2026-12-03', '50.00', 'scaling'),
+      spend(missingTotal, '2026-12-03', '121.00'), spend(missingTotal, '2026-12-04', '50.00', 'scaling'),
+      spend(missingBoth, '2026-12-03', '0.10'),
       spend(continuousRecorded, '2026-12-03', '240.00'),
       spend(continuousRecorded, '2026-12-04', '500.00', 'scaling'),
       spend(continuousRecorded, '2027-01-02', '260.00', 'scaling'), spend(continuousRecorded, '2027-01-03', '0.01', 'scaling'),
@@ -237,6 +244,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(source(budget(november, pure), '测试上限'), undefined);
     assert.equal(source(budget(november, pure), '整帖总额'), undefined);
     assert.equal(budget(november, continuous).status, 'ready');
+    assert.equal(budget(november, continuous).budgetCheck, 'record_only');
     assert.equal(source(budget(november, continuous), '测试预算'), undefined);
     assert.equal(source(budget(november, continuous), '整帖总额'), undefined);
     assert.ok(budget(november, continuous).sources.every(item => !item.label.includes('参考')));
@@ -253,14 +261,22 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(budget(december, flatRecord).status, 'ready', '数据库的旧实填预算即使未保留历史也要读取');
     assert.equal(source(budget(december, flatRecord), '测试预算'), 500);
     assert.equal(budget(december, pure).status, 'ready', '累计消耗等于实填额度上限时没有超支');
+    assert.equal(budget(december, pure).budgetCheck, 'within_budget');
+    assert.equal(budget(december, pure).humanConfirmed, undefined);
     assert.equal(budget(december, continuous).status, 'ready', '启用前已经发布的持续复盘帖不补审整帖预算');
     assert.equal(source(budget(december, continuous), '累计消耗'), 1000.01);
     assert.equal(source(budget(december, continuous), '整帖总额'), undefined);
     assert.equal(budget(december, missingTest).status, 'pending');
+    assert.equal(budget(december, missingTest).budgetMissing, 'test');
+    assert.equal(budget(december, missingTest).budgetOver, undefined);
     assert.match(budget(december, missingTest).warning!, /尚未登记测试预算/);
     assert.doesNotMatch(budget(december, missingTest).warning!, /尚未登记整帖预算/);
     assert.equal(source(budget(december, missingTest), '测试预算'), undefined);
     assert.equal(budget(december, missingTotal).status, 'pending');
+    assert.equal(budget(december, missingTotal).budgetMissing, 'total');
+    assert.equal(budget(december, missingTotal).budgetOver, true);
+    assert.equal(budget(december, missingBoth).budgetMissing, 'both');
+    assert.equal(budget(december, missingBoth).budgetOver, undefined);
     assert.match(budget(december, missingTotal).warning!, /尚未登记整帖预算/);
     assert.equal(budget(december, continuousRecorded).status, 'ready', '实际业务日启用测试和整帖预算，历史单独放量额度不参与');
     assert.equal(source(budget(december, continuousRecorded), '测试预算'), 200);
@@ -271,6 +287,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const january = await readBudgetRows('2027-01');
     assert.equal(budget(january, pure).status, 'pending', '同一原帖跨月累计用完额度后再花才提示');
     assert.equal(budget(january, continuous).status, 'ready', '本月零消耗不新增核对');
+    assert.equal(budget(january, continuous).budgetCheck, 'record_only');
     assert.equal(budget(january, continuousRecorded).status, 'pending', '放量和测试累计超过已登记的整帖额度');
     assert.equal(source(budget(january, continuousRecorded), '累计消耗'), 1000.01);
     assert.equal(budget(january, adjusted).status, 'ready', '已生效的增额保留');

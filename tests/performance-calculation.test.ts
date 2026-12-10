@@ -57,7 +57,10 @@ test('历史按同阶段及天数筛选，调档留存样本，剔除后全类�
   assert.equal(excluded.status, 'excluded');
   assert.equal(excluded.exclusionReason, 'history_excluded');
   assert.equal(excluded.sources[0].excluded, true);
-  assert.equal(sourceObservation(promoted, []).exclusionReason, 'no_baseline');
+  const ungraded = sourceObservation(promoted, []);
+  assert.equal(ungraded.exclusionReason, 'no_baseline');
+  assert.deepEqual(ungraded.promotionFacts, {spend: 1280, leads: 4});
+  assert.equal(ungraded.promotionCanSetLeadTarget, undefined);
   assert.equal(sourceObservation(promoted, [], {note: '人工复核后排除本篇', excluded: true}).exclusionReason, 'manual');
   assert.equal(calculatePerformance([excluded]).promotionRate, 1);
   assert.equal(calculatePerformance([excluded, graded]).promotionRate, 1.2);
@@ -66,6 +69,9 @@ test('历史按同阶段及天数筛选，调档留存样本，剔除后全类�
 test('有效留资目标限制加档，及时停投的空跑不参与平均', () => {
   const peer = {...promoted, id: 'peer', contentId: 'prior', leads: 1, spendFen: 40000};
   assert.equal(sourceObservation(promoted, [peer], {note: '目标未达', leadTarget: 5, rate: 1.5}).finalRate, 1);
+  const noTarget = sourceObservation(promoted, [peer]);
+  assert.equal(noTarget.finalRate, 1);
+  assert.equal(noTarget.promotionCanSetLeadTarget, true);
   const empty = {...promoted, emptyRun: true, leads: 0};
   const result = sourceObservation(empty, [peer], {note: '按时停投证据', emptyRun: true});
   assert.equal(result.status, 'excluded');
@@ -103,6 +109,8 @@ test('非推广历史以总量汇总比例，率值旧记录排除，试运行�
   assert.equal(click.observed, 20);
   assert.equal(click.benchmark, 19);
   assert.equal(click.sources.find(source => source.id === discarded.id)?.unavailable, 'missing_counts');
+  assert.equal(click.sources.find(source => source.id === discarded.id)?.value, null);
+  assert.match(click.note, /数据不全/);
   assert.equal(click.sources.find(source => source.id === late.id)?.unavailable, 'after_cutoff');
   assert.deepEqual(click.sources.filter(source => !source.unavailable).map(source => source.id), ['small', 'large']);
   const reading = sourceObservation(current, [], {note: '', metric: 'reading'}, trial);

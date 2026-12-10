@@ -43,7 +43,7 @@ async function geometry(panel:any){
 async function save(page:any,panel:any){
  const answer=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='save');
  const confirm=page.locator('[data-business-confirm][open]');
- await panel.getByRole('button',{name:'保存仲裁',exact:true}).click();
+ await panel.getByRole('button',{name:'保存责任',exact:true}).click();
  const needsConfirm=await Promise.race([answer.then(()=>false),confirm.waitFor({state:'visible',timeout:5000}).then(()=>true).catch(()=>false)]);
  if(needsConfirm)await page.locator('[data-confirm-accept]').click();
  const response=await answer;assert.equal(response.status(),200,await response.text());await panel.waitFor({state:'hidden'});
@@ -62,7 +62,7 @@ try{
  ws=await read(ctx);
  const shortId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===short.id)!.id,longId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===long.id)!.id,unknownId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===unknown.id)!.id;
  const original=await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id));
- const open=async(id:string)=>{await page.goto(baseURL+web+'&review='+id);await page.locator('[data-performance-ready=true]').waitFor();const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;};
+ const open=async(id:string)=>{await page.goto(baseURL+web+'&view=review&review='+id);await page.locator('[data-performance-ready=true]').waitFor();const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;};
  let panel=await open(shortId);
  assert.equal(await panel.locator('[data-delay-review-day]').count(),1);
  assert.equal(await panel.locator('.performance-day-period>span').innerText(),'11-08','同日时段日期只显示一次');
@@ -74,8 +74,8 @@ try{
  const note=panel.locator('[name=delayReason1]'),shortHeight=(await note.boundingBox())!.height;
  await note.fill('核实说明：'+('收到需求后继续等待外部素材，已对照实际沟通记录。'.repeat(8)));
  assert((await note.boundingBox())!.height>shortHeight+20,'备注随内容增高');
- await panel.getByRole('button',{name:'关闭核对详情'}).click();await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();assert(await panel.isVisible());assert.match(await note.inputValue(),/^核实说明/);
- const discard=respondToBusinessConfirm(page,true);await panel.getByRole('button',{name:'关闭核对详情'}).click();await discard;await panel.waitFor({state:'hidden'});
+ await panel.getByRole('button',{name:'关闭详情'}).click();await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();assert(await panel.isVisible());assert.match(await note.inputValue(),/^核实说明/);
+ const discard=respondToBusinessConfirm(page,true);await panel.getByRole('button',{name:'关闭详情'}).click();await discard;await panel.waitFor({state:'hidden'});
  panel=await open(shortId);assert.equal(await panel.locator('[name=delayReason1]').inputValue(),'','放弃后重新打开不残留备注');
  await panel.locator('[name=delayResponsibility1]').selectOption('self');assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
  const preview=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().postDataJSON()?.action==='preview');await panel.getByRole('button',{name:'预览金额',exact:true}).click();assert.equal((await preview).status(),200);await panel.locator('[data-performance-preview]').waitFor();assert.match(await panel.locator('[data-performance-preview]').innerText(),/^本月试算/);assert.equal(await panel.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');
@@ -89,9 +89,9 @@ try{
  g=await geometry(panel);assert(g.scrollHeight>g.clientHeight+20,'九天只滚动正文');assert.deepEqual(g.scrolls,['body']);
  const top=g;await shot(page,'05c-nine-days-fixed-summary-1440');
  await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=el.scrollHeight);g=await geometry(panel);assert(Math.abs(top.head.y-g.head.y)<=1&&Math.abs(top.footer.y-g.footer.y)<=1,'正文滚动时头尾位置固定');
- assert(await panel.getByRole('button',{name:'保存仲裁',exact:true}).isVisible());await shot(page,'05d-nine-days-last-row-and-footer');
+ assert(await panel.getByRole('button',{name:'保存责任',exact:true}).isVisible());await shot(page,'05d-nine-days-last-row-and-footer');
  await page.setViewportSize({width:1024,height:900});await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);await shot(page,'05e-nine-days-1024');
- await page.setViewportSize({width:390,height:844});assert(await panel.getByRole('button',{name:'关闭核对详情'}).isVisible());await shot(page,'05f-narrow-close-and-actions');
+ await page.setViewportSize({width:390,height:844});assert(await panel.getByRole('button',{name:'关闭详情'}).isVisible());await shot(page,'05f-narrow-close-and-actions');
  await page.setViewportSize({width:1440,height:1050});await save(page,panel);
  assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id)),original,'管理员仲裁保留运营原话');
  checks.push('九天单一纵向滚动、固定头尾、桌面1024、窄屏关闭与操作可达、仲裁保存不改运营原话');
@@ -103,7 +103,17 @@ try{
  const prepareFinal=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'save',decisions}});assert.equal(prepareFinal.status(),200,await prepareFinal.text());
  ws=await read(ctx);assert(ws.canFinalize,JSON.stringify(ws.rows.map(r=>({kind:r.kind,status:r.status}))));
  const final=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'finalize'}});assert.equal(final.status(),200,await final.text());
- const readonly=await open(longId);assert.equal(await readonly.locator('[data-delay-review-day]').count(),9);assert.equal(await readonly.locator('input,select,textarea').count(),0);assert.match(await readonly.locator('.performance-day-summary').innerText(),/本帖核定扣款/);assert.equal(await readonly.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');assert.equal(await readonly.getByRole('button',{name:'保存仲裁',exact:true}).count(),0);await shot(page,'05g-confirmed-readonly-summary');await page.keyboard.press('Escape');await readonly.waitFor({state:'hidden'});
+ await page.goto(baseURL+web+'&review='+longId);
+ const readonly=page.locator('#performance-review-inspector[open]');
+ await readonly.getByRole('heading',{name:'TMUA 备考须知 · 九天仲裁验收',exact:true}).waitFor();
+ assert.equal(await readonly.locator('[data-delay-review-day]:visible').count(),0);
+ assert.equal(await readonly.locator('input,select,textarea').count(),0);
+ assert.match(await readonly.locator('.performance-observation-main').innerText(),/¥200.00/);
+ assert.equal(await readonly.locator(':scope > footer').count(),0);
+ await shot(page,'05g-confirmed-readonly-summary');
+ await readonly.getByText('原始记录',{exact:true}).click();
+ assert.equal(await readonly.locator('[data-delay-review-day]:visible').count(),9);
+ await page.keyboard.press('Escape');await readonly.waitFor({state:'hidden'});
  const staff=await context(employee),personal=await read(staff);assert.equal(personal.canReview,false);assert(personal.rows.filter(row=>row.delay).every(row=>!row.delay?.dayItems&&!row.decision),'员工原有可见范围保持，不新增运营原话与仲裁草稿');
  const employeeDelay=personal.rows.find(row=>row.kind==='delay');assert(employeeDelay);
  const employeePage=await staff.newPage();employeePage.on('pageerror',(e:Error)=>errors.push(e.message));

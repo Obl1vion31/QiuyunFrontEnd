@@ -41,7 +41,7 @@ try {
 }
 const views = [
   { value: 'monthly', label: '月度核算' },
-  ...(workspace?.canReview && workspace.viewingVersion === undefined ? [{ value: 'review', label: '待核对' }] : []),
+  ...(workspace?.canReview && workspace.viewingVersion === undefined ? [{ value: 'review', label: '待处理' }] : []),
   { value: 'rules', label: '适用规则' },
 ];
 const requestedView = params.get('view');
@@ -68,7 +68,7 @@ if (unavailableVersion) retryUrl.searchParams.delete('version');
         <BusinessPerformance client:load initial={workspace} initialView={view}>
           <BusinessViewSwitch label="绩效视图" name="performanceView" value={view} items={views} />
         </BusinessPerformance>
-        <BusinessInspector modal id="performance-review-inspector" parameter="review" label="绩效核对详情" />
+        <BusinessInspector modal id="performance-review-inspector" parameter="review" label="绩效详情" />
       </> : <section class="performance-surface performance-empty" role="alert">
         <h1>{unavailableVersion ? '无法查看这个版本' : '绩效数据读取失败'}</h1>
         <p>{failureMessage}</p>

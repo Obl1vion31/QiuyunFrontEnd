@@ -8,7 +8,7 @@ import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPe
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, performanceMonth} from './performance-source';
 import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
-import {exclusionReasonFor, performanceNeedsReview} from './performance-review-state';
+import {exclusionReasonFor, performanceNeedsReview, performanceWasConfirmed} from './performance-review-state';
 import {delayReviewResult} from './performance-delay-review';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
 import {StaleWriteError, WorkflowError, lockSchedule} from './schedule-workflow';
@@ -127,12 +127,16 @@ function employeeRow(row: PerformanceRow): PerformanceRow {
   const safe: PerformanceRow = {...row, sources: []};
   const exclusionReason = exclusionReasonFor(row);
   if (exclusionReason) safe.exclusionReason = exclusionReason;
+  if (performanceWasConfirmed(row)) safe.humanConfirmed = true;
   if (row.decision?.excluded) safe.note = '终审核对后不参与本月系数。';
   if (safe.delay) {const {dayItems,legacyBasis,...delay}=safe.delay;safe.delay=delay;}
   delete safe.decision;
   delete safe.comparisonGroups;
   delete safe.trialReferences;
+  delete safe.promotionCanSetLeadTarget;
   delete safe.warning;
+  delete safe.budgetMissing;
+  delete safe.budgetOver;
   delete safe.dependencyDeadline;
   return safe;
 }

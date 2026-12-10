@@ -146,7 +146,8 @@ export function sourceObservation(
   if (row.kind === 'promotion') {
     result.metric = '实际留资成本（元/人）';
     if (row.leads !== null && row.spendFen !== null) {
-      result.observed = row.leads > 0 ? yuan(row.spendFen) / row.leads : null;
+      result.promotionFacts = {spend: yuan(row.spendFen), leads: row.leads};
+      result.observed = row.leads > 0 ? result.promotionFacts.spend / row.leads : null;
       result.note = '实际消耗 ' + yuan(row.spendFen).toFixed(2) + ' 元 · 留资 ' + row.leads + ' 人' +
         (row.open === undefined ? '' : ' · 开口 ' + row.open + ' 人');
     }
@@ -179,9 +180,12 @@ export function sourceObservation(
       result.proposedRate = 0.6;
     } else if (result.observed !== null) {
       result.proposedRate = promotionGrade(result.observed, result.benchmark);
-      if (result.proposedRate > 1 && (!decision?.leadTarget || row.leads < decision.leadTarget)) {
-        result.proposedRate = 1;
-        result.note += ' · 未满足已约定的有效留资目标';
+      if (result.proposedRate > 1) {
+        result.promotionCanSetLeadTarget = true;
+        if (!decision?.leadTarget || row.leads < decision.leadTarget) {
+          result.proposedRate = 1;
+          result.note += ' · 未满足已约定的有效留资目标';
+        }
       }
     }
   } else {
@@ -231,7 +235,7 @@ export function sourceObservation(
       result.proposedRate = nonPromotionGrade(result.observed / result.benchmark - 1);
       result.note = '已按 ' + peers.length + ' 条有效历史加权汇总。';
     }
-    if (discarded) result.note += ' ' + discarded + ' 条历史缺有效曝光量或阅读量，标为废弃数据。';
+    if (discarded) result.note += ' ' + discarded + ' 条旧帖数据不全。';
   }
   if (decision?.excluded === true) {
     result.status = 'excluded';

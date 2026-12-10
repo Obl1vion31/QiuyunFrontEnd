@@ -91,6 +91,12 @@ export interface PerformanceRow {
   group: string;
   metric: string;
   observed: number | null;
+  promotionFacts?: {spend: number; leads: number};
+  promotionCanSetLeadTarget?: true;
+  budgetCheck?: 'record_only' | 'within_budget';
+  budgetMissing?: 'test' | 'total' | 'both';
+  budgetOver?: true;
+  humanConfirmed?: true;
   emptyRunEligible?: boolean;
   benchmark: number | null;
   proposedRate: number | null;
