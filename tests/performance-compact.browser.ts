@@ -116,6 +116,23 @@ try{
  await page.keyboard.press('Escape');await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();
  assert(await responsibility(panel,5,'external').isChecked(),'继续编辑保留批量选择');
  assert.equal(await panel.locator('[name=delayReason2]').inputValue(),longNote);
+ let releasePreview=()=>{};
+ const heldPreview=new Promise<void>(resolve=>{releasePreview=resolve;});
+ const previewPath=baseURL+'/api/performance';
+ await page.route(previewPath,async(route:any)=>{
+  if(route.request().postDataJSON()?.action==='preview')await heldPreview;
+  await route.continue();
+ });
+ try{
+  await moveToCause(page,panel,1,'self');await page.mouse.down();
+  await panel.locator('[data-range=true]').waitFor({state:'attached'});
+  const response=page.waitForResponse((r:any)=>r.url()===previewPath&&r.request().postDataJSON()?.action==='preview');
+  await panel.getByRole('button',{name:'预览金额',exact:true}).focus();await page.keyboard.press('Enter');
+  await panel.locator('[name=delayResponsibility1][value=self]:disabled').waitFor({state:'attached'});
+  await panel.locator('[data-range=true]').waitFor({state:'detached'});
+  await page.mouse.up();releasePreview();assert.equal((await response).status(),200);
+  await panel.locator('[data-performance-preview]').waitFor();
+ }finally{releasePreview();await page.unroute(previewPath);}
  await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);
  assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
  g=await geometry(panel);assert(g.scrollHeight>g.clientHeight+20,'九天只滚动正文');assert.deepEqual(g.scrolls,['body']);
@@ -134,7 +151,7 @@ try{
  assert.equal(savedDays?.find(day=>day.dayNumber===2)?.reason,longNote);
  assert.deepEqual(savedDays?.map(day=>day.responsibility),['self',...Array(8).fill('external')]);
  assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id)),original,'管理员仲裁保留运营原话');
- checks.push('逐日责任支持键盘、正反向拖选、收回范围及表外松开，保留备注和运营原填写，继续编辑与保存后归属正确，桌面及窄屏可操作');
+ checks.push('逐日责任支持键盘、正反向拖选、收回范围及表外松开，保留备注和运营原填写，预览时结束拖选，继续编辑与保存后归属正确，桌面及窄屏可操作');
  panel=await open(unknownId);assert.equal(await chosenResponsibility(panel,1).count(),0);assert.match(await panel.locator('.performance-day-summary').innerText(),/待核实 1 天/);
  await responsibility(panel,1,'requester').check();await panel.locator('[name=delayReason1]').fill('核实后确认在等待需求内容。');await save(page,panel);
  ws=await read(ctx);

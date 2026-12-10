@@ -425,7 +425,7 @@ function RowOverview({ row, month, perDelay, editing, canReview }: {
         <div><dt>应发</dt><dd><RecordedTime value={row.delay.plannedAt} /></dd></div>
         <div><dt>实发</dt><dd><RecordedTime value={row.delay.actualAt} empty="尚未登记" /></dd></div>
       </dl>
-      <p className="performance-observation-main"><DelayResult row={row} perDelay={perDelay} /></p>
+      <p className="performance-observation-main">{editing ? '延期 ' + row.delay.days + ' 天' : <DelayResult row={row} perDelay={perDelay} />}</p>
     </> : rangeKind && observed !== null && baseline !== null && baseline > 0 && row.finalRate !== null
       ? <PerformanceGradeRange kind={rangeKind} observed={observed} baseline={baseline} applied={row.finalRate} />
       : <div className="performance-observation-values">
