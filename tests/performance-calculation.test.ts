@@ -74,17 +74,43 @@ test('有效留资目标限制加档，及时停投的空跑不参与平均', ()
 
 test('普通非推广使用双指标，讲义查看阅读率', () => {
   const observed: NonPromotionObservation = {
-    ...promoted, kind: 'non_promotion', click: 12, reading: 24, handout: false,
+    ...promoted, kind: 'non_promotion', click: 12, exposureCount: 100, readCount: 12, reading: 24, handout: false,
     window: 'standard:7',
   };
-  const peer = {...observed, id: 'earlier', contentId: 'old', click: 10, reading: 20};
+  const peer = {...observed, id: 'earlier', contentId: 'old', click: 10, readCount: 10, reading: 20};
   assert.equal(sourceObservation(observed, [peer]).finalRate, 1.1);
-  assert.equal(sourceObservation({...observed, click: null}, [peer]).status, 'pending');
+  assert.equal(sourceObservation({...observed, reading: null}, [peer]).status, 'pending');
   assert.equal(sourceObservation({...observed, handout: true, click: null}, [peer]).finalRate, 1.1);
-  const uneven = sourceObservation({...observed, click: 15, reading: 20}, [peer]);
+  const uneven = sourceObservation({...observed, readCount: 15, reading: 20}, [peer]);
   assert.equal(uneven.observed, 18);
   assert.equal(uneven.benchmark, 16);
   assert.equal(uneven.finalRate, 1.05);
+});
+
+test('非推广历史以总量汇总比例，率值旧记录排除，试运行自动采用月初内的同节点', () => {
+  const current: NonPromotionObservation = {
+    ...promoted, kind: 'non_promotion', date: '2026-11-10', checkpoint: 'day_7', window: 'standard:7',
+    exposureCount: 800, readCount: 160, click: 1, reading: 58, handout: false,
+  };
+  const base = {...current, date: '2026-10-23', recordedAt: '2026-10-26T00:00:00Z', window: 'standard:6'};
+  const small = {...base, id: 'small', contentId: 'old1', exposureCount: 100, readCount: 10, reading: 40};
+  const large = {...base, id: 'large', contentId: 'old2', exposureCount: 900, readCount: 180, reading: 60};
+  const discarded = {...base, id: 'discarded', contentId: 'old3', exposureCount: null, readCount: null, reading: 98};
+  const late = {...small, id: 'late', contentId: 'old4', recordedAt: '2026-11-01T01:00:00Z'};
+  const wrongNode = {...large, id: 'other', contentId: 'old5', checkpoint: 'day_15' as const, window: 'standard:15'};
+  const trial = {pool: [small, large, discarded, late, wrongNode], freezeBefore: '2026-10-31T16:00:00Z'};
+  const click = sourceObservation(current, [], {note: '', metric: 'click'}, trial);
+  assert.equal(click.observed, 20);
+  assert.equal(click.benchmark, 19);
+  assert.equal(click.sources.find(source => source.id === discarded.id)?.unavailable, 'missing_counts');
+  assert.equal(click.sources.find(source => source.id === late.id)?.unavailable, 'after_cutoff');
+  assert.deepEqual(click.sources.filter(source => !source.unavailable).map(source => source.id), ['small', 'large']);
+  const reading = sourceObservation(current, [], {note: '', metric: 'reading'}, trial);
+  assert.equal(reading.benchmark, (10 * 40 + 180 * 60) / 190);
+  assert.equal(sourceObservation(current, [], undefined, {...trial, pool: [discarded]}).exclusionReason, 'missing_history_counts');
+  assert.equal(sourceObservation(discarded, [small]).exclusionReason, 'missing_counts');
+  assert.equal(sourceObservation(current, [small, large]).benchmark, null);
+  assert.equal(sourceObservation(current, [], {note: '旧版已人工核对', trialSourceIds: [late.id]}, trial).benchmark, 28);
 });
 
 test('生效排期加两小时，实际超过后按连续时间分档', () => {

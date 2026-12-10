@@ -12,9 +12,7 @@ export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | 
 
 export function performanceNeedsReview(row: PerformanceRow) {
   if (row.status === 'pending') return row.missing !== false;
-  if (row.status === 'excluded') {
-    return !!row.trialReferences?.length && row.decision?.trialSourceIds === undefined && !row.decision?.excluded;
-  }
+  if (row.status === 'excluded') return false;
   const decision = row.decision;
   const acknowledged = !!decision?.note &&
     (decision.confirmed === true || decision.rate !== undefined || !!decision.trialSourceIds?.length);

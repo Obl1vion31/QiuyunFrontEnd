@@ -167,6 +167,7 @@ function nonPromotionObservations(
         ...observation(post, kind, date, post.mode + ':' + length, node.publishedOn), kind,
         click: metric?.clickRate == null ? null : Number(metric.clickRate),
         reading: metric?.threeSecondReadRate == null ? null : Number(metric.threeSecondReadRate),
+        exposureCount: metric?.exposureCount ?? null, readCount: metric?.readCount ?? null,
         handout: post.categoryId?.includes('handout') ?? false,
         ...((node.type === 'day_7' || node.type === 'day_15') && post.mode === 'standard' &&
           !metric?.statisticsFrom && !metric?.statisticsScope ? {checkpoint: node.type} : {}),
@@ -362,19 +363,19 @@ function earliestDistinct<T extends {date: string; contentId: string}>(observati
   });
 }
 
-function trialNonPromotionHistory(frozen: PerformanceBaseline[], historical: PerformanceBaseline[], freezeBefore: string) {
-  const savedIds = new Set(frozen.map(row => row.id));
+function enrichFrozenHistory(frozen: PerformanceBaseline[], historical: PerformanceBaseline[]) {
   const historyById = new Map(historical.map(row => [row.id, row]));
-  const backfills = historical.filter(row => row.recordedAt >= freezeBefore && !savedIds.has(row.id));
-  return [...frozen, ...backfills].flatMap((row): NonPromotionObservation[] => {
-    if (row.kind !== 'non_promotion') return [];
-    if (row.checkpoint) return [row];
-    // 早期草稿已锁定数值，只在原统计区间相同的情况下补识别复盘节点。
+  return frozen.map(row => {
+    if (row.kind !== 'non_promotion' || (row.checkpoint && row.exposureCount !== undefined && row.readCount !== undefined)) return row;
     const current = historyById.get(row.id);
-    if (current?.kind !== 'non_promotion' || !current.checkpoint ||
-      current.date !== row.date || current.from !== row.from || current.window !== row.window) return [];
-    return [{...row, checkpoint: current.checkpoint}];
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    // 只从同一次登记补读字段，防止后来的更正悄悄改变月初样本。
+    if (current?.kind !== 'non_promotion' || current.recordedAt !== row.recordedAt ||
+      current.date !== row.date || current.from !== row.from || current.window !== row.window ||
+      current.click !== row.click || current.reading !== row.reading) return row;
+    return {...row, checkpoint: row.checkpoint ?? current.checkpoint,
+      exposureCount: row.exposureCount === undefined ? current.exposureCount : row.exposureCount,
+      readCount: row.readCount === undefined ? current.readCount : row.readCount};
+  });
 }
 
 export async function readPerformanceSources(
@@ -406,11 +407,13 @@ export async function readPerformanceSources(
   const lower = adjacentMonth(month, -3) + '-01';
   const freezeBefore = monthStart(month).toISOString();
   const historical = complete.filter(row => row.date >= lower && row.date < start && row.recordedAt !== '');
-  const saved = frozenBaseline ?? historical.filter(row => row.recordedAt < freezeBefore);
+  const saved = frozenBaseline ? enrichFrozenHistory(frozenBaseline, historical) : historical.filter(row => row.recordedAt < freezeBefore);
   const strictBaseline = saved.filter(row => row.recordedAt < freezeBefore);
   const today = shanghaiDateKey(now);
+  const savedIds = new Set(saved.map(row => row.id));
+  const backfills = historical.filter(row => row.recordedAt >= freezeBefore && !savedIds.has(row.id));
   const trial = !agreementApplies && month === performanceRules.trialReferenceMonth && month < today.slice(0, 7)
-    ? {pool: trialNonPromotionHistory(saved, historical, freezeBefore), freezeBefore}
+    ? {pool: [...saved, ...backfills].filter((row): row is NonPromotionObservation => row.kind === 'non_promotion'), freezeBefore}
     : undefined;
   const current = [...complete, ...pending].filter(row => row.date.startsWith(month));
   const quality = current.map(row => {
@@ -426,7 +429,7 @@ export async function readPerformanceSources(
   const proposedQuality = current.map(row => {
     const decision = decisions[row.id];
     const target = decision?.leadTarget ? {note: '', leadTarget: decision.leadTarget} : undefined;
-    return sourceObservation(row, strictBaseline, target);
+    return sourceObservation(row, strictBaseline, target, trial);
   });
   const proposedRows = [...proposedQuality, ...delays.map(row => ({
     ...row, decision: undefined, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},

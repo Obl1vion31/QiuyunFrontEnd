@@ -1,6 +1,6 @@
-import {shanghaiDateKey} from './stage-review-rules.mjs';
+import {reviewCheckpoints, shanghaiDateKey} from './stage-review-rules.mjs';
 import {chargedDelayDayCount} from './performance-delay-review';
-import type {PerformanceDecision, PerformanceResult, PerformanceRow, PerformanceRules} from './performance-types';
+import type {PerformanceDecision, PerformanceMetric, PerformanceResult, PerformanceRow, PerformanceRules, PerformanceSource} from './performance-types';
 
 export const baseFen = 400000;
 export const promotionFen = 200000;
@@ -16,7 +16,7 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 7, requiresBudgetEntry: true, delayByPublication: true,
+  ...legacyPerformanceRules, version: 8, requiresBudgetEntry: true, delayByPublication: true,
   trialReferenceMonth: '2026-11',
 };
 
@@ -46,6 +46,8 @@ export interface NonPromotionObservation extends Observation {
   kind: 'non_promotion';
   click: number | null;
   reading: number | null;
+  exposureCount?: number | null;
+  readCount?: number | null;
   handout: boolean;
   checkpoint?: 'day_7' | 'day_15';
 }
@@ -81,6 +83,49 @@ type TrialHistory = {pool: NonPromotionObservation[]; freezeBefore: string};
 
 function observationDays(row: NonPromotionObservation) {
   return Number(row.window.split(':')[1]);
+}
+
+type NonPromotionMetric = Exclude<PerformanceMetric, 'default'>;
+type NonPromotionMeasurement = {exposures: number; reads: number; reading: number | null};
+
+function nonPromotionCounts(row: NonPromotionObservation, metric: NonPromotionMetric) {
+  const {exposureCount: exposures, readCount: reads} = row;
+  if (exposures == null || reads == null || exposures <= 0 || reads < 0 || reads > exposures) return null;
+  if (metric !== 'click' && reads === 0) return null;
+  return {exposures, reads};
+}
+
+function nonPromotionScore(samples: NonPromotionMeasurement[], metric: NonPromotionMetric) {
+  if (!samples.length) return null;
+  const totals = samples.reduce((sum, sample) => ({
+    exposures: sum.exposures + sample.exposures,
+    reads: sum.reads + sample.reads,
+    reading: sum.reading + sample.reads * (sample.reading ?? 0),
+  }), {exposures: 0, reads: 0, reading: 0});
+  const clickRate = totals.reads / totals.exposures * 100;
+  if (metric === 'click') return clickRate;
+  const readingRate = totals.reading / totals.reads;
+  return metric === 'reading' ? readingRate : 0.4 * clickRate + 0.6 * readingRate;
+}
+
+function nonPromotionCandidates(
+  row: NonPromotionObservation, exact: NonPromotionObservation[], trial: TrialHistory | undefined, decision: PerformanceDecision | undefined,
+) {
+  const node = reviewCheckpoints.find(checkpoint => checkpoint.type === row.checkpoint);
+  if (!trial || !node || (decision?.group && decision.group !== row.group)) return exact;
+  const legacySelection = decision?.trialSourceIds;
+  if (legacySelection !== undefined && exact.length) return exact;
+
+  const days = observationDays(row);
+  if (legacySelection === undefined && Math.abs(days - node.days) > 1) return exact;
+  const adjacent = trial.pool.filter(item => {
+    if (item.contentId === row.contentId || item.cohort !== row.cohort || item.checkpoint !== row.checkpoint) return false;
+    if (Math.abs(observationDays(item) - days) > 1) return false;
+    return legacySelection === undefined
+      ? Math.abs(observationDays(item) - node.days) <= 1
+      : legacySelection.includes(item.id);
+  });
+  return [...new Map([...exact, ...adjacent].map(item => [item.id, item])).values()];
 }
 
 export function sourceObservation(
@@ -142,44 +187,51 @@ export function sourceObservation(
   } else {
     const metric = decision?.metric && decision.metric !== 'default' ? decision.metric : row.handout ? 'reading' : 'both';
     result.metric = metric === 'click' ? '点击率（%）' : metric === 'reading' ? '3 秒阅读率（%）' : '点击率 40%＋3 秒阅读率 60%（%）';
-    const metricValue = (item: NonPromotionObservation) => metric === 'click' ? item.click : metric === 'reading' ? item.reading :
-      item.click !== null && item.reading !== null ? 0.4 * item.click + 0.6 * item.reading : null;
-    const candidates = same.flatMap(item => {
-      if (item.kind !== 'non_promotion') return [];
-      const value = metricValue(item);
-      return value === null ? [] : [{id: item.id, label: item.title + ' · ' + item.date, value, excluded: excluded(item.id)}];
-    });
-    result.observed = metricValue(row);
-    if (row.checkpoint && result.observed !== null) {
+    const ownCounts = nonPromotionCounts(row, metric);
+    const hasMetric = (item: NonPromotionObservation) => metric === 'click' || item.reading !== null;
+    if (ownCounts && hasMetric(row)) result.observed = nonPromotionScore([{...ownCounts, reading: row.reading}], metric);
+    if (row.checkpoint && row.recordedAt) {
       result.observationDetail = (row.checkpoint === 'day_7' ? '7' : '15') + ' 天复盘 · 截至发布后第 ' + observationDays(row) + ' 天';
     }
-    if (trial && row.checkpoint && !selected && !candidates.length && result.observed !== null) {
-      const references = trial.pool.flatMap(item => {
-        if (item.contentId === row.contentId || item.cohort !== row.cohort || item.checkpoint !== row.checkpoint ||
-          Math.abs(observationDays(item) - observationDays(row)) > 1) return [];
-        const value = metricValue(item);
-        if (value === null || value <= 0) return [];
-        const backfilledOn = item.recordedAt >= trial.freezeBefore ? shanghaiDateKey(new Date(item.recordedAt)) : undefined;
-        const detail = '截至发布后第 ' + observationDays(item) + ' 天';
-        return [{id: item.id, label: item.title, date: item.date, value, detail, backfilledOn, excluded: false}];
-      });
-      if (references.length) result.trialReferences = references;
-      candidates.push(...references.filter(source => decision?.trialSourceIds?.includes(source.id)));
-    }
-    const peers = candidates.filter(item => !item.excluded);
-    result.benchmark = average(peers.map(item => item.value));
-    result.sources = candidates;
-    if (result.observed === null) {
+    const exact = same.filter((item): item is NonPromotionObservation => item.kind === 'non_promotion');
+    const candidates = nonPromotionCandidates(row, exact, trial, decision);
+    const peers: NonPromotionMeasurement[] = [];
+    result.sources = candidates.map(item => {
+      const counts = nonPromotionCounts(item, metric);
+      const measured = counts && hasMetric(item) ? {...counts, reading: item.reading} : null;
+      const late = trial && item.recordedAt >= trial.freezeBefore;
+      const backfilledOn = late ? shanghaiDateKey(new Date(item.recordedAt)) : undefined;
+      const source: PerformanceSource = {
+        id: item.id, label: item.title, date: item.date, backfilledOn,
+        value: measured ? nonPromotionScore([measured], metric) : null,
+        detail: item.checkpoint ? '截至发布后第 ' + observationDays(item) + ' 天' : undefined,
+        excluded: excluded(item.id),
+      };
+      if (!counts) source.unavailable = 'missing_counts';
+      else if (!measured) source.unavailable = 'missing_metric';
+      else if (late && !decision?.trialSourceIds?.includes(item.id)) source.unavailable = 'after_cutoff';
+      else if (!source.excluded) peers.push(measured);
+      return source;
+    });
+    result.benchmark = nonPromotionScore(peers, metric);
+    const discarded = result.sources.filter(source => source.unavailable === 'missing_counts').length;
+    if (!ownCounts && row.recordedAt) {
+      result.status = 'excluded';
+      result.exclusionReason = 'missing_counts';
+      result.note = '缺有效曝光量或阅读量，无法计算本篇指标。';
+    } else if (result.observed === null) {
       result.note = '复盘节点尚未录入所需指标。';
       result.missing = true;
     } else if (result.benchmark === null || result.benchmark <= 0) {
       result.status = 'excluded';
-      const allExcluded = candidates.length > 0 && !peers.length;
-      result.exclusionReason = allExcluded ? 'history_excluded' : 'no_baseline';
-      result.note = allExcluded ? '历史对照均已排除。' : '暂无符合核算口径的历史对照。';
+      const allExcluded = !peers.length && result.sources.some(source => !source.unavailable && source.excluded);
+      result.exclusionReason = allExcluded ? 'history_excluded' : discarded && !peers.length ? 'missing_history_counts' : 'no_baseline';
+      result.note = allExcluded ? '有效历史对照均已排除。' : '暂无符合核算口径的历史对照。';
     } else {
-      result.proposedRate = nonPromotionGrade(result.observed / result.benchmark! - 1);
+      result.proposedRate = nonPromotionGrade(result.observed / result.benchmark - 1);
+      result.note = '已按 ' + peers.length + ' 条有效历史加权汇总。';
     }
+    if (discarded) result.note += ' ' + discarded + ' 条历史缺有效曝光量或阅读量，标为废弃数据。';
   }
   if (decision?.excluded === true) {
     result.status = 'excluded';
@@ -191,7 +243,7 @@ export function sourceObservation(
       result.finalRate = 1;
     }
     result.status = 'ready';
-    if (result.sources.filter(item => !item.excluded).length === 1) result.warning = '仅有一篇历史对照';
+    if (result.sources.filter(item => !item.excluded && !item.unavailable).length === 1) result.warning = '仅有一篇历史对照';
     if (row.kind === 'promotion' && row.leads !== null && row.leads > 0 && row.leads <= 2) {
       result.warning = [result.warning, '有效留资仅一至两人'].filter(Boolean).join(' · ');
     }

@@ -214,7 +214,10 @@ export async function readPerformance(
   return (await workspace(db, actor, month, staff, now, undefined, version)).view;
 }
 
-function validateDecisions(decisions: Record<string, PerformanceDecision>, rows: PerformanceRow[], agreementApplies: boolean, preview: boolean) {
+function validateDecisions(
+  decisions: Record<string, PerformanceDecision>, rows: PerformanceRow[], agreementApplies: boolean,
+  previous: Record<string, PerformanceDecision>,
+) {
   const byKey = new Map(rows.map(row => [row.id, row]));
   for (const [key, decision] of Object.entries(decisions)) {
     const row = byKey.get(key);
@@ -236,14 +239,14 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
       throw new WorkflowError('只有延期项目可以填写逐日仲裁。', 422);
     }
     const quality = row.kind === 'promotion' || row.kind === 'non_promotion';
+    const prior = previous[key];
     const changes = decision.rate !== undefined || !!decision.excluded || !!decision.excludedSourceIds?.length ||
       decision.trialSourceIds !== undefined || (decision.metric && decision.metric !== 'default') || !!decision.group || !!decision.attribution ||
       !!decision.extraAmount || !!decision.agreementScope || !!decision.emptyRun || !!decision.confirmed;
-    const previewingTrial = preview && row.kind === 'non_promotion' && decision.trialSourceIds !== undefined;
-    if (changes && !decision.note && decision.delayDayReviews === undefined && !previewingTrial) {
+    if (changes && !decision.note && decision.delayDayReviews === undefined) {
       throw new WorkflowError('请填写「' + row.title + '」的核对理由。', 422);
     }
-    if (decision.rate !== undefined) {
+    if (decision.rate !== undefined && !(row.proposedRate === null && decision.rate === prior?.rate)) {
       const allowed: readonly number[] = row.kind === 'promotion' ? promotionRates : row.kind === 'non_promotion' ? nonPromotionRates : [];
       if (!allowed.includes(decision.rate) || row.proposedRate === null || decision.excluded || row.finalRate !== decision.rate) {
         throw new WorkflowError('「' + row.title + '」没有可调档的结果或系数不适用。', 422);
@@ -268,12 +271,12 @@ function validateDecisions(decisions: Record<string, PerformanceDecision>, rows:
     if (decision.group && !row.comparisonGroups?.includes(decision.group)) {
       throw new WorkflowError('请选择可用的历史对照分类。', 422);
     }
-    const isTrialReference = (id: string) => row.trialReferences?.some(source => source.id === id);
-    if (decision.trialSourceIds !== undefined && (row.kind !== 'non_promotion' ||
-      decision.trialSourceIds.some(id => !isTrialReference(id)) || (!!decision.trialSourceIds.length && decision.excluded))) {
-      throw new WorkflowError('请选择可用于本篇试算的历史记录。', 422);
+    if (decision.trialSourceIds?.length !== prior?.trialSourceIds?.length ||
+      decision.trialSourceIds?.some((id, index) => id !== prior?.trialSourceIds?.[index])) {
+      throw new StaleWriteError('历史样本已由系统计算，请刷新后核对。');
     }
-    if (decision.excludedSourceIds?.some(id => isTrialReference(id) || !row.sources.some(source => source.id === id))) {
+    if (decision.excludedSourceIds?.some(id => !prior?.excludedSourceIds?.includes(id) &&
+      !row.sources.some(source => source.id === id && !source.unavailable))) {
       throw new WorkflowError('有些历史对照已变更，请刷新再核对。', 409);
     }
   }
@@ -304,7 +307,7 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     let baseline = prior?.baseline ?? null;
     if (action !== 'agreement' && action !== 'reopen') {
       decisions = action === 'finalize' ? view.decisions : input.decisions;
-      validateDecisions(decisions, view.rows, view.agreementApplies, action === 'preview');
+      validateDecisions(decisions, view.rows, view.agreementApplies, prior?.decisions ?? {});
       baseline = current.baseline ?? null;
     }
     if (action === 'preview') return view;

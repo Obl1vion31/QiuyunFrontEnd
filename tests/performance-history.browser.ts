@@ -23,7 +23,7 @@ const api = baseURL + '/api/performance?month=' + month;
 const web = baseURL + '/business/performance?month=' + month;
 const stamp = (date: string) => new Date(date + 'T10:00:00+08:00');
 
-async function post(title: string, publishedOn: string, recordedThrough: string, enteredOn: string, reading: string, categoryId = 'non-promotional-handout') {
+async function post(title: string, publishedOn: string, recordedThrough: string, enteredOn: string, reading: string, readCount: number | null, categoryId = 'non-promotional-handout') {
   const published = stamp(publishedOn);
   const [content] = await db.insert(schema.operationsContent).values({operationType: 'non_promotion_standard'}).returning();
   const [version] = await db.insert(schema.operationsContentVersion).values({
@@ -34,16 +34,21 @@ async function post(title: string, publishedOn: string, recordedThrough: string,
   }).returning();
   const [metric] = await db.insert(schema.operationsContentPerformanceMetric).values({
     scheduleId: schedule.id, checkpointType: 'day_7', recordedThrough, clickRate: '10.00', threeSecondReadRate: reading,
+    exposureCount: readCount === null ? null : readCount * 10, readCount,
     createdAt: stamp(enteredOn), updatedAt: stamp(enteredOn),
   }).returning();
   return {key: 'non_promotion:' + schedule.id, metric};
 }
 
 try {
-  const early = await post('隔离试算 · 上月历史', '2026-10-21', '2026-10-27', '2026-10-29', '55.00');
-  const backfilled = await post('隔离试算 · 月初补登的历史', '2026-10-24', '2026-10-30', '2026-11-01', '60.00');
-  const current = await post('隔离试算 · 待判断讲义', '2026-11-03', '2026-11-10', '2026-11-12', '50.00');
-  const noHistory = await post('隔离试算 · 无历史创新帖', '2026-11-04', '2026-11-11', '2026-11-12', '50.00', 'innovation');
+  const early = await post('隔离试算 · 上月小样本', '2026-10-21', '2026-10-27', '2026-10-29', '40.00', 10);
+  const large = await post('隔离试算 · 上月大样本', '2026-10-22', '2026-10-28', '2026-10-29', '60.00', 90);
+  const discarded = await post('隔离试算 · 仅保存百分比', '2026-10-23', '2026-10-29', '2026-10-31', '45.00', null);
+  const backfilled = await post('隔离试算 · 月初补登的历史', '2026-10-24', '2026-10-30', '2026-11-01', '80.00', 900);
+  await post('隔离试算 · 旧创新帖', '2026-10-25', '2026-10-31', '2026-10-31', '70.00', null, 'innovation');
+  const current = await post('隔离试算 · 低档讲义', '2026-11-03', '2026-11-10', '2026-11-12', '50.00', 40);
+  const normal = await post('隔离试算 · 自动算档讲义', '2026-11-04', '2026-11-11', '2026-11-12', '60.00', 40);
+  const noHistory = await post('隔离试算 · 历史缺量创新帖', '2026-11-04', '2026-11-11', '2026-11-12', '50.00', 30, 'innovation');
   const adminContext = await browser.newContext({viewport: {width: 1440, height: 920}, reducedMotion: 'reduce', locale: 'zh-CN', timezoneId: 'Asia/Shanghai'});
   const employeeContext = await browser.newContext();
   for (const [context, user] of [[adminContext, admin], [employeeContext, employee]] as const) {
@@ -60,20 +65,29 @@ try {
   const write = (view: PerformanceWorkspace, action: string, decisions: Record<string, PerformanceDecision> = view.decisions) =>
     adminContext.request.post(api, {headers: {Origin: baseURL}, data: {month, staff: view.staff, revision: view.revision, basis: view.basis, action, decisions}});
   const draft = await read();
-  assert.equal(draft.result?.total, 7000);
+  assert.equal(draft.result?.total, 6950);
   assert.equal(draft.canFinalize, false);
   assert.equal((await read(employeeContext)).result, null);
-  assert.deepEqual(draft.rows.find(row => row.id === current.key)?.trialReferences?.map(source => source.id), [early.key, backfilled.key]);
-  assert.equal(draft.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'no_baseline');
-  assert.equal((await write(draft, 'preview', {[current.key]: {note: '隔离试算', trialSourceIds: [noHistory.key]}})).status(), 422);
-  const trialWithoutNote = {[current.key]: {note: '', trialSourceIds: []}};
-  assert.equal((await write(draft, 'save', trialWithoutNote)).status(), 422);
-  const declined = await write(draft, 'preview', trialWithoutNote);
-  assert.equal(declined.status(), 200, await declined.text());
-  const declinedData = await declined.json();
-  const declinedView: PerformanceWorkspace = declinedData.workspace ?? declinedData;
-  assert.equal(declinedView.canFinalize, true);
-  assert.equal(declinedView.result?.total, 7000);
+  const currentResult = draft.rows.find(row => row.id === current.key);
+  assert.equal(currentResult?.benchmark, 58);
+  assert.equal(currentResult?.proposedRate, 0.9);
+  assert.deepEqual(currentResult?.sources.filter(source => !source.unavailable).map(source => source.id), [early.key, large.key]);
+  assert.equal(currentResult?.sources.find(source => source.id === discarded.key)?.unavailable, 'missing_counts');
+  assert.equal(currentResult?.sources.find(source => source.id === backfilled.key)?.unavailable, 'after_cutoff');
+  assert.equal(draft.rows.find(row => row.id === normal.key)?.finalRate, 1);
+  assert.equal(draft.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
+  assert.equal((await write(draft, 'preview', {[current.key]: {note: '隔离试算', trialSourceIds: [backfilled.key]}})).status(), 409);
+  const locked = await write(draft, 'save');
+  assert.equal(locked.status(), 200, await locked.text());
+  const [saved] = await db.select().from(schema.operationsPerformanceDraft);
+  assert.ok(saved.baseline);
+  const oldBaseline = saved.baseline.map(item => {
+    if (item.kind !== 'non_promotion') return item;
+    const {exposureCount, readCount, ...legacy} = item;
+    return legacy;
+  });
+  await db.update(schema.operationsPerformanceDraft).set({baseline: oldBaseline}).where(eq(schema.operationsPerformanceDraft.staffId, saved.staffId));
+  assert.equal((await read()).rows.find(row => row.id === current.key)?.benchmark, 58);
 
   const page = await adminContext.newPage();
   const errors: string[] = [];
@@ -85,30 +99,28 @@ try {
   };
   await page.goto(web);
   await page.locator('[data-performance-ready=true]').waitFor();
-  assert.match(await page.locator('[data-performance-row="' + noHistory.key + '"]:visible').innerText(), /暂无可比历史/);
+  assert.match(await page.locator('[data-performance-row="' + noHistory.key + '"]:visible').innerText(), /历史缺原始量/);
   await snapshot('01-monthly');
   await page.getByRole('radio', {name: '待核对', exact: true}).check();
   assert.equal(await page.locator('[data-performance-row]:visible').count(), 1);
   await snapshot('02-pending');
 
-  await page.getByRole('button', {name: '核对历史', exact: true}).click();
+  await page.getByRole('button', {name: '查看核对', exact: true}).click();
   const inspector = page.locator('#performance-review-inspector');
   await inspector.waitFor({state: 'visible'});
-  const advanced = inspector.locator('.performance-extra-review');
-  assert.equal(await advanced.getAttribute('open'), null);
-  await inspector.getByText('其他核对选项', {exact: true}).click();
-  await advanced.locator('select[name=group]').waitFor({state: 'visible'});
-  await inspector.getByText('其他核对选项', {exact: true}).click();
-  const sources = inspector.locator('input[name=trialSourceIds]');
-  assert.equal(await sources.count(), 2);
-  assert.match(await inspector.innerText(), /发布后第 7 天/);
-  assert.match(await inspector.innerText(), /发布后第 6 天.*2026-11-01 补录/);
-  await sources.last().check();
+  assert.match(await inspector.innerText(), /已按 2 条有效历史加权汇总/);
+  assert.equal(await inspector.locator('input[name=trialSourceIds]').count(), 0);
+  await inspector.getByText('历史样本 (2 条可比)', {exact: true}).click();
+  await inspector.getByText('废弃数据', {exact: true}).waitFor();
+  assert.equal(await inspector.getByText('锁定后补录', {exact: true}).isVisible(), true);
+  await snapshot('02b-automatic-sources');
+  await inspector.getByText('历史样本 (2 条可比)', {exact: true}).click();
+  await inspector.getByLabel('最终档位').selectOption('1');
+  await inspector.getByRole('textbox', {name: '终审理由'}).fill('隔离验收时人工调整异常档位。');
   await inspector.getByRole('button', {name: '预览金额', exact: true}).click();
   const preview = inspector.locator('[data-performance-preview]');
   await preview.waitFor();
-  assert.match(await preview.innerText(), /7,000\.00 → .*6,900\.00/);
-  await inspector.getByRole('textbox', {name: '核对理由'}).fill('隔离试算确认可采用同类补登记录。');
+  assert.match(await preview.innerText(), /6,950\.00 → .*7,000\.00/);
   await snapshot('03-preview');
   await page.setViewportSize({width: 1024, height: 800});
   await snapshot('04-preview-1024');
@@ -120,20 +132,20 @@ try {
   await inspector.waitFor({state: 'hidden'});
 
   const accepted = await read();
-  assert.equal(accepted.result?.total, 6900);
-  assert.equal(accepted.proposedResult?.total, 7000);
+  assert.equal(accepted.result?.total, 7000);
+  assert.equal(accepted.proposedResult?.total, 6950);
   assert.equal(accepted.canFinalize, true);
-  await db.update(schema.operationsContentPerformanceMetric).set({threeSecondReadRate: '25.00'})
-    .where(eq(schema.operationsContentPerformanceMetric.id, backfilled.metric.id));
-  assert.equal((await read()).result?.total, 6900);
+  await db.update(schema.operationsContentPerformanceMetric).set({threeSecondReadRate: '25.00', updatedAt: stamp('2026-12-10')})
+    .where(eq(schema.operationsContentPerformanceMetric.id, large.metric.id));
+  assert.equal((await read()).rows.find(row => row.id === current.key)?.benchmark, 58);
   const confirmed = await write(accepted, 'finalize');
   assert.equal(confirmed.status(), 200, await confirmed.text());
   const personal = await read(employeeContext);
-  assert.equal(personal.result?.total, 6900);
+  assert.equal(personal.result?.total, 7000);
   assert.ok(personal.rows.every(row => !row.trialReferences && !row.warning && row.sources.length === 0 && !row.decision));
-  assert.equal(personal.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'no_baseline');
+  assert.equal(personal.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
   assert.deepEqual(errors, []);
-  console.log('绩效历史验收通过：自动口径、参考选择、只读金额预览、已选来源冻结及员工可见范围。');
+  console.log('绩效历史验收通过：自动加权、废弃与补录状态、异常核对、月初样本冻结及员工可见范围。');
 } finally {
   await browser.close();
   await fixture.stop();

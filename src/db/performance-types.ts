@@ -1,7 +1,7 @@
 export type PerformanceKind = 'promotion' | 'non_promotion' | 'delay' | 'budget';
 export type PerformanceAttribution = 'operator' | 'external' | 'mixed';
 export type PerformanceMetric = 'default' | 'click' | 'reading' | 'both';
-export type PerformanceExclusion = 'no_baseline' | 'history_excluded' | 'manual' | 'empty_run' | 'no_spend';
+export type PerformanceExclusion = 'no_baseline' | 'history_excluded' | 'missing_history_counts' | 'missing_counts' | 'manual' | 'empty_run' | 'no_spend';
 
 export type DelayResponsibility = 'self' | 'external' | 'requester';
 export interface DelayReasonSnapshot {
@@ -50,6 +50,7 @@ export interface PerformanceSource {
   label: string;
   date?: string;
   backfilledOn?: string;
+  unavailable?: 'missing_counts' | 'missing_metric' | 'after_cutoff';
   value: number | null;
   excluded?: boolean;
   detail?: string;
