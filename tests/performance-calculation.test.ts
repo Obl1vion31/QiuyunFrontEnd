@@ -55,7 +55,10 @@ test('历史按同阶段及天数筛选，调档留存样本，剔除后全类�
   assert.equal(reclassified.finalRate, 1.5);
   const excluded = sourceObservation(promoted, history, {note: '历史用途不同', excludedSourceIds: ['peer']});
   assert.equal(excluded.status, 'excluded');
+  assert.equal(excluded.exclusionReason, 'history_excluded');
   assert.equal(excluded.sources[0].excluded, true);
+  assert.equal(sourceObservation(promoted, []).exclusionReason, 'no_baseline');
+  assert.equal(sourceObservation(promoted, [], {note: '人工复核后排除本篇', excluded: true}).exclusionReason, 'manual');
   assert.equal(calculatePerformance([excluded]).promotionRate, 1);
   assert.equal(calculatePerformance([excluded, graded]).promotionRate, 1.2);
 });

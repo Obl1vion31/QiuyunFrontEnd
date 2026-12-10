@@ -11,6 +11,7 @@ import type {
   PerformanceSubmission,
   PerformanceWorkspace,
 } from '../db/performance-types';
+import { exclusionReasonFor, performanceNeedsReview as needsReview } from '../db/performance-review-state';
 import { businessDateTime } from '../scripts/business-date';
 type InspectorController = ReturnType<typeof import('../scripts/business-inspector').getInspector>;
 
@@ -40,10 +41,23 @@ const asMoney = (value: number) => currency.format(value);
 const wholeMoney = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const asRate = (value: number | null) => value === null ? '—' : rates.format(value);
 const signedMoney = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + asMoney(Math.abs(value));
-const needsReview = (row: PerformanceRow) => row.status === 'pending' || (row.status === 'ready' && !!row.warning && !row.decision?.confirmed && row.decision?.rate === undefined);
 const isQuality = (row: PerformanceRow) => row.kind === 'promotion' || row.kind === 'non_promotion';
-const reviewStatus = (row: PerformanceRow) => needsReview(row) ? '待核对'
-  : row.status === 'excluded' ? '已排除' : isQuality(row) ? '已列入' : '已核对';
+const exclusionLabels = {
+  no_baseline: '暂无可比历史',
+  history_excluded: '历史对照已排除',
+  manual: '手动排除',
+  empty_run: '空跑已核对',
+  no_spend: '无有效投放',
+};
+function reviewStatus(row: PerformanceRow) {
+  if (needsReview(row)) return row.trialReferences?.length && row.decision?.trialSourceIds === undefined ? '待判断历史' : '待核对';
+  if (row.status === 'pending') return '观察未到期';
+  if (row.status === 'excluded') {
+    const reason = exclusionReasonFor(row);
+    return reason ? exclusionLabels[reason] : '未计入';
+  }
+  return isQuality(row) ? '已列入' : '已核对';
+}
 const formatMetric = (row: PerformanceRow, value: number | null) => {
   if (value === null) return '—';
   if (row.kind === 'promotion' || row.kind === 'budget') return asMoney(value);
@@ -54,9 +68,11 @@ const formatMetric = (row: PerformanceRow, value: number | null) => {
 type OpenRow = (row: PerformanceRow, element: HTMLButtonElement) => void;
 
 function DetailsButton({ row, open, canReview }: { row: PerformanceRow; open: OpenRow; canReview: boolean }) {
+  const status = reviewStatus(row);
+  const label = !canReview ? '查看明细' : status === '待判断历史' ? '核对历史' : status === '暂无可比历史' ? '查看依据' : '查看核对';
   return <button type="button" className="business-action-secondary performance-detail" data-performance-open={row.id}
     data-inspect-id={row.id} aria-controls="performance-review-inspector" aria-expanded={false}
-    onClick={event => open(row, event.currentTarget)}>{canReview ? '查看核对' : '查看明细'}</button>;
+    onClick={event => open(row, event.currentTarget)}>{label}</button>;
 }
 
 function RecordedTime({ value, empty = '未留存' }: { value: string | null; empty?: string }) {
@@ -181,7 +197,7 @@ function readDecision(form: HTMLFormElement, row: PerformanceRow): PerformanceDe
   const metric = field('metric') as PerformanceDecision['metric'];
   return {
     note: field('note'),
-    confirmed: row.delay ? true : data.has('confirmed'),
+    confirmed: row.delay ? true : data.has('confirmed') || (!!row.trialReferences?.length && row.decision?.confirmed === true),
     ...(row.delay ? {delayBasis:row.delay.basis,delayDayReviews:(row.delay.dayItems ?? []).map(day=>({
       dayNumber:day.dayNumber,responsibility:field('delayResponsibility'+day.dayNumber) as DelayResponsibility,
       reason:field('delayReason'+day.dayNumber)||day.original.reason,original:day.original,
@@ -193,6 +209,9 @@ function readDecision(form: HTMLFormElement, row: PerformanceRow): PerformanceDe
     ...(isQuality(row) ? {
       excluded: data.has('excluded'),
       excludedSourceIds: data.getAll('excludedSourceIds').map(String),
+      ...(row.trialReferences?.length || row.decision?.trialSourceIds !== undefined ? {
+        trialSourceIds: data.has('excluded') ? [] : data.getAll('trialSourceIds').map(String),
+      } : {}),
       rate: data.has('excluded') || data.has('emptyRun') ? undefined : optionalNumber('rate'),
       leadTarget: optionalNumber('leadTarget'),
     } : {}),
@@ -253,8 +272,8 @@ function ReviewFields({ row, agreementApplies, rules, onDelaySummaryChange }: { 
   const value = row.decision;
   if (row.delay?.dayItems) return <DelayDayReviewFields row={row} onSummaryChange={onDelaySummaryChange}/>;
   const rateOptions = row.kind === 'promotion' ? rules.promotionRates : rules.nonPromotionRates;
-  return <>
-    {isQuality(row) && <div className="performance-fields">
+  const trialReferences = row.trialReferences ?? [];
+  const qualityFields = isQuality(row) && <div className="performance-fields">
       <label>业务用途<select name="group" defaultValue={value?.group ?? ''}>
         <option value="">沿用原排期用途</option>
         {(row.comparisonGroups ?? []).map(group => <option key={group} value={group}>{group}</option>)}
@@ -267,7 +286,31 @@ function ReviewFields({ row, agreementApplies, rules, onDelaySummaryChange }: { 
         <option value="default">按帖子用途判断</option><option value="both">点击率 40%＋3 秒阅读率 60%</option>
         <option value="click">点击率</option><option value="reading">3 秒阅读率</option>
       </select></label>}
-    </div>}
+    </div>;
+  const excludePost = isQuality(row) && <label className="performance-check"><input name="excluded" type="checkbox" defaultChecked={value?.excluded} />本篇排除出绩效</label>;
+  const evidence = <label>核对依据<input name="decisionEvidence" required={!!row.delay} defaultValue={value?.decisionEvidence ?? ''} maxLength={1000} placeholder="可填写沟通记录或资料位置" /></label>;
+  const note = <label>{trialReferences.length ? '核对理由' : '终审理由'}<textarea name="note" rows={3} required maxLength={1000} defaultValue={value?.note ?? ''} /></label>;
+  if (trialReferences.length) return <>
+    <fieldset className="performance-source-list performance-trial-references">
+      <legend>选择试算参考</legend>
+      <p>勾选本篇可采用的历史。都留空则按无基准试算。</p>
+      {trialReferences.map(source => <label key={source.id} className="performance-check">
+        <input type="checkbox" name="trialSourceIds" value={source.id} defaultChecked={value?.trialSourceIds?.includes(source.id)} />
+        <span className="performance-reference-copy">{source.label}<small>
+          {source.date && <><time dateTime={source.date}>{source.date}</time> · </>}{source.detail}
+          {source.backfilledOn && <> · <span className="performance-backfill-date"><time dateTime={source.backfilledOn}>{source.backfilledOn}</time> 补录</span></>}
+        </small></span>
+        <strong className="performance-number performance-reference-value">{formatMetric(row, source.value)}</strong>
+      </label>)}
+    </fieldset>
+    {note}
+    <details className="performance-extra-review">
+      <summary>其他核对选项</summary>
+      <div>{qualityFields}{excludePost}{evidence}</div>
+    </details>
+  </>;
+  return <>
+    {qualityFields}
     {row.delay && <label className="performance-waiver-field">豁免档数
       <input name="waivedDelayDays" type="number" min="0" max={row.delay.days} step="1" required defaultValue={row.delay.waivedDays} />
     </label>}
@@ -289,9 +332,9 @@ function ReviewFields({ row, agreementApplies, rules, onDelaySummaryChange }: { 
         <span>{source.label}<small>{formatMetric(row, source.value)}</small></span><span className="performance-muted">排除</span>
       </label>)}
     </fieldset>}
-    {isQuality(row) && <label className="performance-check"><input name="excluded" type="checkbox" defaultChecked={value?.excluded} />本篇排除出绩效</label>}
-    <label>核对依据<input name="decisionEvidence" required={!!row.delay} defaultValue={value?.decisionEvidence ?? ''} maxLength={1000} placeholder="可填写沟通记录或资料位置" /></label>
-    <label>终审理由<textarea name="note" rows={3} required maxLength={1000} defaultValue={value?.note ?? ''} /></label>
+    {excludePost}
+    {evidence}
+    {note}
     {!row.delay && <label className="performance-check"><input name="confirmed" type="checkbox" defaultChecked={value?.confirmed} />确认已核对依据</label>}
   </>;
 }
@@ -324,6 +367,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   workspaceRef.current = workspace;
   const row = (selected ? workspace.rows.find(item => item.id === selected) : undefined) ?? null;
   const proposedRow = proposal?.rows.find(item => item.id === selected);
+  const observation = proposedRow ?? row;
   const delay = proposedRow?.delay ?? row?.delay;
   const historical = workspace.viewingVersion !== undefined;
   const canEdit = workspace.canReview && !historical && workspace.status === 'draft';
@@ -332,7 +376,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     ? arbitrationSummary?.rowId===row.id ? arbitrationSummary : summarizeDelayReview(row,initialDelayReviewValues(row))
     : null;
   useEffect(()=>{if(surface)surface.dataset.dailyDelay=String(!!row?.delay?.dayItems);},[surface,row?.id]);
-  const pending = workspace.rows.filter(needsReview);
+  const pending = canEdit ? workspace.rows.filter(needsReview) : [];
   const pendingDelayAmount = pending.reduce((sum, row) => sum + (row.delay?.days ?? 0) * rules.perDelay, 0);
   const filtered = kind === 'all' ? pending : pending.filter(item => item.kind === kind);
   const staffLabel = workspace.staffOptions.find(item => item.id === workspace.staff)?.label;
@@ -436,7 +480,9 @@ export default function BusinessPerformance({ initial, initialView, children }: 
 
   const review = async (action: 'preview' | 'save') => {
     const form = reviewForm.current;
-    if (!row || !form || !canEdit || !form.reportValidity() || lock.current) return;
+    if (!row || !form || !canEdit || lock.current) return;
+    const previewingTrial = action === 'preview' && !!row.trialReferences?.length;
+    if (!previewingTrial && !form.reportValidity()) return;
     lock.current = true;
     const generation = controller.current?.generation;
     const stillOpen = () => generation === controller.current?.generation && controller.current?.selected === row.id;
@@ -618,6 +664,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
                 <li>实发登记后整笔归实发月。实发月已封存才补登的，归补登月。未发或未登记的留在待交付。</li></>
               : <li>纯运营责任延期每篇 {wholeMoney.format(rules.perDelay)} 元。按首次成立月份计入，跨月持续只计一次。</li>}
             <li>同类基准取此前三个完整月，按学科、用途、阶段和观察天数核对。单篇无可比历史时不入平均，整类无可比对象时按 1.0 试算。</li>
+            {workspace.month === rules.trialReferenceMonth && !workspace.agreementApplies && <li>本月可核对同类、同节点且观察天数最多差一天的非推广历史。补登单独标明，主管选用并说明后才参与试算。</li>}
             <li>推广用实际留资成本，达到约定有效留资人数才加档。普通帖和成功案例用点击率 40% 与 3 秒阅读率 60%，讲义帖先看 3 秒阅读率。</li>
             {rules.version >= 4 && <li>当日或次日安排首次开始测试时，填写实际测试预算。同一原帖恢复或重测沿用已登记的测试预算。持续复盘帖在发布登记时填写整帖总预算。{rules.version === 4 ? '单独的放量预算选填。' : '放量共用整帖预算。'}</li>}
             {rules.promotionBudgets && (rules.requiresBudgetEntry
@@ -652,11 +699,11 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       <div data-inspector-body className="performance-inspector-body">
         {row && <>
           {!delay?.dayItems && <section className="performance-observation">
-            <h3>{delay ? '发布与核算' : row.metric || kinds[row.kind]}</h3>
+            <h3>{delay ? '发布与核算' : observation?.metric || kinds[row.kind]}</h3>
             <dl className="performance-observation-grid">
               <div className="performance-observation-context"><dt>业务用途</dt><dd>{row.group || '—'}</dd></div>
               {(isQuality(row) || row.kind === 'budget') && <>
-                <div><dt>实际</dt><dd>{formatMetric(row, row.observed)}</dd></div>
+                <div><dt>实际</dt><dd>{formatMetric(row, observation?.observed ?? null)}</dd></div>
                 <div><dt>{row.kind === 'budget' ? '额度' : '同类基准'}</dt><dd>{formatMetric(row, proposedRow ? proposedRow.benchmark : row.benchmark)}</dd></div>
               </>}
               {isQuality(row) && <>
@@ -674,19 +721,23 @@ export default function BusinessPerformance({ initial, initialView, children }: 
               </>}
               {row.dependencyDeadline && <div><dt>最晚提需求</dt><dd>{businessDateTime(row.dependencyDeadline)}</dd></div>}
             </dl>
-            {row.note && <p>{row.note}</p>}
-            {row.warning && <p className="performance-warning">{row.warning}</p>}
+            {row.observationDetail && <p>{row.observationDetail}</p>}
+            {observation?.note && <p>{observation.note}</p>}
+            {observation?.warning && <p className="performance-warning">{observation.warning}</p>}
             <a href={scheduleHref(row.scheduleId, row.scheduleMonth ?? workspace.month)} target="_blank" rel="noopener">查看原排期 ↗</a>
           </section>}
           {!delay && row.sources.length > 0 && (!canEdit || !isQuality(row)) && <section className="performance-observation"><h3>原始依据</h3>
-            <ul>{row.sources.map(source => <li key={source.id}>{source.label}{source.value === null ? '' : ' · ' + formatMetric(row, source.value)}
+            <ul>{row.sources.map(source => <li key={source.id}>{source.label}{source.date && ' · ' + source.date}{source.value === null ? '' : ' · ' + formatMetric(row, source.value)}
               {row.decision?.excludedSourceIds?.includes(source.id) ? ' · 已排除' : ''}
-              {source.detail && <small>{source.detail}</small>}</li>)}</ul>
+              {source.detail && <small>{source.detail}{source.backfilledOn && ' · ' + source.backfilledOn + ' 补录'}</small>}</li>)}</ul>
           </section>}
           {canEdit ? <form key={row.id} ref={reviewForm} className="business-form performance-form" id="performance-review" onSubmit={event => {
             event.preventDefault();
             void review('save');
-          }} onChange={() => { setProposal(null); setDetailMessage(''); }}>
+          }} onChange={event => {
+            if (!(row.trialReferences?.length && event.target instanceof HTMLTextAreaElement && event.target.name === 'note')) setProposal(null);
+            setDetailMessage('');
+          }}>
             <fieldset className="performance-review-edit" disabled={!!busy}><ReviewFields row={row} agreementApplies={workspace.agreementApplies} rules={rules} onDelaySummaryChange={setArbitrationSummary}/></fieldset>
           </form> : <>
             {row.decision?.note && <section className="performance-observation"><h3>终审理由</h3><p>{row.decision.note}</p>

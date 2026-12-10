@@ -269,6 +269,14 @@
 .performance-source-list legend { margin-bottom: 4px; padding: 0; font-weight: 550; }
 .performance-source-list .performance-check { padding: 5px 0; }
 .performance-source-list .performance-muted { flex: none; margin-left: auto; }
+.performance-trial-references p { margin: 0 0 3px; color: var(--console-muted); }
+.performance-trial-references .performance-check + .performance-check { border-top: 1px solid var(--console-line); }
+.performance-reference-copy { min-width: 0; overflow-wrap: anywhere; }
+.performance-reference-copy time,
+.performance-backfill-date { white-space: nowrap; }
+.performance-reference-value { margin-inline-start: auto; font-weight: 600; }
+.performance-extra-review > summary { cursor: pointer; font-weight: 600; }
+.performance-extra-review > div { display: grid; gap: 12px; padding-block-start: 10px; }
 .performance-inspector-body {
   display: grid;
   align-content: start;

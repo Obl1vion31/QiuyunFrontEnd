@@ -1,6 +1,7 @@
 export type PerformanceKind = 'promotion' | 'non_promotion' | 'delay' | 'budget';
 export type PerformanceAttribution = 'operator' | 'external' | 'mixed';
 export type PerformanceMetric = 'default' | 'click' | 'reading' | 'both';
+export type PerformanceExclusion = 'no_baseline' | 'history_excluded' | 'manual' | 'empty_run' | 'no_spend';
 
 export type DelayResponsibility = 'self' | 'external' | 'requester';
 export interface DelayReasonSnapshot {
@@ -28,6 +29,7 @@ export interface PerformanceDecision {
   note: string;
   rate?: number;
   excludedSourceIds?: string[];
+  trialSourceIds?: string[];
   excluded?: boolean;
   metric?: PerformanceMetric;
   group?: string;
@@ -46,6 +48,8 @@ export interface PerformanceDecision {
 export interface PerformanceSource {
   id: string;
   label: string;
+  date?: string;
+  backfilledOn?: string;
   value: number | null;
   excluded?: boolean;
   detail?: string;
@@ -92,9 +96,12 @@ export interface PerformanceRow {
   finalRate: number | null;
   amount: number;
   status: 'ready' | 'pending' | 'excluded';
+  exclusionReason?: PerformanceExclusion;
   note: string;
   sources: PerformanceSource[];
   comparisonGroups?: string[];
+  observationDetail?: string;
+  trialReferences?: PerformanceSource[];
   dependencyDeadline?: string;
   delay?: PerformanceDelay;
   missing?: boolean;
@@ -135,6 +142,7 @@ export interface PerformanceRules {
   promotionBudgets?: {pureTesting: number; continuousTesting: number; continuousTotal: number};
   requiresBudgetEntry?: boolean;
   delayByPublication?: boolean;
+  trialReferenceMonth?: string;
 }
 
 export interface PerformanceSnapshot {

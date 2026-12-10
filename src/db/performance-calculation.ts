@@ -1,3 +1,4 @@
+import {shanghaiDateKey} from './stage-review-rules.mjs';
 import {chargedDelayDayCount} from './performance-delay-review';
 import type {PerformanceDecision, PerformanceResult, PerformanceRow, PerformanceRules} from './performance-types';
 
@@ -15,7 +16,8 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 6, requiresBudgetEntry: true, delayByPublication: true,
+  ...legacyPerformanceRules, version: 7, requiresBudgetEntry: true, delayByPublication: true,
+  trialReferenceMonth: '2026-11',
 };
 
 interface Observation {
@@ -45,6 +47,7 @@ export interface NonPromotionObservation extends Observation {
   click: number | null;
   reading: number | null;
   handout: boolean;
+  checkpoint?: 'day_7' | 'day_15';
 }
 
 export type PerformanceObservation = PromotionObservation | NonPromotionObservation;
@@ -74,7 +77,15 @@ function average(values: readonly number[]) {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 
-export function sourceObservation(row: PerformanceObservation, pool: PerformanceBaseline[], decision?: PerformanceDecision): PerformanceRow {
+type TrialHistory = {pool: NonPromotionObservation[]; freezeBefore: string};
+
+function observationDays(row: NonPromotionObservation) {
+  return Number(row.window.split(':')[1]);
+}
+
+export function sourceObservation(
+  row: PerformanceObservation, pool: PerformanceBaseline[], decision?: PerformanceDecision, trial?: TrialHistory,
+): PerformanceRow {
   const result: PerformanceRow = {
     id: row.id, scheduleId: row.scheduleId, title: row.title, kind: row.kind, date: row.date,
     group: decision?.group || row.group, metric: '', observed: null, benchmark: null, proposedRate: null,
@@ -104,18 +115,23 @@ export function sourceObservation(row: PerformanceObservation, pool: Performance
     result.emptyRunEligible = row.emptyRun === true;
     if (result.emptyRunEligible && decision?.emptyRun === true) {
       result.status = 'excluded';
+      result.exclusionReason = 'empty_run';
       result.note = '已核对及时停投的空跑';
       return result;
     }
     if (row.leads === null || row.spendFen === null) {
       result.note = '观察未完成，或日度投放数据仍有缺项。';
       result.missing = true;
+    } else if (row.leads === 0 && row.spendFen === 0) {
+      result.status = 'excluded';
+      result.exclusionReason = 'no_spend';
+      result.note += ' · 无投放消耗及有效留资';
     } else if (result.benchmark === null) {
       result.status = 'excluded';
-      result.note += ' · 没有可比历史';
+      result.exclusionReason = candidates.length ? 'history_excluded' : 'no_baseline';
+      result.note += candidates.length ? ' · 历史对照均已排除' : ' · 暂无可比历史';
     } else if (row.leads === 0) {
-      result.proposedRate = row.spendFen > 0 ? 0.6 : null;
-      if (result.proposedRate === null) result.status = 'excluded';
+      result.proposedRate = 0.6;
     } else if (result.observed !== null) {
       result.proposedRate = promotionGrade(result.observed, result.benchmark);
       if (result.proposedRate > 1 && (!decision?.leadTarget || row.leads < decision.leadTarget)) {
@@ -126,28 +142,48 @@ export function sourceObservation(row: PerformanceObservation, pool: Performance
   } else {
     const metric = decision?.metric && decision.metric !== 'default' ? decision.metric : row.handout ? 'reading' : 'both';
     result.metric = metric === 'click' ? '点击率（%）' : metric === 'reading' ? '3 秒阅读率（%）' : '点击率 40%＋3 秒阅读率 60%（%）';
-    const candidates = same.filter((item): item is NonPromotionObservation => item.kind === 'non_promotion' &&
-      (metric === 'reading' || item.click !== null) && (metric === 'click' || item.reading !== null));
-    const peers = candidates.filter(item => !excluded(item.id));
-    const click = average(peers.flatMap(item => item.click === null ? [] : [item.click]));
-    const reading = average(peers.flatMap(item => item.reading === null ? [] : [item.reading]));
-    const metricValue = (a: number | null, b: number | null) => metric === 'click' ? a : metric === 'reading' ? b :
-      a !== null && b !== null ? 0.4 * a + 0.6 * b : null;
-    result.observed = metricValue(row.click, row.reading);
-    result.benchmark = metricValue(click, reading);
-    result.sources = candidates.map(item => ({id: item.id, label: item.title + ' · ' + item.date, value: metricValue(item.click, item.reading), excluded: excluded(item.id)}));
+    const metricValue = (item: NonPromotionObservation) => metric === 'click' ? item.click : metric === 'reading' ? item.reading :
+      item.click !== null && item.reading !== null ? 0.4 * item.click + 0.6 * item.reading : null;
+    const candidates = same.flatMap(item => {
+      if (item.kind !== 'non_promotion') return [];
+      const value = metricValue(item);
+      return value === null ? [] : [{id: item.id, label: item.title + ' · ' + item.date, value, excluded: excluded(item.id)}];
+    });
+    result.observed = metricValue(row);
+    if (row.checkpoint && result.observed !== null) {
+      result.observationDetail = (row.checkpoint === 'day_7' ? '7' : '15') + ' 天复盘 · 截至发布后第 ' + observationDays(row) + ' 天';
+    }
+    if (trial && row.checkpoint && !selected && !candidates.length && result.observed !== null) {
+      const references = trial.pool.flatMap(item => {
+        if (item.contentId === row.contentId || item.cohort !== row.cohort || item.checkpoint !== row.checkpoint ||
+          Math.abs(observationDays(item) - observationDays(row)) > 1) return [];
+        const value = metricValue(item);
+        if (value === null || value <= 0) return [];
+        const backfilledOn = item.recordedAt >= trial.freezeBefore ? shanghaiDateKey(new Date(item.recordedAt)) : undefined;
+        const detail = '截至发布后第 ' + observationDays(item) + ' 天';
+        return [{id: item.id, label: item.title, date: item.date, value, detail, backfilledOn, excluded: false}];
+      });
+      if (references.length) result.trialReferences = references;
+      candidates.push(...references.filter(source => decision?.trialSourceIds?.includes(source.id)));
+    }
+    const peers = candidates.filter(item => !item.excluded);
+    result.benchmark = average(peers.map(item => item.value));
+    result.sources = candidates;
     if (result.observed === null) {
       result.note = '复盘节点尚未录入所需指标。';
       result.missing = true;
-    } else if ((metric !== 'reading' && !click) || (metric !== 'click' && !reading)) {
+    } else if (result.benchmark === null || result.benchmark <= 0) {
       result.status = 'excluded';
-      result.note = '没有可用于比较的历史指标';
+      const allExcluded = candidates.length > 0 && !peers.length;
+      result.exclusionReason = allExcluded ? 'history_excluded' : 'no_baseline';
+      result.note = allExcluded ? '历史对照均已排除。' : '暂无符合核算口径的历史对照。';
     } else {
       result.proposedRate = nonPromotionGrade(result.observed / result.benchmark! - 1);
     }
   }
   if (decision?.excluded === true) {
     result.status = 'excluded';
+    result.exclusionReason = 'manual';
     result.note = decision.note;
   } else if (result.proposedRate !== null) {
     result.finalRate = decision?.rate ?? result.proposedRate;

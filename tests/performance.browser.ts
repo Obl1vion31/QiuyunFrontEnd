@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import * as s from '../src/db/schema';
 import { readVersionNotes } from '../src/db/note-identities';
 import { noteIdOn } from '../src/db/note-identity-rules';
+import { performanceRules } from '../src/db/performance-calculation';
 import type { PerformanceWorkspace } from '../src/db/performance-types';
 import { admin, employee, startFixture } from './auth.fixture';
 import { startPostgresFixture } from './postgres.fixture';
@@ -228,7 +229,7 @@ try {
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();
-  assert.match(await page.locator('[data-performance-rules-version]').innerText(), /规则第 6 版/);
+  assert.equal(await page.locator('[data-performance-rules-version]').innerText(), '规则第 ' + performanceRules.version + ' 版');
   assert.equal(await page.locator('[data-performance-agreement]').count(), 0);
   await page.locator('[data-performance-current]').click();
   await page.waitForURL((url: URL) => url.pathname === '/business/performance' && !url.searchParams.has('version'));

@@ -19,7 +19,7 @@ import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
 import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
 import {businessDateTime} from '../scripts/business-date';
 import {readScheduleDependencies, type ScheduleDependency} from './schedule-dependency';
-import {delayFen, fen, sourceObservation, yuan, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
+import {delayFen, fen, performanceRules, sourceObservation, yuan, type NonPromotionObservation, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
 import type {PerformanceDecision, PerformanceDelay, PerformancePendingDelivery, PerformanceRow, PerformanceSource} from './performance-types';
 
 type Context = Awaited<ReturnType<typeof readPromotionContext>>;
@@ -152,7 +152,7 @@ function nonPromotionObservations(
   const metricByNode = new Map(metrics.map(metric => [metric.scheduleId + ':' + metric.checkpointType, metric]));
   const skipByNode = new Map(events.map(event => [event.scheduleId + ':' + event.checkpointType, event.action]));
   return anchorReviewPosts(posts.filter(post => post.actualPublishAt && post.actualPublishAt <= now), plans, context, today, now)
-    .flatMap(post => {
+    .flatMap((post): NonPromotionObservation[] => {
       if (!post.reviewActive || post.isPromoted || post.operationType === 'promotion_then_continuous') return [];
       const nodes = reviewNodes(post.actualPublishAt, post.enabledPlan, custom.filter(node => node.contentId === post.contentId && node.scheduleId === post.id));
       const node = nodes[0];
@@ -168,6 +168,8 @@ function nonPromotionObservations(
         click: metric?.clickRate == null ? null : Number(metric.clickRate),
         reading: metric?.threeSecondReadRate == null ? null : Number(metric.threeSecondReadRate),
         handout: post.categoryId?.includes('handout') ?? false,
+        ...((node.type === 'day_7' || node.type === 'day_15') && post.mode === 'standard' &&
+          !metric?.statisticsFrom && !metric?.statisticsScope ? {checkpoint: node.type} : {}),
         recordedAt: metric?.updatedAt.toISOString() ?? '',
       }];
     });
@@ -360,6 +362,21 @@ function earliestDistinct<T extends {date: string; contentId: string}>(observati
   });
 }
 
+function trialNonPromotionHistory(frozen: PerformanceBaseline[], historical: PerformanceBaseline[], freezeBefore: string) {
+  const savedIds = new Set(frozen.map(row => row.id));
+  const historyById = new Map(historical.map(row => [row.id, row]));
+  const backfills = historical.filter(row => row.recordedAt >= freezeBefore && !savedIds.has(row.id));
+  return [...frozen, ...backfills].flatMap((row): NonPromotionObservation[] => {
+    if (row.kind !== 'non_promotion') return [];
+    if (row.checkpoint) return [row];
+    // 早期草稿已锁定数值，只在原统计区间相同的情况下补识别复盘节点。
+    const current = historyById.get(row.id);
+    if (current?.kind !== 'non_promotion' || !current.checkpoint ||
+      current.date !== row.date || current.from !== row.from || current.window !== row.window) return [];
+    return [{...row, checkpoint: current.checkpoint}];
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+
 export async function readPerformanceSources(
   db: Database, month: string, decisions: Record<string, PerformanceDecision>,
   frozenBaseline: PerformanceBaseline[] | null, now: Date, agreementApplies = false,
@@ -388,12 +405,17 @@ export async function readPerformanceSources(
   const start = month + '-01';
   const lower = adjacentMonth(month, -3) + '-01';
   const freezeBefore = monthStart(month).toISOString();
-  const baseline = frozenBaseline ?? complete.filter(row => row.date >= lower && row.date < start &&
-    row.recordedAt !== '' && row.recordedAt < freezeBefore);
+  const historical = complete.filter(row => row.date >= lower && row.date < start && row.recordedAt !== '');
+  const saved = frozenBaseline ?? historical.filter(row => row.recordedAt < freezeBefore);
+  const strictBaseline = saved.filter(row => row.recordedAt < freezeBefore);
+  const today = shanghaiDateKey(now);
+  const trial = !agreementApplies && month === performanceRules.trialReferenceMonth && month < today.slice(0, 7)
+    ? {pool: trialNonPromotionHistory(saved, historical, freezeBefore), freezeBefore}
+    : undefined;
   const current = [...complete, ...pending].filter(row => row.date.startsWith(month));
   const quality = current.map(row => {
-    const calculated = sourceObservation(row, baseline, decisions[row.id]);
-    if (row.window === 'pending' || row.date >= shanghaiDateKey(now)) {
+    const calculated = sourceObservation(row, strictBaseline, decisions[row.id], trial);
+    if (row.window === 'pending' || row.date >= today) {
       calculated.missing = false;
       calculated.note = '观察节点尚未到期。';
     }
@@ -404,10 +426,13 @@ export async function readPerformanceSources(
   const proposedQuality = current.map(row => {
     const decision = decisions[row.id];
     const target = decision?.leadTarget ? {note: '', leadTarget: decision.leadTarget} : undefined;
-    return sourceObservation(row, baseline, target);
+    return sourceObservation(row, strictBaseline, target);
   });
   const proposedRows = [...proposedQuality, ...delays.map(row => ({
     ...row, decision: undefined, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},
   }))];
-  return {rows, pendingDeliveries, baseline, proposedRows};
+  const accepted = new Set(quality.flatMap(row => row.decision?.trialSourceIds ?? []));
+  const acceptedReferences = trial?.pool.filter(row => accepted.has(row.id)) ?? [];
+  const baselineById = new Map([...saved, ...acceptedReferences].map(row => [row.id, row]));
+  return {rows, pendingDeliveries, baseline: [...baselineById.values()], proposedRows};
 }
