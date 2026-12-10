@@ -233,8 +233,10 @@ function initialize() {
     const form = event.target as HTMLFormElement;
     if (!form.matches('[data-review-form],[data-checkpoint-form],[data-id-correction]')) return;
     event.preventDefault();
-    const output = form.querySelector<HTMLOutputElement>('output')!;
-    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const controls=Array.from(form.elements);
+    const output=controls.find((control):control is HTMLOutputElement=>control instanceof HTMLOutputElement);
+    const button=controls.find((control):control is HTMLButtonElement=>control instanceof HTMLButtonElement&&control.type==='submit');
+    if(!output||!button||button.disabled)return;
     if(savedReviews.has(form)){
        button.disabled=true;try{await refresh();controller.refresh();document.dispatchEvent(new Event('business:promotion-fragment-updated'));}catch{output.textContent='复盘已保存，详情读取失败。请点击重新读取。';}finally{button.disabled=false;}return;
      }
@@ -275,7 +277,11 @@ if(savedIdentities.has(form)){
         await refreshIdentity(form);
       } else await navigate(form.dataset.successHref || location.href);
     } catch (error) { output.setAttribute('role','alert');output.textContent = savedReviews.has(form)?'复盘已保存，详情读取失败。请点击重新读取，无需再次保存。':error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
-    finally {if(writingFields)writingFields.disabled=wasDisabled;button.disabled = false;}
+    finally {
+      if(writingFields)writingFields.disabled=wasDisabled;
+      button.disabled=form.dataset.editLock==='blocked';
+      if(button.disabled)button.dataset.lockDisabled='true';
+    }
   });
 }
 document.addEventListener('astro:page-load', initialize);

@@ -198,6 +198,11 @@ function initialize(){
         const node = inspector.querySelector(selector);
         if (node) node.textContent = value || '—';
       };
+      const inspectorCompletion = inspector.querySelector('[data-inspector-completion]');
+      const setInspectorCompletion = (record) => {
+        inspectorCompletion.className = 'inspector-completion publish-' + record.completionState;
+        if (inspectorCompletion.textContent !== record.completionLabel) inspectorCompletion.textContent = record.completionLabel;
+      };
       const fillInspector = (record) => {
         if (!record) return;
         activeRecord = record;
@@ -211,9 +216,8 @@ function initialize(){
         setInspectorText('[data-inspector-promotion]', record.promotionLabel);
         setInspectorText('[data-inspector-planned]', record.plannedDisplay);
         setInspectorText('[data-inspector-actual]', record.actualDisplay);
-        setInspectorText('[data-inspector-completion]', record.actualPublishAt?record.completionLabel:record.publicationLabel);
+        setInspectorCompletion(record);
         setInspectorText('[data-inspector-delay-label]',record.delayLabel);inspector.querySelector('[data-inspector-delay-label]').hidden=!record.delayLabel;
-        inspector.querySelector('[data-inspector-completion-row]').hidden=false;
         const dependency=inspector.querySelector('[data-inspector-dependency]');
         const facts=dependency.querySelector('[data-dependency-facts]');
         facts.replaceChildren();
@@ -678,10 +682,10 @@ function initialize(){
         record.publicationRevision=data.schedule.publicationRevision;record.publicationUrl=data.schedule.publicationUrl;
         record.planRevision=data.schedule.planRevision;record.plannedPublishAt=asInput(data.schedule.plannedPublishAt);record.plannedDisplay=window.businessDateTime(data.schedule.plannedPublishAt);
         record.publicationState=data.publicationState;record.publicationLabel=data.publicationLabel;
-        record.requiresPlanApproval=data.requiresPlanApproval;record.delayThresholdHours=data.schedule.delayThresholdHours;record.completionLabel=data.completionLabel;record.delayLabel=data.delayLabel;
+        record.requiresPlanApproval=data.requiresPlanApproval;record.delayThresholdHours=data.schedule.delayThresholdHours;record.completionState=data.completionState;record.completionLabel=data.completionLabel;record.delayLabel=data.delayLabel;
         record.actualPublishAt=asInput(data.schedule.actualPublishAt);record.allowEmptyPublicationLink=data.allowEmptyPublicationLink;
         record.actualDisplay=data.schedule.actualPublishAt?window.businessDateTime(data.schedule.actualPublishAt):'—';
-        if(activeRecord?.id===record.id){inspectorRevise.dataset.businessEligible=String(canCreateRevision(record));applyBusinessPermissions(inspector);setInspectorText('[data-inspector-planned]',record.plannedDisplay);setInspectorText('[data-inspector-actual]',record.actualDisplay);inspectorPublication.textContent=record.actualPublishAt?'查看／编辑发布登记':'发布登记';}
+        if(activeRecord?.id===record.id){inspectorRevise.dataset.businessEligible=String(canCreateRevision(record));applyBusinessPermissions(inspector);setInspectorText('[data-inspector-planned]',record.plannedDisplay);setInspectorText('[data-inspector-actual]',record.actualDisplay);setInspectorCompletion(record);inspectorPublication.textContent=record.actualPublishAt?'查看／编辑发布登记':'发布登记';}
       },{signal:pageLife.signal});
       document.addEventListener('business:schedule-execution-saved',event=>{
         if(!activeRecord||event.detail.id!==activeRecord.id)return;

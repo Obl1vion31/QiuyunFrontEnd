@@ -111,8 +111,14 @@ try {
       const button = await action.boundingBox(); assert.ok(button&&button.x>=0&&button.x+button.width<=width,'录入按钮完整可见');
     }
     await shot('pending-'+width);
+    const tableCard=page.locator('.table-pane');
+    const closedTable=await tableCard.boundingBox();
     await action.click(); await pane.waitFor({state:'visible'}); await assertIdentity(first.schedule.id);
     await pane.evaluate(async(node:HTMLElement)=>{await Promise.allSettled(node.getAnimations().map(a=>a.finished));});
+    assert.deepEqual(await tableCard.boundingBox(),closedTable,'打开详情保持表格位置与尺寸');
+    assert.equal(await pane.evaluate((node:HTMLElement)=>getComputedStyle(node).position),'fixed','录入面板独立浮在列表上');
+    const save=pane.getByRole('button',{name:'保存复盘',exact:true});
+    assert.ok(await save.evaluate((button:HTMLButtonElement)=>button.parentElement?.matches('footer')&&button.form?.hasAttribute('data-review-form')===true),'固定底部按钮提交原表单');
     if(width>=1024)await assertDates(first.schedule.id);
     const resources = pane.locator('.review-resources');
     await resources.locator('.surface-resource-meta>summary').click();
@@ -188,7 +194,7 @@ try {
   await row(first.schedule.id).locator('.review-entry-button').click();
   await pane.locator('[name=exposureCount]').fill('10000');await pane.locator('[name=readCount]').fill('725');await pane.locator('[name=threeSecondReadRate]').fill('43.50');
   await pane.locator('[name=conclusion]').fill('第一次保存并检查资料');
-  await pane.locator('[data-review-form] button[type=submit]').click();
+  await pane.getByRole('button',{name:'保存复盘',exact:true}).click();
   await page.waitForURL((url:URL)=>url.searchParams.get('view')==='history');await page.waitForLoadState('networkidle');
   await page.getByRole('radio',{name:'分类均值查看',exact:true}).check();
   const group = page.locator('[data-category-group="tmua:innovation"]');

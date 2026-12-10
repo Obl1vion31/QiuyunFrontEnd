@@ -55,6 +55,9 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
   const fitViewport = () => {
     if (options.surface || element.hidden || !selected) return;
     setBusinessScrollLock(element,matchMedia('(max-width:900px)').matches);
+    if(host&&element.hasAttribute('data-inspector-align-host')){
+      element.style.setProperty('--inspector-host-top', `${host.getBoundingClientRect().top}px`);
+    }
     const top = element.getBoundingClientRect().top;
     element.style.setProperty('--inspector-height', `${Math.max(120, window.innerHeight - top - 20)}px`);
   };
@@ -129,7 +132,8 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
       if(dock)animations.push(host!.animate([{gap:oldGap},{gap:getComputedStyle(host!).columnGap}],motionOptions));
       motion=animations;void Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{if(token!==generation||signal.aborted)return;for(const animation of animations)animation.cancel();if(motion===animations)motion=[];});
     }
-    element.focus({ preventScroll: true });
+    const initialFocus=element.querySelector<HTMLElement>(':scope > header [data-close-inspector]')??element;
+    initialFocus.focus({preventScroll:true});
     if (writeHistory) updateUrl(id);
     return true;
   };

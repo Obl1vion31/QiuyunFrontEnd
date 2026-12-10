@@ -21,7 +21,8 @@ import { getInspector } from './business-inspector';
 import { beginBusinessRead } from './business-read';
 import { extractPublicationLink } from '../db/publication-link.mjs';
 import { publicationLabels } from '../db/publication-rules.mjs';
-import { isDelayed } from '../db/schedule-rules.mjs';
+import { completionStatus } from '../db/schedule-rules.mjs';
+import { completionLabels } from './schedule-display';
 type Application = { id: string; status: string; originalPlannedPublishAt: string; requestedPublishAt: string; reason: string; requestedByLabel: string; decisionReason: string | null; decidedByLabel: string | null };
 type Reservation={history:Array<{status:string;actorLabel:string;at:string;reason:string|null}>;id:string;scheduledPublishAt:string;status:string;planRevision:number;requestedByLabel:string;decidedByLabel:string|null;decisionReason:string|null};
 type ChangeProposal={key:string;name:string;title:string;requestedBy:string;reason:string;endpoint:string;scheduleId:string|null;diff:Array<{label:string;before:string;after:string}>};
@@ -130,17 +131,15 @@ function initialize() {
         document.dispatchEvent(new CustomEvent('business:promotion-fragment-updated'));
       }
       panel!.replaceChildren();
-      const resultLabel = workflow.schedule.actualPublishAt
-        ? isDelayed(new Date(workflow.schedule.plannedPublishAt),new Date(workflow.schedule.actualPublishAt),workflow.schedule.delayThresholdHours) ? '延期发布' : '按时发布'
-        : workflow.registrationState === 'missing' ? '尚未登记' : '待发布';
-      document.dispatchEvent(new CustomEvent('business:publication-context',{detail:{...workflow,publicationLabel:publicationLabels[workflow.publicationState],completionLabel:resultLabel}}));
-      const stateNode=document.querySelector<HTMLElement>('[data-inspector-completion]'); if(stateNode)stateNode.textContent=resultLabel;
-      const completionRow=document.querySelector<HTMLElement>('[data-inspector-completion-row]');if(completionRow)completionRow.hidden=workflow.registrationState==='missing';
+      const {plannedPublishAt,actualPublishAt,delayThresholdHours}=workflow.schedule;
+      const completionState=workflow.registrationState==='missing'?'missing'
+        :completionStatus(new Date(plannedPublishAt),actualPublishAt?new Date(actualPublishAt):null,delayThresholdHours);
+      document.dispatchEvent(new CustomEvent('business:publication-context',{detail:{
+        ...workflow, publicationLabel:publicationLabels[workflow.publicationState],
+        completionState, completionLabel:completionLabels[completionState],
+      }}));
       const pending = workflow.days.filter(day => !day.saved && !day.archived);
       if(switched){const reference=document.querySelector<HTMLDetailsElement>('.inspector-reference');if(reference)reference.open=workflow.registrationState!=='missing'&&!pending.length;}
-      if (workflow.registrationState === 'missing') {
-        const warning=element('p','尚未登记');warning.className='workflow-registration-warning';warning.setAttribute('role','status');panel!.append(warning);
-      }
       const delayLabel=document.querySelector<HTMLElement>('[data-inspector-delay-label]');if(delayLabel){delayLabel.textContent=workflow.delayLabel;delayLabel.hidden=!workflow.delayLabel;}
       const periods=dailyDelayPeriods(new Date(workflow.schedule.plannedPublishAt),new Date(workflow.schedule.actualPublishAt??Date.now()),new Date());
       const boundaries=workflow.days.filter(day=>day.saved&&!periods.some(period=>period.dayNumber===day.dayNumber));

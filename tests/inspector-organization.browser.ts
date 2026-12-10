@@ -45,8 +45,9 @@ try{
  await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-10-20T02:00:00Z'),completionStatus:'on_time',publicationUrl:'https://www.xiaohongshu.com/explore/'+'b'.repeat(24)}).where(eq(s.operationsContentSchedule.id,non.schedule.id));
  const [metric]=await db.insert(s.operationsContentPerformanceMetric).values({scheduleId:non.schedule.id,checkpointType:'day_7',recordedThrough:'2026-10-27',exposureCount:10000,readCount:1200,clickRate:'12',threeSecondReadRate:'68.5'}).returning();
  await db.insert(s.operationsNonPromotionReview).values({scheduleId:non.schedule.id,metricId:metric.id,checkpointType:'day_7',actualPublishAtSnapshot:new Date('2026-10-20T02:00:00Z'),subjectIdSnapshot:'tmua',subjectNameSnapshot:'TMUA',categoryIdSnapshot:'innovation',categoryNameSnapshot:'创新帖',contentNameSnapshot:non.version.contentName,exposureCountSnapshot:10000,readCountSnapshot:1200,clickRateSnapshot:'12',threeSecondReadRateSnapshot:'68.5',cohortSnapshot:{},reviewedByLabel:'隔离验收'});
+ const emptyLookup=await seedLinkPost(db,'业务历史空白验收帖','2026-12-20T10:00');
  const beforeMetrics=await db.select().from(s.operationsPromotionDailyMetric),beforeSchedule=await db.select().from(s.operationsContentSchedule);
- let annualId='';
+ let annualId='',annualEmptyId='';
  for(const[role,actor]of[['admin',admin],['employee',employee]] as const){
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',...(role==='admin'?{recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}}:{})});
   await context.addInitScript({content:'window.__name = value => value;'});
@@ -54,6 +55,8 @@ try{
   if(role==='admin'){
    const res=await context.request.post(baseURL+'/api/operations-annual-plans',{headers:{Origin:baseURL},data:{year:2026,sectionKey:'subject:tmua',sectionLabel:'TMUA 细致规划',subjectId:'tmua',rowName:'TMUA 小班课和一对一',categoryId:'small-class-or-tutoring',isActive:true,sortOrder:0,note:null,links:[],blocks:[{startSlot:5,endSlot:17,note:'针对 10 月 TMUA 考试（每月至多两篇）',promotionRanges:[{startSlot:5,endSlot:17}],sortOrder:0},{startSlot:20,endSlot:23,note:'针对次年 1 月 TMUA 考试（每月至多两篇）',promotionRanges:[{startSlot:20,endSlot:23}],sortOrder:10}]}});
    assert.equal(res.status(),201,await res.text());annualId=(await res.json()).id;
+   const empty=await context.request.post(baseURL+'/api/operations-annual-plans',{headers:{Origin:baseURL},data:{year:2026,sectionKey:'subject:tmua',sectionLabel:'TMUA 细致规划',subjectId:'tmua',rowName:'TMUA 待规划时间块',categoryId:'innovation',isActive:true,sortOrder:10,note:null,links:[],blocks:[]}});
+   assert.equal(empty.status(),201,await empty.text());annualEmptyId=(await empty.json()).id;
   }
   const page=await context.newPage(),videoZero=performance.now();let clipFrom=(performance.now()-videoZero)/1000;
   await page.clock.setFixedTime(new Date('2026-11-11T12:00:00+08:00'));page.on('pageerror',(error:Error)=>errors.push(error.message));
@@ -117,6 +120,13 @@ try{
   assert.equal(await pane.locator('[data-block-list] .block-detail').count(),2);assert.equal(await pane.locator('[data-block-list]').getByText('TMUA 小班课和一对一',{exact:true}).count(),0);assert.equal(await pane.locator('[data-annual-support]').getAttribute('open'),null);assert.equal(await pane.locator('[data-edit-row]').isVisible(),true,'沿用当前员工与管理员均可编辑年度规划的权限');
   await shot(page,role+'-annual-view-1440');await pane.locator('[data-load-history]').click();await pane.locator('[data-history-list] article').first().waitFor();await pane.locator('[data-history-list] article button').first().click();await pane.locator('.snapshot-view').waitFor();await shot(page,role+'-annual-history-1440');
   await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
+  await page.locator('[data-inspect-id="'+annualEmptyId+'"].item-cell').click();await pane.waitFor();
+  assert(await pane.getByText('尚未设置时间块',{exact:true}).isVisible());
+  assert(await pane.locator('[data-promotion]').isHidden());
+  assert(await pane.locator('[data-annual-timeline]').isHidden());
+  assert(await pane.locator('[data-annual-blocks]').isHidden());
+  if(role==='admin')await shot(page,'annual-empty-1440');
+  await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
   let lookupReads=0;const countLookup=(request:any)=>{if(request.url().includes('/api/content-search?id='))lookupReads++;};page.on('request',countLookup);
   const legacyLookup=await (await context.request.get(baseURL+'/api/content-search?id='+source.post.schedule.id)).json();
   assert(legacyLookup.history.every((event:any)=>typeof event.beforeLabel==='string'&&typeof event.afterLabel==='string'&&!!event.createdAt),'旧标签页查帖历史字段继续兼容');
@@ -129,7 +139,18 @@ try{
   await lookup.locator('[data-business-history-timeline]>summary').click();await lookup.locator('[data-business-history-timeline]').scrollIntoViewIfNeeded();await shot(page,role+'-lookup-history-1440');
   await page.locator('[data-lookup-back]').click();assert(await page.locator('[data-post-id="'+source.post.schedule.id+'"]').isVisible());await page.locator('[data-lookup-close]').click();
   if(role==='admin')clips.push({name:'lookup-versions',from:clipFrom,to:(performance.now()-videoZero)/1000});
-  checks.push(role+'：同源历史去重与推广筛选不置脏；年度时间块／空资料／版本内容；助手真实切版本及返回结果');
+  if(role==='admin'){
+   const empty=await context.request.get(baseURL+'/api/content-search?id='+emptyLookup.schedule.id);assert.equal(empty.status(),200);
+   const emptyDetails=await empty.json();assert.deepEqual(emptyDetails.historyEvents,[]);assert.deepEqual(emptyDetails.history,[]);
+   await openPostLookup(page);await page.locator('[data-post-lookup] [name=q]').fill('业务历史空白验收帖');await page.locator('[data-post-lookup] button[type=submit]').click();
+   await page.locator('[data-post-id="'+emptyLookup.schedule.id+'"]').click();
+   const emptyHistory=lookup.locator('[aria-label="业务历史"]');
+   await emptyHistory.getByText('暂无业务历史',{exact:true}).waitFor();
+   assert.equal(await emptyHistory.locator('details').count(),0);
+   await shot(page,'lookup-empty-history-1440');await page.locator('[data-lookup-close]').click();
+   checks.push('助手没有历史时只显示一行提示');
+  }
+  checks.push(role+'：同源历史去重与推广筛选不置脏；年度空／非空时间块、空资料与版本内容；助手真实切版本及返回结果');
   if(role==='admin'){
    for(const width of [1920,1024]){
     await page.setViewportSize({width,height:1000});pane=await openPromotion(page,source.metrics[2].id);assert.equal((await pane.boundingBox()).width,width>1240?338:380);await pane.locator('[data-note-edit]').click();await shot(page,'promotion-edit-'+width);await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});

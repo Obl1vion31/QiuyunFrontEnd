@@ -105,7 +105,15 @@ try{
  const final=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'finalize'}});assert.equal(final.status(),200,await final.text());
  const readonly=await open(longId);assert.equal(await readonly.locator('[data-delay-review-day]').count(),9);assert.equal(await readonly.locator('input,select,textarea').count(),0);assert.match(await readonly.locator('.performance-day-summary').innerText(),/本帖核定扣款/);assert.equal(await readonly.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');assert.equal(await readonly.getByRole('button',{name:'保存仲裁',exact:true}).count(),0);await shot(page,'05g-confirmed-readonly-summary');await page.keyboard.press('Escape');await readonly.waitFor({state:'hidden'});
  const staff=await context(employee),personal=await read(staff);assert.equal(personal.canReview,false);assert(personal.rows.filter(row=>row.delay).every(row=>!row.delay?.dayItems&&!row.decision),'员工原有可见范围保持，不新增运营原话与仲裁草稿');
- checks.push('未知原填写不默认运营、补齐后可终审、确认结果只读与Esc关闭、员工原有可见范围保持');
+ const employeeDelay=personal.rows.find(row=>row.kind==='delay');assert(employeeDelay);
+ const employeePage=await staff.newPage();employeePage.on('pageerror',(e:Error)=>errors.push(e.message));
+ await employeePage.goto(baseURL+web+'&review='+encodeURIComponent(employeeDelay.id));
+ await employeePage.locator('[data-performance-ready=true]').waitFor();
+ const employeePanel=employeePage.locator('#performance-review-inspector[open]');
+ await employeePanel.getByRole('heading',{name:employeeDelay.title,exact:true}).waitFor();
+ assert.equal(await employeePanel.locator(':scope > footer').count(),0,'员工只读核对详情没有空白操作区');
+ await shot(employeePage,'05h-employee-readonly');
+ checks.push('未知原填写不默认运营、补齐后可终审、确认结果只读与Esc关闭、员工原有可见范围保持且无空操作区');
  assert.deepEqual(errors,[]);
  await writeFile(resolve(evidence,'result.json'),JSON.stringify({checks,shots,errors},null,2));console.log(JSON.stringify({checks,shots},null,2));
 }catch(error){if(page)await shot(page,'05-failure').catch(()=>{});await writeFile(resolve(evidence,'failure.json'),JSON.stringify({error:String(error),checks,shots,errors,logs:fixture.logs()},null,2));throw error;}
