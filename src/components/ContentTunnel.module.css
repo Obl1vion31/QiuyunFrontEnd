@@ -158,6 +158,9 @@
   font-weight:400
 }
 .scene {
+  --home-arc-step:16.5%;
+  --home-arc-center:70%;
+  --home-flat-center:69%;
   height:100%;
   position:absolute;
   inset:0;
@@ -320,7 +323,7 @@
 }
 .scrollHint {
   position:absolute;
-  right:max(48px,calc((100% - 1180px)/2));
+  right:max(var(--home-shell-gutter,48px),calc((100% - var(--home-shell-max,1180px))/2));
   top:92px;
   display:flex;
   align-items:center;
@@ -487,3 +490,68 @@
 }
 
 .railSteps { position: relative; }
+
+@media(min-width:1441px) and (prefers-reduced-motion:no-preference) {
+  .hero { height:calc(100svh + clamp(420px,45svh,620px)); }
+}
+
+@media(min-width:1441px) {
+  .frame {
+    display:grid;
+    grid-template:"masthead" 72px "copy" auto "scene" auto "rail" auto / minmax(0,1fr);
+    align-content:start;
+    height:100svh;
+  }
+  .masthead { grid-area:masthead; }
+  .copy {
+    grid-area:copy;
+    position:relative;
+    inset:auto;
+    margin-top:clamp(28px,calc(20svh - 126px),164px);
+    column-gap:clamp(72px,4.5vw,112px);
+  }
+  .purpose h2 { max-width:18em; }
+  .purpose h2>span { display:block; }
+  .boundary { max-width:37em; text-wrap:pretty; }
+  .scene:global(.shell) {
+    grid-area:scene;
+    --home-arc-step:14.5%;
+    --home-arc-center:53%;
+    --home-flat-center:51%;
+    --home-flat-scale:.92;
+    position:relative;
+    inset:auto;
+    width:min(calc(var(--home-shell-max) + clamp(104px,6.25vw,160px)),calc(100% - 2 * var(--home-shell-gutter)));
+    height:clamp(234px,calc(26svh + 12px),384px);
+    margin-top:clamp(12px,calc(3svh - 14px),28px);
+  }
+  .cover {
+    width:clamp(134px,min(calc(5vw + 55px),calc(26svh - 61px)),196px);
+  }
+  .rail,.controls {
+    grid-area:rail;
+    position:relative;
+    inset:auto;
+    margin-top:clamp(20px,calc(3svh - 20px),26px);
+  }
+  .rail { padding-top:38px; }
+  .controls { align-self:start; }
+  .scrollHint { top:88px; }
+}
+
+@media(min-width:1441px) and (max-height:850px) {
+  .copy { margin-top:26px; }
+  .intro h1 { font-size:clamp(62px,8.5svh,70px); }
+  .scene:global(.shell) { height:clamp(198px,calc(44svh - 116px),256px); }
+}
+
+@media(min-width:1441px) and (prefers-reduced-motion:reduce) {
+  .rail { padding-top:0; }
+}
+
+@media(min-width:1441px) and (min-height:1050px) {
+  .copy { margin-top:clamp(80px,calc(30svh - 236px),196px); }
+  .intro h1 { font-size:clamp(88px,7.55svh,112px); }
+  .scene:global(.shell) { height:clamp(278px,calc(33svh - 54px),440px); }
+  .cover { width:clamp(154px,min(calc(6.6vw + 43px),calc(28svh - 76px)),224px); }
+}

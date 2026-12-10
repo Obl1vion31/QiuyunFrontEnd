@@ -74,15 +74,21 @@ export function attachHomeMotion(hero: HTMLElement): () => void {
     controls.hidden = reduced;
     const shownPhase = reduced ? 0 : phase;
     if (dirty || shownPhase !== lastPhase || p !== lastProgress) {
-      const width = scene.clientWidth, height = frame.offsetHeight;
+      const width = scene.clientWidth, height = scene.clientHeight;
+      const layout = getComputedStyle(scene);
+      const arcStep = Number.parseFloat(layout.getPropertyValue('--home-arc-step')) / 100;
+      const arcCenter = Number.parseFloat(layout.getPropertyValue('--home-arc-center')) / 100;
+      const flatCenter = Number.parseFloat(layout.getPropertyValue('--home-flat-center')) / 100;
+      const flatScale = Number(layout.getPropertyValue('--home-flat-scale'));
+      const compactFlatWidth = Math.max(116, Math.min(148, innerWidth * .1025)) * .82;
       hero.style.setProperty('--progress', String(p));
       scene.style.setProperty('--edge-start', `${mix(19, 3.5, settle)}%`);
       scene.style.setProperty('--edge-end', `${mix(81, 96.5, settle)}%`);
       cards.forEach((card, i) => {
         const d = offset(i, shownPhase), a = Math.abs(d), edge = (1 - smooth(clamp((a - .9) / 2.2))) ** 1.7;
-        const finalScale = Math.max(116, Math.min(148, innerWidth * .1025)) * .82 / card.offsetWidth;
-        const x = (.5 + d * mix(.165, .125, settle)) * width;
-        const y = mix(height * .70 - Math.min(a, 3.8) ** 2 * 6.2, height * .69, settle);
+        const finalScale = flatScale || compactFlatWidth / card.offsetWidth;
+        const x = (.5 + d * mix(arcStep, .125, settle)) * width;
+        const y = mix(height * arcCenter - Math.min(a, 3.8) ** 2 * 6.2, height * flatCenter, settle);
         const scale = mix(1.08 - Math.min(a, 3.8) * .105, finalScale, settle);
         const angle = -d * 2.2 * (1 - settle), yaw = -d * 10 * (1 - settle);
         card.style.left = '0'; card.style.top = '0';
