@@ -40,6 +40,14 @@ async function geometry(panel:any){
    scrolls:[...node.querySelectorAll<HTMLElement>('*')].filter(el=>['auto','scroll'].includes(getComputedStyle(el).overflowY)&&el.scrollHeight>el.clientHeight+1).map(el=>el.hasAttribute('data-inspector-body')?'body':el.className)};
  });
 }
+const responsibility=(panel:any,day:number,cause:string)=>panel.locator('[name=delayResponsibility'+day+'][value='+cause+']');
+const chosenResponsibility=(panel:any,day:number)=>panel.locator('[name=delayResponsibility'+day+']:checked');
+async function moveToCause(page:any,panel:any,day:number,cause:string){
+ const label=panel.locator('tr[data-delay-review-day="'+day+'"] [data-delay-cause="'+cause+'"][data-delay-index]');
+ await label.scrollIntoViewIfNeeded();
+ const box=await label.boundingBox();assert(box);
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2,{steps:4});
+}
 async function save(page:any,panel:any){
  const answer=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='save');
  const confirm=page.locator('[data-business-confirm][open]');
@@ -77,13 +85,37 @@ try{
  await panel.getByRole('button',{name:'关闭详情'}).click();await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();assert(await panel.isVisible());assert.match(await note.inputValue(),/^核实说明/);
  const discard=respondToBusinessConfirm(page,true);await panel.getByRole('button',{name:'关闭详情'}).click();await discard;await panel.waitFor({state:'hidden'});
  panel=await open(shortId);assert.equal(await panel.locator('[name=delayReason1]').inputValue(),'','放弃后重新打开不残留备注');
- await panel.locator('[name=delayResponsibility1]').selectOption('self');assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
+ await responsibility(panel,1,'external').focus();await page.keyboard.press('ArrowRight');assert(await responsibility(panel,1,'self').isChecked());assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
  const preview=page.waitForResponse((r:any)=>r.url()===baseURL+'/api/performance'&&r.request().postDataJSON()?.action==='preview');await panel.getByRole('button',{name:'预览金额',exact:true}).click();assert.equal((await preview).status(),200);await panel.locator('[data-performance-preview]').waitFor();assert.match(await panel.locator('[data-performance-preview]').innerText(),/^本月试算/);assert.equal(await panel.locator('footer [data-arbitration-amount]').innerText(),'¥200.00');
  await shot(page,'05b-post-deduction-and-monthly-preview');await save(page,panel);
  checks.push('一天内容收紧、同日日期一次、备注长高、关闭取消保留/放弃清空、本帖扣款与真实月度预览分开');
  panel=await open(longId);
- for(let day=1;day<=9;day++)await panel.locator('[name=delayResponsibility'+day+']').selectOption(day===1?'self':'external');
- await panel.locator('[name=delayReason2]').fill('核实后属于外部等待，保留运营原填写内容。');
+ const longNote='核实后属于外部等待，保留运营原填写内容。';
+ await panel.locator('[name=delayReason2]').fill(longNote);
+ await moveToCause(page,panel,2,'external');await page.mouse.down();
+ await moveToCause(page,panel,5,'requester');
+ assert(await responsibility(panel,5,'external').isChecked(),'跨到别的原因列仍沿用起点原因');
+ assert.equal(await panel.locator('[data-delay-cause=external][data-range=true]').count(),4);
+ await shot(page,'05c-dragging-final-responsibility-range');
+ await moveToCause(page,panel,3,'external');
+ assert(await responsibility(panel,4,'requester').isChecked(),'收回范围后当日恢复原选项');
+ await page.mouse.move(40,100,{steps:4});await page.mouse.up();assert(await panel.isVisible(),'表外松开保留本次编辑');
+ assert(await responsibility(panel,2,'external').isChecked());
+ assert(await responsibility(panel,3,'external').isChecked());
+ assert(await responsibility(panel,5,'requester').isChecked());
+ assert.equal(await panel.locator('[data-range=true]').count(),0,'松开指针后清除范围高亮');
+ await responsibility(panel,3,'external').focus();await page.keyboard.press('Shift+ArrowDown');
+ assert(await responsibility(panel,4,'external').isChecked(),'键盘复制到相邻天');
+ await moveToCause(page,panel,9,'external');await page.mouse.down();
+ for(let day=8;day>=4;day--)await moveToCause(page,panel,day,'external');
+ await page.mouse.up();
+ for(let day=2;day<=9;day++)assert(await responsibility(panel,day,'external').isChecked());
+ assert(await responsibility(panel,1,'self').isChecked());
+ assert.equal(await panel.locator('[name=delayReason2]').inputValue(),longNote,'区间快捷选择不改备注');
+ assert.equal((await read(ctx)).decisions[longId],undefined,'拖选只更新草稿');
+ await page.keyboard.press('Escape');await page.locator('[data-business-confirm][open]').waitFor();await page.locator('[data-confirm-cancel]').click();
+ assert(await responsibility(panel,5,'external').isChecked(),'继续编辑保留批量选择');
+ assert.equal(await panel.locator('[name=delayReason2]').inputValue(),longNote);
  await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);
  assert.equal(await panel.locator('footer [data-arbitration-operational]').innerText(),'1');
  g=await geometry(panel);assert(g.scrollHeight>g.clientHeight+20,'九天只滚动正文');assert.deepEqual(g.scrolls,['body']);
@@ -92,11 +124,19 @@ try{
  assert(await panel.getByRole('button',{name:'保存责任',exact:true}).isVisible());await shot(page,'05d-nine-days-last-row-and-footer');
  await page.setViewportSize({width:1024,height:900});await panel.locator('[data-inspector-body]').evaluate((el:HTMLElement)=>el.scrollTop=0);await shot(page,'05e-nine-days-1024');
  await page.setViewportSize({width:390,height:844});assert(await panel.getByRole('button',{name:'关闭详情'}).isVisible());await shot(page,'05f-narrow-close-and-actions');
+ const narrowOption=panel.locator('tr[data-delay-review-day="2"] [data-delay-cause=external][data-delay-index]');
+ await narrowOption.scrollIntoViewIfNeeded();
+ const narrowBox=await narrowOption.boundingBox();assert(narrowBox&&narrowBox.x>=0&&narrowBox.x+narrowBox.width<=390,'窄屏可横滑到责任选项');
+ assert(await panel.getByRole('button',{name:'保存责任',exact:true}).isVisible());
  await page.setViewportSize({width:1440,height:1050});await save(page,panel);
+ const savedDays=(await read(ctx)).decisions[longId]?.delayDayReviews;
+ assert.equal(savedDays?.length,9);
+ assert.equal(savedDays?.find(day=>day.dayNumber===2)?.reason,longNote);
+ assert.deepEqual(savedDays?.map(day=>day.responsibility),['self',...Array(8).fill('external')]);
  assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id)),original,'管理员仲裁保留运营原话');
- checks.push('九天单一纵向滚动、固定头尾、桌面1024、窄屏关闭与操作可达、仲裁保存不改运营原话');
- panel=await open(unknownId);assert.equal(await panel.locator('[name=delayResponsibility1]').inputValue(),'');assert.match(await panel.locator('.performance-day-summary').innerText(),/待核实 1 天/);
- await panel.locator('[name=delayResponsibility1]').selectOption('requester');await panel.locator('[name=delayReason1]').fill('核实后确认在等待需求内容。');await save(page,panel);
+ checks.push('逐日责任支持键盘、正反向拖选、收回范围及表外松开，保留备注和运营原填写，继续编辑与保存后归属正确，桌面及窄屏可操作');
+ panel=await open(unknownId);assert.equal(await chosenResponsibility(panel,1).count(),0);assert.match(await panel.locator('.performance-day-summary').innerText(),/待核实 1 天/);
+ await responsibility(panel,1,'requester').check();await panel.locator('[name=delayReason1]').fill('核实后确认在等待需求内容。');await save(page,panel);
  ws=await read(ctx);
  const decisions={...ws.decisions};
  for(const row of ws.rows.filter(r=>r.kind==='non_promotion'&&r.status==='pending'))decisions[row.id]={excluded:true,confirmed:true,note:'本轮隔离样例仅验收延期仲裁，未登记复盘不参与效果系数。'};

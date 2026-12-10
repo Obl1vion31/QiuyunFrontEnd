@@ -131,7 +131,7 @@ try {
     const open = page.locator('[data-performance-open="' + rowId + '"]:visible');
     await open.click();
     await inspector.waitFor({state: 'visible'});
-    await inspector.locator('[name=delayResponsibility1]').selectOption(waiver === 0 ? 'self' : 'external');
+    await inspector.locator('[name="delayResponsibility1"][value="' + (waiver === 0 ? 'self' : 'external') + '"]').check();
     await inspector.locator('[name=delayReason1]').fill(note);
     const received = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().postDataJSON()?.action === 'preview');
     await inspector.getByRole('button', {name: '预览金额', exact: true}).click();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   PerformanceDecision,
@@ -14,6 +14,7 @@ import type {
 import { exclusionReasonFor, performanceNeedsReview as needsReview, performanceWasConfirmed } from '../db/performance-review-state';
 import { businessDateTime } from '../scripts/business-date';
 import PerformanceGradeRange from './PerformanceGradeRange';
+import { bindDelayCauseDrag, delayCauseOptions, type DelayCause } from '../scripts/delay-cause-drag';
 type InspectorController = ReturnType<typeof import('../scripts/business-inspector').getInspector>;
 
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
@@ -226,30 +227,95 @@ function summarizeDelayReview(row:PerformanceRow,values:DelayReviewValues):Delay
   const days=row.delay?.dayItems??[];
   return {rowId:row.id,operational:days.filter(day=>values[day.dayNumber]?.responsibility==='self').length,unknown:days.filter(day=>!values[day.dayNumber]?.responsibility).length};
 }
-function DelayDayReviewFields({row,readOnly=false,onSummaryChange}:{row:PerformanceRow;readOnly?:boolean;onSummaryChange?:(summary:DelayReviewSummary)=>void}) {
-  const days=row.delay?.dayItems ?? [];
-  const [values,setValues]=useState(()=>initialDelayReviewValues(row));
-  const changed=(number:number,key:'responsibility'|'reason',value:string)=>{
-    const next={...values,[number]:{...values[number],[key]:value}};
+const shortDelayCause: Record<DelayCause, string> = { self: '运营', requester: '需求', external: '其他' };
+
+function DelayDayReviewFields({ row, readOnly = false, onSummaryChange, onDraftChange }: {
+  row: PerformanceRow; readOnly?: boolean; onSummaryChange?: (summary: DelayReviewSummary) => void;
+  onDraftChange?: () => void;
+}) {
+  const days = row.delay?.dayItems ?? [];
+  const [values, setValues] = useState(() => initialDelayReviewValues(row));
+  const current = useRef(values);
+  const table = useRef<HTMLTableElement>(null);
+  const [range, setRange] = useState<{ first: number; last: number; cause: DelayCause } | null>(null);
+
+  useEffect(() => {
+    const target = table.current;
+    if (!target || readOnly) return;
+    let before = current.current;
+    return bindDelayCauseDrag(target, {
+      onStart: () => { before = current.current; },
+      onRange: (first, last, cause) => {
+        setRange({ first, last, cause });
+        const previous = current.current;
+        const next = { ...previous };
+        let changed = false;
+        days.forEach((day, index) => {
+          const value = previous[day.dayNumber];
+          const responsibility = index >= first && index <= last ? cause : before[day.dayNumber].responsibility;
+          if (value.responsibility === responsibility) return;
+          next[day.dayNumber] = { ...value, responsibility };
+          changed = true;
+        });
+        if (changed) {
+          current.current = next;
+          setValues(next);
+          onSummaryChange?.(summarizeDelayReview(row, next));
+          onDraftChange?.();
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      },
+      onFinish: () => setRange(null),
+    });
+  }, [days, onDraftChange, onSummaryChange, readOnly, row]);
+
+  const changed = (number: number, key: 'responsibility' | 'reason', value: string) => {
+    const next = { ...current.current, [number]: { ...current.current[number], [key]: value } };
+    current.current = next;
     setValues(next);
-    onSummaryChange?.(summarizeDelayReview(row,next));
+    onSummaryChange?.(summarizeDelayReview(row, next));
   };
+  const extendChoice = (event: KeyboardEvent<HTMLTableElement>) => {
+    const radio = event.target;
+    if (!event.shiftKey || event.key !== 'ArrowDown' && event.key !== 'ArrowUp' ||
+      !(radio instanceof HTMLInputElement) || radio.type !== 'radio') return;
+    const index = Number(radio.closest<HTMLElement>('[data-delay-index]')?.dataset.delayIndex);
+    const nextIndex = index + (event.key === 'ArrowDown' ? 1 : -1);
+    const day = days[nextIndex];
+    const nextRadio = table.current?.querySelector<HTMLInputElement>(
+      '[data-delay-index="' + nextIndex + '"][data-delay-cause="' + radio.value + '"] input',
+    );
+    if (!day || !nextRadio || nextRadio.matches(':disabled')) return;
+    event.preventDefault();
+    if (!nextRadio.checked) nextRadio.click();
+    nextRadio.focus();
+  };
+
   return <section className="performance-day-review" data-delay-arbitration>
     <div className="performance-day-heading"><h3>逐日核实</h3><span>共 {days.length} 天</span></div>
     {row.decision?.waivedDelayDays !== undefined && row.decision.delayDayReviews === undefined && <p className="performance-legacy-delay">原记录未保存逐日判断。保存本次仲裁后，将按下面的结果更新扣款。</p>}
-    <div className="performance-day-scroll"><table className="performance-day-table">
+    <div className="performance-day-scroll"><table ref={table} className="performance-day-table" onKeyDown={readOnly ? undefined : extendChoice}>
       <colgroup><col className="performance-day-period-col"/><col className="performance-day-original-col"/><col className="performance-day-final-col"/><col/></colgroup>
-      <thead><tr><th scope="col">延期时段</th><th scope="col">原填写记录</th><th scope="col">最终归属</th><th scope="col">核实备注</th></tr></thead>
-      <tbody>{days.map(day=>{
+      <thead><tr><th scope="col">延期时段</th><th scope="col">原填写记录</th><th scope="col">最终归属{!readOnly && days.length > 1 && <small className="performance-day-drag-help">按住原因可上下连选</small>}</th><th scope="col">核实备注</th></tr></thead>
+      <tbody>{days.map((day,index)=>{
         const value=values[day.dayNumber];
         const adjusted=!!value?.responsibility && (value.responsibility!==day.original.responsibility || !!value.reason.trim()&&value.reason.trim()!==day.original.reason);
         const from=businessDateTime(day.from),through=businessDateTime(day.through),sameDay=from.slice(0,10)===through.slice(0,10);
         return <tr key={day.dayNumber} data-delay-review-day={day.dayNumber} data-adjusted={adjusted||undefined}>
           <th scope="row"><span className="performance-day-period" title={from+' 至 '+through}><small>第{day.dayNumber}天</small><span>{from.slice(5,10)}{!sameDay&&' → '+through.slice(5,10)}</span><small>{from.slice(11)}—{through.slice(11)}</small></span><span className="performance-sr-only">{from} 至 {through}</span></th>
           <td className="performance-day-original"><span>{day.original.responsibility ? delayResponsibilityNames[day.original.responsibility] : '未填写'}</span><p>{day.original.reason || '未填写延期说明'}</p></td>
-          <td>{readOnly ? <span>{delayResponsibilityNames[value?.responsibility] ?? '未判断'}</span> : <><select name={'delayResponsibility'+day.dayNumber} aria-label={'第'+day.dayNumber+'天最终归属'} required value={value?.responsibility} onChange={event=>changed(day.dayNumber,'responsibility',event.target.value)}>
-            <option value="">请选择</option><option value="self">运营原因</option><option value="requester">需求原因</option><option value="external">其他非运营</option>
-          </select>{adjusted&&<small className="performance-day-adjusted">已调整</small>}</>}</td>
+          <td>{readOnly ? <span>{delayResponsibilityNames[value?.responsibility] ?? '未判断'}</span> : <>
+            <div className="performance-day-choices" role="group" aria-label={'第'+day.dayNumber+'天最终归属'}>
+              {delayCauseOptions.map(([cause, label]) => <label key={cause} className="performance-day-choice"
+                title={label} data-delay-index={index} data-delay-cause={cause}
+                data-range={range && index >= range.first && index <= range.last && range.cause === cause || undefined}>
+                <input type="radio" name={'delayResponsibility'+day.dayNumber} value={cause} required checked={value.responsibility === cause}
+                  aria-label={'第'+day.dayNumber+'天，'+label} onChange={() => changed(day.dayNumber, 'responsibility', cause)} />
+                <span aria-hidden="true">{shortDelayCause[cause]}</span>
+              </label>)}
+            </div>
+            {adjusted && <small className="performance-day-adjusted">已调整</small>}
+          </>}</td>
           <td>{readOnly ? <p className="performance-day-final-note">{value?.reason || day.original.reason}</p> : <textarea rows={1} name={'delayReason'+day.dayNumber} aria-label={'第'+day.dayNumber+'天核实备注'} value={value?.reason} onChange={event=>changed(day.dayNumber,'reason',event.target.value)} placeholder={day.original.reason ? '沿用原备注' : '填写核实备注'} required={!day.original.reason.trim()} maxLength={500}/>}</td>
         </tr>;
       })}</tbody>
@@ -257,12 +323,13 @@ function DelayDayReviewFields({row,readOnly=false,onSummaryChange}:{row:Performa
   </section>;
 }
 
-function ReviewFields({ row, current, agreementApplies, rules, onDelaySummaryChange }: {
+function ReviewFields({ row, current, agreementApplies, rules, onDelaySummaryChange, onDelayDraftChange }: {
   row: PerformanceRow; current: PerformanceRow; agreementApplies: boolean; rules: PerformanceRules;
   onDelaySummaryChange?: (summary: DelayReviewSummary) => void;
+  onDelayDraftChange?: () => void;
 }) {
   const value = row.decision;
-  if (row.delay?.dayItems) return <DelayDayReviewFields row={row} onSummaryChange={onDelaySummaryChange}/>;
+  if (row.delay?.dayItems) return <DelayDayReviewFields row={row} onSummaryChange={onDelaySummaryChange} onDraftChange={onDelayDraftChange}/>;
   const rateOptions = row.kind === 'promotion' ? rules.promotionRates : rules.nonPromotionRates;
   const showGroups = (row.comparisonGroups?.length ?? 0) > 1 || Boolean(value?.group);
   const showRate = current.benchmark !== null && current.proposedRate !== null || value?.rate !== undefined;
@@ -419,6 +486,10 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const [notice, setNotice] = useState('');
   const [noticeError, setNoticeError] = useState(false);
   const [detailMessage, setDetailMessage] = useState('');
+  const clearDetailPreview = useCallback(() => {
+    setProposal(null);
+    setDetailMessage('');
+  }, []);
   const [arbitrationSummary,setArbitrationSummary]=useState<DelayReviewSummary|null>(null);
   const [agreementMessage, setAgreementMessage] = useState('');
   const [agreementError, setAgreementError] = useState(false);
@@ -791,12 +862,11 @@ export default function BusinessPerformance({ initial, initialView, children }: 
               if (rate instanceof HTMLSelectElement) rate.value = '';
             }
           }
-          setProposal(null);
-          setDetailMessage('');
+          clearDetailPreview();
         }}>
           <fieldset className="performance-review-edit" disabled={!!busy}>
             <ReviewFields row={row} current={proposedRow ?? row} agreementApplies={workspace.agreementApplies}
-              rules={rules} onDelaySummaryChange={setArbitrationSummary} />
+              rules={rules} onDelaySummaryChange={setArbitrationSummary} onDelayDraftChange={clearDetailPreview} />
           </fieldset>
         </form>}
       </div>

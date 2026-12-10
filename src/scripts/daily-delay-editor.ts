@@ -1,10 +1,11 @@
-import type {DailyDelayPeriod,DelayResponsibility} from '../db/schedule-delay-periods';
+import type {DailyDelayPeriod} from '../db/schedule-delay-periods';
 import type {DelayDay} from './schedule-delay';
 import {businessDateTime} from './business-date';
+import {bindDelayCauseDrag,delayCauseOptions as dailyCauseOptions} from './delay-cause-drag';
 import '../styles/daily-delay-editor.css';
 
 export type DailyReasonDraft={planRevision:number;dayNumber:number;responsibility:string;reason:string;expectedUpdatedAt:string|null;expectedHistoryLength?:number};
-export const dailyCauseOptions=[['self','运营原因'],['requester','需求原因'],['external','其他非运营']] as const;
+export {delayCauseOptions as dailyCauseOptions} from './delay-cause-drag';
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;};
 let sequence=0;
 export function createDailyDelayEditor(host:HTMLElement,periods:DailyDelayPeriod[],days:DelayDay[],options:{readOnly?:boolean;required?:boolean;drafts?:Map<string,DailyReasonDraft>;planRevision:number}):{values:()=>DailyReasonDraft[];changedValues:()=>DailyReasonDraft[];validate:()=>boolean;destroy:()=>void}{
@@ -41,22 +42,32 @@ export function createDailyDelayEditor(host:HTMLElement,periods:DailyDelayPeriod
  });
  const wrap=el('div');wrap.className='daily-delay-table-wrap';wrap.append(table);host.append(wrap);
  const status=el('p');status.className='daily-delay-selection';status.setAttribute('role','status');host.append(status);
- let drag:{id:number;start:number;last:number;value:DelayResponsibility;before:string[]}|null=null,frame=0,pointerY=0,pointerX=0;
  const dirty=()=>host.dispatchEvent(new Event('input',{bubbles:true}));
- const setRange=(index:number)=>{if(!drag)return;drag.last=index;const first=Math.min(drag.start,index),last=Math.max(drag.start,index);
-  items.forEach((item,i)=>{const value=i>=first&&i<=last?drag!.value:drag!.before[i];item.inputs.forEach(input=>input.checked=input.value===value);item.paint();item.inputs.forEach(input=>input.closest('td')!.classList.toggle('is-range',i>=first&&i<=last&&input.value===drag!.value));});
-  status.textContent='第 '+items[first].period.dayNumber+'—'+items[last].period.dayNumber+' 天 · '+dailyCauseOptions.find(o=>o[0]===drag!.value)![1]+'，备注保持原样';dirty();};
- const hit=()=>{if(!drag)return;const cell=document.elementFromPoint(pointerX,pointerY)?.closest<HTMLElement>('[data-delay-index]');if(cell&&table.contains(cell)&&Number(cell.dataset.delayIndex)!==drag.last)setRange(Number(cell.dataset.delayIndex));};
- const scroll=()=>{if(!drag)return;const scroller=host.closest<HTMLElement>('.sheet-body,[data-inspector-body]');if(scroller){const box=scroller.getBoundingClientRect();if(pointerX>=box.left&&pointerX<=box.right){const delta=pointerY<box.top+42?-10:pointerY>box.bottom-42?10:0;if(delta){scroller.scrollTop+=delta;hit();}}}frame=requestAnimationFrame(scroll);};
- const finish=()=>{if(!drag)return;const id=drag.id;drag=null;if(table.hasPointerCapture(id))table.releasePointerCapture(id);cancelAnimationFrame(frame);table.querySelectorAll('.is-range').forEach(node=>node.classList.remove('is-range'));};
+ let stopDrag: (() => void) | undefined;
  if(!options.readOnly){
-  table.addEventListener('pointerdown',event=>{const cell=(event.target as Element).closest<HTMLElement>('[data-delay-cause]');if(!cell||event.button!==0||event.pointerType==='touch')return;event.preventDefault();
-   const index=Number(cell.dataset.delayIndex);drag={id:event.pointerId,start:index,last:index,value:cell.dataset.delayCause as DelayResponsibility,before:items.map(item=>item.inputs.find(i=>i.checked)?.value??'')};
-   pointerX=event.clientX;pointerY=event.clientY;table.setPointerCapture(event.pointerId);items[index].inputs.find(input=>input.value===drag!.value)!.focus({preventScroll:true});setRange(index);frame=requestAnimationFrame(scroll);
-  },{signal});
-  table.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;pointerX=event.clientX;pointerY=event.clientY;hit();},{signal});
-  table.addEventListener('pointerup',event=>{if(drag&&drag.id===event.pointerId){event.preventDefault();finish();}},{signal});
-  table.addEventListener('pointercancel',finish,{signal});table.addEventListener('lostpointercapture',finish,{signal});window.addEventListener('blur',finish,{signal});
+  let before: string[] = [];
+  stopDrag = bindDelayCauseDrag(table, {
+   onStart() {
+    before = items.map(item => item.inputs.find(input => input.checked)?.value ?? '');
+   },
+   onRange(first,last,cause) {
+    items.forEach((item,index) => {
+     const inRange = index >= first && index <= last;
+     const value = inRange ? cause : before[index];
+     item.inputs.forEach(input => {
+      input.checked = input.value === value;
+      input.closest('td')!.classList.toggle('is-range', inRange && input.checked);
+     });
+     item.paint();
+    });
+    const causeLabel = dailyCauseOptions.find(([value]) => value === cause)![1];
+    status.textContent='第 '+items[first].period.dayNumber+'—'+items[last].period.dayNumber+' 天 · '+causeLabel+'，备注保持原样';
+    dirty();
+   },
+   onFinish() {
+    table.querySelectorAll('.is-range').forEach(node => node.classList.remove('is-range'));
+   },
+  });
   table.addEventListener('keydown',event=>{if(!event.shiftKey||!['ArrowDown','ArrowUp'].includes(event.key))return;const input=event.target as HTMLInputElement;if(input.type!=='radio')return;
    const index=items.findIndex(item=>item.inputs.includes(input)),next=index+(event.key==='ArrowDown'?1:-1);if(next<0||next>=items.length)return;event.preventDefault();
    items[next].inputs.forEach(node=>node.checked=node.value===input.value);items[next].paint();items[next].inputs.find(node=>node.checked)!.focus();dirty();
@@ -72,5 +83,5 @@ export function createDailyDelayEditor(host:HTMLElement,periods:DailyDelayPeriod
    if(required&&!reason){item.note.setCustomValidity('请填写第'+item.period.dayNumber+'天的延期备注。');first??=item.note;}
   }
   if(first){first.focus();first.reportValidity();return false;}return true;
- },destroy:()=>{finish();life.abort();}};
+ },destroy:()=>{stopDrag?.();life.abort();}};
 }
