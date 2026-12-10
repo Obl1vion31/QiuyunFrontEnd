@@ -127,7 +127,7 @@ try {
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.getByRole('table', {name: '推广绩效档位', exact: true}).waitFor();
   await snapshot(page, '01c-admin-rules');
-  await page.getByRole('radio', {name: '待确认', exact: true}).check();
+  await page.getByRole('radio', {name: '月度核算', exact: true}).check();
   const inspector = page.locator('#performance-review-inspector');
   const pureRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === pure.id);
   const externalRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === external.id);

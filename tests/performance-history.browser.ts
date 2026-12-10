@@ -40,15 +40,15 @@ async function post(title: string, publishedOn: string, recordedThrough: string,
   return {key: 'non_promotion:' + schedule.id, metric};
 }
 
-async function promotionPost(title: string, date: string, enteredOn: string, spend: string, leads: number, categoryId: string) {
+async function promotionPost(title: string, date: string, enteredOn: string, spend: string, leads: number, categoryId: string, delayHours = 0) {
   const published = stamp(date);
   const [content] = await db.insert(schema.operationsContent).values({operationType: 'promotion_only'}).returning();
   const [version] = await db.insert(schema.operationsContentVersion).values({
     contentId: content.id, contentName: title, versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId,
   }).returning();
   const [schedule] = await db.insert(schema.operationsContentSchedule).values({
-    contentVersionId: version.id, plannedPublishAt: published, actualPublishAt: published,
-    createdAt: published, isPromoted: true, completionStatus: 'on_time', promotionStatus: 'testing',
+    contentVersionId: version.id, plannedPublishAt: new Date(published.getTime() - delayHours * 3600000), actualPublishAt: published,
+    createdAt: published, isPromoted: true, completionStatus: delayHours ? 'delayed' : 'on_time', promotionStatus: 'testing',
   }).returning();
   const [campaign] = await db.insert(schema.operationsPromotionCampaign).values({
     scheduleId: schedule.id, startedOn: date, initialStage: 'testing',
@@ -64,7 +64,7 @@ async function promotionPost(title: string, date: string, enteredOn: string, spe
 }
 
 try {
-  const promoted = await promotionPost('隔离试算 · 无同类的推广帖', '2026-11-09', '2026-11-10', '303.49', 1, 'small-class-or-tutoring');
+  const promoted = await promotionPost('隔离试算 · 无同类的推广帖', '2026-11-09', '2026-11-10', '303.49', 1, 'small-class-or-tutoring', 6);
   await promotionPost('隔离试算 · 旧推广讲义一', '2026-10-23', '2026-10-24', '1500', 3, 'promotional-handout');
   await promotionPost('隔离试算 · 旧推广讲义二', '2026-10-26', '2026-10-27', '2000', 4, 'promotional-handout');
   const comparable = await promotionPost('隔离试算 · 有同类的推广讲义', '2026-11-09', '2026-11-10', '1350', 3, 'promotional-handout');
@@ -150,18 +150,27 @@ try {
   assert.match(await page.locator('[data-performance-total]').innerText(), /6,950/);
   assert.match(await page.locator('[data-performance-pending]').innerText(), /待确认/);
   assert.equal(await page.locator('[data-performance-amounts][open]').count(), 1);
-  assert.equal(await page.locator('[data-performance-posts][open]').count(), 0);
+  assert.equal(await page.locator('[data-performance-posts][open]').count(), 1);
   assert.ok(await page.locator('[data-performance-finalize]').isEnabled());
-  assert.equal(await page.locator('[data-performance-row]:visible').count(), 0);
+  assert.equal(await page.getByRole('radio', {name: '待确认', exact: true}).count(), 0);
+  assert.equal(await page.locator('[data-performance-row]:visible').count(), draft.rows.length);
+  assert.deepEqual(await page.locator('[data-performance-group] > h3').allTextContents(),
+    ['延期核对 (1)', '投放花费 (2)', '帖子数据 (' + (draft.rows.length - 3) + ')']);
+  assert.match(await page.locator('[data-performance-group=delay]').innerText(), /延期 1 天[\s\S]*试算扣款 ¥0.00[\s\S]*1 天未填归属/);
   await snapshot('01-monthly');
   await page.setViewportSize({width: 1024, height: 900});
   assert.ok(await page.locator('.performance-summary > div').evaluateAll((items: Element[]) =>
     items.length >= 5 && items.every(item => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top)),
   '普通桌面保持金额同排，扣款不单独落在第二行');
   await snapshot('01b-monthly-1024');
+  await page.setViewportSize({width: 390, height: 844});
+  await snapshot('01c-monthly-390');
   await page.setViewportSize({width: 1440, height: 920});
 
-  await page.locator('[data-performance-posts] > summary').click();
+  const posts = page.locator('[data-performance-posts]');
+  await posts.locator('summary').click();
+  assert.equal(await page.locator('[data-performance-row]:visible').count(), 0);
+  await posts.locator('summary').click();
   const noHistoryRow = page.locator('[data-performance-row="' + noHistory.key + '"]:visible');
   assert.match(await noHistoryRow.innerText(), /数据不全/);
   await noHistoryRow.getByRole('button', {name: '查看详情', exact: true}).click();
@@ -192,8 +201,15 @@ try {
   await inspector.waitFor({state: 'hidden'});
 
   const budget = page.locator('[data-performance-row="' + promoted.budget + '"]:visible');
-  assert.match(await budget.innerText(), /仅记录花费/);
-  assert.doesNotMatch(await budget.innerText(), /已核对|未超预算/);
+  assert.match(await budget.innerText(), /本月实际花费 ¥303.49[\s\S]*当时无生效预算/);
+  await budget.getByRole('button', {name: '查看详情', exact: true}).click();
+  await inspector.waitFor({state: 'visible'});
+  assert.match(await inspector.innerText(), /本月测试花费\s+¥303.49\s+本月放量花费\s+¥0.00/);
+  const spendingReview = new URL((await inspector.getByRole('link', {name: '查看投放复盘'}).getAttribute('href'))!, web);
+  assert.equal(spendingReview.searchParams.get('from'), '2026-11-01');
+  assert.equal(spendingReview.searchParams.get('to'), '2026-11-30');
+  await page.keyboard.press('Escape');
+  await inspector.waitFor({state: 'hidden'});
   const promotion = page.locator('[data-performance-row="' + promoted.quality + '"]:visible');
   await promotion.getByRole('button', {name: '查看详情', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
@@ -219,10 +235,11 @@ try {
   await page.keyboard.press('Escape');
   await inspector.waitFor({state: 'hidden'});
 
-  await page.locator('[data-performance-goto-review]').click();
-  await page.locator('[data-performance-row="' + normal.key + '"]:visible').waitFor();
+  await page.goto(web + '&view=review');
+  await page.locator('[data-performance-ready=true]').waitFor();
+  assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
   assert.equal(await page.locator('[data-performance-row]:visible').count(), draft.rows.length);
-  await snapshot('03-待确认');
+  await snapshot('03-旧链接进入月度明细');
   await page.locator('[data-performance-row="' + current.key + '"]:visible')
     .getByRole('button', {name: '查看详情', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
@@ -302,7 +319,7 @@ try {
   await snapshot('08-单篇对照-65.22');
   assert.equal(personal.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
   assert.deepEqual(errors, []);
-  console.log('绩效历史验收通过：自动加权、数据不全、首屏明细及只读详情、旧帖链接和异常核对、月初样本冻结及员工可见范围。');
+  console.log('绩效历史验收通过：月度内三组明细、旧链接、月内花费与复盘日期、自动加权及员工可见范围。');
 } finally {
   await browser.close();
   await fixture.stop();

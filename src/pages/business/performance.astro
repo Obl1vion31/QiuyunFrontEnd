@@ -41,11 +41,9 @@ try {
 }
 const views = [
   { value: 'monthly', label: '月度核算' },
-  ...(workspace?.canReview && workspace.viewingVersion === undefined ? [{ value: 'review', label: '待确认' }] : []),
   { value: 'rules', label: '适用规则' },
 ];
-const requestedView = params.get('view');
-const view = views.some(item => item.value === requestedView) ? requestedView! : 'monthly';
+const view = params.get('view') === 'rules' ? 'rules' : 'monthly';
 const retryUrl = new URL(Astro.url);
 retryUrl.searchParams.delete('review');
 if (unavailableVersion) retryUrl.searchParams.delete('version');

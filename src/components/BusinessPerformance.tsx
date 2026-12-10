@@ -14,6 +14,7 @@ import type {
   PerformanceWorkspace,
 } from '../db/performance-types';
 import { budgetDecisionFor, effectiveDelayResponsibility, exclusionReasonFor, performanceNeedsReview as needsReview, performanceWasConfirmed } from '../db/performance-review-state';
+import { monthWeeks } from '../db/monthly-plan-types';
 import { businessDateTime } from '../scripts/business-date';
 import PerformanceGradeRange from './PerformanceGradeRange';
 import WeeklyCardDetails from './WeeklyCardDetails';
@@ -26,7 +27,7 @@ const kinds: Record<PerformanceKind, string> = {
   promotion: '推广效果',
   non_promotion: '非推广效果',
   delay: '延期核对',
-  budget: '投放预算',
+  budget: '投放花费',
 };
 const promotionComparisons = [
   '高 30% 或以上',
@@ -67,12 +68,7 @@ function reviewStatus(row: PerformanceRow, frozen: boolean) {
     const reason = exclusionReasonFor(row);
     return reason ? exclusionLabels[reason] : '未计入绩效';
   }
-  if (row.kind === 'budget') {
-    if (row.budgetMissing) return '预算缺项';
-    if (row.budgetDeductionMissing?.length) return '扣款依据待补';
-    return row.budgetCheck === 'within_budget' ? '未超预算' : '仅记录花费';
-  }
-  if (row.kind === 'delay') return undefined;
+  if (!isQuality(row)) return undefined;
   if (row.status === 'pending') return row.missing === true ? '数据不全' : '等复盘到期';
   if (row.finalRate !== null) return frozen ? '已确认' : performanceWasConfirmed(row) ? '已调整' : '待确认';
 }
@@ -135,40 +131,86 @@ function PendingDeliveries({ entries, frozen }: { entries: PerformancePendingDel
   </details>;
 }
 
-function PerformanceRows({ rows, open, forConfirmation = false, frozen = false, settled }: {
-  rows: PerformanceRow[]; open: OpenRow; forConfirmation?: boolean;
-  frozen?: boolean; settled?: Record<string, number>;
+const budgetCoverageLabels = {
+  no_effective_budget: '当时无生效预算',
+  scaling_without_limit: '放量无单独额度',
+  partial: '部分花费无适用上限',
+};
+const budgetMissingLabels = {
+  test: '测试预算待补',
+  total: '整帖预算待补',
+  both: '测试和整帖预算待补',
+};
+const deductionLabels = {agreement: '本月生效的扣款约定', scope: '协议条款', notice: '告知记录'};
+
+function budgetCoverageLabel(row: PerformanceRow) {
+  if (row.budgetMissing) return budgetMissingLabels[row.budgetMissing];
+  if (row.budgetCoverage) return budgetCoverageLabels[row.budgetCoverage];
+  if (row.budgetCheck === 'record_only' && (row.observed ?? 0) > 0) {
+    return row.budgetFacts ? '部分花费无适用上限' : '没有留存适用额度';
+  }
+}
+
+function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; frozen: boolean; settled: number }) {
+  const coverage = budgetCoverageLabel(row);
+  const facts = row.budgetFacts;
+  const amount = frozen ? row.amount : settled;
+  const noDeduction = budgetDecisionFor(row.decision) === 'no_deduction';
+  const trial = !frozen && row.amount > 0;
+  const missing = row.budgetDeductionMissing?.map(item => deductionLabels[item]).join('、');
+  return <>
+    {row.observed !== null && <span>本月实际花费 <strong>{asMoney(row.observed)}</strong></span>}
+    {facts?.test && <span>测试上限 {asMoney(facts.test.limit)}</span>}
+    {facts?.total && <span>整帖上限 {asMoney(facts.total.limit)}</span>}
+    {coverage && <span className="performance-record-status" data-attention={!!row.budgetMissing || undefined}>{coverage}</span>}
+    {!!facts?.overspend && <strong className="performance-record-status" data-attention>超支 {asMoney(facts.overspend)}</strong>}
+    {amount > 0 && <span>{frozen ? '已扣' : '上次月结已扣'} {asMoney(amount)}</span>}
+    {trial && <span>试算扣款 {asMoney(row.amount)}</span>}
+    {noDeduction && <span className="performance-record-status">本笔不扣</span>}
+    {!noDeduction && missing && <span className="performance-record-status" data-attention>缺少{missing}</span>}
+  </>;
+}
+
+function QualityRecordResult({ row, frozen }: { row: PerformanceRow; frozen: boolean }) {
+  const observed = qualityObserved(row);
+  const result = reviewStatus(row, frozen);
+  return <>
+    {observed !== null && <span>本帖 {formatMetric(row, observed)}{row.kind === 'promotion' ? '/人' : ''}</span>}
+    {row.benchmark !== null && <span>同类平均 {formatMetric(row, row.benchmark)}</span>}
+    {row.finalRate !== null && <strong>系数 {asRate(row.finalRate)}</strong>}
+    {result && <span className="performance-record-status" data-attention={row.missing || undefined}>
+      {oldDataIncomplete(row) && '旧帖 · '}{result}
+    </span>}
+  </>;
+}
+
+function PerformanceRows({ rows, open, frozen, settled }: {
+  rows: PerformanceRow[]; open: OpenRow; frozen: boolean; settled?: Record<string, number>;
 }) {
-  return <ul className="performance-records" aria-label={forConfirmation ? '待确认帖子' : '帖子明细'}>
-    {rows.map(row => {
-      const observed = isQuality(row) ? qualityObserved(row) : row.observed;
-      const budgetAmount = row.kind === 'budget' ? (frozen ? row.amount : settled?.[row.id] ?? 0) : 0;
-      const budgetChoice = row.kind === 'budget' ? budgetDecisionFor(row.decision) : undefined;
-      const budgetTrial = row.kind === 'budget' && !frozen && row.amount > 0;
-      const result = budgetAmount > 0 ? (frozen ? '已执行' : '上次月结已执行') :
-        budgetChoice === 'no_deduction' ? '本笔不扣' :
-        budgetTrial ? '待月结' : reviewStatus(row, frozen);
-      const attention = Boolean(row.budgetDeductionMissing?.length || row.budgetMissing || row.missing);
-      return <li key={row.id} data-performance-row={row.id} data-delay-month={row.delay?.month}>
-        <div className="performance-record-post">
-          <strong>{row.title}</strong>
-          <span>{kinds[row.kind]} · {row.date}{row.delay?.backfill && ' · 往月补登'}</span>
-        </div>
-        <div className="performance-record-result">
-          {row.kind === 'delay' ? <DelayResult row={row} frozen={frozen} /> : <>
-            {observed !== null && <span>{row.kind === 'budget' ? '花费 ' : row.kind === 'non_promotion' ? '本帖 ' : ''}{formatMetric(row, observed)}{row.kind === 'promotion' ? '/人' : ''}</span>}
-            {row.benchmark !== null && <span>同类平均 {formatMetric(row, row.benchmark)}</span>}
-            {row.finalRate !== null && <strong>系数 {asRate(row.finalRate)}</strong>}
-            {budgetAmount > 0 ? <strong>扣 {asMoney(budgetAmount)}</strong> :
-              budgetTrial ? <strong>试算扣款 {asMoney(row.amount)}</strong> :
-              row.budgetFacts && row.budgetFacts.overspend > 0 && <strong>超支 {asMoney(row.budgetFacts.overspend)}</strong>}
-          </>}
-          {result && <span className="performance-record-status" data-attention={attention || undefined}>{oldDataIncomplete(row) && '旧帖 · '}{result}</span>}
-        </div>
-        <div className="business-filter performance-record-action"><DetailsButton row={row} open={open} /></div>
-      </li>;
-    })}
-  </ul>;
+  const groups = [
+    {id: 'delay', label: '延期核对', entries: rows.filter(row => row.kind === 'delay')},
+    {id: 'spend', label: '投放花费', entries: rows.filter(row => row.kind === 'budget')},
+    {id: 'quality', label: '帖子数据', entries: rows.filter(isQuality)},
+  ];
+  return groups.filter(group => group.entries.length > 0).map(({id, label, entries}) =>
+    <section key={id} className="performance-record-group" data-performance-group={id} aria-labelledby={'performance-posts-' + id}>
+      <h3 id={'performance-posts-' + id}>{label} <span>({entries.length})</span></h3>
+      <ul className="performance-records">
+        {entries.map(row => <li key={row.id} data-performance-row={row.id} data-delay-month={row.delay?.month}>
+          <div className="performance-record-post">
+            <strong>{row.title}</strong>
+            <span>{isQuality(row) ? kinds[row.kind] : row.group} · {row.date}{row.delay?.backfill && ' · 往月补登'}</span>
+          </div>
+          <div className="performance-record-result">
+            {row.kind === 'delay' ? <DelayResult row={row} frozen={frozen} /> :
+              row.kind === 'budget' ? <BudgetRecordResult row={row} frozen={frozen} settled={settled?.[row.id] ?? 0} /> :
+              <QualityRecordResult row={row} frozen={frozen} />}
+          </div>
+          <div className="business-filter performance-record-action"><DetailsButton row={row} open={open} /></div>
+        </li>)}
+      </ul>
+    </section>
+  );
 }
 
 function AmountSummary({ result, baseAmount, adjustment }: { result: PerformanceResult; baseAmount: number; adjustment: number }) {
@@ -449,7 +491,7 @@ function ReviewFields({ row, current, rules, onDelaySummaryChange, onDelayDraftC
 function SourceLinks({ row, month }: { row: PerformanceRow; month: string }) {
   const schedule = scheduleHref(row.scheduleId, row.scheduleMonth ?? month);
   const promo = row.kind === 'promotion' || row.kind === 'budget';
-  const through = [row.date, row.budgetFacts?.test?.date ?? '', row.budgetFacts?.total?.date ?? ''].sort().at(-1)!;
+  const through = row.kind === 'budget' ? monthWeeks(month).at(-1)!.through : row.date;
   const promoHistory = '/business/daily-promotion-review?' + new URLSearchParams({
     view: 'history', from: month + '-01', to: through, q: row.title,
   }).toString();
@@ -457,9 +499,8 @@ function SourceLinks({ row, month }: { row: PerformanceRow; month: string }) {
   const nonPromotion = '/business/non-promotion-review?view=' + (row.missing ? 'pending' : 'history');
   return <div className="performance-source-links">
     {row.kind === 'delay' && <a href={schedule}>查看原排期</a>}
-    {promo && !row.budgetMissing && <a href={row.missing && row.kind === 'promotion' ? promoDaily : promoHistory}>{row.missing ? '去推广复盘补数据' : '查看投放复盘'}</a>}
+    {promo && <a href={row.missing && row.kind === 'promotion' ? promoDaily : promoHistory}>{row.missing ? '去推广复盘补数据' : '查看投放复盘'}</a>}
     {row.kind === 'non_promotion' && <a href={nonPromotion}>{row.missing ? '去非推广复盘补数据' : '查看非推广复盘'}</a>}
-    {(row.budgetMissing === 'test' || row.budgetMissing === 'both') && <a href={promoHistory}>去登记测试预算</a>}
     {(row.budgetMissing === 'total' || row.budgetMissing === 'both') && <a href={schedule}>去登记整帖预算</a>}
   </div>;
 }
@@ -478,7 +519,7 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
   const facts = row.budgetFacts;
   const suggested = facts?.overspend ?? 0;
   const deductionMissing = (preview ?? row).budgetDeductionMissing;
-  const deductionLabels = {agreement: '本月生效的扣款约定', scope: '协议条款', notice: '告知记录'};
+  const coverage = budgetCoverageLabel(row);
   const decisionLabel = choice === 'no_deduction' ? '本笔不扣' :
     frozen && finalAmount > 0 ? '扣 ' + asMoney(finalAmount) :
     choice === 'deduct' && entered ? '拟扣 ' + asMoney(entered) :
@@ -489,7 +530,6 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
   const testingOver = facts?.test && facts.test.spent > facts.test.limit;
   const totalOver = facts?.total && facts.total.spent > facts.total.limit;
   const overLabel = testingOver && !totalOver ? '超出测试上限' : totalOver && !testingOver ? '超出整帖上限' : '本月超出上限';
-  const limitDate = (date: string) => date !== row.date && <small>{date}</small>;
   let message: string | null = null;
   if (frozen) {
     if (finalAmount > 0) message = '已计入 ' + Number(month.slice(5)) + ' 月终审结算。';
@@ -504,6 +544,27 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
     message = '待登记本月生效的扣款约定。';
   }
   return <div className="performance-budget-overview" data-performance-budget>
+    {row.observed !== null && <dl className="performance-observation-grid performance-budget-spend">
+      <div className="performance-budget-spend-total"><dt>本月实际花费</dt><dd>{asMoney(row.observed)}</dd></div>
+      {row.budgetSpend && <>
+        <div><dt>本月测试花费</dt><dd>{asMoney(row.budgetSpend.testing)}</dd></div>
+        <div><dt>本月放量花费</dt><dd>{asMoney(row.budgetSpend.scaling)}</dd></div>
+      </>}
+    </dl>}
+    {facts && <dl className="performance-observation-grid performance-budget-limits">
+      {facts.test && <>
+        <div><dt>测试上限</dt><dd>{asMoney(facts.test.limit)}<small>{asMoney(facts.test.plan)} × 120%</small><small>{facts.test.date}</small></dd></div>
+        <div><dt>累计测试花费</dt><dd>{asMoney(facts.test.spent)}</dd></div>
+      </>}
+      {facts.total && <>
+        <div><dt>整帖上限</dt><dd>{asMoney(facts.total.limit)}<small>{facts.total.date}</small></dd></div>
+        <div><dt>累计整帖花费</dt><dd>{asMoney(facts.total.spent)}</dd></div>
+      </>}
+    </dl>}
+    {coverage && <p className={row.budgetMissing ? 'performance-warning' : 'performance-muted'}>{coverage}</p>}
+    {!!facts?.overspend && <div className="performance-budget-over">
+      <span>{overLabel}</span><strong>{asMoney(facts.overspend)}</strong>
+    </div>}
     <div className="performance-budget-result">
       <div><span>{settled > 0 && !frozen ? '上次月结计入扣款' : '本月计入扣款'}</span>
         <strong data-budget-settled-amount>{asMoney(finalAmount)}</strong></div>
@@ -513,23 +574,6 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
     {showDecision && <div className="performance-budget-decision">
       <span>扣款决定</span><strong data-budget-decision aria-live="polite">{decisionLabel}</strong>
     </div>}
-    {!!facts?.overspend && <div className="performance-budget-over">
-      <span>{overLabel}</span><strong>{asMoney(facts.overspend)}</strong>
-    </div>}
-    {facts ? <dl className="performance-observation-grid performance-budget-limits">
-      {facts.test && <>
-        <div><dt>测试上限</dt><dd>{asMoney(facts.test.limit)}<small>{asMoney(facts.test.plan)} × 120%</small>{limitDate(facts.test.date)}</dd></div>
-        <div><dt>累计测试花费</dt><dd>{asMoney(facts.test.spent)}</dd></div>
-      </>}
-      {facts.total && <>
-        <div><dt>整帖上限</dt><dd>{asMoney(facts.total.limit)}{limitDate(facts.total.date)}</dd></div>
-        <div><dt>累计整帖花费</dt><dd>{asMoney(facts.total.spent)}</dd></div>
-      </>}
-    </dl> : row.observed !== null && <p>本月花费 <strong>{asMoney(row.observed)}</strong></p>}
-    {row.budgetMissing && <p className="performance-warning">{
-      row.budgetMissing === 'both' ? '待补测试预算和整帖预算。' :
-        row.budgetMissing === 'test' ? '待补测试预算。' : '待补整帖预算。'
-    }</p>}
     {message && <p className="performance-budget-explanation">{message}</p>}
   </div>;
 }
@@ -646,7 +690,6 @@ export default function BusinessPerformance({ initial, initialView, children }: 
 }) {
   const [workspace, setWorkspace] = useState(initial);
   const [view, setView] = useState(initialView);
-  const [kind, setKind] = useState('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [surface, setSurface] = useState<HTMLElement | null>(null);
@@ -664,6 +707,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const [agreementMessage, setAgreementMessage] = useState('');
   const [agreementError, setAgreementError] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const postDetails = useRef<HTMLDetailsElement>(null);
   const reviewForm = useRef<HTMLFormElement>(null);
   const agreementForm = useRef<HTMLFormElement>(null);
   const controller = useRef<InspectorController | null>(null);
@@ -691,8 +735,6 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   useEffect(() => {
     if (surface) surface.dataset.dailyDelay = String(editingRow && Boolean(row?.delay?.dayItems));
   }, [surface, editingRow, row?.id]);
-  const confirmationRows = canEdit ? workspace.rows : [];
-  const filtered = kind === 'all' ? confirmationRows : confirmationRows.filter(item => item.kind === kind);
   const staffLabel = workspace.staffOptions.find(item => item.id === workspace.staff)?.label;
   const agreementState = workspace.agreementApplies ? '协议已生效' : workspace.agreement ? '协议待生效' : '按试算规则';
   const monthHref = (version?: number) => {
@@ -727,7 +769,8 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         },
         onContextChange: url => {
           const next = url.searchParams.get('view');
-          setView(next === 'rules' || next === 'review' && workspaceRef.current.canReview && workspaceRef.current.viewingVersion === undefined ? next : 'monthly');
+          if (postDetails.current && (next === 'review' || url.searchParams.has('review'))) postDetails.current.open = true;
+          setView(next === 'rules' ? 'rules' : 'monthly');
         },
       });
       setSurface(panel);
@@ -748,8 +791,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   useEffect(() => {
     const id = new URL(location.href).searchParams.get('review');
     if (!surface || !id || !workspaceRef.current.rows.some(item => item.id === id)) return;
-    const posts = root.current?.querySelector<HTMLDetailsElement>('[data-performance-posts]');
-    if (posts && new URL(location.href).searchParams.get('view') !== 'review') posts.open = true;
+    if (postDetails.current) postDetails.current.open = true;
     controller.current?.open(id, null, false);
   }, [surface]);
 
@@ -927,21 +969,18 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         {workspace.result && workspace.canReview && !historical && workspace.staff && <div className="business-filter performance-actions">
           {workspace.status === 'confirmed'
             ? <button type="button" className="business-action-secondary" disabled={!!busy} onClick={() => void changeStatus('reopen')}>更正本月</button>
-            : <>
-              {confirmationRows.length > 0 && view === 'monthly' && <button type="button" className="business-action-secondary" data-performance-goto-review
-                onClick={() => controller.current ? controller.current.setLocalParameter('view', 'review') : setView('review')}>查看待确认</button>}
-              <button type="button" className="business-action-primary" data-performance-finalize disabled={!workspace.canFinalize || !!busy} onClick={() => void changeStatus('finalize')}>{busy === 'finalize' ? '正在确认…' : '确认本月结果'}</button>
-            </>}
+            : <button type="button" className="business-action-primary" data-performance-finalize disabled={!workspace.canFinalize || !!busy}
+              onClick={() => void changeStatus('finalize')}>{busy === 'finalize' ? '正在确认…' : '确认本月结果'}</button>}
         </div>}
         {workspace.result && canEdit && !workspace.canFinalize && <p className="performance-month-note">本月结束后可以确认。</p>}
       </header>
-      {workspace.result ? <div hidden={view !== 'monthly'}>
+      {workspace.result ? <>
         <details className="performance-history performance-disclosure" data-performance-amounts open>
           <summary>金额明细</summary>
           <AmountSummary result={workspace.result} baseAmount={rules.baseAmount}
             adjustment={workspace.proposedResult ? workspace.result.total - workspace.proposedResult.total : 0} />
         </details>
-        <details className="performance-history performance-disclosure" data-performance-posts>
+        <details ref={postDetails} className="performance-history performance-disclosure" data-performance-posts open>
           <summary>帖子明细 ({workspace.rows.length})</summary>
           {workspace.rows.length ? <PerformanceRows rows={workspace.rows} open={open}
             frozen={workspace.status === 'confirmed'} settled={workspace.settledBudgetAmounts} />
@@ -949,17 +988,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         </details>
         {!!workspace.pendingDeliveries?.length &&
           <PendingDeliveries entries={workspace.pendingDeliveries} frozen={workspace.status === 'confirmed'} />}
-      </div> : <p className="performance-empty" hidden={view !== 'monthly'}>{workspace.canReview ? '请选择有绩效记录的人员。' : '本月暂无已确认的核算结果。'}</p>}
-      {workspace.canReview && !historical && <section className="performance-confirmation" hidden={view !== 'review'} aria-labelledby="performance-review-heading">
-        <header className="performance-section-head">
-          <h2 id="performance-review-heading">待确认 ({confirmationRows.length})</h2>
-          {confirmationRows.length > 0 && <label className="performance-kind-filter">事项<select value={kind} onChange={event => setKind(event.target.value)}>
-            <option value="all">全部事项</option>{Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select></label>}
-        </header>
-        {filtered.length ? <PerformanceRows rows={filtered} open={open} forConfirmation settled={workspace.settledBudgetAmounts} />
-          : <p className="performance-empty">{workspace.status === 'confirmed' ? '本月已确认。' : confirmationRows.length ? '没有符合筛选条件的事项。' : '本月暂无待确认明细。'}</p>}
-      </section>}
+      </> : <p className="performance-empty">{workspace.canReview ? '请选择有绩效记录的人员。' : '本月暂无已确认的核算结果。'}</p>}
     </section>
     <section className="performance-surface" hidden={view !== 'rules'} aria-labelledby="performance-rules-heading">
       <header className="performance-section-head">

@@ -16,16 +16,14 @@
 }
 .performance-context { justify-content: space-between; }
 .performance-filters { align-items: end; margin: 0; }
-.performance-filters label,
-.performance-kind-filter {
+.performance-filters label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--console-ink);
   font: 500 var(--console-text)/var(--console-text-leading) var(--console-font);
 }
-.performance-filters :is(input, select),
-.performance-kind-filter select {
+.performance-filters :is(input, select) {
   min-width: 125px;
   max-width: 100%;
   height: var(--console-control-compact);
@@ -116,8 +114,18 @@
 .performance-history.performance-disclosure > summary:hover {
   background: #f7fbfd;
 }
-.performance-confirmation > .performance-section-head { border-block-start: 1px solid var(--console-line); }
-.performance-confirmation h2 { margin: 0; font: 600 var(--console-text)/var(--console-text-leading) var(--console-font); }
+.performance-record-group > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 7px 20px;
+  border-block-start: 1px solid var(--console-line);
+  background: #edf4f7;
+  color: var(--console-ink);
+  font: 600 var(--console-text)/var(--console-text-leading) var(--console-font);
+}
+.performance-record-group > h3 span { color: var(--console-muted); font-variant-numeric: tabular-nums; }
 .performance-records { margin: 0; padding: 0; list-style: none; background: #fff; }
 .performance-records > li {
   display: grid;
@@ -359,8 +367,8 @@
   gap: 2px 10px;
 }
 .performance-budget-result {
-  padding-block-end: 9px;
-  border-block-end: 1px solid var(--console-line);
+  padding-block-start: 9px;
+  border-block-start: 1px solid var(--console-line);
 }
 .performance-budget-result > div { display: grid; gap: 2px; }
 .performance-budget-result > div > span,
@@ -374,7 +382,10 @@
   color: #754617;
   background: #fff1dc;
 }
+.performance-budget-spend,
 .performance-budget-limits { margin: 0; }
+.performance-budget-spend-total { grid-column: 1 / -1; }
+.performance-budget-spend-total > dd { color: var(--console-ink); font: 650 24px/1.3 var(--console-font); }
 .performance-budget-limits small {
   display: block;
   color: var(--console-muted);
@@ -462,6 +473,7 @@
   .performance-summary > div:nth-child(n+4) { border-top: 1px solid var(--console-line); }
 }
 @media (max-width: 760px) {
+  .performance-record-group > h3 { padding-inline: 12px; }
   .performance-records > li { grid-template-columns: minmax(0,1fr) max-content; padding-inline: 12px; }
   .performance-record-result { grid-row: 2; }
   .performance-record-action { grid-column: 2; grid-row: 1 / span 2; }

@@ -354,9 +354,11 @@ async function budgetRows(
     const acceptedHistory = history.filter(change => change.reason.trim());
     const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
     const operationType = promotionBudgetType(post.operationType, true);
-    let spent = 0;
+    let monthlyTestFen = 0;
+    let monthlyScaleFen = 0;
     let spendDays = 0;
     let checkedDays = 0;
+    let uncappedScaling = false;
     let missingTest = false;
     let missingTotal = false;
     const monthItems = items.filter(item => item.metricDate.startsWith(month));
@@ -376,7 +378,8 @@ async function budgetRows(
       totals.scaleSpentFen += scaleSpend;
       totals.totalSpentFen += daySpend;
       if (!date.startsWith(month)) continue;
-      spent += daySpend;
+      monthlyTestFen += testSpend;
+      monthlyScaleFen += scaleSpend;
       if (daySpend <= 0) continue;
       spendDays++;
       const cutoff = new Date(date + 'T23:59:59.999+08:00').toISOString();
@@ -408,6 +411,7 @@ async function budgetRows(
         }
       }
       if (totalCapFen !== null || testingChecked && scaleSpend === 0) checkedDays++;
+      uncappedScaling ||= scaleSpend > 0 && totalCapFen === null;
       // 两个上限覆盖同一笔日消耗，且往月已经发生的超额不在本月重计。
       overspendFen += Math.max(testOver, totalOver);
     }
@@ -421,6 +425,10 @@ async function budgetRows(
       over ? '本月投放超过当日适用额度' : '',
     ].filter(Boolean).join('。') || undefined;
     const withinBudget = checkedDays > 0 && checkedDays === spendDays;
+    const budgetCoverage = !spendDays || withinBudget ? undefined :
+      !historical && operationType === 'promotion_only' && uncappedScaling ? 'scaling_without_limit' :
+      facts.test || facts.total ? 'partial' : 'no_effective_budget';
+    const spent = monthlyTestFen + monthlyScaleFen;
     const id = 'budget:' + post.contentId;
     const decision = decisions[id];
     const recorded = budgetDecisionFor(decision);
@@ -439,8 +447,10 @@ async function budgetRows(
     ] as const;
     return {
       id, scheduleId: post.id, title: post.title, kind: 'budget', date: monthItems[0].metricDate, group: postGroup(post),
-      metric: '本月已登记消耗（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
+      metric: '本月实际花费（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
       amount: yuan(amount), status: !recorded && warning ? 'pending' : 'ready',
+      budgetSpend: {testing: yuan(monthlyTestFen), scaling: yuan(monthlyScaleFen)},
+      budgetCoverage,
       budgetCheck: warning ? undefined : withinBudget ? 'within_budget' : 'record_only',
       budgetMissing: missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined,
       budgetOver: over || undefined,
@@ -448,7 +458,7 @@ async function budgetRows(
       budgetFacts: facts.test || facts.total ? facts : undefined,
       note: recorded === 'no_deduction' ? '本笔不扣。' :
         recorded === 'deduct' ? (amount > 0 ? '本月试算已计入扣款。' : '已记录拟扣金额。') :
-        warning ?? (withinBudget ? '未超预算。' : '仅记录花费。'),
+        warning ?? (withinBudget ? '未超预算。' : '本月花费已登记。'),
       sources: planned.flatMap(([label, value]) => value == null ? [] : [{id: 'budget:' + label, label, value: yuan(value)}]),
       decision, warning,
     };

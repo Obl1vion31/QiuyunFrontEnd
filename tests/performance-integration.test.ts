@@ -216,9 +216,12 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const oldApproval = await promote('历史已有明确批准', 'promotion_only');
     const afterNovemberApproval = await promote('十一月普通登记，十二月审批增额', 'promotion_only');
     const flatRecord = await promote('已有实填数值但暂缺历史', 'promotion_only', '2026-12-01');
+    const scalingOnly = await promote('纯推广只放量', 'promotion_only', '2026-12-02');
+    const backfilledBudget = await promote('十二月才补登记测试预算的旧帖', 'promotion_only');
     const original = {testPlanFen: null, scaleCapFen: null, totalCapFen: null};
     const pureEntry = {...original, testPlanFen: 150000};
     const testEntry = {...original, testPlanFen: 80000};
+    const backfilledEntry = {...original, testPlanFen: 70000};
     const budgets = {...original, testPlanFen: 100000};
     const publicationEntry = {...original, totalCapFen: 100000};
     const continuousEntry = {...publicationEntry, testPlanFen: 20000, scaleCapFen: 20000};
@@ -246,6 +249,9 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
           before: testEntry, after: budgets}]},
       {contentId: bothLimits.post.id, ...continuousEntry, totalCapFen: 25000, updatedAt: date('2026-12-03T10:00:00')},
       {contentId: flatRecord.post.id, ...original, testPlanFen: 50000, updatedAt: date('2026-12-01T10:00:00')},
+      {contentId: backfilledBudget.post.id, ...backfilledEntry,
+        history: [{at: date('2026-12-10T10:00:00').toISOString(), effectiveOn: '2026-12-10',
+          actorId: supervisor.id, reason: '旧帖补记测试预算', before: original, after: backfilledEntry}]},
       {contentId: missingTotal.post.id, ...original, testPlanFen: 10000, updatedAt: date('2026-12-02T10:00:00')},
     ]);
     function spend(post: Awaited<ReturnType<typeof promote>>, metricDate: string, spend: string, stageTypeSnapshot: 'testing' | 'scaling' = 'testing') {
@@ -270,6 +276,9 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
       spend(oldApproval, '2026-11-12', '1200.01'),
       spend(afterNovemberApproval, '2026-11-13', '980.00'),
       spend(flatRecord, '2026-12-05', '600.00'),
+      spend(scalingOnly, '2026-12-05', '542.04', 'scaling'),
+      spend(backfilledBudget, '2026-11-02', '1901.98'),
+      spend(backfilledBudget, '2026-12-09', '25.00'), spend(backfilledBudget, '2026-12-10', '25.00'),
     ]);
     const dateOfRead = date('2027-02-02T10:00:00');
     const readBudgetRows = async (month: string) => new Map((await readPerformanceSources(db, month, {}, null, dateOfRead)).rows
@@ -283,6 +292,11 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(source(budget(november, pure), '整帖总额'), undefined);
     assert.equal(budget(november, continuous).status, 'ready');
     assert.equal(budget(november, continuous).budgetCheck, 'record_only');
+    assert.deepEqual(budget(november, continuous).budgetSpend, {testing: 240, scaling: 760});
+    assert.equal(budget(november, continuous).budgetCoverage, 'no_effective_budget');
+    assert.deepEqual(budget(november, backfilledBudget).budgetSpend, {testing: 1901.98, scaling: 0});
+    assert.equal(budget(november, backfilledBudget).budgetFacts, undefined);
+    assert.equal(budget(november, backfilledBudget).budgetCoverage, 'no_effective_budget');
     assert.equal(source(budget(november, continuous), '测试预算'), undefined);
     assert.equal(source(budget(november, continuous), '整帖总额'), undefined);
     assert.ok(budget(november, continuous).sources.every(item => !item.label.includes('参考')));
@@ -300,6 +314,16 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(source(budget(december, flatRecord), '测试预算'), 500);
     assert.equal(budget(december, pure).status, 'ready', '累计消耗等于实填额度上限时没有超支');
     assert.equal(budget(december, pure).budgetCheck, 'within_budget');
+    assert.deepEqual(budget(december, pure).budgetSpend, {testing: 840, scaling: 0});
+    assert.equal(budget(december, pure).budgetFacts?.test?.spent, 1800);
+    assert.equal(budget(december, scalingOnly).budgetCoverage, 'scaling_without_limit');
+    assert.deepEqual(budget(december, scalingOnly).budgetSpend, {testing: 0, scaling: 542.04});
+    assert.equal(budget(december, scalingOnly).budgetMissing, undefined);
+    assert.deepEqual(budget(december, backfilledBudget).budgetFacts, {
+      overspend: 25, test: {date: '2026-12-10', plan: 700, limit: 840, spent: 1951.98},
+    });
+    assert.equal(budget(december, backfilledBudget).budgetMissing, 'test');
+    assert.deepEqual(budget(december, backfilledBudget).budgetSpend, {testing: 50, scaling: 0});
     assert.equal(budget(december, pure).humanConfirmed, undefined);
     assert.equal(budget(december, continuous).status, 'ready', '启用前已经发布的持续复盘帖不补审整帖预算');
     assert.equal(source(budget(december, continuous), '累计消耗'), 1000.01);
@@ -337,6 +361,7 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     assert.equal(budget(january, continuous).status, 'ready', '本月零消耗不新增核对');
     assert.equal(budget(january, continuous).budgetCheck, 'record_only');
     assert.equal(budget(january, continuousRecorded).status, 'pending', '放量和测试累计超过已登记的整帖额度');
+    assert.deepEqual(budget(january, continuousRecorded).budgetSpend, {testing: 0, scaling: 260.01});
     assert.equal(source(budget(january, continuousRecorded), '累计消耗'), 1000.01);
     assert.equal(budget(january, adjusted).status, 'ready', '已生效的增额保留');
   } finally { await pg.close(); }

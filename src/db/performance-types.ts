@@ -112,6 +112,8 @@ export interface PerformanceRow {
   promotionFacts?: {spend: number; leads: number};
   promotionCanSetLeadTarget?: true;
   budgetCheck?: 'record_only' | 'within_budget';
+  budgetSpend?: {testing: number; scaling: number};
+  budgetCoverage?: 'no_effective_budget' | 'scaling_without_limit' | 'partial';
   budgetMissing?: 'test' | 'total' | 'both';
   budgetOver?: true;
   budgetDeductionMissing?: Array<'agreement' | 'scope' | 'notice'>;

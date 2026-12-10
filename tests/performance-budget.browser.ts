@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {eq} from 'drizzle-orm';
 import * as s from '../src/db/schema';
 import type {PerformanceWorkspace} from '../src/db/performance-types';
 import {startPostgresFixture} from './postgres.fixture';
@@ -43,6 +44,11 @@ try {
     campaignId: campaign.id, metricDate: '2026-12-03', dailyStatus: 'active', stageTypeSnapshot: 'testing', spend: '276.53',
     platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'test_continue',
   });
+
+  const [scaling] = await db.insert(s.operationsPromotionDailyMetric).values({
+    campaignId: campaign.id, metricDate: '2026-12-09', dailyStatus: 'active', stageTypeSnapshot: 'scaling', spend: '63.47',
+    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'scaling_continue',
+  }).returning();
 
   const context = await browser.newContext({viewport: {width: 1440, height: 900}, locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce'});
@@ -93,10 +99,20 @@ try {
   await open('&view=review');
   assert.equal(await execution.innerText(), '未执行');
   assert.equal(await amount.innerText(), '¥0.00');
-  assert.match(await summary.innerText(), /超出测试上限\s+¥36.53\s+测试上限\s+¥240.00\s+¥200.00 × 120%\s+累计测试花费\s+¥276.53/);
-  assert.match(await summary.innerText(), /整帖上限\s+¥1,000.00\s+累计整帖花费\s+¥276.53/);
+  assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
+  assert.equal(await page.locator('[data-performance-open="' + id + '"]').count(), 1);
+  assert.match(await summary.innerText(), /本月实际花费\s+¥340.00\s+本月测试花费\s+¥276.53\s+本月放量花费\s+¥63.47/);
+  assert.match(await summary.innerText(), /测试上限\s+¥240.00\s+¥200.00 × 120%\s+2026-12-03\s+累计测试花费\s+¥276.53/);
+  assert.match(await summary.innerText(), /整帖上限\s+¥1,000.00\s+2026-12-09\s+累计整帖花费\s+¥340.00/);
+  assert.match(await summary.innerText(), /超出测试上限\s+¥36.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
-  await picture('01-待确认-1440');
+  await picture('01-实际花费和上限-1440');
+  await panel.getByRole('link', {name: '查看投放复盘'}).click();
+  await page.waitForURL((url: URL) => url.pathname === '/business/daily-promotion-review' &&
+    url.searchParams.get('from') === '2026-12-01' && url.searchParams.get('to') === '2026-12-31');
+  assert.equal(await page.locator('.history-filters [name=from]').inputValue(), '2026-12-01');
+  assert.equal(await page.locator('.history-filters [name=to]').inputValue(), '2026-12-10');
+  await open('&view=review');
   await panel.locator('[data-performance-edit]').click();
   await choice('扣款').check();
   await panel.getByLabel('扣款金额（元）').waitFor();
@@ -198,8 +214,26 @@ try {
   const employeeView = await (await staff.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
   assert.equal(employeeView.rows.find(row => row.id === id)?.amount, 36.53);
   assert.equal(employeeView.rows.find(row => row.id === id)?.decision, undefined);
+  assert.deepEqual(employeeView.rows.find(row => row.id === id)?.budgetSpend, {testing: 276.53, scaling: 63.47});
+
+  const versions = s.operationsPerformanceVersion;
+  const [frozen] = await db.select().from(versions);
+  assert.deepEqual(frozen.snapshot.rows.find(row => row.id === id)?.budgetSpend, {testing: 276.53, scaling: 63.47});
+  const legacyRows = frozen.snapshot.rows.map(row => {
+    const {budgetSpend, budgetCoverage, ...legacy} = row;
+    return legacy;
+  });
+  await db.update(versions).set({snapshot: {...frozen.snapshot, rows: legacyRows}}).where(eq(versions.version, 1));
+  await db.update(s.operationsPromotionDailyMetric).set({spend: '999.00'}).where(eq(s.operationsPromotionDailyMetric.id, scaling.id));
+  await page.setViewportSize({width: 1024, height: 850});
+  await open('&view=review&version=1');
+  assert.match(await summary.innerText(), /本月实际花费\s+¥340.00/);
+  assert.match(await summary.innerText(), /累计整帖花费\s+¥340.00/);
+  assert.doesNotMatch(await summary.innerText(), /本月测试花费|本月放量花费|999/);
+  assert.equal(await amount.innerText(), '¥36.53');
+  await picture('06-旧版保留当时金额-1024');
   assert.deepEqual(errors, []);
-  process.stdout.write('投放超过 ¥36.53、扣与不扣、试算、终审、旧版和员工可见范围均已验证。\n');
+  process.stdout.write('当月分项花费、适用上限、扣款试算、月结、旧版及员工可见范围均已验证。\n');
 } finally {
   await browser.close();
   await fixture.stop();

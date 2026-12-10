@@ -76,7 +76,7 @@
 
 ### 绩效与预算
 
-从独立工作树运行绩效与预算的相关规则测试，再用实际发布包执行 `node --import tsx tests/performance.browser.ts`。用 `PERFORMANCE_SERVER_ENTRY` 指定包的本机入口，并用 `TEST_POSTGRES_URL` 接入本机隔离 PostgreSQL 检查并发写入。通过 `PERFORMANCE_EVIDENCE_DIR` 把截图写入本轮任务目录，并用 `PLAYWRIGHT_MODULE` 指定项目已有浏览器工具。浏览器使用隔离库与测试账号，验证员工仅能查看本人确认结果、管理端按档豁免、待交付、金额、归月和更正，以及两个工作台切换。0058 迁移测试重建上一版结构后实际执行新 SQL，核对新表为空和既有事实保持。延期按档、跨月实发、封存后补登、提前顺延、尚未交付与更正版本用规则和隔离库核对。正式 11 月数据仅作只读试算。`tests/performance-history.browser.ts` 用同一实际运行包检查自动汇总、缺原始量和锁定后补录状态、异常核对、历史依据冻结及员工可见范围。预算覆盖整帖余额、测试超额提示和历史缺预算无须核对，并用员工账号实际填写发布总额与测试预算，验证漏填校验、两类信息图标和放量无需独立预算。`tests/promotion-budget-arrangements.browser.ts` 使用隔离 PostgreSQL 验证当日与次日的紧凑同行布局、复盘里的恢复与重测、放量及结束无新预算、单条和一键保存以及已保存后更正。
+从独立工作树运行绩效与预算的相关规则测试，再用实际发布包执行 `node --import tsx tests/performance.browser.ts`。用 `PERFORMANCE_SERVER_ENTRY` 指定包的本机入口，并用 `TEST_POSTGRES_URL` 接入本机隔离 PostgreSQL 检查并发写入。通过 `PERFORMANCE_EVIDENCE_DIR` 把截图写入本轮任务目录，并用 `PLAYWRIGHT_MODULE` 指定项目已有浏览器工具。浏览器使用隔离库与测试账号，验证员工仅能查看本人确认结果、管理端按档豁免、待交付、金额、归月和更正，以及两个工作台切换。0058 迁移测试重建上一版结构后实际执行新 SQL，核对新表为空和既有事实保持。延期按档、跨月实发、封存后补登、提前顺延、尚未交付与更正版本用规则和隔离库核对。正式 11 月数据仅作只读试算。`tests/performance-history.browser.ts` 用同一实际运行包检查月度内三组帖子明细、旧待确认链接、同类汇总、异常核对及员工可见范围。投放花费与扣款用 `tests/performance-budget.browser.ts` 检查当月分项、全月复盘入口、超支、月结和缺分项的旧版。预算覆盖整帖余额、测试超额提示和历史缺预算无须核对，并用员工账号实际填写发布总额与测试预算，验证漏填校验、两类信息图标和放量无需独立预算。`tests/promotion-budget-arrangements.browser.ts` 使用隔离 PostgreSQL 验证当日与次日的紧凑同行布局、复盘里的恢复与重测、放量及结束无新预算、单条和一键保存以及已保存后更正。
 
 ## 专项目录（按需选择）
 

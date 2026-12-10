@@ -141,6 +141,7 @@ function employeeRow(row: PerformanceRow): PerformanceRow {
   delete safe.budgetOver;
   delete safe.budgetDeductionMissing;
   delete safe.budgetFacts;
+  delete safe.budgetCoverage;
   delete safe.dependencyDeadline;
   return safe;
 }
