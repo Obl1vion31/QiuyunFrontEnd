@@ -44,7 +44,7 @@ try{
  const dates=await page.locator('.review-row[data-inspector-key]:visible [data-review-through]').allTextContents();assert.deepEqual(dates,[...dates].sort());await shot('01-pending-all-1440');
  await page.locator('[data-inspector-key="'+seed.key+'"] .review-entry-button').click();const panel=page.locator('[data-inspector-templates]'),form=panel.locator('[data-review-form]');await form.locator('[name=readCount]').waitFor();await form.locator('[name=readCount]').fill('0');await form.locator('[name=exposureCount]').fill('0');
  assert.equal(await form.locator('[name=threeSecondReadRate]').count(),0);assert.equal(await form.locator('[name=conclusion]').count(),0);assert.equal(await form.locator('[name=averageReadDurationSeconds]').inputValue(),'');await form.evaluate((el:HTMLElement)=>el.scrollIntoView({block:'start'}));await shot('02-continuous-zero-form-1440');
- await form.locator('button[type=submit]').click();await page.waitForURL(/view=history/);await settleBusinessUI(page);
+ await panel.getByRole('button',{name:'保存复盘',exact:true}).click();await page.waitForURL(/view=history/);await settleBusinessUI(page);
  let [metric]=await db.select().from(s.operationsContentPerformanceMetric).where(and(eq(s.operationsContentPerformanceMetric.scheduleId,seed.post.schedule.id),eq(s.operationsContentPerformanceMetric.checkpointType,'custom:'+seed.due.id)));
  assert.equal(metric.readCount,0);assert.equal(metric.exposureCount,0);assert.equal(metric.clickRate,null);assert.equal(metric.threeSecondReadRate,null);assert.equal(metric.averageReadDurationSeconds,null);assert.equal(metric.statisticsFrom,'2026-11-06');assert.equal(metric.statisticsScope,'version_cumulative');
  checks.push('真实页面填0保存；起点实发日；空时长和未知点击率保持空值');

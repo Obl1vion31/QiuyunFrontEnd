@@ -48,13 +48,12 @@ const {subjectCategories,postCategories,subjectCategoryMappings,subjects}=await 
 import { publicationLabels,publicationState,mayKeepEmptyPublicationLink } from '../../db/publication-rules.mjs';
 import { teamScheduleNotifications } from '../../db/schedule-workflow';
 import { businessDateTime } from '../../scripts/business-date';
-import {scheduleDisplayAt,compareScheduleDisplay,scheduleDisplayMonth} from '../../scripts/schedule-display';
+import {scheduleDisplayAt,compareScheduleDisplay,scheduleDisplayMonth,completionLabels} from '../../scripts/schedule-display';
 import { completionStatus, needsRegistration, requiresPlanApproval, delayThresholdMs, publicationDelayLabel } from '../../db/schedule-rules.mjs';
 
 export const prerender = false;
 const permissions=Astro.locals.businessPermissions=await effectiveBusinessPermissions(getDb(),Astro.locals.user!);
 
-const completionLabels = { pending: '待发布', on_time: '按时发布', delayed: '延期发布' };
 const selectedView = Astro.url.searchParams.get('view') === 'promotion' ? 'promotion' : 'schedule';
 const selectedDisplay = Astro.url.searchParams.get('display') === 'ledger' || selectedView === 'promotion' || ['overdue','approvals','reasons'].includes(Astro.url.searchParams.get('status') ?? '') ? 'ledger' : 'calendar';
 if (['reservation_approvals','publication_due','cancelled'].includes(Astro.url.searchParams.get('status') ?? '')) {
@@ -179,6 +178,8 @@ try {
 Astro.response.headers.set('Server-Timing', `db;dur=${(performance.now() - databaseStartedAt).toFixed(1)}`);
 
 const isOverdue = (row: typeof rows[number]) => needsRegistration(row, now);
+const rowCompletionState = (row: typeof rows[number]) => isOverdue(row)
+  ? 'missing' : completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours);
 const monthRows = rows.filter((row) => scheduleDisplayMonth(row) === selectedMonth);
 const promotionRows = rows.filter((row) => ['testing', 'scaling'].includes(rowStatus(row)));
 const activeRows = selectedView === 'promotion'
@@ -212,6 +213,7 @@ const calendarCells = Array.from({ length: Math.ceil((firstWeekday + daysInMonth
 const revisionStates=contentRevisionStates(versionHistory,rows.map(row=>({id:row.versionId,contentId:row.contentId,versionNumber:row.versionNumber})));
 const clientRows = rows.map((row) => {
   const revisionState=revisionStates.get(row.contentId)!;
+  const completionState=rowCompletionState(row);
   const dependency=dependencies.get(row.id),budget=budgets.get(row.contentId);
   const child = rows.find((candidate) => candidate.sourceVersionId === row.versionId);
   const source = row.sourceVersionId ? rows.find((candidate) => candidate.versionId === row.sourceVersionId) : undefined;
@@ -229,7 +231,8 @@ const clientRows = rows.map((row) => {
     revisionSummary: row.revisionSummary ?? '',
     delayLabel:publicationDelayLabel(row.plannedPublishAt,row.actualPublishAt),
     promotionLabel: promotionLabels[rowStatus(row)] ?? row.promotionStatus,
-    completionLabel: isOverdue(row) ? '尚未登记' : completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)] ?? '待发布',
+    completionState,
+    completionLabel: completionLabels[completionState],
     plannedDisplay: displayDateTime(row.plannedPublishAt),
     actualDisplay: row.actualPublishAt ? displayDateTime(row.actualPublishAt) : '—',
     sourceScheduleId: row.id,
@@ -332,7 +335,7 @@ const clientCategories=subjectCategories;
                     <td><span class="version-chip">V{row.versionNumber}</span><small>{row.workType === 'revision' ? '改帖' : '新做帖'}</small></td>
                     <td class="content-cell"><strong>{row.contentName}</strong><small>{row.subjectName}{row.categoryName ? ` / ${row.categoryName}` : ''}{row.syncToMoments ? ' · 同步朋友圈' : ''}{source ? ` · 来源 V${source.versionNumber}` : ''}{child ? ` · 已派生 V${child.versionNumber}` : ''}</small></td>
                     <td><span class:list={['promotion-identity',{promoted:row.isPromoted}]}>{row.isPromoted?'推广':'非推广'}</span>{row.isPromoted&&<small>{promotionLabels[rowStatus(row)] ?? row.promotionStatus}</small>}</td>
-                    <td><span class={`completion publish-${isOverdue(row)?'missing':completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)}`}>{isOverdue(row) ? '尚未登记' : completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}</span></td>
+                    <td><span class={`completion publish-${rowCompletionState(row)}`}>{completionLabels[rowCompletionState(row)]}</span></td>
                     <td>{row.projectDocUrl ? <a class="doc-link" href={row.projectDocUrl} target="_blank" rel="noreferrer" aria-label="打开项目文档">↗</a> : <span class="missing">待登记</span>}</td>
                   </tr>
                 </>;
@@ -350,9 +353,9 @@ const clientCategories=subjectCategories;
         <div class="calendar-grid">
           {calendarCells.map((cell) => <div data-calendar-day={cell.valid?cell.key:undefined} class:list={['calendar-day', { outside: !cell.valid, today: cell.key === dayKey(now) }]}>
             {cell.valid && <><button type="button" class="day-number calendar-new" disabled={!monthCanCreate} data-calendar-new={cell.key} aria-label={`${cell.key} 新建帖子`}><strong>{cell.day}</strong><span aria-hidden="true">＋</span></button><div class="calendar-items">
-              {cell.rows.map((row) => <button type="button" data-inspect-id={row.id} class:list={['calendar-item', `publish-${isOverdue(row)?'missing':completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)}`]}
-                title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · ${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?` · 应发 ${displayDateTime(row.plannedPublishAt)}`:''} · ${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}
-                aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?`，应发 ${displayDateTime(row.plannedPublishAt)}`:''}，${isOverdue(row)?'尚未登记':completionLabels[completionStatus(row.plannedPublishAt,row.actualPublishAt,row.delayThresholdHours)]}`}>
+              {cell.rows.map((row) => <button type="button" data-inspect-id={row.id} class:list={['calendar-item', `publish-${rowCompletionState(row)}`]}
+                title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · ${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?` · 应发 ${displayDateTime(row.plannedPublishAt)}`:''} · ${completionLabels[rowCompletionState(row)]}`}
+                aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?`，应发 ${displayDateTime(row.plannedPublishAt)}`:''}，${completionLabels[rowCompletionState(row)]}`}>
                 <span class="calendar-item-meta"><span class:list={['promotion-identity',{promoted:row.isPromoted}]}>{row.isPromoted?'推广':'非推广'}</span><time datetime={scheduleDisplayAt(row).toISOString()}>{displayDateTime(scheduleDisplayAt(row)).split(' ')[1]}</time></span>
                 <span class="calendar-item-name"><span>{row.contentName}</span><b>V{row.versionNumber}</b></span>
               </button>)}
@@ -375,7 +378,7 @@ const clientCategories=subjectCategories;
                   <div><dt>推广状态</dt><dd data-inspector-promotion></dd></div>
                   <div><dt>应发时间</dt><dd data-inspector-planned></dd></div>
                   <div><dt>实发时间</dt><dd data-inspector-actual></dd></div>
-                  <div data-inspector-completion-row><dt>发布状态</dt><dd data-inspector-completion></dd></div>
+                  <div data-inspector-completion-row><dt>发布状态</dt><dd><span class="inspector-completion" data-inspector-completion role="status"></span></dd></div>
                 </dl>
                 <p class="inspector-delay-label" data-inspector-delay-label hidden></p>
                 <details class="schedule-detail-section" data-inspector-dependency hidden><summary>需求记录</summary><dl class="detail-list" data-dependency-facts></dl><p data-dependency-note></p></details>
@@ -687,7 +690,8 @@ import '../../scripts/operation-setup';</script>
 [data-schedule-workflow][hidden],[data-schedule-workflow-history][hidden]{display:none}
 .schedule-workflow-panel{display:grid;gap:12px;margin:24px 0;padding:0}.schedule-workflow-history{display:grid;gap:12px}
 .schedule-workflow-panel>h3,.schedule-workflow-history>h3{margin:0;color:var(--console-ink);font:600 var(--console-text)/var(--console-text-leading) var(--console-font)}
-.workflow-registration-warning{padding:10px 12px;border-radius:8px;color:#73551d;background:#fff1bf;font-weight:500}
+[data-inspector-completion-row]{align-items:center}
+.inspector-completion{display:inline-block;padding:2px 8px;border-radius:6px;font:500 var(--console-caption)/20px var(--console-font);white-space:nowrap}
 .workflow-pending-reasons>h4{margin:0 0 8px;font:600 var(--console-text)/var(--console-text-leading) var(--console-font)}
 .workflow-pending-reasons>.workflow-reason{padding:10px 0}
 .workflow-pending-reasons>.workflow-reason>summary,.inspector-reference>summary{cursor:pointer;color:var(--console-ink);font:500 var(--console-text)/var(--console-text-leading) var(--console-font)}

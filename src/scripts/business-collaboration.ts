@@ -27,8 +27,10 @@ if(realtimeEditingEnabled&&!state.__collaborationReady){
  };
  const fieldName=(node:Element)=>(node.getAttribute('aria-label')??node.closest('label')?.childNodes[0]?.textContent??node.getAttribute('name')??'字段').trim().slice(0,80);
  const isField=(node:Element)=>node.matches('input:not([type=hidden]):not([type=search]):not([readonly]),textarea:not([readonly]),select');
+ const scopeElement=(node:Element)=>node.closest<HTMLElement>('[data-collaboration-resource]') ??
+  (node instanceof HTMLButtonElement?node.form?.closest<HTMLElement>('[data-collaboration-resource]'):null);
  function scopeFor(node:Element):Scope|undefined{
-  const element=node.closest<HTMLElement>('[data-collaboration-resource]');
+  const element=scopeElement(node);
   if(!element?.dataset.collaborationResource||element.dataset.collaborationActive==='false'||element.closest('astro-island[ssr]'))return;
   return {resource:element.dataset.collaborationResource,label:element.dataset.collaborationLabel??'当前记录',element};
  }
@@ -46,10 +48,16 @@ if(realtimeEditingEnabled&&!state.__collaborationReady){
  const isLost=(resource:string)=>[...lost].some(key=>overlaps(key,resource));
  const renderRelated=(resource:string)=>{for(const scope of scopes())if(overlaps(scope.resource,resource))render(scope);renderObservers();};
  const remote=(scope:Scope)=>occupants.filter(row=>!row.own&&overlaps(row.resource,scope.resource));
- const controls=(scope:Scope)=>[...scope.element.querySelectorAll<Control>('input:not([type=hidden]):not([type=search]):not([readonly]),textarea:not([readonly]),select,button')].filter(node=>{
-  if(node.closest('[data-collaboration-resource]')!==scope.element||node.matches('[data-editor-badge]'))return false;
-  return !(node instanceof HTMLButtonElement)||!node.matches('[data-close-inspector],[data-close-publication],[data-close-dialog],.close-button')&&!/取消|关闭|返回|查看|资料/.test(node.textContent??'');
- });
+ const controls=(scope:Scope)=>{
+  const nested=scope.element.querySelectorAll<Control>('input:not([type=hidden]):not([type=search]):not([readonly]),textarea:not([readonly]),select,button');
+  const associated=scope.element instanceof HTMLFormElement?Array.from(scope.element.elements).filter(
+   (node):node is HTMLButtonElement=>node instanceof HTMLButtonElement&&!scope.element.contains(node)
+  ):[];
+  return [...nested,...associated].filter(node=>{
+   if(scopeElement(node)!==scope.element||node.matches('[data-editor-badge]'))return false;
+   return !(node instanceof HTMLButtonElement)||!node.matches('[data-close-inspector],[data-close-publication],[data-close-dialog],.close-button')&&!/取消|关闭|返回|查看|资料/.test(node.textContent??'');
+  });
+ };
  const disable=(scope:Scope,blocked:boolean)=>{
   for(const node of controls(scope)){
    if(blocked&&!node.disabled){node.dataset.lockDisabled='true';node.disabled=true;}

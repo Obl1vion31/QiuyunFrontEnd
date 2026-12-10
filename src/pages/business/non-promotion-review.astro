@@ -36,7 +36,8 @@ const inspectorRows=renderRows.map(selected=>{
  const cumulative=selected.metric?selected.metric.statisticsScope==='version_cumulative':selected.row.operationType==='promotion_then_continuous';
  const historyRows=recordedRows.filter(item=>item.row.id===selected.row.id&&item.key!==selected.key&&item.metric&&selected.metric&&item.metric.recordedThrough<selected.metric.recordedThrough).sort((a,b)=>b.metric!.recordedThrough.localeCompare(a.metric!.recordedThrough)||a.key.localeCompare(b.key));
  const trendPoints=[...historyRows,selected].filter(item=>item.metric&&selected.metric&&item.statisticsScope===selected.statisticsScope&&item.metric.statisticsFrom===selected.metric.statisticsFrom).map(item=>({key:item.key,through:item.metric!.recordedThrough,value:item.metric?.readCount??null}));
- return {...selected,cumulative,historyRows,trendPoints};
+ const formId=activeView==='pending'&&!selected.metric?'review-form-'+selected.key.replaceAll(':','-'):undefined;
+ return {...selected,cumulative,historyRows,trendPoints,formId};
 });
 ---
 <!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>非推广复盘 · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /></head><body>
@@ -91,11 +92,12 @@ const inspectorRows=renderRows.map(selected=>{
       {activeView==='pending'&&awaitingDates.length>0&&<details class="continuous-awaiting"><summary>持续复盘待安排 ({awaitingDates.length})</summary>{awaitingDates.map(row=><div class="continuous-awaiting-row" data-awaiting-review={row.id}><div><strong>{row.contentName} · V{row.versionNumber}</strong><p data-awaiting-status>持续复盘已启用{row.activatedOn?' · '+row.activatedOn:''} · {row.finalReviewOn?'请延长最终复盘日期':'未设日期'}</p><p>统计起点 {row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)}</p></div>{row.finalReviewOn?<a class="review-entry-button" href={`/business/operations-schedule?row=${row.id}`}>修改最终日期 ↗</a>:<span data-business-popover data-popover-kind="editor"><button type="button" class="review-entry-button" data-popover-trigger>设置日期</button><div popover="auto" class="review-date-popover" data-popover-panel role="dialog" aria-label="设置复盘日期"><BusinessReviewDateAdd scheduleId={row.id} publishedOn={row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)} minimum={row.activatedOn??shanghaiDateKey(row.actualPublishAt)}/></div></span>}</div>)}</details>}
       </div>
 
-      <BusinessInspector class="inspector" parameter="row" templates modal={activeView==='history'} />
+      <BusinessInspector class="inspector" parameter="row" templates data-inspector-overlay modal={activeView==='history'} />
       {inspectorRows.map(selected => <template data-inspector-template={selected.key}>
         <header><div><span>{reviewModeLabels[selected.row.mode]}{selected.row.mode!=='continuous'&&selected.checkpoint.kind==='standard'?' · '+names[selected.checkpoint.type]:''}</span><h1 data-inspector-title>{selected.row.contentName}</h1><p>{selected.row.subjectName} / {selected.row.categoryName||'临时帖'}{rolesForCategory(selected.row.categoryId).length?' · '+contentRoleLabel(selected.row.contentRole):''} · V{selected.row.versionNumber}</p></div><a href={baseHref} data-close-inspector aria-label="关闭详情">×</a></header>
-        <section class="identity-panel review-resources" aria-label="帖子资料">
+        <section class:list={['identity-panel','review-resources',{'review-resources-compact':activeView!=='history'}]} aria-label="帖子资料">
           <BusinessResourceLinks documentUrl={selected.row.projectDocUrl} postUrl={selected.row.publicationUrl} name={selected.row.contentName}/>
+          <div class="review-resource-meta">
           <details class="surface-resource-meta"><summary>发布时间与笔记 ID</summary><dl>
 
 
@@ -114,6 +116,7 @@ const inspectorRows=renderRows.map(selected=>{
           {!selected.row.platformNoteId&&<p>{activeView==='skipped'?'跳过节点无需填写笔记 ID。':'首次保存复盘时必须补填。'}</p>}
           </details>
           <a class="review-schedule-link" href={'/business/operations-schedule?'+new URLSearchParams({month:businessDateTime(selected.row.plannedPublishAt).slice(0,7),row:selected.row.id})} target="_blank" rel="noopener noreferrer">查看排期详情 ↗</a>
+          </div>
         </section>
         {activeView!=='skipped'&&selected.metric&&<section class="review-result" data-review-result>
           <header><h2>复盘结果</h2>{!selected.historical&&<button type="button" data-review-edit>编辑复盘</button>}</header>
@@ -131,7 +134,7 @@ const inspectorRows=renderRows.map(selected=>{
           {selected.row.mode==='continuous'&&<NonPromotionReadingTrend scheduleId={selected.row.id} points={selected.trendPoints}/>}
           {selected.historyRows.map(item=><section class="review-history-record"><header><strong>截至 {item.metric!.recordedThrough}</strong>{item.statisticsScope!=='version_cumulative'&&item.row.mode==='continuous'&&<span>旧口径 · 只读</span>}</header><p>{item.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':`${item.metric!.statisticsFrom??shanghaiDateKey(item.row.actualPublishAt)} 至 `}{item.metric!.recordedThrough}</p><dl><div><dt>阅读量</dt><dd>{item.metric!.readCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>曝光量</dt><dd>{item.metric!.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>点击率</dt><dd>{item.metric!.clickRate==null?'—':Number(item.metric!.clickRate).toFixed(2)+'%'}</dd></div><div><dt>{item.statisticsScope==='version_cumulative'?'平均阅读时长':'3 秒阅读率'}</dt><dd>{item.statisticsScope==='version_cumulative'?formatReadDuration(item.metric!.averageReadDurationSeconds):item.metric!.threeSecondReadRate==null?'—':Number(item.metric!.threeSecondReadRate).toFixed(2)+'%'}</dd></div></dl></section>)}
         </div></details>}
-        {activeView!=='skipped'&&<form hidden={!!selected.metric} class="review-form business-form" data-review-form data-collaboration-resource={`schedule:${selected.row.id}:non:${selected.checkpoint.type}`} data-collaboration-label={`${selected.row.contentName} · ${names[selected.checkpoint.type]}`} data-success-href={viewHref('history')}>
+        {activeView!=='skipped'&&<form id={selected.formId} hidden={!!selected.metric} class="review-form business-form" data-review-form data-collaboration-resource={`schedule:${selected.row.id}:non:${selected.checkpoint.type}`} data-collaboration-label={`${selected.row.contentName} · ${names[selected.checkpoint.type]}`} data-success-href={viewHref('history')}>
           {selected.metric&&<h2>编辑复盘</h2>}
           {selected.historical&&<p class="hint">历史口径 · 原始数据只读保留</p>}
           <fieldset disabled={selected.historical} style="border:0;padding:0;margin:0;min-width:0;width:100%;box-sizing:border-box;display:grid;gap:14px">
@@ -144,7 +147,7 @@ const inspectorRows=renderRows.map(selected=>{
           <div class="review-count-fields" data-continuous={selected.cumulative?'true':undefined}><label>{selected.cumulative?'累计阅读量（点击量）':'阅读量'}<input type="number" min="0" max="2147483647" step="1" name="readCount" value={selected.metric?.readCount??''} required/></label><label>{selected.cumulative?'累计总曝光量':'曝光量'}<input type="number" min="0" max="2147483647" step="1" name="exposureCount" value={selected.metric?.exposureCount??''} required/></label></div>
            <label><span class="review-field-label">点击率<BusinessFieldHelp id={'click-rate-'+selected.key.replaceAll(':','-')} label="查看点击率计算方式" text="点击率按阅读量 ÷ 曝光量 × 100% 自动计算。曝光量为 0 时无法计算，显示 —。"/></span><div class="rate"><input name="clickRate" value={selected.metric?(selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)):''} readonly aria-label="自动计算点击率"/><b data-click-rate-unit hidden={selected.metric?.clickRate==null}>%</b></div></label>
            {selected.cumulative?<label>平均阅读时长（秒，选填）<input type="number" min="0" step="any" name="averageReadDurationSeconds" value={selected.metric?.averageReadDurationSeconds??''}/></label>:<label>3 秒阅读率<div class="rate"><input type="number" min="0" max="100" step="0.0001" name="threeSecondReadRate" value={selected.metric?.threeSecondReadRate??''} required/><b>%</b></div></label>}
-           {!selected.cumulative&&<label>复盘结论（选填）<textarea name="conclusion">{selected.review?.conclusion||''}</textarea></label>}<output role="status"></output><div class="business-note-form-actions">{selected.metric&&<button type="button" class="business-action-secondary" data-review-cancel>取消</button>}<button type="submit" class="business-action-primary">{selected.review?'保存修改':'保存复盘'}</button></div></fieldset>
+           {!selected.cumulative&&<label>复盘结论（选填）<textarea name="conclusion">{selected.review?.conclusion||''}</textarea></label>}{!selected.formId&&<><output role="status"></output><div class="business-note-form-actions">{selected.metric&&<button type="button" class="business-action-secondary" data-review-cancel>取消</button>}<button type="submit" class="business-action-primary">{selected.review?'保存修改':'保存复盘'}</button></div></>}</fieldset>
         </form>}
         {!selected.review&&<details class="checkpoint-action" open={activeView==='skipped'}>
           <summary>{activeView==='skipped'?'不复盘记录与恢复':'这次不复盘'}</summary>
@@ -157,6 +160,10 @@ const inspectorRows=renderRows.map(selected=>{
             <output role="alert"></output><button type="submit" class="business-action-primary">{activeView==='skipped'?'恢复为待复盘':'确认此节点不复盘'}</button>
           </form>
         </details>}
+        {selected.formId&&<footer class="business-inspector-actions review-save-actions">
+          <output form={selected.formId} role="status"></output>
+          <button type="submit" form={selected.formId} class="business-action-primary">保存复盘</button>
+        </footer>}
       </template>)}
     </section>
   </main>
@@ -181,7 +188,6 @@ const inspectorRows=renderRows.map(selected=>{
 .review-filters label:has(select[name="category"]) select{width:clamp(188px,17vw,240px)}
 .review-filters a{display:flex;align-items:center;height:var(--console-control-compact);padding:0 8px;color:var(--console-blue);font-size:var(--console-caption)}
 .review-filters select:focus-visible{outline:2px solid var(--console-blue);outline-offset:2px}
-.review-workspace{min-height:0;border:1px solid var(--console-line);border-radius:10px;background:var(--console-surface)}
 .review-empty{padding:32px 16px;text-align:center;font:400 var(--console-text)/var(--console-text-leading) var(--console-font)}
 .review-workspace .review-form label{font-size:var(--console-text);line-height:var(--console-text-leading);color:var(--console-ink);font-weight:500}.review-workspace .review-form :is(input,textarea){min-height:var(--console-control-height);font:400 var(--console-text)/var(--console-text-leading) var(--console-font)}
 .review-workspace .rate{height:var(--console-control-height)}.review-workspace .rate input{min-height:0;height:calc(var(--console-control-height) - 2px)}.review-workspace .rate b,.review-workspace .review-form>button{font:500 var(--console-text)/var(--console-text-leading) var(--console-font)}
@@ -192,6 +198,17 @@ const inspectorRows=renderRows.map(selected=>{
 .review-resources a{color:var(--console-blue);text-decoration:none}.review-resources a:hover{text-decoration:underline;text-underline-offset:3px}
 .review-resources .resource-missing{color:var(--console-muted)}
 .review-resources{display:grid;gap:14px}.review-resources .review-schedule-link{display:inline-block;margin:0;font:400 13px/20px var(--console-font)}
+.review-resource-meta{display:contents}
+.review-resources.review-resources-compact{gap:6px;padding-bottom:6px}
+.review-resources-compact .review-resource-meta{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+.review-resources.review-resources-compact :is(.surface-resources,.surface-resource-meta){margin:0}
+.review-resources-compact .review-resource-meta>:is(details,a){grid-area:1/1}
+.review-resources.review-resources-compact .surface-resource-meta>summary{width:max-content;max-width:calc(100% - 106px);min-height:34px}
+.review-resources.review-resources-compact .review-schedule-link{display:inline-flex;align-items:center;justify-self:end;min-height:34px;font:400 12px/20px var(--console-font)}
+.review-save-actions>output{color:var(--console-muted);font:400 var(--console-caption)/var(--console-caption-leading) var(--console-font)}
+.review-save-actions>output[role=alert]{color:#963f29}
+.review-save-actions>output:empty{display:none}
+.business-inspector[data-inspector]:has([data-id-correction]:not([hidden]))>.review-save-actions{display:none}
 .review-resources>label{display:block}.review-resources>p{margin-top:6px}
 @media(max-width:480px){.review-controls{gap:16px}.review-display .business-view-switch{max-width:100%}}
 </style>

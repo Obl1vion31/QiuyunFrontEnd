@@ -1,5 +1,11 @@
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {getInspector} from './business-inspector';
+const decisionLabels = {approved:'已通过',rejected:'已驳回',obsolete:'已失效'};
+function setDecision(status:HTMLElement|null|undefined, state:keyof typeof decisionLabels){
+ if(!status)return;
+ status.dataset.approvalState=state;
+ status.textContent=decisionLabels[state];
+}
 function initialize(){
  const pane=document.querySelector<HTMLElement>('[data-schedule-approval-inspector]');
  if(pane&&!pane.dataset.approvalReady){pane.dataset.approvalReady='true';const first=document.querySelector<HTMLElement>('[data-approval-item]');if(first&&!new URL(location.href).searchParams.has('request'))getInspector(pane).open(first.dataset.approvalItem!,first);}
@@ -12,12 +18,24 @@ document.addEventListener('submit',async event=>{
  const buttons=[...form.querySelectorAll<HTMLButtonElement>('button')];buttons.forEach(button=>button.disabled=true);output.textContent='正在审核…';
  try{const legacy=form.dataset.scheduleApproval!.includes('/change-requests/');const response=await fetch(form.dataset.scheduleApproval!,{method:'PATCH',headers:legacy?{}:{'Content-Type':'application/json'},body:legacy?new URLSearchParams({action,reason}):JSON.stringify({action,reason})});const result=await response.json();
   if(!response.ok&&result.status!=='obsolete'){output.textContent=result.message??'审核失败，请刷新后核对。';return;}
-  output.textContent=result.status==='obsolete'?`已失效：${result.message}`:result.status==='rejected'?'已驳回':result.status==='approved'?'已通过':action==='approve'?'已通过':'已驳回';form.querySelector('.business-action-group')?.setAttribute('hidden','');
+  const state:keyof typeof decisionLabels = result.status==='obsolete'?'obsolete'
+   : result.status==='approved'||result.status==='rejected'?result.status
+   : action==='approve'?'approved':'rejected';
+  output.textContent=state==='obsolete'&&result.message?`${decisionLabels[state]}：${result.message}`:decisionLabels[state];
+  form.querySelector('.business-action-group')?.setAttribute('hidden','');
   const pane=form.closest<HTMLElement>('[data-inspector]');if(pane)getInspector(pane).setClean();
-  const heading=pane?.querySelector('header p');if(heading)heading.textContent=output.textContent;
-  const template=document.querySelector<HTMLTemplateElement>(`template[data-inspector-template="${CSS.escape(form.dataset.approvalKey??'')}"]`);
-  if(template){template.content.querySelector('form')?.replaceWith(form.cloneNode(true));const status=template.content.querySelector('header p');if(status)status.textContent=output.textContent;}
-  const item=document.querySelector<HTMLElement>(`[data-approval-item="${CSS.escape(form.dataset.approvalKey??'')}"]`);if(item){item.dataset.processed='true';const status=item.querySelector('[data-approval-item-status]');if(status)status.textContent=output.textContent;}
+  setDecision(pane?.querySelector<HTMLElement>('[data-approval-detail-status]'),state);
+  const key=CSS.escape(form.dataset.approvalKey??'');
+  const template=document.querySelector<HTMLTemplateElement>(`template[data-inspector-template="${key}"]`);
+  if(template){
+   template.content.querySelector('form')?.replaceWith(form.cloneNode(true));
+   setDecision(template.content.querySelector<HTMLElement>('[data-approval-detail-status]'),state);
+  }
+  const item=document.querySelector<HTMLElement>(`[data-approval-item="${key}"]`);
+  if(item){
+   item.dataset.processed='true';
+   setDecision(item.querySelector<HTMLElement>('[data-approval-item-status]'),state);
+  }
   const queue=document.querySelector('[data-schedule-approval-queue]');
   if(queue){
    const remaining=String(queue.querySelectorAll('[data-approval-item]:not([data-processed])').length);

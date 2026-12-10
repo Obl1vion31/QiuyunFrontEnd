@@ -331,6 +331,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const daySummary=row?.delay?.dayItems&&(canEdit||row.decision?.delayDayReviews)
     ? arbitrationSummary?.rowId===row.id ? arbitrationSummary : summarizeDelayReview(row,initialDelayReviewValues(row))
     : null;
+  const showInspectorFooter = Boolean((row && canEdit) || daySummary || detailMessage || (proposal?.result && workspace.result));
   useEffect(()=>{if(surface)surface.dataset.dailyDelay=String(!!row?.delay?.dayItems);},[surface,row?.id]);
   const pending = workspace.rows.filter(needsReview);
   const pendingDelayAmount = pending.reduce((sum, row) => sum + (row.delay?.days ?? 0) * rules.perDelay, 0);
@@ -706,7 +707,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
           </details>}
         </>}
       </div>
-      <footer className="business-inspector-actions performance-inspector-actions">
+      {showInspectorFooter && <footer className="business-inspector-actions performance-inspector-actions">
         <div className="performance-inspector-feedback">
           {daySummary&&<div className="performance-day-summary" aria-live="polite">
             <div><span>{canEdit?'本帖预计扣款':'本帖核定扣款'}</span> <strong data-arbitration-amount>{asMoney(daySummary.operational*rules.perDelay)}</strong></div>
@@ -723,7 +724,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
           <button type="button" className="business-action-secondary" disabled={!!busy} onClick={() => void review('preview')}>{busy === 'preview' ? '正在预览…' : '预览金额'}</button>
           <button type="submit" form="performance-review" className="business-action-primary" disabled={!!busy}>{busy === 'save' ? '正在保存…' : row.delay?.dayItems ? '保存仲裁' : '保存核对'}</button>
         </div>}
-      </footer>
+      </footer>}
     </>, surface)}
   </div>;
 }

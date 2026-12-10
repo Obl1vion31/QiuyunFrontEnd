@@ -137,7 +137,7 @@ try {
  let form=p.locator('[data-review-form]:visible');
  for(const [name,value]of [['exposureCount','1000'],['readCount','180'],['threeSecondReadRate','65']])
   await form.locator(`[name="${name}"]`).fill(value);
- await form.getByRole('button',{name:/完成/}).click();
+ await p.getByRole('button',{name:'保存复盘',exact:true}).click();
  await p.waitForURL('**view=history**');
  await p.getByRole('link',{name:'待复盘',exact:true}).click();
  await p.locator(`[data-inspector-key="${instant.key}"]`).waitFor({state:'detached'});

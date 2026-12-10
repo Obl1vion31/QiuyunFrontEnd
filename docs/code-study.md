@@ -72,6 +72,8 @@ flowchart LR
 
 排期单层 Sheet 与所有 modal Inspector 的遮罩点击统一接入 business-dialog.bindBusinessBackdrop，通过主指针起点、拖动及取消判断完整点击，再交回原关闭流程。不要只按 click 的最终坐标判断，浏览器会将内按外放的 click 归到整个 dialog。未保存保护及动画仍由原控制器负责，真实鼠标回归见 tests/inspector-pointer.browser.ts。
 
+非推广待复盘／不复盘和排期待审使用 BusinessInspector 的非模态浮层选项。列表仍由原布局决定宽高，桌面浮层每次打开聚焦关闭控件。待复盘将提交按钮通过原生 form 属性关联原表单，业务锁使用表单控件集合统一禁用。排期详情先读取月历／台账的发布状态，再由 workflow 更新同一个状态字段。
+
 延期说明由 schedule-delay.ts／schedule-delay.css 共用于排期与助手；排期适配器通过 prepare 接入原 reasonForm，助手仅展示。workflow 的 days 与查帖 delayDays 同源，history-people 仅追加姓名展示值，保存仍携带原更新时间及历史长度；通用业务历史不再生成延期事件。日期与最新字段共享布局，延期及业务历史由 business-record-disclosure 共用默认收起的标题，草稿按排期修订／天数保留，取消复用公共确认。
 
 详情正文依靠标题、对齐及组间留白，不给每个字段和分组增加横线。共享资料元信息在 workspace-glass，排期组间距在 schedule-panel，复盘／年度／助手的同类阅读规则在 inspector-organization；各业务源样式不再重复声明内部分隔线。头尾固定区域、表单控件及真实表格沿用原边界。inspector-organization.browser 同时核对这些消费者的实际分组样式和渲染图。

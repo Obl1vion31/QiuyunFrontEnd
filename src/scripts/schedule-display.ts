@@ -1,5 +1,12 @@
 import {businessDateTime} from './business-date';
 
+export const completionLabels = {
+  pending: '待发布',
+  on_time: '按时发布',
+  delayed: '延期发布',
+  missing: '尚未登记',
+};
+
 type DisplayTime = Date | string;
 export type ScheduleDisplayRow<T extends DisplayTime = DisplayTime> = {
   plannedPublishAt: T;
