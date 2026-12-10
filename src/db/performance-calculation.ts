@@ -100,11 +100,11 @@ function nonPromotionScore(samples: NonPromotionMeasurement[], metric: NonPromot
   const totals = samples.reduce((sum, sample) => ({
     exposures: sum.exposures + sample.exposures,
     reads: sum.reads + sample.reads,
-    reading: sum.reading + sample.reads * (sample.reading ?? 0),
-  }), {exposures: 0, reads: 0, reading: 0});
+    weightedReading: sum.weightedReading + sample.reads * (sample.reading ?? 0),
+  }), {exposures: 0, reads: 0, weightedReading: 0});
   const clickRate = totals.reads / totals.exposures * 100;
   if (metric === 'click') return clickRate;
-  const readingRate = totals.reading / totals.reads;
+  const readingRate = totals.weightedReading / totals.reads;
   return metric === 'reading' ? readingRate : 0.4 * clickRate + 0.6 * readingRate;
 }
 
