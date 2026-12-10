@@ -6,16 +6,17 @@ import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
-const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),raw=resolve(root,'.tools/test-artifacts/home-release'),batch=resolve(root,process.env.HOME_EVIDENCE_DIR||'.tools/test-artifacts/home-release/evidence');
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),batch=resolve(root,process.env.HOME_EVIDENCE_DIR||'.tools/test-artifacts/home-release/evidence'),raw=process.env.HOME_EVIDENCE_DIR?resolve(batch,'motion'):resolve(root,'.tools/test-artifacts/home-release');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.jpg':'image/jpeg','.pdf':'application/pdf'};
-const server=createServer(async(req,res)=>{try{let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),base;if(path.startsWith('/reference/')){base=resolve(root,'verified/2026-10-23_13-42_home-loop/preview');path=path.slice('/reference'.length);}else if(path==='/'||path.startsWith('/_astro/')){base=resolve(root,'dist/client');if(path==='/')path='/index.html';}else if(path.startsWith('/fonts/')||path.startsWith('/images/home/')||path.startsWith('/images/brand/'))base=resolve(root,'public');else{res.writeHead(404);res.end();return;}const file=resolve(base,'.'+path);if(!file.startsWith(base+sep))throw Error('Invalid path');res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
+const server=createServer(async(req,res)=>{try{let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),base;if(path.startsWith('/reference/')){base=resolve(root,'verified/2026-10-23_13-42_home-loop/preview');path=path.slice('/reference'.length);}else if(path==='/'||path.startsWith('/_astro/')){base=resolve(root,process.env.HOME_STATIC_ROOT||'dist/client');if(path==='/')path='/index.html';}else if(path.startsWith('/fonts/')||path.startsWith('/images/home/')||path.startsWith('/images/brand/'))base=resolve(root,'public');else{res.writeHead(404);res.end();return;}const file=resolve(base,'.'+path);if(!file.startsWith(base+sep))throw Error('Invalid path');res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
 await mkdir(raw,{recursive:true});await mkdir(resolve(batch,'screenshots'),{recursive:true});await mkdir(resolve(batch,'motion'),{recursive:true});
 const url=process.env.HOME_ORIGIN||origin+'/',browser=await chromium.launch({headless:true});
 const recordOnly=process.argv.includes('--record-only');
+const wideOnly=process.argv.includes('--wide-only');
 const results=recordOnly?JSON.parse(await readFile(resolve(batch,'checks.json'),'utf8')):{viewports:[],errors:[],motion:[],desktopOnly:true,source:'Actual built Astro/React home; approved nine-cover reference 6afffe9'};
 if(recordOnly)results.motion=[];
-const ready=async page=>{page.on('pageerror',e=>results.errors.push(e.message));await page.goto(url);await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));});await page.waitForFunction(()=>document.querySelector('[data-home-hero]').dataset.motionReady==='true');assert.equal(await page.locator('[data-qiuyun-mark]').count(),2);assert(await page.locator('[data-qiuyun-mark]').evaluateAll(nodes=>nodes.every(n=>n.complete&&n.naturalWidth>0)),'首页及页脚品牌图形实际加载');};
+const ready=async (page,beforeHydration)=>{page.on('pageerror',e=>results.errors.push(e.message));await page.goto(url,{waitUntil:beforeHydration?'commit':'load'});if(beforeHydration)await beforeHydration();await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));});await page.waitForFunction(()=>document.querySelector('[data-home-hero]').dataset.motionReady==='true');assert.equal(await page.locator('[data-qiuyun-mark]').count(),2);assert(await page.locator('[data-qiuyun-mark]').evaluateAll(nodes=>nodes.every(n=>n.complete&&n.naturalWidth>0)),'首页及页脚品牌图形实际加载');};
 const snap=page=>page.evaluate(()=>{const hero=document.querySelector('[data-home-hero]'),frame=document.querySelector('[data-home-frame]'),copy=document.querySelector('[data-home-copy]').getBoundingClientRect(),rail=document.querySelector('[data-home-rail]').getBoundingClientRect(),scene=document.querySelector('[data-home-scene]').getBoundingClientRect();return{width:innerWidth,height:innerHeight,y:scrollY,phase:+hero.dataset.phase,playback:hero.dataset.playback,progress:+hero.dataset.progress,settle:+hero.dataset.settle,stage:document.querySelector('[data-home-active-stage]').textContent,totalHeight:document.documentElement.scrollHeight,heroHeight:hero.offsetHeight,distance:hero.offsetHeight-frame.offsetHeight,lowerHeight:document.querySelector('.lower-content').offsetHeight,overflow:document.documentElement.scrollWidth-innerWidth,fontLoaded:document.fonts.check('500 15px "MiSans VF"','前端内容工作台'),copyBottom:copy.bottom,railTop:rail.top,scene:{left:scene.left,right:scene.right,width:scene.width},cards:[...document.querySelectorAll('[data-home-cover]')].map(n=>{const r=n.getBoundingClientRect();return{id:n.dataset.homeCover,opacity:+n.style.opacity,transform:n.style.transform,left:r.left,right:r.right,x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};})};});
 const scroll=(page,y,speed)=>page.evaluate(async({y,speed})=>{const from=scrollY,d=y-from,duration=Math.abs(d)/speed*1000;await new Promise(resolve=>{let start;function tick(t){start??=t;const p=Math.min(1,(t-start)/Math.max(1,duration));scrollTo(0,from+d*p);if(p<1)requestAnimationFrame(tick);else requestAnimationFrame(resolve);}requestAnimationFrame(tick);});},{y,speed});
 const settle=page=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -41,6 +42,120 @@ async function capture(){
  }
  const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage();await page.route('**/images/home/tmua-4.png',route=>route.abort());await ready(page);assert.equal(await page.locator('[data-home-cover="3"]').getAttribute('data-image-failed'),'true');await page.screenshot({path:resolve(batch,'screenshots/image-failed-1440.png')});await context.close();
 }
+async function captureWide(){
+ const viewports = [
+  {width:1920,height:800,contentMin:1340,contentMax:1460},
+  {width:2560,height:1270,contentMin:1580,contentMax:1700},
+  {width:3440,height:1440,contentMin:1660,contentMax:1760},
+ ];
+ const cardsSelector='[data-home-cover]';
+ const renderedGeometry=page=>page.evaluate(()=>{
+  const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+  const masthead=rect('[data-home-frame] header');
+  const workflowTitle=document.querySelector('#workflow-title');
+  const titleHeight=workflowTitle.getBoundingClientRect().height;
+  return {
+   masthead:{left:masthead.left,right:masthead.right,width:masthead.width},
+   aligned:['[data-home-copy]','[data-home-rail]','.workflow__inner','.systems__inner','footer .shell'].map(selector=>{
+    const r=rect(selector);
+    return {selector,left:r.left,right:r.right};
+   }),
+   workflowTop:rect('.workflow').top,
+   controlsTop:rect('[data-home-toggle]').top,
+   titleLines:titleHeight/parseFloat(getComputedStyle(workflowTitle).lineHeight),
+  };
+ });
+ const checkClearances=(state,geometry,mode)=>{
+  const visible=state.cards.filter(card=>card.opacity>.15&&card.right>state.scene.left&&card.left<state.scene.right);
+  const above=Math.min(...visible.map(card=>card.y))-state.copyBottom;
+  const below=Math.min(state.railTop,geometry.controlsTop)-Math.max(...visible.map(card=>card.bottom));
+  assert(visible.length>=3,`${state.width}px ${mode} 主封面可见`);
+  assert(above>=16&&below>=16,`${state.width}px ${mode} 文案、封面及控制区净距 ${above.toFixed(1)}px / ${below.toFixed(1)}px`);
+  return {above,below};
+ };
+ results.wide=[];
+ for(const {width,height,contentMin,contentMax}of viewports){
+  const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1});
+  try{
+   const page=await context.newPage();
+   let allowHydration;
+   const hydrationGate=new Promise(resolve=>{allowHydration=resolve;});
+   await page.route(/\/_astro\/[^/]+\.js(?:\?.*)?$/,async route=>{await hydrationGate;await route.continue();});
+   let serverPaint;
+   await ready(page,async()=>{
+    try{
+     await page.locator('footer').waitFor({state:'attached'});
+     await page.evaluate(async()=>{await document.fonts.ready;});
+     serverPaint=await snap(page);
+     assert.equal(await page.locator('[data-home-hero]').getAttribute('data-motion-ready'),null,'记录脚本接管前的原始布局');
+    }finally{allowHydration();}
+   });
+   const initial=await snap(page),geometry=await renderedGeometry(page);
+   assert.equal(initial.overflow,0);
+   assert(initial.fontLoaded);
+   assert.equal(initial.stage,'策划');
+   assert(initial.distance>=420&&initial.distance<=620,'宽屏六阶段滚动距离有上下限');
+   assert(geometry.masthead.width>=contentMin&&geometry.masthead.width<=contentMax,`${width}px 正文宽度 ${geometry.masthead.width}`);
+   for(const edge of geometry.aligned){
+    assert(Math.abs(edge.left-geometry.masthead.left)<=1&&Math.abs(edge.right-geometry.masthead.right)<=1,`${width}px ${edge.selector} 与导航外边界对齐`);
+   }
+   assert(initial.scene.width>geometry.masthead.width+72&&initial.scene.width<=1920,`${width}px 封面带宽 ${initial.scene.width}px，正文宽 ${geometry.masthead.width}px`);
+   assert(Math.abs((initial.scene.left+initial.scene.right)-(geometry.masthead.left+geometry.masthead.right))<=2,'封面带与正文共用中轴');
+   assert(geometry.titleLines>=1.9&&geometry.titleLines<=2.1,`${width}px 工作流标题为两行`);
+   assert.equal(initial.cards.length,9);
+   assert.deepEqual(initial.cards.map(card=>card.id),serverPaint.cards.map(card=>card.id));
+   for(const card of initial.cards.filter(card=>card.opacity>.98)){
+    const original=serverPaint.cards.find(old=>old.id===card.id);
+    assert(Math.abs(card.x-original.x)<=2&&Math.abs(card.y-original.y)<=2,`${width}px 封面 ${card.id} 接管时位置连续`);
+   }
+   const toggle=await page.getByRole('button',{name:'暂停封面轮播',exact:true}).boundingBox();
+   assert(toggle&&toggle.y>=0&&toggle.y+toggle.height<=height,'暂停轮播可见且位于首屏内');
+   const arcClearances=checkClearances(initial,geometry,'arc');
+   const play=page.getByRole('button',{name:'播放封面轮播',exact:true});
+   await page.getByRole('button',{name:'暂停封面轮播',exact:true}).click();
+   await settle(page);
+   const paused=await snap(page);
+   assert.equal(paused.playback,'paused');
+   await settle(page);
+   assert.equal((await snap(page)).phase,paused.phase);
+   await play.press('Enter');
+   const coverNodes=await page.locator(cardsSelector).elementHandles();
+   await page.screenshot({path:resolve(batch,`screenshots/wide-initial-${width}x${height}.png`)});
+   await page.evaluate(y=>scrollTo(0,y),initial.distance*.5);
+   await settle(page);
+   const unfolding=await snap(page);
+   assert(unfolding.settle>0&&unfolding.settle<1,'浅弧随页面滚动展开');
+   await page.screenshot({path:resolve(batch,`screenshots/wide-unfold-${width}x${height}.png`)});
+   await page.evaluate(y=>scrollTo(0,y),initial.distance*.83);
+   await settle(page);
+   const flat=await snap(page),flatGeometry=await renderedGeometry(page);
+   assert.equal(flat.playback,'flat-loop');
+   assert.equal(flat.settle,1);
+   assert(flat.cards.every(card=>card.width<flat.scene.width/8-5),'平带封面之间仍有间距');
+   assert(flat.scene.width*9/8>=flat.scene.width+Math.max(...flat.cards.map(card=>card.width)),'九图循环在场景外换位');
+   assert(await page.locator(cardsSelector).evaluateAll((nodes,originals)=>nodes.length===9&&nodes.every((node,i)=>node===originals[i]),coverNodes),'浅弧展开沿用同一批封面节点');
+   const flatClearances=checkClearances(flat,flatGeometry,'flat');
+   await page.screenshot({path:resolve(batch,`screenshots/wide-flat-${width}x${height}.png`)});
+   await page.evaluate(y=>scrollTo(0,y),initial.heroHeight-height*.52);
+   await settle(page);
+   const handoff=await renderedGeometry(page);
+   assert(handoff.workflowTop>0&&handoff.workflowTop<height,'深色首屏与浅色工作流自然衔接');
+   assert.equal((await snap(page)).stage,'复盘');
+   await page.screenshot({path:resolve(batch,`screenshots/wide-handoff-${width}x${height}.png`)});
+   await page.locator('.lower-content').screenshot({path:resolve(batch,`screenshots/wide-lower-${width}.png`)});
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.evaluate(()=>scrollTo(0,0));
+   await settle(page);
+   const reduced=await snap(page);
+   assert.equal(reduced.distance,0,'减少动态模式取消附加滚动行程');
+   assert.equal(reduced.playback,'reduced');
+   assert(await page.locator('[data-home-controls]').isHidden());
+   assert.equal(reduced.overflow,0);
+   results.wide.push({width,height,geometry,serverPaint,initial,flat,arcClearances,flatClearances,reduced});
+  }finally{await context.close();}
+ }
+}
+
 async function record(){
  const context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1,recordVideo:{dir:raw,size:{width:1440,height:900}}}),page=await context.newPage();await ready(page);
  await page.evaluate(()=>{window.__frames=[];window.__sampling=true;let previous;function sample(t){if(!window.__sampling)return;const h=document.querySelector('[data-home-hero]');window.__frames.push({t,dt:previous?t-previous:0,y:scrollY,phase:+h.dataset.phase,settle:+h.dataset.settle,playback:h.dataset.playback,stage:document.querySelector('[data-home-active-stage]').textContent});previous=t;requestAnimationFrame(sample);}requestAnimationFrame(sample);});
@@ -84,4 +199,4 @@ async function tilt(){
   await page.touchscreen.tap(width/2,590);await page.evaluate(()=>scrollTo(0,600));await settle(page);assert(await page.locator('[data-home-cover-face]').evaluateAll(nodes=>nodes.every(n=>!n.style.transform)));assert.equal(await page.locator('[data-home-interactive=true]').count(),0);await page.screenshot({path:resolve(batch,`screenshots/touch-${width}.png`)});results.tilt.push({width,coarsePointerStatic:true});await context.close();
  }
 }
-try{if(!recordOnly){await Promise.all([capture(),loop()]);await tilt();}await record();assert.deepEqual(results.errors,[]);await writeFile(resolve(batch,'checks.json'),JSON.stringify(results,null,2));console.log(recordOnly?'最终录屏已独立采集。':'通过：桌面与触屏、四角下凹及阻尼回弹、静止光标跟随、9图完整平带循环、六阶段、暂停/键盘、离场停止、减少动态与缺图。');}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+try{if(wideOnly)await captureWide();else{if(!recordOnly){await Promise.all([capture(),loop()]);await captureWide();await tilt();}await record();}assert.deepEqual(results.errors,[]);await writeFile(resolve(batch,'checks.json'),JSON.stringify(results,null,2));console.log(wideOnly?'通过：三档宽屏的首帧、展开、平带、浅色区衔接与减少动态。':recordOnly?'最终录屏已独立采集。':'通过：桌面与触屏、四角下凹及阻尼回弹、静止光标跟随、9图完整平带循环、六阶段、暂停/键盘、离场停止、减少动态与缺图。');}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

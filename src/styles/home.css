@@ -11,7 +11,8 @@
   --mint:#9ed8c4;
   --line:#18334520;
   --font:"MiSans VF","PingFang SC","Microsoft YaHei",sans-serif;
-  --max:1180px
+  --home-shell-max:clamp(1180px,calc(43vw + 560px),1760px);
+  --home-shell-gutter:48px
 }
 * {
   box-sizing:border-box
@@ -44,7 +45,7 @@ ol {
   list-style:none
 }
 .shell {
-  width:min(var(--max),calc(100% - 96px));
+  width:min(var(--home-shell-max),calc(100% - 2 * var(--home-shell-gutter)));
   margin-inline:auto
 }
 .skip-link {
@@ -246,6 +247,27 @@ footer>.shell {
 }
 .workflow .section-heading h2>span {
   display:block
+}
+@media(min-width:1441px) {
+  .workflow__inner,.systems__inner {
+    grid-template-columns:clamp(310px,calc(8.5vw + 188px),420px) minmax(0,1fr);
+    column-gap:clamp(70px,calc(3.6vw + 18px),88px)
+  }
+  .workflow__track li>p {
+    max-inline-size:26em
+  }
+  .systems__list article p {
+    max-inline-size:36em
+  }
+}
+@media(min-width:1600px) {
+  .workflow .section-heading h2 {
+    max-inline-size:10em;
+    text-wrap:balance
+  }
+  .workflow .section-heading h2>span {
+    display:inline-block
+  }
 }
 @media(max-width:1180px) {
 .workflow__inner,.systems__inner {
