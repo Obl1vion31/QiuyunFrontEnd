@@ -184,6 +184,7 @@ try {
   await inspector.waitFor({state: 'visible'});
   await range.waitFor();
   await checkRange('promotion', 450, 500, [350, 400, 550, 650], [1.5, 1.2, 1, 0.8, 0.6]);
+  assert.deepEqual(await range.locator('[data-performance-range-band]').allTextContents(), ['1.5', '1.2', '1.0', '0.8', '0.6']);
   assert.match(await range.innerText(), /每人留资成本 · 越低越好/);
   await snapshot('02c-readonly-promotion-range');
   await range.getByText('各档分界', {exact: true}).click();
