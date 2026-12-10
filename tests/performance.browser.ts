@@ -280,7 +280,9 @@ try {
   await latePublication.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/'+waiting.id.replaceAll('-','').slice(0,24));
   await latePublication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
   assert.match(await latePublication.locator('[data-publication-status]').innerText(),/延期发布/);
-  assert.equal(await latePublication.locator('[data-delay-day]').count(),0);
+  const lateDay = latePublication.locator('[data-delay-day="1"]');
+  await lateDay.locator('input[value=requester]').check();
+  await lateDay.locator('textarea').fill('等待需求方确认资料。');
   await snapshot(employeePage, '06-employee-late-registration');
   const registered = employeePage.waitForResponse((r: any)=>r.url().endsWith('/api/operations-content/'+waiting.id+'/publication')&&r.request().method()==='PATCH');
   await latePublication.getByRole('button', {name:'保存发布登记',exact:true}).click();
