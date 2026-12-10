@@ -13,6 +13,7 @@ import type {
 } from '../db/performance-types';
 import { exclusionReasonFor, performanceNeedsReview as needsReview, performanceWasConfirmed } from '../db/performance-review-state';
 import { businessDateTime } from '../scripts/business-date';
+import PerformanceGradeRange from './PerformanceGradeRange';
 type InspectorController = ReturnType<typeof import('../scripts/business-inspector').getInspector>;
 
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
@@ -348,6 +349,8 @@ function RowOverview({ row, month, perDelay, editing, canReview }: {
 }) {
   const observed = isQuality(row) ? qualityObserved(row) : row.observed;
   const status = reviewStatus(row);
+  const rangeKind = row.kind === 'promotion' || row.kind === 'non_promotion' ? row.kind : null;
+  const baseline = row.benchmark;
   const details = Boolean(row.group) || row.sources.length > 0 || Boolean(row.decision?.note) || Boolean(row.delay);
   return <section className="performance-observation">
     {row.delay ? <>
@@ -356,7 +359,9 @@ function RowOverview({ row, month, perDelay, editing, canReview }: {
         <div><dt>实发</dt><dd><RecordedTime value={row.delay.actualAt} empty="尚未登记" /></dd></div>
       </dl>
       <p className="performance-observation-main"><DelayResult row={row} perDelay={perDelay} /></p>
-    </> : <div className="performance-observation-values">
+    </> : rangeKind && observed !== null && baseline !== null && baseline > 0 && row.finalRate !== null
+      ? <PerformanceGradeRange kind={rangeKind} observed={observed} baseline={baseline} applied={row.finalRate} />
+      : <div className="performance-observation-values">
       {(observed !== null || row.promotionFacts) && <p className="performance-observation-main">
         {row.promotionFacts && <><span>留资 {row.promotionFacts.leads} 人</span>{(observed !== null || row.promotionFacts.spend > 0) && ' · '}</>}
         {observed !== null

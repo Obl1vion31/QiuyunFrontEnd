@@ -40,27 +40,34 @@ async function post(title: string, publishedOn: string, recordedThrough: string,
   return {key: 'non_promotion:' + schedule.id, metric};
 }
 
-try {
-  const published = stamp('2026-11-09');
-  const [promoted] = await db.insert(schema.operationsContent).values({operationType: 'promotion_only'}).returning();
+async function promotionPost(title: string, date: string, enteredOn: string, spend: string, leads: number, categoryId: string) {
+  const published = stamp(date);
+  const [content] = await db.insert(schema.operationsContent).values({operationType: 'promotion_only'}).returning();
   const [version] = await db.insert(schema.operationsContentVersion).values({
-    contentId: promoted.id, contentName: '隔离试算 · 推广讲义', versionNumber: 0, workType: 'new',
-    subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+    contentId: content.id, contentName: title, versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId,
   }).returning();
   const [schedule] = await db.insert(schema.operationsContentSchedule).values({
     contentVersionId: version.id, plannedPublishAt: published, actualPublishAt: published,
     createdAt: published, isPromoted: true, completionStatus: 'on_time', promotionStatus: 'testing',
   }).returning();
   const [campaign] = await db.insert(schema.operationsPromotionCampaign).values({
-    scheduleId: schedule.id, startedOn: '2026-11-09', initialStage: 'testing',
-    currentStage: 'testing', currentStatus: 'testing', dailyReviewEnabledOn: '2026-11-09',
+    scheduleId: schedule.id, startedOn: date, initialStage: 'testing',
+    currentStage: 'testing', currentStatus: 'testing', dailyReviewEnabledOn: date,
   }).returning();
   await db.insert(schema.operationsPromotionDailyMetric).values({
-    campaignId: campaign.id, metricDate: '2026-11-09', dailyStatus: 'active', stageTypeSnapshot: 'testing',
-    sourceStageStartedOn: '2026-11-09', spend: '303.49', platformOpenCount: 1, actualOpenCount: 1,
-    platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'start_scaling',
-    createdAt: stamp('2026-11-10'), updatedAt: stamp('2026-11-10'),
+    campaignId: campaign.id, metricDate: date, dailyStatus: 'active', stageTypeSnapshot: 'testing',
+    sourceStageStartedOn: date, spend, platformOpenCount: leads, actualOpenCount: leads,
+    platformLeadCount: leads, actualLeadCount: leads, reviewDecision: 'start_scaling',
+    createdAt: stamp(enteredOn), updatedAt: stamp(enteredOn),
   });
+  return {quality: 'promotion:' + schedule.id, budget: 'budget:' + content.id};
+}
+
+try {
+  const promoted = await promotionPost('隔离试算 · 无同类的推广帖', '2026-11-09', '2026-11-10', '303.49', 1, 'small-class-or-tutoring');
+  await promotionPost('隔离试算 · 旧推广讲义一', '2026-10-23', '2026-10-24', '1500', 3, 'promotional-handout');
+  await promotionPost('隔离试算 · 旧推广讲义二', '2026-10-26', '2026-10-27', '2000', 4, 'promotional-handout');
+  const comparable = await promotionPost('隔离试算 · 有同类的推广讲义', '2026-11-09', '2026-11-10', '1350', 3, 'promotional-handout');
   const early = await post('隔离试算 · 上月小样本', '2026-10-21', '2026-10-27', '2026-10-29', '40.00', 10);
   const large = await post('隔离试算 · 上月大样本', '2026-10-22', '2026-10-28', '2026-10-29', '60.00', 90);
   const discarded = await post('隔离试算 · 仅保存百分比', '2026-10-23', '2026-10-29', '2026-10-31', '45.00', null);
@@ -95,6 +102,10 @@ try {
   assert.equal(currentResult?.sources.find(source => source.id === discarded.key)?.unavailable, 'missing_counts');
   assert.equal(currentResult?.sources.find(source => source.id === backfilled.key)?.unavailable, 'after_cutoff');
   assert.equal(draft.rows.find(row => row.id === normal.key)?.finalRate, 1);
+  const promotionResult = draft.rows.find(row => row.id === comparable.quality);
+  assert.equal(promotionResult?.observed, 450);
+  assert.equal(promotionResult?.benchmark, 500);
+  assert.equal(promotionResult?.finalRate, 1);
   assert.equal(draft.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
   assert.equal((await write(draft, 'preview', {[current.key]: {note: '隔离试算', trialSourceIds: [backfilled.key]}})).status(), 409);
   const locked = await write(draft, 'save');
@@ -130,7 +141,24 @@ try {
   assert.match(await noHistoryRow.innerText(), /数据不全/);
   await noHistoryRow.getByRole('button', {name: '查看详情', exact: true}).click();
   const inspector = page.locator('#performance-review-inspector');
+  const range = inspector.locator('[data-performance-range]');
+  const checkRange = async (kind: string, observed: number, baseline: number, limits: number[], rates: number[]) => {
+    assert.equal(await range.getAttribute('data-performance-range'), kind);
+    const actual = range.locator('[data-performance-range-point="actual"]');
+    const mean = range.locator('[data-performance-range-point="baseline"]');
+    assert.equal(Number(await actual.getAttribute('data-value')), observed);
+    assert.equal(Number(await mean.getAttribute('data-value')), baseline);
+    const thresholds = await range.locator('[data-performance-range-threshold]').evaluateAll(
+      (items: HTMLElement[]) => items.map(item => Number(Number(item.dataset.value).toFixed(2))));
+    assert.deepEqual(thresholds, limits);
+    assert.deepEqual(await range.locator('[data-performance-range-band]').evaluateAll(
+      (items: HTMLElement[]) => items.map(item => Number(item.dataset.performanceRangeBand))), rates);
+    const [plotBox, actualBox, meanBox] = await Promise.all([range.boundingBox(), actual.boundingBox(), mean.boundingBox()]);
+    assert.ok(plotBox && actualBox && meanBox);
+    assert.ok(plotBox.x <= actualBox.x && actualBox.x < meanBox.x && meanBox.x + meanBox.width < plotBox.x + plotBox.width);
+  };
   await inspector.waitFor({state: 'visible'});
+  assert.equal(await range.count(), 0);
   assert.match(await inspector.innerText(), /数据不全/);
   assert.equal(await inspector.locator('input,select,textarea').count(), 0);
   assert.doesNotMatch(await inspector.innerText(), /废弃数据|70(?:\.0+)?%/);
@@ -138,16 +166,30 @@ try {
   await page.keyboard.press('Escape');
   await inspector.waitFor({state: 'hidden'});
 
-  const budget = page.locator('[data-performance-row="budget:' + promoted.id + '"]:visible');
+  const budget = page.locator('[data-performance-row="' + promoted.budget + '"]:visible');
   assert.match(await budget.innerText(), /仅记录花费/);
   assert.doesNotMatch(await budget.innerText(), /已核对|未超预算/);
-  const promotion = page.locator('[data-performance-row="promotion:' + schedule.id + '"]:visible');
+  const promotion = page.locator('[data-performance-row="' + promoted.quality + '"]:visible');
   await promotion.getByRole('button', {name: '查看详情', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
   assert.match(await inspector.innerText(), /留资 1 人.*303\.49\/人/);
   assert.match(await inspector.innerText(), /找不到可比较的旧帖/);
+  assert.equal(await range.count(), 0);
   assert.equal(await inspector.locator('input,select,textarea').count(), 0);
   await snapshot('02b-readonly-promotion-no-comparable');
+  await page.keyboard.press('Escape');
+  await inspector.waitFor({state: 'hidden'});
+
+  await page.locator('[data-performance-row="' + comparable.quality + '"]:visible').getByRole('button', {name: '查看详情', exact: true}).click();
+  await inspector.waitFor({state: 'visible'});
+  await range.waitFor();
+  await checkRange('promotion', 450, 500, [350, 400, 550, 650], [1.5, 1.2, 1, 0.8, 0.6]);
+  assert.match(await range.innerText(), /每人留资成本 · 越低越好/);
+  await snapshot('02c-readonly-promotion-range');
+  await range.getByText('各档分界', {exact: true}).click();
+  assert.match(await range.innerText(), /≤ ¥350/);
+  assert.match(await range.innerText(), /¥400 < 本帖 ≤ ¥550/);
+  await snapshot('02d-readonly-promotion-thresholds');
   await page.keyboard.press('Escape');
   await inspector.waitFor({state: 'hidden'});
 
@@ -156,6 +198,11 @@ try {
   await snapshot('03-pending');
   await page.getByRole('button', {name: '处理', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
+  await range.waitFor();
+  await checkRange('non_promotion', 50, 58, [52.2, 63.8, 69.6], [0.9, 1, 1.05, 1.1]);
+  assert.match(await range.innerText(), /效果对比 · 越高越好/);
+  assert.match(await range.innerText(), /0.9 档/);
+  await snapshot('03b-non-promotion-range');
   assert.equal(await inspector.locator('input[name=trialSourceIds]').count(), 0);
   const history = inspector.getByRole('group', {name: '历史样本明细'});
   const comparison = inspector.getByText('调整比较方式', {exact: true});
@@ -171,6 +218,7 @@ try {
   const preview = inspector.locator('[data-performance-preview]');
   await preview.waitFor();
   assert.match(await preview.innerText(), /6,950\.00 → .*7,000\.00/);
+  assert.match(await range.innerText(), /0.9 档.*本帖绩效按 1.0 计/s);
   await snapshot('04-preview');
   await page.setViewportSize({width: 1024, height: 800});
   await snapshot('05-preview-1024');

@@ -1,5 +1,6 @@
 import {reviewCheckpoints, shanghaiDateKey} from './stage-review-rules.mjs';
 import {chargedDelayDayCount} from './performance-delay-review';
+import {nonPromotionRates, performanceRangeGrade, promotionRates} from './performance-grade-rules';
 import type {PerformanceDecision, PerformanceMetric, PerformanceResult, PerformanceRow, PerformanceRules, PerformanceSource} from './performance-types';
 
 export const baseFen = 400000;
@@ -8,8 +9,7 @@ export const nonPromotionFen = 100000;
 export const delayFen = 20000;
 export const yuan = (fen: number) => fen / 100;
 export const fen = (amount: number | string) => Math.round(Number(amount) * 100);
-export const promotionRates = [0.6, 0.8, 1, 1.2, 1.5] as const;
-export const nonPromotionRates = [0.9, 1, 1.05, 1.1] as const;
+export {nonPromotionGrade, nonPromotionRates, promotionGrade, promotionRates} from './performance-grade-rules';
 export const legacyPerformanceRules: PerformanceRules = {
   version: 1, priorFixedAmount: 7000, priorAgreementLabel: '现有每月固定 7,000 元的劳务约定',
   baseAmount: yuan(baseFen), promotionBase: yuan(promotionFen), nonPromotionBase: yuan(nonPromotionFen),
@@ -54,26 +54,6 @@ export interface NonPromotionObservation extends Observation {
 
 export type PerformanceObservation = PromotionObservation | NonPromotionObservation;
 export type PerformanceBaseline = PerformanceObservation;
-
-function closeTo(value: number, boundary: number) {
-  return Math.abs(value - boundary) < 1e-9;
-}
-
-export function promotionGrade(actual: number, baseline: number) {
-  const ratio = actual / baseline;
-  if (ratio > 1.3 || closeTo(ratio, 1.3)) return 0.6;
-  if (ratio > 1.1 && !closeTo(ratio, 1.1)) return 0.8;
-  if (ratio < 0.7 || closeTo(ratio, 0.7)) return 1.5;
-  if (ratio < 0.8 || closeTo(ratio, 0.8)) return 1.2;
-  return 1;
-}
-
-export function nonPromotionGrade(improvement: number) {
-  if (improvement < -0.1 && !closeTo(improvement, -0.1)) return 0.9;
-  if (improvement > 0.2 || closeTo(improvement, 0.2)) return 1.1;
-  if (improvement > 0.1 || closeTo(improvement, 0.1)) return 1.05;
-  return 1;
-}
 
 function average(values: readonly number[]) {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
@@ -179,7 +159,7 @@ export function sourceObservation(
     } else if (row.leads === 0) {
       result.proposedRate = 0.6;
     } else if (result.observed !== null) {
-      result.proposedRate = promotionGrade(result.observed, result.benchmark);
+      result.proposedRate = performanceRangeGrade('promotion', result.observed, result.benchmark);
       if (result.proposedRate > 1) {
         result.promotionCanSetLeadTarget = true;
         if (!decision?.leadTarget || row.leads < decision.leadTarget) {
@@ -232,7 +212,7 @@ export function sourceObservation(
       result.exclusionReason = allExcluded ? 'history_excluded' : discarded && !peers.length ? 'missing_history_counts' : 'no_baseline';
       result.note = allExcluded ? '有效历史对照均已排除。' : '暂无符合核算口径的历史对照。';
     } else {
-      result.proposedRate = nonPromotionGrade(result.observed / result.benchmark - 1);
+      result.proposedRate = performanceRangeGrade('non_promotion', result.observed, result.benchmark);
       result.note = '已按 ' + peers.length + ' 条有效历史加权汇总。';
     }
     if (discarded) result.note += ' ' + discarded + ' 条旧帖数据不全。';

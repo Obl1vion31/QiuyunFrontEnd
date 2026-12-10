@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculatePerformance, nonPromotionGrade, promotionGrade, sourceObservation, type NonPromotionObservation, type PromotionObservation} from '../src/db/performance-calculation';
 import {performanceDelayClock} from '../src/db/performance-delay';
+import {performanceGradeRanges, performanceRangeGrade} from '../src/db/performance-grade-rules';
 import type {PerformanceRow} from '../src/db/performance-types';
 
 const month = '2026-11';
@@ -32,6 +33,24 @@ test('推广和非推广全部档位边界', () => {
   assert.equal(nonPromotionGrade(-0.1), 1);
   assert.equal(nonPromotionGrade(0.1), 1.05);
   assert.equal(nonPromotionGrade(0.2), 1.1);
+});
+
+test('分档图用同一套规则生成实际数值区间与边界', () => {
+  const promotion = performanceGradeRanges('promotion', 500);
+  const neutral = {rate: 1, min: 400, max: 550, minInclusive: false, maxInclusive: true};
+  assert.deepEqual(promotion.find(range => range.rate === 1), neutral);
+  assert.deepEqual(promotion.map(range => range.max), [350, 400, 550, 650, null]);
+  assert.equal(performanceRangeGrade('promotion', 450, 500), 1);
+  for (const [cost, expected] of [[350, 1.5], [400, 1.2], [550, 1], [650, 0.6]]) {
+    assert.equal(performanceRangeGrade('promotion', cost, 500), expected);
+  }
+  assert.deepEqual(performanceGradeRanges('non_promotion', 40).map(range => range.max), [36, 44, 48, null]);
+  assert.deepEqual(performanceGradeRanges('promotion', 0), []);
+  assert.equal(performanceRangeGrade('non_promotion', 36, 40), 1);
+  assert.equal(performanceRangeGrade('non_promotion', 44, 40), 1.05);
+  assert.equal(performanceRangeGrade('non_promotion', 48, 40), 1.1);
+  assert.equal(promotionGrade(400.0000001, 500), 1.2);
+  assert.equal(nonPromotionGrade(0.0999999999), 1.05);
 });
 
 const promoted: PromotionObservation = {
