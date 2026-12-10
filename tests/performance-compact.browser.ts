@@ -70,7 +70,13 @@ try{
  ws=await read(ctx);
  const shortId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===short.id)!.id,longId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===long.id)!.id,unknownId=ws.rows.find(r=>r.kind==='delay'&&r.scheduleId===unknown.id)!.id;
  const original=await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id));
- const open=async(id:string)=>{await page.goto(baseURL+web+'&view=review&review='+id);await page.locator('[data-performance-ready=true]').waitFor();const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;};
+ const open=async(id:string)=>{
+  await page.goto(baseURL+web+'&view=review&review='+id);
+  await page.locator('[data-performance-ready=true]').waitFor();
+  await page.locator('#performance-review-inspector [data-performance-edit]').click();
+  const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');
+  await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;
+ };
  let panel=await open(shortId);
  assert.equal(await panel.locator('[data-delay-review-day]').count(),1);
  assert.equal(await panel.locator('.performance-day-period>span').innerText(),'11-08','同日时段日期只显示一次');
@@ -147,17 +153,16 @@ try{
  assert(await panel.getByRole('button',{name:'保存责任',exact:true}).isVisible());
  await page.setViewportSize({width:1440,height:1050});await save(page,panel);
  const savedDays=(await read(ctx)).decisions[longId]?.delayDayReviews;
- assert.equal(savedDays?.length,9);
+ assert.deepEqual(savedDays?.map(day=>day.dayNumber),[2,3,4,5,6,7]);
  assert.equal(savedDays?.find(day=>day.dayNumber===2)?.reason,longNote);
- assert.deepEqual(savedDays?.map(day=>day.responsibility),['self',...Array(8).fill('external')]);
+ assert.ok(savedDays?.every(day=>day.responsibility==='external'));
+ assert.equal((await read(ctx)).rows.find(row=>row.id===longId)?.delay?.chargedDays,1);
  assert.deepEqual(await db.select().from(s.operationsScheduleDelayReason).where(eq(s.operationsScheduleDelayReason.scheduleId,long.id)),original,'管理员仲裁保留运营原话');
  checks.push('逐日责任支持键盘、正反向拖选、收回范围及表外松开，保留备注和运营原填写，预览时结束拖选，继续编辑与保存后归属正确，桌面及窄屏可操作');
- panel=await open(unknownId);assert.equal(await chosenResponsibility(panel,1).count(),0);assert.match(await panel.locator('.performance-day-summary').innerText(),/待核实 1 天/);
+ panel=await open(unknownId);assert.equal(await chosenResponsibility(panel,1).count(),0);assert.match(await panel.locator('.performance-day-summary').innerText(),/未填归属 1 天/);
  await responsibility(panel,1,'requester').check();await panel.locator('[name=delayReason1]').fill('核实后确认在等待需求内容。');await save(page,panel);
  ws=await read(ctx);
- const decisions={...ws.decisions};
- for(const row of ws.rows.filter(r=>r.kind==='non_promotion'&&r.status==='pending'))decisions[row.id]={excluded:true,confirmed:true,note:'本轮隔离样例仅验收延期仲裁，未登记复盘不参与效果系数。'};
- const prepareFinal=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'save',decisions}});assert.equal(prepareFinal.status(),200,await prepareFinal.text());
+
  ws=await read(ctx);assert(ws.canFinalize,JSON.stringify(ws.rows.map(r=>({kind:r.kind,status:r.status}))));
  const final=await ctx.request.post(baseURL+'/api/performance',{headers:{Origin:baseURL},data:{month:ws.month,staff:ws.staff,revision:ws.revision,basis:ws.basis,action:'finalize'}});assert.equal(final.status(),200,await final.text());
  await page.goto(baseURL+web+'&review='+longId);
@@ -180,7 +185,7 @@ try{
  await employeePanel.getByRole('heading',{name:employeeDelay.title,exact:true}).waitFor();
  assert.equal(await employeePanel.locator(':scope > footer').count(),0,'员工只读核对详情没有空白操作区');
  await shot(employeePage,'05h-employee-readonly');
- checks.push('未知原填写不默认运营、补齐后可终审、确认结果只读与Esc关闭、员工原有可见范围保持且无空操作区');
+ checks.push('未知原填写不默认运营、未逐条修改亦可确认整月、确认结果只读与Esc关闭、员工原有可见范围保持且无空操作区');
  assert.deepEqual(errors,[]);
  await writeFile(resolve(evidence,'result.json'),JSON.stringify({checks,shots,errors},null,2));console.log(JSON.stringify({checks,shots},null,2));
 }catch(error){if(page)await shot(page,'05-failure').catch(()=>{});await writeFile(resolve(evidence,'failure.json'),JSON.stringify({error:String(error),checks,shots,errors,logs:fixture.logs()},null,2));throw error;}

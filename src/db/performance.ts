@@ -1,14 +1,14 @@
 import {createHash} from 'node:crypto';
-import {and, asc, desc, eq, isNotNull} from 'drizzle-orm';
+import {and, asc, desc, eq, inArray, isNotNull} from 'drizzle-orm';
 import {z} from 'zod';
 import {AccessDenied, requireAdmin, type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
-import {authUser, organizationAssignment} from './schema';
+import {authUser, operationsContentSchedule, organizationAssignment} from './schema';
 import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
-import {readPerformanceSources, performanceMonth} from './performance-source';
+import {readPerformanceSources, readPerformanceSourcePostLinks, performanceMonth} from './performance-source';
 import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
-import {exclusionReasonFor, performanceNeedsReview, performanceWasConfirmed} from './performance-review-state';
+import {exclusionReasonFor, performanceWasConfirmed} from './performance-review-state';
 import {delayReviewResult} from './performance-delay-review';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
 import {StaleWriteError, WorkflowError, lockSchedule} from './schedule-workflow';
@@ -139,13 +139,14 @@ function employeeRow(row: PerformanceRow): PerformanceRow {
   delete safe.warning;
   delete safe.budgetMissing;
   delete safe.budgetOver;
+  delete safe.budgetDeductionMissing;
   delete safe.budgetFacts;
   delete safe.dependencyDeadline;
   return safe;
 }
 
-function mayFinalize(month: string, rows: PerformanceRow[], now: Date) {
-  return month < performanceMonth(now) && !rows.some(performanceNeedsReview);
+async function withSourcePostLinks(db: Database, view: PerformanceWorkspace) {
+  return view.canReview ? {...view, sourcePostLinks: await readPerformanceSourcePostLinks(db, view.rows)} : view;
 }
 
 function fingerprint(snapshot: PerformanceSnapshot) {
@@ -209,7 +210,7 @@ async function workspace(
   const settledBudgetAmounts = versions[0] && Object.fromEntries(versions[0].snapshot.rows
     .filter(row => row.kind === 'budget' && row.amount > 0).map(row => [row.id, row.amount]));
   const view = {...base, rows, pendingDeliveries, decisions: activeDecisions, result, proposedResult, settledBudgetAmounts,
-    canFinalize: mayFinalize(month, rows, now), basis: fingerprint(snapshot)};
+    canFinalize: month < performanceMonth(now), basis: fingerprint(snapshot)};
   return {scope, state, view, baseline, snapshot};
 }
 
@@ -220,7 +221,7 @@ export async function readPerformance(
   if (!performanceMonthSchema.safeParse(month).success) throw new WorkflowError('请选择有效月份。', 422);
   if (staff && !staffSchema.safeParse(staff).success) throw new WorkflowError('请选择有效的核算人员。', 422);
   if (version !== undefined && !versionSchema.safeParse(version).success) throw new WorkflowError('请选择有效的核算版本。', 422);
-  return (await workspace(db, actor, month, staff, now, undefined, version)).view;
+  return withSourcePostLinks(db, (await workspace(db, actor, month, staff, now, undefined, version)).view);
 }
 
 function validateDecisions(
@@ -235,8 +236,9 @@ function validateDecisions(
       const expectedBasis = decision.delayDayReviews !== undefined ? row.delay.basis : row.delay.legacyBasis ?? row.delay.basis;
       if (decision.delayBasis !== expectedBasis) throw new StaleWriteError('延期依据已变更，请重新打开后逐日核实。');
       if (decision.delayDayReviews !== undefined) {
-        if (!row.delay.actualAt || decision.waivedDelayDays !== undefined || !delayReviewResult(row.delay, decision).reviewed) {
-          throw new WorkflowError('请逐日核实「' + row.title + '」的最终归属和备注；日期不能重复或遗漏，原填写内容不能改写。',422);
+        if (!row.delay.actualAt || decision.waivedDelayDays !== undefined || !decision.confirmed ||
+          (decision.delayDayReviews.length > 0 && !delayReviewResult(row.delay, decision).reviewed)) {
+          throw new WorkflowError('请核对「' + row.title + '」修改天数的归属和备注。日期不能重复，原填写内容不能改写。', 422);
         }
       } else {
         if (!decision.confirmed || !decision.note || !decision.decisionEvidence || decision.waivedDelayDays === undefined) {
@@ -316,27 +318,42 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     // 月度来源由唯一总运营承接，锁覆盖指派、协议与结果，避免并发确认重复记录。
     if (action !== 'preview') await lockPerformanceClose(tx);
     const now = requestedAt ?? new Date();
-    if (action === 'save' || action === 'finalize') {
+    if (action === 'save') {
       const ids = Object.keys(input.decisions).filter(id => id.startsWith('delay:')).map(id => id.slice(6)).sort();
       for (const id of ids) await lockSchedule(tx,id);
     }
     const proposal = action === 'preview' || action === 'save' ? input.decisions : undefined;
-    const current = await workspace(tx, actor, month, staff, now, proposal);
-    const {scope, state, view} = current;
+    let current = await workspace(tx, actor, month, staff, now, proposal);
+    const {scope, state} = current;
     if ((state.draft?.revision ?? 0) !== revision) throw new StaleWriteError('核算已更新，请刷新后重试。');
     const prior = state.draft;
     const status = prior?.status ?? 'draft';
     if (action !== 'reopen' && action !== 'agreement' && status === 'confirmed') throw new WorkflowError('本月已终审，请先开启新版本。', 409);
-    if (action !== 'agreement' && !scope.projection) throw new WorkflowError(view.scopeNote ?? '本月没有可核算的业务资料。', 422);
+    if (action !== 'agreement' && !scope.projection) throw new WorkflowError(current.view.scopeNote ?? '本月没有可核算的业务资料。', 422);
     if (action === 'reopen' && status !== 'confirmed') throw new WorkflowError('本月尚未终审。', 409);
+    if (action === 'finalize') {
+      if (!current.view.canFinalize) throw new WorkflowError('月份结束后才能确认本月结果。', 422);
+      if (!input.basis || input.basis !== current.view.basis) throw new StaleWriteError('核算依据已更新，请重新查看本月结果。');
+      const ids = current.view.rows.filter(row => row.kind === 'delay').map(row => row.scheduleId);
+      if (ids.length) {
+        // 已登记的延期归属会直接影响金额，锁定相关排期后再核对当前依据。
+        const schedules = operationsContentSchedule;
+        await tx.select({id: schedules.id}).from(schedules).where(inArray(schedules.id, ids))
+          .orderBy(asc(schedules.id)).for('update');
+        current = await workspace(tx, actor, month, staff, now);
+        if (input.basis !== current.view.basis) throw new StaleWriteError('核算依据已更新，请重新查看本月结果。');
+      }
+    }
+    const {view} = current;
     let decisions = prior?.decisions ?? {};
     let baseline = prior?.baseline ?? null;
     if (action !== 'agreement' && action !== 'reopen') {
       decisions = action === 'finalize' ? view.decisions : input.decisions;
       validateDecisions(decisions, view.rows, view.agreementApplies, prior?.decisions ?? {});
+      decisions = Object.fromEntries(Object.entries(decisions).filter(([, decision]) => decision.delayDayReviews?.length !== 0));
       baseline = current.baseline ?? null;
     }
-    if (action === 'preview') return view;
+    if (action === 'preview') return withSourcePostLinks(tx, view);
     if (action === 'agreement') {
       const {effectiveMonth, reference} = input.agreement;
       if (effectiveMonth < performanceMonth(now)) throw new WorkflowError('协议生效月份须为当前月份或未来月份。', 422);
@@ -347,9 +364,7 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
         });
       }
     }
-    if (action === 'finalize') {
-      if (!view.canFinalize || !current.snapshot) throw new WorkflowError('请核对本月待处理事项，结束后的月份才能终审。', 422);
-      if (!input.basis || input.basis !== view.basis) throw new StaleWriteError('核算依据已更新，请重新预览后确认。');
+    if (action === 'finalize' && current.snapshot) {
       await tx.insert(operationsPerformanceVersion).values({
         staffId: staff, month, version: (state.versions[0]?.version ?? 0) + 1, snapshot: current.snapshot,
         reviewedById: actor.id, reviewedByLabel: actor.name || actor.username, confirmedAt: now,
@@ -359,6 +374,6 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
       status: action === 'agreement' ? status : action === 'finalize' ? 'confirmed' as const : 'draft' as const};
     if (prior) await tx.update(operationsPerformanceDraft).set(updated).where(header(staff, month));
     else await tx.insert(operationsPerformanceDraft).values({staffId: staff, month, ...updated});
-    return (await workspace(tx, actor, month, staff, now)).view;
+    return withSourcePostLinks(tx, (await workspace(tx, actor, month, staff, now)).view);
   });
 }

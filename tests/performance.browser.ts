@@ -92,12 +92,17 @@ try {
   const initial = await get();
   assert.equal(initial.revision, unopened.revision + 1);
   assert.equal(initial.canReview, true);
+  assert.equal(initial.canFinalize, true);
+  assert.equal(initial.result?.delayAmount, 0);
   assert.equal(initial.staff, person.id);
   assert.equal(initial.rows.some(row => row.scheduleId === crossMonth.id),false);
   assert.ok(initial.pendingDeliveries?.some(entry => entry.scheduleId === waiting.id));
   const december = await get(adminContext, '/api/performance?month=2026-12');
   const crossRow = december.rows.find(row => row.delay && row.scheduleId === crossMonth.id);
   assert.equal(crossRow?.delay?.days,2);
+  assert.equal(crossRow?.delay?.chargedDays,2);
+  assert.equal(december.result?.delayAmount,400);
+  assert.equal(december.canFinalize,false);
   assert.equal(crossRow?.delay?.month,'2026-12');
   assert.ok(december.pendingDeliveries?.some(entry => entry.scheduleId === waiting.id));
   assert.equal(initial.agreementApplies, false);
@@ -122,7 +127,7 @@ try {
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.getByRole('table', {name: '推广绩效档位', exact: true}).waitFor();
   await snapshot(page, '01c-admin-rules');
-  await page.getByRole('radio', {name: '待处理', exact: true}).check();
+  await page.getByRole('radio', {name: '待确认', exact: true}).check();
   const inspector = page.locator('#performance-review-inspector');
   const pureRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === pure.id);
   const externalRow = initial.rows.find(r => r.kind === 'delay' && r.scheduleId === external.id);
@@ -131,6 +136,7 @@ try {
     const open = page.locator('[data-performance-open="' + rowId + '"]:visible');
     await open.click();
     await inspector.waitFor({state: 'visible'});
+    await inspector.locator('[data-performance-edit]').click();
     await inspector.locator('[name="delayResponsibility1"][value="' + (waiver === 0 ? 'self' : 'external') + '"]').check();
     await inspector.locator('[name=delayReason1]').fill(note);
     const received = page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' && response.request().postDataJSON()?.action === 'preview');
@@ -152,9 +158,10 @@ try {
     await inspector.waitFor({state: 'hidden'});
   };
   await submitReview(pureRow.id, 0, '核对后确认未在截止时间前提出需求', 6800);
-  await submitReview(externalRow.id, 1, '核对后确认系对方未提供素材');
   const saved = await get();
-  assert.equal(saved.revision, initial.revision + 2);
+  assert.equal(saved.revision, initial.revision + 1);
+  assert.equal(saved.rows.find(row => row.id === externalRow.id)?.amount, 0);
+  assert.equal(saved.decisions[externalRow.id], undefined, '无需为已登记的外部原因逐条保存决定');
   assert.equal((await write(initial, 'save', {decisions: {}})).status(), 409);
   assert.equal(saved.canFinalize, true, JSON.stringify(saved.rows.map(r => ({kind:r.kind,status:r.status,note:r.note}))));
   await page.getByRole('radio', {name: '月度核算', exact: true}).check();
@@ -170,6 +177,8 @@ try {
   assert.equal(confirmed.history.length, 1);
   assert.equal(confirmed.result?.total, 6800);
   assert.equal(confirmed.agreementApplies, false);
+  assert.equal(confirmed.rows.find(row => row.id === externalRow.id)?.amount, 0);
+  assert.equal(confirmed.decisions[externalRow.id], undefined);
   const personal = await get(employeeContext);
   assert.equal(personal.status, 'confirmed');
   assert.equal(personal.result?.total, 6800);
@@ -225,7 +234,7 @@ try {
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /6,800/);
   assert.equal(await page.getByRole('button', {name: '更正本月', exact: true}).count(), 0);
-  assert.equal(await page.getByRole('radio', {name: '待处理', exact: true}).count(), 0);
+  assert.equal(await page.getByRole('radio', {name: '待确认', exact: true}).count(), 0);
   await snapshot(page, '03b-admin-history');
   await page.locator('.business-view-switch label').filter({hasText: '适用规则'}).click();
   await page.locator('[data-performance-rules-version]').waitFor();

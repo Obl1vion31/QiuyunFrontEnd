@@ -16,7 +16,7 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 9, requiresBudgetEntry: true, delayByPublication: true,
+  ...legacyPerformanceRules, version: 10, requiresBudgetEntry: true, delayByPublication: true,
   trialReferenceMonth: '2026-11',
 };
 
@@ -137,7 +137,7 @@ export function sourceObservation(
     const spend = peers.reduce((sum, item) => sum + item.spendFen!, 0);
     const leads = peers.reduce((sum, item) => sum + item.leads!, 0);
     result.benchmark = leads ? yuan(spend) / leads : null;
-    result.sources = candidates.map(item => ({id: item.id, label: item.title + ' · ' + item.date, value: yuan(item.spendFen!) / item.leads!, excluded: excluded(item.id)}));
+    result.sources = candidates.map(item => ({id: item.id, label: item.title, date: item.date, value: yuan(item.spendFen!) / item.leads!, excluded: excluded(item.id)}));
     result.emptyRunEligible = row.emptyRun === true;
     if (result.emptyRunEligible && decision?.emptyRun === true) {
       result.status = 'excluded';
@@ -227,7 +227,6 @@ export function sourceObservation(
       result.finalRate = 1;
     }
     result.status = 'ready';
-    if (result.sources.filter(item => !item.excluded && !item.unavailable).length === 1) result.warning = '仅有一篇历史对照';
     if (row.kind === 'promotion' && row.leads !== null && row.leads > 0 && row.leads <= 2) {
       result.warning = [result.warning, '有效留资仅一至两人'].filter(Boolean).join(' · ');
     }

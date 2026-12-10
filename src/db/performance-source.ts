@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {asc, eq} from 'drizzle-orm';
+import {asc, eq, inArray} from 'drizzle-orm';
 import type {Database} from './client';
 import * as s from './schema';
 import {readPromotionContext} from './promotion-pauses';
@@ -18,6 +18,9 @@ import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
 import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
 import {businessDateTime} from '../scripts/business-date';
+import {readVersionNotes} from './note-identities';
+import {noteIdOn, noteLinkOn} from './note-identity-rules';
+import {extractPublicationLink, publicationNoteId} from './publication-link.mjs';
 import {readScheduleDependencies, type ScheduleDependency} from './schedule-dependency';
 import {delayFen, fen, performanceRules, sourceObservation, yuan, type NonPromotionObservation, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
 import {budgetDecisionFor, performanceWasConfirmed} from './performance-review-state';
@@ -63,6 +66,57 @@ function readPosts(db: Database) {
     .innerJoin(s.operationsContent, eq(s.operationsContentVersion.contentId, s.operationsContent.id))
     .innerJoin(s.operationsSubject, eq(s.operationsContentVersion.subjectId, s.operationsSubject.id))
     .leftJoin(s.operationsCategory, eq(s.operationsContentVersion.categoryId, s.operationsCategory.id));
+}
+
+/** 原帖入口按本次对照来源批量读取，作为资料入口独立于核算快照。 */
+export async function readPerformanceSourcePostLinks(db: Database, rows: PerformanceRow[]) {
+  const references = new Map<string, {scheduleId: string; promotion: boolean; date: string | undefined}>();
+  for (const row of rows) {
+    if (row.kind !== 'promotion' && row.kind !== 'non_promotion') continue;
+    for (const source of row.sources) {
+      const match = /^(promotion|non_promotion):([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(source.id);
+      if (!match || match[1] !== row.kind) continue;
+      references.set(source.id, {scheduleId: match[2], promotion: row.kind === 'promotion',
+        date: source.date ?? source.label.match(/ · (\d{4}-\d{2}-\d{2})$/)?.[1]});
+    }
+  }
+  if (!references.size) return {};
+  const schedules = s.operationsContentSchedule;
+  const scheduleIds = [...new Set([...references.values()].map(source => source.scheduleId))];
+  const records = await db.select({id: schedules.id, versionId: schedules.contentVersionId,
+    date: schedules.actualPublishAt, url: schedules.publicationUrl}).from(schedules)
+    .where(inArray(schedules.id, scheduleIds));
+  const byId = new Map(records.map(record => [record.id, record]));
+  const versionIds = [...references.values()].flatMap(source => {
+    const record = byId.get(source.scheduleId);
+    return source.promotion && record ? [record.versionId] : [];
+  });
+  const notes = await readVersionNotes(db, versionIds);
+
+  const links: Record<string, string> = {};
+  for (const [id, source] of references) {
+    const record = byId.get(source.scheduleId);
+    const date = source.date ?? (record?.date && shanghaiDateKey(record.date));
+    if (!record) continue;
+    const stored = extractPublicationLink(record.url).url;
+    const periods = source.promotion ? notes.get(record.versionId)?.periods : undefined;
+    if (!date || !periods?.length) {
+      if (stored) links[id] = stored;
+      continue;
+    }
+    const dated = noteLinkOn(periods, date, stored);
+    if (dated) {
+      const url = extractPublicationLink(dated).url;
+      if (url) links[id] = url;
+      continue;
+    }
+    // 只有缺乏按期链接记录的旧版可以回读该排期的原始发布链接。
+    const oldNote = noteIdOn(periods, date);
+    const storedNote = publicationNoteId(stored);
+    if (stored && !periods.some(period => period.effectiveOn || period.publicationUrl) &&
+        (!oldNote || !storedNote || oldNote === storedNote)) links[id] = stored;
+  }
+  return links;
 }
 
 function postGroup(post: Post) {
@@ -259,15 +313,17 @@ function scheduleRows(
     const saved = decisions[id];
     const state = delayReviewResult({days, basis, legacyBasis, dayItems}, saved);
     const decision = state.reviewed ? saved : undefined;
-    const reviewed = !!actual && (state.reviewed || days === 0);
-    const waivedDays = reviewed ? days - state.chargedDays : 0;
-    const delay: PerformanceDelay = {...facts, basis, legacyBasis, dayItems, waivedDays};
+    const {chargedDays, unassignedDays} = state;
+    const waivedDays = days - chargedDays - unassignedDays;
+    const delay: PerformanceDelay = {...facts, basis, legacyBasis, dayItems, chargedDays, waivedDays, unassignedDays};
     rows.push({
       id, scheduleId: post.id, title: post.title, kind: 'delay', date: actual ? shanghaiDateKey(actual) : month + '-01',
       group: postGroup(post), metric: '延期核对', observed: null, benchmark: null, proposedRate: null, finalRate: null,
-      amount: reviewed ? yuan((days - waivedDays) * delayFen) : 0, status: reviewed ? 'ready' : 'pending',
-      note: actual && days === 0 ? '未产生计扣时段，扣款 0 元。' : reviewed ? (days - waivedDays > 0 ? '已核对计入' : '已核对，扣减为 0 元')
-        : days ? '请逐日核实最终归属和备注。' : '实发或排期已更正，请核对本篇金额。',
+      amount: yuan(chargedDays * delayFen), status: actual ? 'ready' : 'pending',
+      note: !actual ? '实发或排期已更正，本篇暂计 0 元。' :
+        days === 0 ? '未产生计扣时段，扣款 0 元。' :
+          unassignedDays > 0 ? `${unassignedDays} 天未登记归属，按 0 元试算。` :
+            state.reviewed ? '按已保存的归属试算。' : '按已登记的归属试算。',
       sources, decision, delay,
     });
   }
@@ -368,9 +424,15 @@ async function budgetRows(
     const id = 'budget:' + post.contentId;
     const decision = decisions[id];
     const recorded = budgetDecisionFor(decision);
-    const eligible = agreementApplies && recorded === 'deduct' && decision?.agreementScope &&
-      (decision.budgetDecision ? decision.budgetNotice : decision.decisionEvidence);
-    const amount = eligible && decision.extraAmount ? Math.min(spent, fen(decision.extraAmount)) : 0;
+    const hasNotice = decision?.budgetDecision ? !!decision.budgetNotice : !!decision?.decisionEvidence;
+    const deductionMissing: NonNullable<PerformanceRow['budgetDeductionMissing']> = [];
+    if (recorded !== 'no_deduction' && (over || recorded === 'deduct')) {
+      if (!agreementApplies) deductionMissing.push('agreement');
+      if (!decision?.agreementScope) deductionMissing.push('scope');
+      if (!hasNotice) deductionMissing.push('notice');
+    }
+    const eligible = recorded === 'deduct' && deductionMissing.length === 0;
+    const amount = eligible && decision?.extraAmount ? Math.min(spent, fen(decision.extraAmount)) : 0;
     const planned = [
       ['测试预算', budget.testPlanFen], ['整帖总额', budget.totalCapFen],
       ['累计测试', totals.testSpentFen], ['累计放量', totals.scaleSpentFen], ['累计消耗', totals.totalSpentFen],
@@ -382,6 +444,7 @@ async function budgetRows(
       budgetCheck: warning ? undefined : withinBudget ? 'within_budget' : 'record_only',
       budgetMissing: missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined,
       budgetOver: over || undefined,
+      budgetDeductionMissing: deductionMissing.length > 0 ? deductionMissing : undefined,
       budgetFacts: facts.test || facts.total ? facts : undefined,
       note: recorded === 'no_deduction' ? '本笔不扣。' :
         recorded === 'deduct' ? (amount > 0 ? '本月试算已计入扣款。' : '已记录拟扣金额。') :
@@ -471,9 +534,13 @@ export async function readPerformanceSources(
     const target = decision?.leadTarget ? {note: '', leadTarget: decision.leadTarget} : undefined;
     return sourceObservation(row, strictBaseline, target, trial);
   });
-  const proposedRows = [...proposedQuality, ...delays.map(row => ({
-    ...row, decision: undefined, status: 'ready' as const, amount: yuan(row.delay!.days * delayFen), delay: {...row.delay!, waivedDays: 0},
-  }))];
+  const proposedDelays = delays.map(row => {
+    const delay = row.delay!;
+    const {chargedDays, unassignedDays} = delayReviewResult(delay);
+    return {...row, decision: undefined, amount: yuan(chargedDays * delayFen),
+      delay: {...delay, chargedDays, unassignedDays, waivedDays: delay.days - chargedDays - unassignedDays}};
+  });
+  const proposedRows = [...proposedQuality, ...proposedDelays];
   const accepted = new Set(quality.flatMap(row => row.decision?.trialSourceIds ?? []));
   const acceptedReferences = trial?.pool.filter(row => accepted.has(row.id)) ?? [];
   const baselineById = new Map([...saved, ...acceptedReferences].map(row => [row.id, row]));

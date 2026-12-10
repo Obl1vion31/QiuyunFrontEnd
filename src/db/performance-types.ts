@@ -80,6 +80,8 @@ export interface PerformanceDelay extends PerformanceDeliveryTiming {
   lateMinutes: number;
   days: number;
   waivedDays: number;
+  chargedDays?: number;
+  unassignedDays?: number;
   basis: string;
   legacyBasis?: string;
   dayItems?: PerformanceDelayDay[];
@@ -112,6 +114,7 @@ export interface PerformanceRow {
   budgetCheck?: 'record_only' | 'within_budget';
   budgetMissing?: 'test' | 'total' | 'both';
   budgetOver?: true;
+  budgetDeductionMissing?: Array<'agreement' | 'scope' | 'notice'>;
   budgetFacts?: PerformanceBudgetFacts;
   humanConfirmed?: true;
   emptyRunEligible?: boolean;
@@ -199,6 +202,7 @@ export interface PerformanceWorkspace {
   pendingDeliveries?: PerformancePendingDelivery[];
   decisions: Record<string, PerformanceDecision>;
   settledBudgetAmounts?: Record<string, number>;
+  sourcePostLinks?: Record<string, string>;
   canFinalize: boolean;
   scopeNote?: string;
 }

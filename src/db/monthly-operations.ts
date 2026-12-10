@@ -2,6 +2,7 @@ import {readSavedDelayDecisions} from './performance-delay-reviews-read';
 import {readScheduleDependencies} from './schedule-dependency';
 import {performanceDelayClock} from './performance-delay';
 import {performanceDelayDayItems,performanceDelayReviewBasis,delayReviewResult} from './performance-delay-review';
+import {effectiveDelayResponsibility} from './performance-review-state';
 import type {PerformanceDecision} from './performance-types';
 import {effectiveCategoryName} from './content-config';
 import {monthWeeks,adjacentMonth} from './monthly-plan-types';
@@ -52,15 +53,21 @@ export function buildMonthlyOperations(source:MonthlySource,query:MonthlyQuery,n
   const basis=performanceDelayReviewBasis(post,history,reasons,source.dependencies?.get(post.id),publication);
   const dayItems=clock&&post.actualPublishAt ? performanceDelayDayItems(clock,post.actualPublishAt,post.planRevision,reasons) : [];
   const decision=source.delayDecisions?.get(post.id),review=clock ? delayReviewResult({days:clock.days,basis,dayItems},decision) : null;
-  const finalDays=review?.reviewed&&!review.legacy ? decision!.delayDayReviews! : [];
+  const overrides = review?.reviewed && !review.legacy ? new Map(decision!.delayDayReviews!.map(day => [day.dayNumber, day])) : null;
+  const finalDays = overrides ? dayItems.flatMap(day => {
+    const override = overrides.get(day.dayNumber);
+    const responsibility = effectiveDelayResponsibility(day, override);
+    return responsibility ? [{day: day.dayNumber, at: day.from, responsibility, reason: override?.reason ?? day.original.reason}] : [];
+  }) : [];
   const operational=finalDays.some(r=>r.responsibility==='self'),external=finalDays.some(r=>r.responsibility!=='self');
-  const delayAttribution:DelayAttribution|null=status!=='delayed'?null:!finalDays.length?'unknown':operational?'operational':'nonOperational';
+  const delayAttribution:DelayAttribution|null=status!=='delayed'?null:operational?'operational':
+    !finalDays.length||review?.unassignedDays?'unknown':'nonOperational';
   return {id:post.id,contentName:post.contentName,versionNumber:post.versionNumber,subjectName:post.subjectName,categoryName:post.categoryName,
    plannedAt:post.plannedPublishAt.toISOString(),actualAt:post.actualPublishAt?.toISOString()??null,currentMonth,publishedThisMonth,movedOut,status,missing,delayBoundaryOnly:status==='delayed'&&clock?.days===0,
    severe:missing&&now.getTime()-post.plannedPublishAt.getTime()>48*3600000,changedPending:currentMonth&&!post.actualPublishAt&&history.length>0,
    operational:currentMonth&&status==='delayed'&&operational,mixed:operational&&external,delayAttribution,
    history:history.map(h=>({from:h.plannedPublishAt.toISOString(),to:h.newPlannedPublishAt.toISOString(),at:h.endedAt.toISOString(),reason:h.reason})),
-   reasons:finalDays.map(r=>({day:r.dayNumber,at:dayItems.find(day=>day.dayNumber===r.dayNumber)!.from,responsibility:r.responsibility,reason:r.reason})),
+   reasons:finalDays,
   };
  }).filter(p=>p.currentMonth||p.publishedThisMonth||p.movedOut).sort((a,b)=>Number(b.severe)-Number(a.severe)||Number(b.missing)-Number(a.missing)||b.plannedAt.localeCompare(a.plannedAt));
  const planned=scheduleRows.filter(p=>p.currentMonth),registered=planned.filter(p=>p.actualAt),delayed=registered.filter(p=>p.status==='delayed');

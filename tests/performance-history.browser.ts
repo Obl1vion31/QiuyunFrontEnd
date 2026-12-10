@@ -23,14 +23,14 @@ const api = baseURL + '/api/performance?month=' + month;
 const web = baseURL + '/business/performance?month=' + month;
 const stamp = (date: string) => new Date(date + 'T10:00:00+08:00');
 
-async function post(title: string, publishedOn: string, recordedThrough: string, enteredOn: string, reading: string, readCount: number | null, categoryId = 'non-promotional-handout') {
+async function post(title: string, publishedOn: string, recordedThrough: string, enteredOn: string, reading: string, readCount: number | null, categoryId = 'non-promotional-handout', subjectId = 'tmua', publicationUrl?: string) {
   const published = stamp(publishedOn);
   const [content] = await db.insert(schema.operationsContent).values({operationType: 'non_promotion_standard'}).returning();
   const [version] = await db.insert(schema.operationsContentVersion).values({
-    contentId: content.id, contentName: title, versionNumber: 0, workType: 'new', subjectId: 'tmua', categoryId,
+    contentId: content.id, contentName: title, versionNumber: 0, workType: 'new', subjectId, categoryId,
   }).returning();
   const [schedule] = await db.insert(schema.operationsContentSchedule).values({
-    contentVersionId: version.id, plannedPublishAt: published, actualPublishAt: published, completionStatus: 'on_time', createdAt: published,
+    contentVersionId: version.id, plannedPublishAt: published, actualPublishAt: published, completionStatus: 'on_time', createdAt: published, publicationUrl,
   }).returning();
   const [metric] = await db.insert(schema.operationsContentPerformanceMetric).values({
     scheduleId: schedule.id, checkpointType: 'day_7', recordedThrough, clickRate: '10.00', threeSecondReadRate: reading,
@@ -68,7 +68,14 @@ try {
   await promotionPost('隔离试算 · 旧推广讲义一', '2026-10-23', '2026-10-24', '1500', 3, 'promotional-handout');
   await promotionPost('隔离试算 · 旧推广讲义二', '2026-10-26', '2026-10-27', '2000', 4, 'promotional-handout');
   const comparable = await promotionPost('隔离试算 · 有同类的推广讲义', '2026-11-09', '2026-11-10', '1350', 3, 'promotional-handout');
-  const early = await post('隔离试算 · 上月小样本', '2026-10-21', '2026-10-27', '2026-10-29', '40.00', 10);
+  const historicalLink = 'https://www.xiaohongshu.com/explore/100000000000000000000002';
+  const early = await post('隔离试算 · 上月小样本', '2026-10-21', '2026-10-27', '2026-10-29', '40.00', 10,
+    'non-promotional-handout', 'tmua', historicalLink);
+  const exampleLink = 'https://www.xiaohongshu.com/explore/100000000000000000000003';
+  const exampleSource = await post('面试非推广讲义1 · 隔离验收', '2026-11-10', '2026-11-17', '2026-11-17', '65.22', 60,
+    'non-promotional-handout', 'interview', exampleLink);
+  const exampleCurrent = await post('面试课非推广讲义帖4 · 隔离验收', '2026-11-24', '2026-12-01', '2026-12-01', '71.79', 80,
+    'non-promotional-handout', 'interview');
   const large = await post('隔离试算 · 上月大样本', '2026-10-22', '2026-10-28', '2026-10-29', '60.00', 90);
   const discarded = await post('隔离试算 · 仅保存百分比', '2026-10-23', '2026-10-29', '2026-10-31', '45.00', null);
   const backfilled = await post('隔离试算 · 月初补登的历史', '2026-10-24', '2026-10-30', '2026-11-01', '80.00', 900);
@@ -83,8 +90,8 @@ try {
     assert.equal(login.status(), 200, await login.text());
   }
 
-  const read = async (context = adminContext): Promise<PerformanceWorkspace> => {
-    const response = await context.request.get(api);
+  const read = async (context = adminContext, url = api): Promise<PerformanceWorkspace> => {
+    const response = await context.request.get(url);
     assert.equal(response.status(), 200, await response.text());
     const data = await response.json();
     return data.workspace ?? data;
@@ -93,7 +100,17 @@ try {
     adminContext.request.post(api, {headers: {Origin: baseURL}, data: {month, staff: view.staff, revision: view.revision, basis: view.basis, action, decisions}});
   const draft = await read();
   assert.equal(draft.result?.total, 6950);
-  assert.equal(draft.canFinalize, false);
+  assert.equal(draft.canFinalize, true);
+  assert.equal(draft.sourcePostLinks?.[early.key], historicalLink);
+  assert.equal(draft.sourcePostLinks?.[large.key], undefined);
+  const december = await read(adminContext, api.replace(month, '2026-12'));
+  assert.equal(december.canFinalize, false, '本月结束前仍不能确认');
+  const example = december.rows.find(row => row.id === exampleCurrent.key);
+  assert.equal(example?.observed, 71.79);
+  assert.equal(example?.benchmark, 65.22);
+  assert.equal(example?.finalRate, 1.05);
+  assert.deepEqual(example?.sources.filter(source => !source.unavailable).map(source => source.id), [exampleSource.key]);
+  assert.doesNotMatch(example?.warning ?? '', /仅有一篇历史对照/);
   assert.equal((await read(employeeContext)).result, null);
   const currentResult = draft.rows.find(row => row.id === current.key);
   assert.equal(currentResult?.benchmark, 58);
@@ -131,10 +148,18 @@ try {
   await page.goto(web);
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.match(await page.locator('[data-performance-total]').innerText(), /6,950/);
-  assert.match(await page.locator('[data-performance-pending]').innerText(), /1/);
-  assert.equal(await page.locator('[data-performance-amounts][open], [data-performance-posts][open]').count(), 0);
+  assert.match(await page.locator('[data-performance-pending]').innerText(), /待确认/);
+  assert.equal(await page.locator('[data-performance-amounts][open]').count(), 1);
+  assert.equal(await page.locator('[data-performance-posts][open]').count(), 0);
+  assert.ok(await page.locator('[data-performance-finalize]').isEnabled());
   assert.equal(await page.locator('[data-performance-row]:visible').count(), 0);
   await snapshot('01-monthly');
+  await page.setViewportSize({width: 1024, height: 900});
+  assert.ok(await page.locator('.performance-summary > div').evaluateAll((items: Element[]) =>
+    items.length >= 5 && items.every(item => item.getBoundingClientRect().top === items[0].getBoundingClientRect().top)),
+  '普通桌面保持金额同排，扣款不单独落在第二行');
+  await snapshot('01b-monthly-1024');
+  await page.setViewportSize({width: 1440, height: 920});
 
   await page.locator('[data-performance-posts] > summary').click();
   const noHistoryRow = page.locator('[data-performance-row="' + noHistory.key + '"]:visible');
@@ -195,23 +220,39 @@ try {
   await inspector.waitFor({state: 'hidden'});
 
   await page.locator('[data-performance-goto-review]').click();
-  assert.equal(await page.locator('[data-performance-row]:visible').count(), 1);
-  await snapshot('03-pending');
-  await page.getByRole('button', {name: '处理', exact: true}).click();
+  await page.locator('[data-performance-row="' + normal.key + '"]:visible').waitFor();
+  assert.equal(await page.locator('[data-performance-row]:visible').count(), draft.rows.length);
+  await snapshot('03-待确认');
+  await page.locator('[data-performance-row="' + current.key + '"]:visible')
+    .getByRole('button', {name: '查看详情', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
   await range.waitFor();
   await checkRange('non_promotion', 50, 58, [52.2, 63.8, 69.6], [0.9, 1, 1.05, 1.1]);
   assert.match(await range.innerText(), /效果对比 · 越高越好/);
   assert.match(await range.innerText(), /0.9 档/);
-  await snapshot('03b-non-promotion-range');
-  assert.equal(await inspector.locator('input[name=trialSourceIds]').count(), 0);
-  const history = inspector.getByRole('group', {name: '历史样本明细'});
-  const comparison = inspector.getByText('调整比较方式', {exact: true});
-  await comparison.click();
-  const incomplete = history.locator('.performance-unusable-source').filter({hasText: '隔离试算 · 仅保存百分比'});
-  await incomplete.waitFor();
+  const comparisons = inspector.locator('[data-performance-comparisons]');
+  const comparisonRow = (id: string) => comparisons.locator('[data-performance-comparison="' + id + '"]');
+  await comparisons.waitFor();
+  assert.match(await comparisonRow(early.key).innerText(), /上月小样本[\s\S]*2026-10-27[\s\S]*40(?:\.0+)?%/);
+  assert.match(await comparisonRow(large.key).innerText(), /上月大样本[\s\S]*60(?:\.0+)?%/);
+  assert.equal(await comparisonRow(large.key).getByRole('button').count(), 0, '无发布链接不留空图标');
+  const incomplete = comparisonRow(discarded.key);
   assert.match(await incomplete.innerText(), /数据不全/);
   assert.doesNotMatch(await incomplete.innerText(), /废弃数据|45(?:\.0+)?%/);
+  const linkTrigger = comparisonRow(early.key).getByRole('button', {name: /原帖/});
+  await linkTrigger.focus();
+  await page.keyboard.press('Enter');
+  const originalLink = comparisonRow(early.key).getByRole('link', {name: '查看小红书原帖'});
+  await originalLink.waitFor();
+  assert.equal(await originalLink.getAttribute('href'), historicalLink);
+  assert.equal(await originalLink.getAttribute('target'), '_blank');
+  await snapshot('03b-多篇对照及原帖链接');
+  await page.keyboard.press('Escape');
+  await originalLink.waitFor({state: 'hidden'});
+  assert.ok(await inspector.isVisible(), 'Esc 先关闭资料气泡，保留绩效详情');
+  assert.equal(await inspector.locator('input[name=trialSourceIds]').count(), 0);
+  await inspector.locator('[data-performance-edit]').click();
+  const comparison = inspector.getByText('调整比较方式', {exact: true});
   await comparison.click();
   await inspector.locator('[name=rate]').selectOption('1');
   await inspector.locator('[name=note]').fill('隔离验收时人工调整异常档位。');
@@ -232,8 +273,7 @@ try {
 
   await page.getByRole('radio', {name: '月度核算', exact: true}).check();
   assert.match(await page.locator('[data-performance-total]').innerText(), /7,000/);
-  assert.match(await page.locator('[data-performance-pending]').innerText(), /0/);
-  assert.equal(await page.locator('[data-performance-goto-review]').count(), 0);
+  assert.match(await page.locator('[data-performance-pending]').innerText(), /待确认/);
   await page.locator('[data-performance-finalize]').waitFor();
   await snapshot('07-monthly-no-pending');
 
@@ -249,9 +289,20 @@ try {
   const personal = await read(employeeContext);
   assert.equal(personal.result?.total, 7000);
   assert.ok(personal.rows.every(row => !row.trialReferences && !row.warning && row.sources.length === 0 && !row.decision));
+  assert.equal(personal.sourcePostLinks, undefined);
+  assert.equal((await read(adminContext, api + '&version=1')).sourcePostLinks?.[early.key], historicalLink);
+  await page.goto(web.replace(month, '2026-12') + '&review=' + encodeURIComponent(exampleCurrent.key));
+  await inspector.waitFor({state: 'visible'});
+  assert.match(await range.innerText(), /71\.79%[\s\S]*65\.22%/);
+  assert.equal(await comparisons.locator('[data-performance-comparison]').count(), 1);
+  assert.match(await comparisonRow(exampleSource.key).innerText(), /面试非推广讲义1[\s\S]*2026-11-17[\s\S]*65\.22%/);
+  await comparisonRow(exampleSource.key).getByRole('button', {name: /原帖/}).click();
+  const exampleOriginal = comparisonRow(exampleSource.key).getByRole('link', {name: '查看小红书原帖'});
+  assert.equal(await exampleOriginal.getAttribute('href'), exampleLink);
+  await snapshot('08-单篇对照-65.22');
   assert.equal(personal.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
   assert.deepEqual(errors, []);
-  console.log('绩效历史验收通过：自动加权、数据不全、首屏收起及只读详情、异常核对、月初样本冻结及员工可见范围。');
+  console.log('绩效历史验收通过：自动加权、数据不全、首屏明细及只读详情、旧帖链接和异常核对、月初样本冻结及员工可见范围。');
 } finally {
   await browser.close();
   await fixture.stop();

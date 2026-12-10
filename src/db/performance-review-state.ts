@@ -1,4 +1,4 @@
-import type {PerformanceDecision, PerformanceExclusion, PerformanceRow} from './performance-types';
+import type {PerformanceDecision, PerformanceDelayDay, PerformanceDelayDayReview, PerformanceExclusion, PerformanceRow} from './performance-types';
 
 export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | undefined {
   if (row.status !== 'excluded') return undefined;
@@ -10,6 +10,11 @@ export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | 
   if (row.sources.some(source => source.unavailable === 'missing_counts') &&
     row.sources.every(source => source.unavailable)) return 'missing_history_counts';
   if (row.note.includes('没有可')) return 'no_baseline';
+}
+
+export function effectiveDelayResponsibility(day: PerformanceDelayDay, review?: PerformanceDelayDayReview) {
+  const responsibility = review?.responsibility ?? day.original.responsibility;
+  return responsibility === 'unknown' ? null : responsibility;
 }
 
 export function budgetDecisionFor(decision: PerformanceDecision | undefined) {
@@ -33,8 +38,9 @@ export function performanceWasConfirmed(row: PerformanceRow) {
 export function performanceNeedsReview(row: PerformanceRow) {
   if (row.status === 'pending') return row.missing !== false;
   if (row.status === 'excluded') return false;
+  if (row.kind === 'delay') return (row.delay?.unassignedDays ?? 0) > 0;
   const decision = row.decision;
   const acknowledged = row.kind === 'budget' ? performanceWasConfirmed(row) : !!decision?.note &&
     (decision.confirmed === true || decision.rate !== undefined || !!decision.trialSourceIds?.length);
-  return row.kind !== 'delay' && !!row.warning && !acknowledged;
+  return !!row.warning && !acknowledged;
 }

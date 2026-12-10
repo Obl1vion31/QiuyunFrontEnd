@@ -97,6 +97,7 @@ try {
   assert.match(await summary.innerText(), /整帖上限\s+¥1,000.00\s+累计整帖花费\s+¥276.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
   await picture('01-待确认-1440');
+  await panel.locator('[data-performance-edit]').click();
   await choice('扣款').check();
   await panel.getByLabel('扣款金额（元）').waitFor();
   assert.equal(await panel.getByLabel('扣款金额（元）').inputValue(), '36.53');
@@ -112,7 +113,37 @@ try {
   await open();
   await panel.getByRole('button', {name: '修改扣款决定'}).click();
   await choice('不扣款').check();
-  await panel.getByLabel('不扣款原因').fill('核实后由项目承担');
+  const reason = '核实后由项目承担';
+  await panel.getByLabel('不扣款原因').fill(reason);
+  let respondToSave = () => {};
+  const slowSave = new Promise<void>(resolve => { respondToSave = resolve; });
+  await page.route(api, async (route: any) => {
+    if (route.request().postDataJSON()?.action !== 'save') return route.continue();
+    await slowSave;
+    await route.fulfill({status: 503, json: {message: '隔离验收 · 暂时无法保存'}});
+  });
+  try {
+    const saving = receive('save');
+    await panel.getByRole('button', {name: '保存扣款决定'}).click();
+    await panel.getByRole('button', {name: /^正在保存/}).waitFor();
+    const radios = panel.locator('input[name=budgetDecision]:disabled');
+    assert.equal(await radios.count(), 2);
+    assert.deepEqual(await radios.evaluateAll((inputs: HTMLInputElement[]) =>
+      inputs.map(input => ({opacity: getComputedStyle(input).opacity, selected: input.checked}))), [
+      {opacity: '0', selected: false},
+      {opacity: '0', selected: true},
+    ], '慢保存时禁用的原生单选保持隐藏，选择未变');
+    assert.equal(await panel.getByLabel('不扣款原因').inputValue(), reason);
+    await picture('03a-慢保存无双圈-1440');
+    respondToSave();
+    assert.equal((await saving).status(), 503);
+    await panel.getByRole('alert').filter({hasText: '暂时无法保存'}).waitFor();
+    assert.equal(await panel.getByLabel('不扣款原因').inputValue(), reason);
+    assert.ok(await choice('不扣款').isChecked());
+  } finally {
+    respondToSave();
+    await page.unroute(api);
+  }
   assert.equal((await save()).result?.overspendAmount, 0);
   await open();
   assert.equal(await panel.locator('[data-budget-decision]').innerText(), '本笔不扣');

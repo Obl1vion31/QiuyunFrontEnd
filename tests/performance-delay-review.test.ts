@@ -11,15 +11,17 @@ test('新主表只列非零时段，保留原dayNumber，边界旧记录不能�
     assert.ok(days.every((day,index)=>day.dayNumber===index+1&&day.from<day.through));
   }
 });
-test('空仲裁、遗漏、重复、伪造原填写、依据改变均不算完整；继承备注存完整原文',()=>{
+test('逐日允许部分更正，拒绝重复或伪造，空更正保留来源判断',()=>{
   const actual=new Date('2026-11-22T10:00:00+08:00'),clock=performanceDelayClock(planned,actual),dayItems=performanceDelayDayItems(clock,actual,2,[]);
   const delay={days:clock.days,basis:'current',legacyBasis:'legacy',dayItems};
   const reviews=dayItems.map(day=>({dayNumber:day.dayNumber,original:day.original,responsibility:'self' as const,reason:'核实说明'}));
   const decision={note:'',confirmed:true,delayBasis:'current',delayDayReviews:reviews};
   assert.equal(delayReviewResult(delay,decision).chargedDays,2);
-  for(const entries of [[],reviews.slice(1),[reviews[0],reviews[0]],reviews.map((row,i)=>i?row:{...row,original:{...row.original,reason:'伪造'}})])assert.equal(delayReviewResult(delay,{...decision,delayDayReviews:entries}).reviewed,false);
+  const partial = delayReviewResult(delay,{...decision,delayDayReviews:reviews.slice(1)});
+  assert.deepEqual([partial.reviewed,partial.chargedDays,partial.unassignedDays],[true,1,1]);
+  for(const entries of [[],[reviews[0],reviews[0]],reviews.map((row,i)=>i?row:{...row,original:{...row.original,reason:'伪造'}})])assert.equal(delayReviewResult(delay,{...decision,delayDayReviews:entries}).reviewed,false);
   assert.equal(delayReviewResult(delay,{...decision,delayBasis:'changed'}).reviewed,false);
-  assert.equal(delayReviewResult({...delay,days:0,dayItems:[]},{...decision,delayDayReviews:[]}).reviewed,true);
+  assert.equal(delayReviewResult({...delay,days:0,dayItems:[]},{...decision,delayDayReviews:[]}).reviewed,false);
   assert.equal(delayReviewResult(delay,{note:'旧核对',confirmed:true,delayBasis:'legacy',waivedDelayDays:1,decisionEvidence:'旧凭据'}).chargedDays,1);
   assert.equal(delayReviewResult(delay,{...decision,delayDayReviews:reviews.map(row=>({...row,responsibility:'requester'}))}).chargedDays,0);
 });

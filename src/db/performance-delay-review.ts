@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {delayDayMs} from './schedule-rules.mjs';
+import {effectiveDelayResponsibility} from './performance-review-state';
 import type {ScheduleDependency} from './schedule-dependency';
-import type {PerformanceDecision, PerformanceDelay, PerformanceDelayDay, DelayReasonSnapshot} from './performance-types';
+import type {PerformanceDecision, PerformanceDelay, PerformanceDelayDay, PerformanceDelayDayReview, DelayReasonSnapshot} from './performance-types';
 import type * as s from './schema';
 
 type Reason = typeof s.operationsScheduleDelayReason.$inferSelect;
@@ -44,29 +45,44 @@ export function sameDelayReasonSnapshot(a: DelayReasonSnapshot, b: DelayReasonSn
     a.historyLength === b.historyLength && a.responsibility === b.responsibility && a.reason === b.reason;
 }
 
+function summarizeDelayDays(days: readonly PerformanceDelayDay[], reviews?: Map<number, PerformanceDelayDayReview>) {
+  let chargedDays = 0;
+  let unassignedDays = 0;
+  for (const day of days) {
+    const responsibility = effectiveDelayResponsibility(day, reviews?.get(day.dayNumber));
+    if (responsibility === 'self') chargedDays++;
+    if (responsibility === null) unassignedDays++;
+  }
+  return {chargedDays, unassignedDays};
+}
+
 export function delayReviewResult(delay: Pick<PerformanceDelay,'days'|'basis'|'legacyBasis'|'dayItems'>, decision?: PerformanceDecision) {
-  const pending = {reviewed: false, chargedDays: 0, legacy: false};
-  if (!decision?.confirmed) return pending;
+  const days = delay.dayItems;
+  const unresolved = {reviewed: false, legacy: false,
+    ...(days ? summarizeDelayDays(days) : {chargedDays: 0, unassignedDays: delay.days})};
+  if (!decision?.confirmed) return unresolved;
   if (decision.delayDayReviews !== undefined) {
-    const entries = decision.delayDayReviews, days = delay.dayItems;
-    if (decision.delayBasis !== delay.basis || !days || entries.length !== days.length ||
-      new Set(entries.map(item => item.dayNumber)).size !== days.length) return pending;
-    const complete = days.every(day => {
-      const entry = entries.find(item => item.dayNumber === day.dayNumber);
-      return entry && ['self','external','requester'].includes(entry.responsibility) && !!entry.reason.trim() &&
-        sameDelayReasonSnapshot(day.original, entry.original);
+    const entries = decision.delayDayReviews;
+    if (decision.delayBasis !== delay.basis || !days || !entries.length) return unresolved;
+    const reviews = new Map(entries.map(entry => [entry.dayNumber, entry]));
+    if (reviews.size !== entries.length) return unresolved;
+    const originals = new Map(days.map(day => [day.dayNumber, day.original]));
+    const valid = entries.every(entry => {
+      const original = originals.get(entry.dayNumber);
+      return original && ['self', 'external', 'requester'].includes(entry.responsibility) && !!entry.reason.trim() &&
+        sameDelayReasonSnapshot(original, entry.original);
     });
-    return complete ? {reviewed: true, chargedDays: entries.filter(item => item.responsibility === 'self').length, legacy: false} : pending;
+    return valid ? {reviewed: true, legacy: false, ...summarizeDelayDays(days, reviews)} : unresolved;
   }
   const waived = decision.waivedDelayDays;
   return decision.delayBasis === (delay.legacyBasis ?? delay.basis) && decision.note && decision.decisionEvidence &&
-    Number.isInteger(waived) && waived! >= 0 && waived! <= delay.days
-    ? {reviewed: true, chargedDays: delay.days - waived!, legacy: true} : pending;
+    waived !== undefined && Number.isInteger(waived) && waived >= 0 && waived <= delay.days
+    ? {reviewed: true, chargedDays: delay.days - waived, unassignedDays: 0, legacy: true} : unresolved;
 }
 
 /** 月汇总与单篇沿用同一份已核定天数，旧快照仍能按豁免档数读取。 */
 export function chargedDelayDayCount(delay: PerformanceDelay, decision?: PerformanceDecision) {
-  return decision?.delayDayReviews !== undefined
+  return delay.chargedDays ?? (decision?.delayDayReviews !== undefined
     ? decision.delayDayReviews.filter(item => item.responsibility === 'self').length
-    : delay.days - delay.waivedDays;
+    : delay.days - delay.waivedDays);
 }
