@@ -298,14 +298,27 @@ async function homeFirstPaint() {
             await fontGate;
             await route.continue();
           });
+          let fontRequested;
+          let releaseBootstrap;
+          const requested = new Promise(resolve => { fontRequested = resolve; });
+          const bootstrapGate = new Promise(resolve => { releaseBootstrap = resolve; });
           await page.route('**/fonts/business.js', async route => {
-            await new Promise(resolve => setTimeout(resolve, 1050));
+            fontRequested();
+            await bootstrapGate;
             await route.continue();
           });
           try {
             await page.goto(open(workspace), {waitUntil:'commit'});
+            await page.waitForFunction(() =>
+              getComputedStyle(document.documentElement).backgroundColor === 'rgb(11, 27, 43)' &&
+              !document.querySelector('[data-home-hero]'), null, {polling:50, timeout:5000});
+            await requested;
+            const {data} = await cdp.send('Page.captureScreenshot');
+            await writeFile(resolve(batch, 'screenshots', 'font-wait-' + width + '.png'), Buffer.from(data, 'base64'));
+            releaseBootstrap();
             await inspect(page, cdp, 'font-slow-' + width, workspace, releaseFonts);
           } finally {
+            releaseBootstrap();
             releaseFonts();
           }
         } else {
