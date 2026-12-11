@@ -313,8 +313,6 @@ async function homeFirstPaint() {
               getComputedStyle(document.documentElement).backgroundColor === 'rgb(11, 27, 43)' &&
               !document.querySelector('[data-home-hero]'), null, {polling:50, timeout:5000});
             await requested;
-            const {data} = await cdp.send('Page.captureScreenshot');
-            await writeFile(resolve(batch, 'screenshots', 'font-wait-' + width + '.png'), Buffer.from(data, 'base64'));
             releaseBootstrap();
             await inspect(page, cdp, 'font-slow-' + width, workspace, releaseFonts);
           } finally {
