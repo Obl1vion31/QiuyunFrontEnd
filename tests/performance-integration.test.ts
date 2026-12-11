@@ -516,6 +516,10 @@ test('逐日归属默认试算与单日更正，缺归属按零计，已确认�
       }))};
     const change=(action:string,decisions:Record<string,any>=view.decisions)=>changePerformance(db,supervisor,performanceSubmissionSchema.parse({month:view.month,staff:view.staff,revision:view.revision,basis:view.basis,action,decisions}),now);
     const key=row.id;
+    const confirmRow = (current: Awaited<ReturnType<typeof read>>) => changePerformance(db, supervisor, performanceSubmissionSchema.parse({
+      action: 'confirm_row', month: current.month, staff: current.staff, revision: current.revision, basis: current.basis, rowId: key,
+    }), now);
+    await assert.rejects(confirmRow(view), /暂无可以直接确认/);
     const partial=await change('preview',{[key]:{...judge,delayDayReviews:judge.delayDayReviews.slice(0,1)}});
     assert.equal(partial.result?.delayAmount,0,'更正已填的第一天时，第三天缺归属仍计零');
     assert.equal(partial.rows.find(item=>item.id===key)?.delay?.unassignedDays,1);
@@ -545,8 +549,20 @@ test('逐日归属默认试算与单日更正，缺归属按零计，已确认�
     view=await change('save',{[key]:{...noCharge,delayDayReviews:[]}});
     assert.equal(view.result!.delayAmount,200);
     assert.equal(view.decisions[key],undefined,'清除人工更正后回到原归属试算');
+    await db.insert(s.operationsScheduleDelayReason).values({
+      scheduleId: schedule.id, planRevision: 0, dayNumber: 3, dueAt: new Date(planned.getTime() + 2 * 3600000 + 2 * 86400000),
+      responsibility: 'external', reason: '隔离验收 · 补齐归属', changedById: operator.id, changedByLabel: operator.username, updatedAt: now,
+    });
+    const complete = await read();
+    const publicationBefore = (await monthly()).publication;
+    const confirmedRow = await confirmRow(complete);
+    assert.equal(confirmedRow.result?.total, complete.result?.total);
+    assert.deepEqual(confirmedRow.rows.find(item => item.id === key)?.resultConfirmation?.result, {delayAmount: 200});
+    assert.equal(confirmedRow.rows.find(item => item.id === key)?.decision, undefined);
+    assert.deepEqual((await monthly()).publication, publicationBefore);
     // 更正为无延期后仍在原结算月份展示，但零档不能继续阻塞终审。
     await db.update(s.operationsContentSchedule).set({actualPublishAt:planned,completionStatus:'on_time'}).where(eq(s.operationsContentSchedule.id,schedule.id));
     const zero=await read();assert.equal(zero.rows.find(r=>r.id===key)!.delay!.days,0);assert.equal(zero.rows.find(r=>r.id===key)!.status,'ready');assert.equal(zero.canFinalize,true);
+    assert.equal(zero.rows.find(r => r.id === key)?.resultConfirmation, undefined);
   } finally {await pg.close();}
 });

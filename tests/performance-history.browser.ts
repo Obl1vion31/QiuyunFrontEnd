@@ -60,14 +60,22 @@ async function promotionPost(title: string, date: string, enteredOn: string, spe
     platformLeadCount: leads, actualLeadCount: leads, reviewDecision: 'start_scaling',
     createdAt: stamp(enteredOn), updatedAt: stamp(enteredOn),
   });
-  return {quality: 'promotion:' + schedule.id, budget: 'budget:' + content.id};
+  return {quality: 'promotion:' + schedule.id, budget: 'budget:' + content.id, schedule};
 }
 
 try {
   const promoted = await promotionPost('隔离试算 · 无同类的推广帖', '2026-11-09', '2026-11-10', '303.49', 1, 'small-class-or-tutoring', 6);
   await promotionPost('隔离试算 · 旧推广讲义一', '2026-10-23', '2026-10-24', '1500', 3, 'promotional-handout');
   await promotionPost('隔离试算 · 旧推广讲义二', '2026-10-26', '2026-10-27', '2000', 4, 'promotional-handout');
-  const comparable = await promotionPost('隔离试算 · 有同类的推广讲义', '2026-11-09', '2026-11-10', '1350', 3, 'promotional-handout');
+  const comparable = await promotionPost('隔离试算 · 有同类的推广讲义', '2026-11-09', '2026-11-10', '1350', 3, 'promotional-handout', 6);
+  const [owner] = await db.select({id: schema.authUser.id}).from(schema.authUser).where(eq(schema.authUser.username, employee.username));
+  await db.insert(schema.operationsScheduleDelayReason).values({
+    scheduleId: comparable.schedule.id, planRevision: comparable.schedule.planRevision, dayNumber: 1,
+    dueAt: new Date(comparable.schedule.plannedPublishAt.getTime() + 7200000),
+    responsibility: 'requester', reason: '隔离验收 · 需求已核实', changedById: owner.id, changedByLabel: employee.username,
+    updatedAt: stamp('2026-11-09'),
+  });
+  const completeDelayId = 'delay:' + comparable.schedule.id;
   const historicalLink = 'https://www.xiaohongshu.com/explore/100000000000000000000002';
   const early = await post('隔离试算 · 上月小样本', '2026-10-21', '2026-10-27', '2026-10-29', '40.00', 10,
     'non-promotional-handout', 'tmua', historicalLink);
@@ -153,10 +161,17 @@ try {
   assert.equal(await page.locator('[data-performance-posts][open]').count(), 1);
   assert.ok(await page.locator('[data-performance-finalize]').isEnabled());
   assert.equal(await page.getByRole('radio', {name: '待确认', exact: true}).count(), 0);
-  assert.equal(await page.locator('[data-performance-row]:visible').count(), draft.rows.length);
-  assert.deepEqual(await page.locator('[data-performance-group] > h3').allTextContents(),
-    ['延期核对 (1)', '投放花费 (2)', '帖子数据 (' + (draft.rows.length - 3) + ')']);
-  assert.match(await page.locator('[data-performance-group=delay]').innerText(), /延期 1 天[\s\S]*试算扣款 ¥0.00[\s\S]*1 天未填归属/);
+  assert.equal(await page.locator('[data-performance-group][open]').count(), 0);
+  assert.equal(await page.locator('[data-performance-row]:visible').count(), 0);
+  const group = (id: string) => page.locator('[data-performance-group="' + id + '"]');
+  const postRow = (id: string) => page.locator('[data-performance-row="' + id + '"]');
+  const confirmation = (id: string) => postRow(id).locator('[data-performance-confirm]');
+  const openGroup = (id: string) => group(id).locator(':scope > summary').click();
+  const received = (action: string) => page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.action === action);
+  assert.match(await group('delay').locator('summary').innerText(), /延期核对 \(2\).*待确认 \(1\)/s);
+  assert.match(await group('spend').locator('summary').innerText(), /^投放花费 \(2\)$/);
+  assert.match(await group('quality').locator('summary').innerText(), /帖子数据.*待确认/);
   await snapshot('01-monthly');
   await page.setViewportSize({width: 1024, height: 900});
   assert.ok(await page.locator('.performance-summary > div').evaluateAll((items: Element[]) =>
@@ -168,9 +183,28 @@ try {
   await page.setViewportSize({width: 1440, height: 920});
 
   const posts = page.locator('[data-performance-posts]');
-  await posts.locator('summary').click();
-  assert.equal(await page.locator('[data-performance-row]:visible').count(), 0);
-  await posts.locator('summary').click();
+  await posts.locator(':scope > summary').click();
+  assert.equal(await page.locator('[data-performance-group]:visible').count(), 0);
+  await posts.locator(':scope > summary').click();
+  await group('delay').locator(':scope > summary').press('Enter');
+  assert.equal(await page.locator('[data-performance-row]:visible').count(), 2);
+  const incompleteDelay = postRow('delay:' + promoted.schedule.id);
+  assert.match(await incompleteDelay.innerText(), /延期 1 天[\s\S]*试算扣款 ¥0.00[\s\S]*1 天未填归属/);
+  assert.equal(await incompleteDelay.locator('[data-performance-confirm]').count(), 0);
+  assert.match(await postRow(completeDelayId).innerText(), /待确认/);
+  assert.equal(await confirmation(completeDelayId).isVisible(), true);
+  await snapshot('01d-延期归属已齐与缺项');
+  const confirmDelay = received('confirm_row');
+  await confirmation(completeDelayId).click();
+  const delayResponse = await confirmDelay;
+  assert.equal(delayResponse.status(), 200, await delayResponse.text());
+  await confirmation(completeDelayId).waitFor({state: 'detached'});
+  assert.match(await postRow(completeDelayId).innerText(), /已确认/);
+  assert.equal(await group('delay').locator('[data-performance-confirmations]').count(), 0);
+  assert.equal(await group('delay').getAttribute('open'), '');
+  assert.deepEqual((await delayResponse.json() as PerformanceWorkspace).rows.find(row => row.id === completeDelayId)?.resultConfirmation?.result, {delayAmount: 0});
+  await openGroup('delay');
+  await openGroup('quality');
   const noHistoryRow = page.locator('[data-performance-row="' + noHistory.key + '"]:visible');
   assert.match(await noHistoryRow.innerText(), /数据不全/);
   await noHistoryRow.getByRole('button', {name: '查看详情', exact: true}).click();
@@ -200,6 +234,7 @@ try {
   await page.keyboard.press('Escape');
   await inspector.waitFor({state: 'hidden'});
 
+  await openGroup('spend');
   const budget = page.locator('[data-performance-row="' + promoted.budget + '"]:visible');
   assert.match(await budget.innerText(), /本月实际花费 ¥303.49[\s\S]*当时无生效预算/);
   await budget.getByRole('button', {name: '查看详情', exact: true}).click();
@@ -238,11 +273,13 @@ try {
   await page.goto(web + '&view=review');
   await page.locator('[data-performance-ready=true]').waitFor();
   assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
-  assert.equal(await page.locator('[data-performance-row]:visible').count(), draft.rows.length);
+  assert.equal(await page.locator('[data-performance-group][open]').count(), 0);
   await snapshot('03-旧链接进入月度明细');
-  await page.locator('[data-performance-row="' + current.key + '"]:visible')
-    .getByRole('button', {name: '查看详情', exact: true}).click();
+  await page.goto(web + '&view=review&review=' + encodeURIComponent(current.key));
   await inspector.waitFor({state: 'visible'});
+  assert.equal(await group('quality').getAttribute('open'), '');
+  assert.equal(await group('spend').getAttribute('open'), null);
+  assert.equal(await group('delay').getAttribute('open'), null);
   await range.waitFor();
   await checkRange('non_promotion', 50, 58, [52.2, 63.8, 69.6], [0.9, 1, 1.05, 1.1]);
   assert.match(await range.innerText(), /效果对比 · 越高越好/);
@@ -307,7 +344,10 @@ try {
   assert.equal(personal.result?.total, 7000);
   assert.ok(personal.rows.every(row => !row.trialReferences && !row.warning && row.sources.length === 0 && !row.decision));
   assert.equal(personal.sourcePostLinks, undefined);
-  assert.equal((await read(adminContext, api + '&version=1')).sourcePostLinks?.[early.key], historicalLink);
+  const historical = await read(adminContext, api + '&version=1');
+  assert.equal(historical.sourcePostLinks?.[early.key], historicalLink);
+  assert.deepEqual(historical.rows.find(row => row.id === completeDelayId)?.resultConfirmation?.result, {delayAmount: 0});
+  assert.equal(personal.rows.find(row => row.id === completeDelayId)?.resultConfirmation, undefined);
   await page.goto(web.replace(month, '2026-12') + '&review=' + encodeURIComponent(exampleCurrent.key));
   await inspector.waitFor({state: 'visible'});
   assert.match(await range.innerText(), /71\.79%[\s\S]*65\.22%/);
@@ -318,8 +358,107 @@ try {
   assert.equal(await exampleOriginal.getAttribute('href'), exampleLink);
   await snapshot('08-单篇对照-65.22');
   assert.equal(personal.rows.find(row => row.id === noHistory.key)?.exclusionReason, 'missing_history_counts');
+  await page.keyboard.press('Escape');
+  await exampleOriginal.waitFor({state: 'hidden'});
+  await inspector.getByRole('button', {name: '关闭详情', exact: true}).click();
+  await inspector.waitFor({state: 'hidden'});
+
+  const decemberApi = api.replace(month, '2026-12');
+  const readDecember = () => read(adminContext, decemberApi);
+  const before = await readDecember();
+  const exampleRow = postRow(exampleCurrent.key);
+  const confirmButton = confirmation(exampleCurrent.key);
+  const detailButton = exampleRow.getByRole('button', {name: '查看详情', exact: true});
+  await confirmButton.waitFor({state: 'visible'});
+  assert.match(await exampleRow.innerText(), /71\.79%.*65\.22%.*系数 1\.05.*待确认/s);
+  assert.equal(await group('quality').getAttribute('open'), '');
+  await snapshot('09-单条待确认-1440');
+  await page.setViewportSize({width: 1024, height: 850});
+  const [detailBox, confirmBox] = await Promise.all([detailButton.boundingBox(), confirmButton.boundingBox()]);
+  assert.ok(detailBox && confirmBox);
+  assert.equal(detailBox.height, confirmBox.height);
+  assert.equal(detailBox.y, confirmBox.y);
+  assert.ok(detailBox.x + detailBox.width < confirmBox.x);
+  await snapshot('09b-单条待确认-1024');
+
+  const endpoint = baseURL + '/api/performance';
+  let unblock = () => {};
+  let seen = () => {};
+  let requests = 0;
+  const paused = new Promise<void>(resolve => { unblock = resolve; });
+  const started = new Promise<void>(resolve => { seen = resolve; });
+  await page.route(endpoint, async (route: any) => {
+    if (route.request().postDataJSON()?.action !== 'confirm_row') return route.continue();
+    requests++;
+    seen();
+    await paused;
+    await route.fulfill({status: 503, json: {message: '隔离验收 · 暂时无法保存确认'}});
+  });
+  try {
+    await confirmButton.click();
+    await started;
+    assert.equal(await confirmButton.innerText(), '确认中');
+    assert.equal(await detailButton.isEnabled(), true);
+    await confirmButton.dispatchEvent('click');
+    assert.equal(requests, 1);
+    await snapshot('09c-确认中-1024');
+  } finally {
+    unblock();
+  }
+  await exampleRow.getByRole('alert').waitFor();
+  assert.match(await exampleRow.getByRole('alert').innerText(), /暂时无法保存确认/);
+  assert.equal(await confirmButton.isEnabled(), true);
+  assert.equal(await group('quality').getAttribute('open'), '');
+  await page.unroute(endpoint);
+  await snapshot('10-失败原位重试-1024');
+
+  const confirmedExample = received('confirm_row');
+  await confirmButton.click();
+  const acceptedExample = await confirmedExample;
+  assert.equal(acceptedExample.status(), 200, await acceptedExample.text());
+  const after = await acceptedExample.json() as PerformanceWorkspace;
+  assert.equal(after.result?.total, before.result?.total);
+  assert.equal(after.status, 'draft');
+  assert.equal(after.canFinalize, false);
+  assert.deepEqual(after.rows.find(row => row.id === exampleCurrent.key)?.resultConfirmation?.result, {rate: 1.05});
+  assert.equal(after.decisions[exampleCurrent.key], undefined);
+  await confirmButton.waitFor({state: 'detached'});
+  assert.match(await exampleRow.innerText(), /系数 1\.05.*已确认/s);
+  assert.equal(await group('quality').locator('[data-performance-confirmations]').count(), 0);
+  assert.equal(await detailButton.evaluate((button: HTMLButtonElement) => button === document.activeElement), true);
+  assert.equal(await inspector.isVisible(), false);
+  assert.equal(await group('quality').getAttribute('open'), '');
+  await snapshot('11-已确认-1024');
+
+  const rowConfirmation = (view: PerformanceWorkspace, context = adminContext) => context.request.post(endpoint, {
+    headers: {Origin: baseURL},
+    data: {action: 'confirm_row', month: view.month, staff: view.staff, revision: view.revision, basis: view.basis, rowId: exampleCurrent.key},
+  });
+  await db.update(schema.operationsContentPerformanceMetric).set({threeSecondReadRate: '66.79', updatedAt: stamp('2026-12-10')})
+    .where(eq(schema.operationsContentPerformanceMetric.id, exampleCurrent.metric.id));
+  assert.equal((await rowConfirmation(after)).status(), 409, '当月版本相同但核算依据变更时，旧页面不能确认');
+  const latest = await readDecember();
+  const latestExample = latest.rows.find(row => row.id === exampleCurrent.key);
+  assert.equal(latestExample?.finalRate, 1);
+  assert.equal(latestExample?.resultConfirmation, undefined);
+  await page.reload();
+  await page.locator('[data-performance-ready=true]').waitFor();
+  assert.equal(await group('quality').getAttribute('open'), null);
+  await openGroup('quality');
+  await confirmButton.waitFor({state: 'visible'});
+  assert.match(await exampleRow.innerText(), /66\.79%.*系数 1\.0.*待确认/s);
+  await page.setViewportSize({width: 390, height: 844});
+  await exampleRow.scrollIntoViewIfNeeded();
+  await snapshot('12-窄屏行内确认入口');
+
+  assert.equal((await rowConfirmation(latest, employeeContext)).status(), 403);
+  const concurrent = await Promise.all([rowConfirmation(latest), rowConfirmation(latest)]);
+  assert.deepEqual(concurrent.map(reply => reply.status()).sort(), [200, 409]);
+  const savedCurrent = await readDecember();
+  assert.equal(savedCurrent.revision, latest.revision + 1);
+  assert.deepEqual(savedCurrent.rows.find(row => row.id === exampleCurrent.key)?.resultConfirmation?.result, {rate: 1});
   assert.deepEqual(errors, []);
-  console.log('绩效历史验收通过：月度内三组明细、旧链接、月内花费与复盘日期、自动加权及员工可见范围。');
+  console.log('绩效验收通过：分组折叠、行内确认、失败重试、依据变更、真实并发、终审和旧链接。');
 } finally {
   await browser.close();
   await fixture.stop();

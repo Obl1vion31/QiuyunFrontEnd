@@ -13,7 +13,7 @@ import type {
   PerformanceSubmission,
   PerformanceWorkspace,
 } from '../db/performance-types';
-import { budgetDecisionFor, effectiveDelayResponsibility, exclusionReasonFor, performanceNeedsReview as needsReview, performanceWasConfirmed } from '../db/performance-review-state';
+import { budgetDecisionFor, effectiveDelayResponsibility, exclusionReasonFor, performanceNeedsReview as needsReview, performanceResultToConfirm, performanceWasConfirmed } from '../db/performance-review-state';
 import { monthWeeks } from '../db/monthly-plan-types';
 import { businessDateTime } from '../scripts/business-date';
 import PerformanceGradeRange from './PerformanceGradeRange';
@@ -63,14 +63,18 @@ const unavailableLabels = {
   after_cutoff: '月初后补录',
 };
 
-function reviewStatus(row: PerformanceRow, frozen: boolean) {
+function reviewStatus(row: PerformanceRow, frozen: boolean, canConfirm = false) {
   if (row.status === 'excluded') {
     const reason = exclusionReasonFor(row);
     return reason ? exclusionLabels[reason] : '未计入绩效';
   }
   if (!isQuality(row)) return undefined;
   if (row.status === 'pending') return row.missing === true ? '数据不全' : '等复盘到期';
-  if (row.finalRate !== null) return frozen ? '已确认' : performanceWasConfirmed(row) ? '已调整' : '待确认';
+  if (row.finalRate !== null) {
+    if (frozen || row.resultConfirmation) return '已确认';
+    if (performanceWasConfirmed(row)) return '已调整';
+    if (canConfirm) return '待确认';
+  }
 }
 
 const formatMetric = (row: PerformanceRow, value: number) => {
@@ -88,9 +92,10 @@ const canAdjust = (row: PerformanceRow) => !needsSourceData(row) && (needsReview
   (row.comparisonGroups?.length ?? 0) > 1 ||
   Boolean(row.decision?.excludedSourceIds?.length || row.emptyRunEligible));
 
-type OpenRow = (row: PerformanceRow, element: HTMLButtonElement) => void;
+type RowAction = (row: PerformanceRow, element: HTMLButtonElement) => void;
+type ConfirmationError = {rowId: string; message: string};
 
-function DetailsButton({ row, open }: { row: PerformanceRow; open: OpenRow }) {
+function DetailsButton({ row, open }: { row: PerformanceRow; open: RowAction }) {
   return <button type="button" className="business-action-secondary performance-detail" data-performance-open={row.id}
     data-inspect-id={row.id} aria-controls="performance-review-inspector" aria-expanded={false}
     onClick={event => open(row, event.currentTarget)}>查看详情</button>;
@@ -155,7 +160,8 @@ function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; fro
   const coverage = budgetCoverageLabel(row);
   const facts = row.budgetFacts;
   const amount = frozen ? row.amount : settled;
-  const noDeduction = budgetDecisionFor(row.decision) === 'no_deduction';
+  const choice = budgetDecisionFor(row.decision);
+  const noDeduction = choice === 'no_deduction';
   const trial = !frozen && row.amount > 0;
   const missing = row.budgetDeductionMissing?.map(item => deductionLabels[item]).join('、');
   return <>
@@ -167,50 +173,74 @@ function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; fro
     {amount > 0 && <span>{frozen ? '已扣' : '上次月结已扣'} {asMoney(amount)}</span>}
     {trial && <span>试算扣款 {asMoney(row.amount)}</span>}
     {noDeduction && <span className="performance-record-status">本笔不扣</span>}
+    {!frozen && row.budgetOver && !choice && <span className="performance-record-status" data-attention>待决定是否扣款</span>}
     {!noDeduction && missing && <span className="performance-record-status" data-attention>缺少{missing}</span>}
   </>;
 }
 
-function QualityRecordResult({ row, frozen }: { row: PerformanceRow; frozen: boolean }) {
+function QualityRecordResult({ row, frozen, canConfirm }: { row: PerformanceRow; frozen: boolean; canConfirm: boolean }) {
   const observed = qualityObserved(row);
-  const result = reviewStatus(row, frozen);
+  const result = reviewStatus(row, frozen, canConfirm);
   return <>
     {observed !== null && <span>本帖 {formatMetric(row, observed)}{row.kind === 'promotion' ? '/人' : ''}</span>}
+    {observed === null && row.promotionFacts?.leads === 0 && row.finalRate !== null && <span>本帖留资 0 人</span>}
     {row.benchmark !== null && <span>同类平均 {formatMetric(row, row.benchmark)}</span>}
     {row.finalRate !== null && <strong>系数 {asRate(row.finalRate)}</strong>}
-    {result && <span className="performance-record-status" data-attention={row.missing || undefined}>
+    {result && <span className="performance-record-status" data-attention={row.missing || canConfirm || undefined}
+      aria-live={canConfirm || row.resultConfirmation ? 'polite' : undefined}>
       {oldDataIncomplete(row) && '旧帖 · '}{result}
     </span>}
   </>;
 }
 
-function PerformanceRows({ rows, open, frozen, settled }: {
-  rows: PerformanceRow[]; open: OpenRow; frozen: boolean; settled?: Record<string, number>;
+function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError, frozen, settled}: {
+  rows: PerformanceRow[]; open: RowAction; confirm: RowAction; canEdit: boolean; busy: string;
+  confirmationError: ConfirmationError | null; frozen: boolean; settled?: Record<string, number>;
 }) {
   const groups = [
     {id: 'delay', label: '延期核对', entries: rows.filter(row => row.kind === 'delay')},
     {id: 'spend', label: '投放花费', entries: rows.filter(row => row.kind === 'budget')},
     {id: 'quality', label: '帖子数据', entries: rows.filter(isQuality)},
   ];
-  return groups.filter(group => group.entries.length > 0).map(({id, label, entries}) =>
-    <section key={id} className="performance-record-group" data-performance-group={id} aria-labelledby={'performance-posts-' + id}>
-      <h3 id={'performance-posts-' + id}>{label} <span>({entries.length})</span></h3>
+  return groups.filter(group => group.entries.length > 0).map(({id, label, entries}) => {
+    const pending = canEdit ? entries.filter(row => performanceResultToConfirm(row)).length : 0;
+    const showConfirmationColumn = canEdit && (pending > 0 || entries.some(row => row.resultConfirmation));
+    return <details key={id} className="performance-record-group" data-performance-group={id}
+      data-confirmation-actions={showConfirmationColumn || undefined}>
+      <summary>{label} <span className="performance-record-count">({entries.length})</span>
+        {pending > 0 && <> <span className="performance-record-count" data-performance-confirmations aria-live="polite">待确认 ({pending})</span></>}
+      </summary>
       <ul className="performance-records">
-        {entries.map(row => <li key={row.id} data-performance-row={row.id} data-delay-month={row.delay?.month}>
-          <div className="performance-record-post">
-            <strong>{row.title}</strong>
-            <span>{isQuality(row) ? kinds[row.kind] : row.group} · {row.date}{row.delay?.backfill && ' · 往月补登'}</span>
-          </div>
-          <div className="performance-record-result">
-            {row.kind === 'delay' ? <DelayResult row={row} frozen={frozen} /> :
-              row.kind === 'budget' ? <BudgetRecordResult row={row} frozen={frozen} settled={settled?.[row.id] ?? 0} /> :
-              <QualityRecordResult row={row} frozen={frozen} />}
-          </div>
-          <div className="business-filter performance-record-action"><DetailsButton row={row} open={open} /></div>
-        </li>)}
+        {entries.map(row => {
+          const canConfirm = canEdit && !!performanceResultToConfirm(row);
+          const confirming = busy === row.id;
+          const titleId = 'performance-post-title-' + row.id;
+          return <li key={row.id} data-performance-row={row.id} data-delay-month={row.delay?.month}>
+            <div className="performance-record-post">
+              <strong id={titleId}>{row.title}</strong>
+              <span>{isQuality(row) ? kinds[row.kind] : row.group} · <time dateTime={row.date} className="performance-date">{row.date}</time>
+                {row.delay?.backfill && ' · 往月补登'}</span>
+            </div>
+            <div className="performance-record-result">
+              {row.kind === 'delay' ? <>
+                <DelayResult row={row} frozen={frozen} />
+                {(canConfirm || row.resultConfirmation) && <span className="performance-record-status"
+                  data-attention={canConfirm || undefined} aria-live="polite">{row.resultConfirmation ? '已确认' : '待确认'}</span>}
+              </> : row.kind === 'budget' ? <BudgetRecordResult row={row} frozen={frozen} settled={settled?.[row.id] ?? 0} /> :
+                <QualityRecordResult row={row} frozen={frozen} canConfirm={canConfirm} />}
+              {confirmationError?.rowId === row.id && <span className="performance-error performance-confirmation-error" role="alert">{confirmationError.message}</span>}
+            </div>
+            <div className="business-filter performance-record-action">
+              <DetailsButton row={row} open={open} />
+              {canConfirm && <button type="button" className="business-action-secondary performance-confirm" data-performance-confirm={row.id}
+                aria-describedby={titleId} aria-disabled={!!busy} aria-busy={confirming || undefined}
+                onClick={event => confirm(row, event.currentTarget)}>{confirming ? '确认中' : '确认'}</button>}
+            </div>
+          </li>;
+        })}
       </ul>
-    </section>
-  );
+    </details>;
+  });
 }
 
 function AmountSummary({ result, baseAmount, adjustment }: { result: PerformanceResult; baseAmount: number; adjustment: number }) {
@@ -696,6 +726,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const [proposal, setProposal] = useState<PerformanceWorkspace | null>(null);
   const [budgetDraft, setBudgetDraft] = useState<BudgetEdit | null>(null);
   const [busy, setBusy] = useState('');
+  const [confirmationError, setConfirmationError] = useState<ConfirmationError | null>(null);
   const [notice, setNotice] = useState('');
   const [noticeError, setNoticeError] = useState(false);
   const [detailMessage, setDetailMessage] = useState('');
@@ -753,6 +784,9 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       controller.current = getInspector(panel, {
         localParameters: ['view'],
         render: id => {
+          const group = root.current?.querySelector(`[data-performance-open="${CSS.escape(id)}"]`)?.closest<HTMLDetailsElement>('[data-performance-group]');
+          if (group) group.open = true;
+          if (postDetails.current) postDetails.current.open = true;
           setSelected(id);
           setEditing(false);
           setArbitrationSummary(null);
@@ -791,7 +825,6 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   useEffect(() => {
     const id = new URL(location.href).searchParams.get('review');
     if (!surface || !id || !workspaceRef.current.rows.some(item => item.id === id)) return;
-    if (postDetails.current) postDetails.current.open = true;
     controller.current?.open(id, null, false);
   }, [surface]);
 
@@ -821,23 +854,61 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     return () => page.removeEventListener('change', switchView);
   }, [view]);
 
-  const requestWorkspace = async (payload: PerformanceSubmission) => {
+  const requestWorkspace = async (payload?: PerformanceSubmission) => {
     const operation = new AbortController();
     request.current = operation;
-    const response = await fetch('/api/performance', {
+    const path = '/api/performance';
+    const response = payload ? await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Business-Feedback': 'local' },
       body: JSON.stringify(payload),
       signal: operation.signal,
+    }) : await fetch(path + '?' + new URLSearchParams({month: workspace.month, staff: workspace.staff}), {
+      cache: 'no-store',
+      signal: operation.signal,
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || '暂未保存，请核对输入后重试。');
+    if (!response.ok) throw Object.assign(new Error(data.message || '暂未保存，请核对后重试。'), {status: response.status});
     if (!data.workspace && typeof data.month !== 'string') throw new Error('未取得最新核算结果，请重新打开本月。');
     return (data.workspace ?? data) as PerformanceWorkspace;
   };
 
   const open = (item: PerformanceRow, element: HTMLButtonElement) => controller.current?.open(item.id, element);
   const base = { month: workspace.month, staff: workspace.staff, revision: workspace.revision, basis: workspace.basis };
+
+  const confirmRow = async (row: PerformanceRow, button: HTMLButtonElement) => {
+    if (!canEdit || !base.basis || !performanceResultToConfirm(row) || lock.current) return;
+    lock.current = true;
+    setBusy(row.id);
+    setConfirmationError(null);
+    const focusDetails = () => {
+      if (document.activeElement === button) {
+        button.closest('[data-performance-row]')?.querySelector<HTMLButtonElement>('[data-performance-open]')?.focus({preventScroll: true});
+      }
+    };
+    try {
+      const next = await requestWorkspace({...base, basis: base.basis, action: 'confirm_row', rowId: row.id});
+      focusDetails();
+      setWorkspace(next);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      if (error instanceof Error && 'status' in error && error.status === 409) {
+        try {
+          const next = await requestWorkspace();
+          const latest = next.rows.find(item => item.id === row.id);
+          if (!latest || !performanceResultToConfirm(latest) || next.status === 'confirmed') focusDetails();
+          setWorkspace(next);
+          if (latest?.resultConfirmation) return;
+        } catch (refreshError) {
+          if (refreshError instanceof DOMException && refreshError.name === 'AbortError') return;
+        }
+      }
+      setConfirmationError({rowId: row.id, message: error instanceof Error ? error.message : '确认失败，请重试。'});
+    } finally {
+      lock.current = false;
+      setBusy('');
+    }
+  };
 
   const review = async (action: 'preview' | 'save') => {
     const form = reviewForm.current;
@@ -863,6 +934,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       }
       const next = await requestWorkspace({ ...base, action: 'save', decisions });
       setWorkspace(next);
+      setConfirmationError(current => current?.rowId === row.id ? null : current);
       setNoticeError(false);
       setNotice(row.kind === 'budget'
         ? decision.budgetDecision === 'no_deduction' ? '已保存，本笔不扣。' : '扣款决定已保存。'
@@ -982,7 +1054,8 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         </details>
         <details ref={postDetails} className="performance-history performance-disclosure" data-performance-posts open>
           <summary>帖子明细 ({workspace.rows.length})</summary>
-          {workspace.rows.length ? <PerformanceRows rows={workspace.rows} open={open}
+          {workspace.rows.length ? <PerformanceRows rows={workspace.rows} open={open} confirm={confirmRow}
+            canEdit={canEdit} busy={busy} confirmationError={confirmationError}
             frozen={workspace.status === 'confirmed'} settled={workspace.settledBudgetAmounts} />
             : <p className="performance-empty">本月暂无帖子明细。</p>}
         </details>

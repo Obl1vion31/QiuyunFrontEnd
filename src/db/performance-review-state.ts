@@ -1,4 +1,4 @@
-import type {PerformanceDecision, PerformanceDelayDay, PerformanceDelayDayReview, PerformanceExclusion, PerformanceRow} from './performance-types';
+import type {PerformanceDecision, PerformanceDelayDay, PerformanceDelayDayReview, PerformanceExclusion, PerformanceRow, PerformanceRowConfirmation, StoredPerformanceDecision} from './performance-types';
 
 export function exclusionReasonFor(row: PerformanceRow): PerformanceExclusion | undefined {
   if (row.status !== 'excluded') return undefined;
@@ -33,6 +33,22 @@ export function performanceWasConfirmed(row: PerformanceRow) {
   return decision.confirmed === true || decision.rate !== undefined || decision.excluded === true ||
     decision.emptyRun === true || !!decision.excludedSourceIds?.length || !!decision.trialSourceIds?.length ||
     !!decision.group || !!(decision.metric && decision.metric !== 'default');
+}
+
+export function performanceResultToConfirm(row: PerformanceRow): PerformanceRowConfirmation['result'] | undefined {
+  if (row.status !== 'ready' || row.resultConfirmation || performanceWasConfirmed(row)) return undefined;
+  if (row.kind === 'delay' && row.delay?.actualAt && row.delay.days > 0 && row.delay.unassignedDays === 0) {
+    return {delayAmount: row.amount};
+  }
+  if ((row.kind === 'promotion' || row.kind === 'non_promotion') && row.finalRate !== null) {
+    return {rate: row.finalRate};
+  }
+}
+
+export function performanceAdjustment(stored: StoredPerformanceDecision): PerformanceDecision | undefined {
+  if (!stored.resultConfirmation) return stored;
+  const {resultConfirmation, ...adjustment} = stored;
+  return adjustment.note || Object.keys(adjustment).length > 1 ? adjustment : undefined;
 }
 
 export function performanceNeedsReview(row: PerformanceRow) {

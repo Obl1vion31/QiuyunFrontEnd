@@ -49,6 +49,17 @@ export interface PerformanceDecision {
   confirmed?: boolean;
 }
 
+export interface PerformanceRowConfirmation {
+  basis: string;
+  reviewedById: string;
+  reviewedAt: string;
+  result: {rate: number} | {delayAmount: number};
+}
+
+export interface StoredPerformanceDecision extends PerformanceDecision {
+  resultConfirmation?: PerformanceRowConfirmation;
+}
+
 export interface PerformanceSource {
   id: string;
   label: string;
@@ -119,6 +130,7 @@ export interface PerformanceRow {
   budgetDeductionMissing?: Array<'agreement' | 'scope' | 'notice'>;
   budgetFacts?: PerformanceBudgetFacts;
   humanConfirmed?: true;
+  resultConfirmation?: PerformanceRowConfirmation;
   emptyRunEligible?: boolean;
   benchmark: number | null;
   proposedRate: number | null;
@@ -211,4 +223,5 @@ export interface PerformanceWorkspace {
 
 export type PerformanceSubmission =
   | {action: 'preview' | 'save' | 'finalize' | 'reopen'; month: string; staff: string; revision: number; basis?: string; decisions?: Record<string, PerformanceDecision>}
+  | {action: 'confirm_row'; month: string; staff: string; revision: number; basis: string; rowId: string}
   | {action: 'agreement'; month: string; staff: string; revision: number; basis?: string; agreement: PerformanceAgreement};
