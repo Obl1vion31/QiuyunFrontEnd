@@ -6,6 +6,7 @@ import '../styles/home-sections.css';
 import '../styles/home-workspaces.css';
 import ContentTunnel from '../components/ContentTunnel';
 import HomeWorkspaceSections from '../components/HomeWorkspaceSections.astro';
+import BusinessConsoleFonts from '../components/BusinessConsoleFonts.astro';
 import SiteIcons from '../components/SiteIcons.astro';
 import QiuyunMark from '../components/QiuyunMark';
 import { homeContent } from '../data/home';
@@ -21,7 +22,7 @@ const { meta, hero, covers, mission, systems } = homeContent;
     <meta name="description" content={meta.description} />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b1b2b" />
-    <link rel="stylesheet" href="/fonts/misans-5.0.0/MiSansVF.css" />
+    <BusinessConsoleFonts />
     <title>{meta.title}</title>
     <SiteIcons />
     <script is:inline>

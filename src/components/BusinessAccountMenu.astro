@@ -1,6 +1,6 @@
 ---
 import BusinessAssistantEntry from './BusinessAssistantEntry.astro';
-import { salesHref, salesPath } from '../sales-trial/model';
+import { salesPath } from '../sales-trial/model';
 interface Props { placement?: 'sidebar' | 'toolbar' }
 const { placement = 'sidebar' } = Astro.props;
 const user = Astro.locals.user;
@@ -13,13 +13,10 @@ const panelId = `business-account-${placement}`;
   </button>
   <div id={panelId} popover="auto" class="business-account__panel">
     <strong>{user.name||user.username}</strong><small>{user.role === 'admin' ? '管理员' : '员工'}</small>
-    {placement === 'toolbar' && <>
-      {inSales ? <a class="business-account__monthly" href="/business/operations-schedule" data-workspace-switch="content" data-astro-prefetch="false">切换至内容工作台</a> : <>
-        <a class="business-account__monthly" href="/business/monthly-operations">月度运营 →</a>
-        <a class="business-account__monthly" href="/business/performance" data-astro-prefetch="false">绩效与报酬 →</a>
-        {user.role === 'admin' && <a class="business-account__monthly" href={salesHref()} data-workspace-switch="sales" data-astro-prefetch="false">切换至销售工作台</a>}
-        <BusinessAssistantEntry placement="menu" />
-      </>}
+    {placement === 'toolbar' && !inSales && <>
+      <a class="business-account__monthly" href="/business/monthly-operations">月度运营 →</a>
+      <a class="business-account__monthly" href="/business/performance" data-astro-prefetch="false">绩效与报酬 →</a>
+      <BusinessAssistantEntry placement="menu" />
     </>}
     <small>界面字体 MiSans · <a href="/fonts/misans-5.0.0/LICENSE-MiSans.pdf" target="_blank" rel="noopener">字体许可 ↗</a></small>
     <button type="button" data-sign-out>退出登录</button><p role="alert" data-account-error hidden></p>

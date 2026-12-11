@@ -63,6 +63,11 @@ const track = (page: any) => {
 const button = (scope: any, name: string) => scope.getByRole('button', { name, exact: true });
 const link = (scope: any, name: string) => scope.getByRole('link', { name, exact: true });
 const input = (scope: any, name: string) => scope.locator('[name="' + name + '"]');
+const openWorkspaceChooser = async (page: any) => {
+  await link(page, '进入业务系统').click();
+  await page.waitForURL('**/business/workspaces');
+  return page.getByRole('navigation', { name: '工作台', exact: true });
+};
 const monthlyFacts = (snapshot: unknown) => JSON.stringify(snapshot, (key, value) =>
   key === 'generatedAt' || key === 'asOf' ? undefined : value);
 const shot = async (page: any, name: string, directory = shots) => {
@@ -191,9 +196,7 @@ try {
   assert.equal(baseline.status(), 200);
   const monthlyBefore = monthlyFacts(await baseline.json());
   await page.goto(origin + '/#systems-title');
-  await link(page, '进入业务系统').click();
-  await page.waitForURL('**/business/workspaces');
-  const workspaces = page.getByRole('navigation', { name: '工作台' });
+  const workspaces = await openWorkspaceChooser(page);
   await workspaces.getByRole('link', { name: /内容工作台/ }).waitFor();
   assert.equal(await workspaces.getByText('试用', { exact: true }).count(), 0);
   await shot(page, '01-workspace-choice-1440');
@@ -637,6 +640,11 @@ try {
   await shot(page, '10-registration-390');
   await button(phone, '关闭表单').click();
   await phone.waitFor({ state: 'hidden' });
+  await page.locator('.business-account--toolbar [data-account-trigger]').click();
+  const salesAccount = page.locator('#business-account-toolbar:popover-open');
+  await button(salesAccount, '退出登录').waitFor();
+  assert.equal(await salesAccount.locator('a[href="/business/operations-schedule"]').count(), 0);
+  await page.keyboard.press('Escape');
   const phoneWidths = await page.evaluate(() => ({
     viewport: innerWidth,
     visible: document.documentElement.clientWidth,
@@ -654,12 +662,29 @@ try {
   assert.ok(switchBounds && filterBounds && switchBounds.x + switchBounds.width + 8 <= filterBounds.x,
     'the statistics mode switch and filter leave a clear gap at 1024px');
   await shot(page, '17-stats-1024');
-  await link(page, '切换至内容工作台').click();
+  const sidebar = page.locator('[data-business-console-sidebar]');
+  assert.equal(await sidebar.locator('a[href="/business/operations-schedule"]').count(), 0);
+  await link(sidebar, '返回总枢纽').click();
+  const contentChooser = await openWorkspaceChooser(page);
+  await contentChooser.getByRole('link', { name: /内容工作台/ }).click();
   await page.waitForURL('**/business/operations-schedule');
+  assert.equal(await sidebar.locator('a[href="/business/sales"]').count(), 0);
   await link(page, '月度运营').click();
   await page.waitForURL('**/business/monthly-operations');
   await page.locator('a[data-module-id="monthly-operations"][aria-current="page"]').waitFor();
-  await link(page, '切换至销售工作台').click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.business-account--toolbar [data-account-trigger]').click();
+  const contentAccount = page.locator('#business-account-toolbar:popover-open');
+  await button(contentAccount, '退出登录').waitFor();
+  await link(contentAccount, '月度运营 →').waitFor();
+  assert.equal(await contentAccount.locator('a[href="/business/sales"]').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1024, height: 820 });
+
+  await link(sidebar, '返回总枢纽').click();
+  const salesChooser = await openWorkspaceChooser(page);
+  await salesChooser.getByRole('link', { name: /销售工作台/ }).click();
   await page.waitForURL('**/business/sales');
   await button(page, oldName).waitFor();
   assert.deepEqual(errors, []);

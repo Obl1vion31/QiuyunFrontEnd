@@ -8,12 +8,34 @@ import assert from 'node:assert/strict';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),batch=resolve(root,process.env.HOME_EVIDENCE_DIR||'.tools/test-artifacts/home-release/evidence'),raw=process.env.HOME_EVIDENCE_DIR?resolve(batch,'motion'):resolve(root,'.tools/test-artifacts/home-release');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.jpg':'image/jpeg','.pdf':'application/pdf'};
-const server=createServer(async(req,res)=>{try{let path=decodeURIComponent(new URL(req.url,'http://localhost').pathname),base;if(path.startsWith('/reference/')){base=resolve(root,'verified/2026-10-23_13-42_home-loop/preview');path=path.slice('/reference'.length);}else if(path==='/'||path.startsWith('/_astro/')){base=resolve(root,process.env.HOME_STATIC_ROOT||'dist/client');if(path==='/')path='/index.html';}else if(path.startsWith('/fonts/')||path.startsWith('/images/home/')||path.startsWith('/images/brand/'))base=resolve(root,'public');else{res.writeHead(404);res.end();return;}const file=resolve(base,'.'+path);if(!file.startsWith(base+sep))throw Error('Invalid path');res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream'});res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
+const staticRoot = resolve(root, process.env.HOME_STATIC_ROOT || 'dist/client');
+const server = createServer(async (req, res) => {
+  try {
+    let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    let base = staticRoot;
+    if (path.startsWith('/reference/')) {
+      base = resolve(root, 'verified/2026-10-23_13-42_home-loop/preview');
+      path = path.slice('/reference'.length);
+    } else if (path === '/') {
+      path = '/index.html';
+    } else if (!['/_astro/', '/fonts/', '/images/home/', '/images/brand/'].some(prefix => path.startsWith(prefix))) {
+      res.writeHead(404).end();
+      return;
+    }
+    const file = resolve(base, '.' + path);
+    if (!file.startsWith(base + sep)) throw Error('Invalid path');
+    const data = await readFile(file);
+    res.writeHead(200, {'Content-Type':types[extname(file)] || 'application/octet-stream'}).end(data);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
 server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
 await mkdir(raw,{recursive:true});await mkdir(resolve(batch,'screenshots'),{recursive:true});await mkdir(resolve(batch,'motion'),{recursive:true});
 const url=process.env.HOME_ORIGIN||origin+'/',browser=await chromium.launch({headless:true});
 const recordOnly=process.argv.includes('--record-only');
 const wideOnly=process.argv.includes('--wide-only');
+const firstPaintOnly=process.argv.includes('--first-paint-only');
 const results=recordOnly?JSON.parse(await readFile(resolve(batch,'checks.json'),'utf8')):{viewports:[],errors:[],motion:[],desktopOnly:true,source:'Actual built Astro/React home; approved nine-cover reference 6afffe9'};
 if(recordOnly)results.motion=[];
 const ready=async (page,beforeHydration)=>{page.on('pageerror',e=>results.errors.push(e.message));await page.goto(url,{waitUntil:beforeHydration?'commit':'load'});if(beforeHydration)await beforeHydration();await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})));});await page.waitForFunction(()=>document.querySelector('[data-home-hero]').dataset.motionReady==='true');assert.equal(await page.locator('[data-qiuyun-mark]:visible').count(),3);assert(await page.locator('[data-qiuyun-mark]').evaluateAll(nodes=>nodes.every(n=>n.complete&&n.naturalWidth>0)),'首页及页脚品牌图形实际加载');};
@@ -200,7 +222,111 @@ async function tilt(){
  }
 }
 
-async function workspaceHandoffs(){
+
+async function homeFirstPaint() {
+  results.firstPaint = [];
+  const open = workspace => new URL('#' + workspace, url).href;
+
+  async function inspect(page, cdp, name, workspace, releaseFonts = () => {}) {
+    const selectors = [
+      '.home-workspace-brand > span',
+      ...['content', 'sales', 'delivery'].map(role => '[data-workspace-tab="' + role + '"]'),
+      '#' + workspace + ' [data-workspace-scramble="wordmark"]',
+      '#' + workspace + ' h1 span:first-child',
+      '#' + workspace + ' h1 span:last-child',
+    ];
+    const read = async () => {
+      const {root} = await cdp.send('DOM.getDocument');
+      const fonts = await Promise.all(selectors.map(async selector => {
+        const {nodeId} = await cdp.send('DOM.querySelector', {nodeId:root.nodeId, selector});
+        const {fonts} = await cdp.send('CSS.getPlatformFontsForNode', {nodeId});
+        return {selector, fonts};
+      }));
+      const positions = await page.evaluate(selectors => selectors.map(selector => {
+        const node = document.querySelector(selector);
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return [...range.getClientRects()].map(({x,y,width,height}) => [x,y,width,height]);
+      }), selectors);
+      return {fonts, positions};
+    };
+
+    let early;
+    try {
+      await page.waitForFunction(role => document.documentElement.dataset.homeWorkspace === role &&
+        !document.querySelector('.home-cover-scramble') &&
+        performance.getEntriesByName('first-contentful-paint').length > 0 &&
+        document.querySelector('#' + role + ' h1')?.getBoundingClientRect().height > 0, workspace);
+      early = await read();
+      // Playwright's screenshot helper waits for fonts; capture the current rendered frame instead.
+      const {data} = await cdp.send('Page.captureScreenshot');
+      await writeFile(resolve(batch, 'screenshots', name + '-early.png'), Buffer.from(data, 'base64'));
+    } finally {
+      releaseFonts();
+    }
+
+    for (const {selector, fonts} of early.fonts) {
+      assert(fonts.length && fonts.every(font => font.isCustomFont && font.familyName === 'MiSans VF'),
+        name + ' 首个可见画面 ' + selector + ' 应使用 MiSans：' + JSON.stringify(fonts));
+    }
+    await page.evaluate(() => document.fonts.ready);
+    const settled = await read();
+    assert.deepEqual(settled.fonts, early.fonts, name + ' 字体加载完成前后使用相同字形');
+    assert.deepEqual(settled.positions, early.positions, name + ' 字体加载完成前后文字位置一致');
+    results.firstPaint.push({name, workspace, ...early});
+  }
+
+  for (const width of [1440, 390]) {
+    for (const slow of [false, true]) {
+      const context = await browser.newContext({
+        viewport:{width, height:width === 390 ? 844 : 900},
+        ...(width === 390 ? {isMobile:true, hasTouch:true} : {}),
+      });
+      try {
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('DOM.enable');
+        await cdp.send('CSS.enable');
+        if (slow) {
+          const workspace = width === 390 ? 'delivery' : 'sales';
+          let releaseFonts;
+          // Keep independent font requests pending until the first visible frame is captured.
+          const fontGate = new Promise(resolve => { releaseFonts = resolve; });
+          await page.route('**/fonts/misans-5.0.0/*.woff2', async route => {
+            await fontGate;
+            await route.continue();
+          });
+          await page.route('**/fonts/business.js', async route => {
+            await new Promise(resolve => setTimeout(resolve, 1050));
+            await route.continue();
+          });
+          try {
+            await page.goto(open(workspace), {waitUntil:'commit'});
+            await inspect(page, cdp, 'font-slow-' + width, workspace, releaseFonts);
+          } finally {
+            releaseFonts();
+          }
+        } else {
+          await page.goto(open('content'), {waitUntil:'commit'});
+          await inspect(page, cdp, 'font-cold-' + width, 'content');
+          await Promise.all([
+            page.waitForEvent('framenavigated', {predicate:frame => frame === page.mainFrame()}),
+            cdp.send('Page.reload', {ignoreCache:true}),
+          ]);
+          await inspect(page, cdp, 'font-hard-reload-' + width, 'content');
+          await page.locator('[data-workspace-tab="sales"]').click();
+          await inspect(page, cdp, 'font-warm-nav-' + width, 'sales');
+          await page.goBack();
+          await inspect(page, cdp, 'font-warm-return-' + width, 'content');
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+}
+
+async function workspaceHandoffs() {
  const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
  try{
   const page=await context.newPage();
@@ -227,4 +353,33 @@ async function workspaceHandoffs(){
  }finally{await context.close();}
 }
 
-try{if(!recordOnly)await workspaceHandoffs();if(wideOnly)await captureWide();else{if(!recordOnly){await Promise.all([capture(),loop()]);await captureWide();await tilt();}await record();}assert.deepEqual(results.errors,[]);await writeFile(resolve(batch,'checks.json'),JSON.stringify(results,null,2));console.log(wideOnly?'通过：三档宽屏的首帧、展开、平带、浅色区衔接与减少动态。':recordOnly?'最终录屏已独立采集。':'通过：桌面与触屏、四角下凹及阻尼回弹、静止光标跟随、9图完整平带循环、六阶段、暂停/键盘、离场停止、减少动态与缺图。');}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+try {
+  if (firstPaintOnly || (!recordOnly && !wideOnly)) await homeFirstPaint();
+  if (!firstPaintOnly) {
+    if (!recordOnly) await workspaceHandoffs();
+    if (wideOnly) await captureWide();
+    else {
+      if (!recordOnly) {
+        await Promise.all([capture(),loop()]);
+        await captureWide();
+        await tilt();
+      }
+      await record();
+    }
+  }
+  assert.deepEqual(results.errors, []);
+  if (firstPaintOnly) {
+    await writeFile(resolve(batch, 'first-paint.json'), JSON.stringify(results.firstPaint, null, 2));
+    console.log('通过：首页首帧使用 MiSans，覆盖冷启动、硬刷新、站内切换、返回和慢字体。');
+  } else {
+    await writeFile(resolve(batch, 'checks.json'), JSON.stringify(results, null, 2));
+    console.log(wideOnly
+      ? '通过：三档宽屏的首帧、展开、平带、浅色区衔接与减少动态。'
+      : recordOnly
+        ? '最终录屏已独立采集。'
+        : '通过：桌面与触屏、四角下凹及阻尼回弹、静止光标跟随、9图完整平带循环、六阶段、暂停/键盘、离场停止、减少动态与缺图。');
+  }
+} finally {
+  await browser.close();
+  await new Promise(resolve => server.close(resolve));
+}

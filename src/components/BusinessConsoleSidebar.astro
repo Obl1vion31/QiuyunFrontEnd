@@ -5,7 +5,6 @@ import BusinessScheduleNotifications from './BusinessScheduleNotifications.astro
 import BusinessAssistantEntry from './BusinessAssistantEntry.astro';
 import QiuyunMark from './QiuyunMark';
 import type {SidebarCounts} from '../db/business-notifications';
-import { isAdmin } from '../auth/permissions';
 import { isStatView, salesHref, type View as SalesView } from '../sales-trial/model';
 type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization' | 'performance';
 interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView }
@@ -67,7 +66,6 @@ const salesModules = [
     </nav>
     <div class="business-sidebar__foot">
       <div class="business-sidebar__account"><BusinessAccountMenu /></div>
-      <a class="business-sidebar__hub" href="/business/operations-schedule" data-workspace-switch="content" data-astro-prefetch="false">切换至内容工作台</a>
       <a class="business-sidebar__hub" href="/" data-astro-reload><span aria-hidden="true">←</span> 返回总枢纽</a>
     </div>
   </> : <>
@@ -108,7 +106,6 @@ const salesModules = [
   <div class="business-sidebar__foot">
     <BusinessAssistantEntry />
     <div class="business-sidebar__account"><BusinessAccountMenu /></div>
-    {isAdmin(Astro.locals.user) && <a class="business-sidebar__hub" href={salesHref()} data-workspace-switch="sales" data-astro-prefetch="false">切换至销售工作台</a>}
     <a class="business-sidebar__hub" href="/" data-astro-reload><span aria-hidden="true">←</span> 返回总枢纽</a>
   </div>
   </>}

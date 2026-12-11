@@ -194,7 +194,7 @@ try {
   await employeePage.locator('[data-performance-workspace]').waitFor();
   await snapshot(employeePage, '03-employee-confirmed');
   assert.equal(await employeePage.getByRole('button', {name: '确认本月结果', exact: true}).count(), 0);
-  assert.equal(await employeePage.locator('[data-workspace-switch=sales]').count(), 0);
+  assert.equal(await employeePage.locator('a[href="/business/sales"]').count(), 0);
   await employeePage.setViewportSize({width: 390, height: 844});
   await snapshot(employeePage, '04-employee-narrow');
   const mobileNav = employeePage.locator('.business-sidebar__nav a:visible');
@@ -307,15 +307,24 @@ try {
   await page.locator('[data-performance-ready=true]').waitFor();
   await snapshot(page, '07-admin-december-backfill');
 
-  await page.goto(baseURL + '/business/workspaces');
-  const choices = page.getByRole('navigation', {name: '工作台', exact: true}).getByRole('link');
-  assert.deepEqual((await choices.allTextContents()).map((label: string) => label.trim().slice(0, 5)), ['内容工作台', '销售工作台']);
-  await choices.first().click();
-  await page.waitForURL('**/business/operations-schedule*');
-  await page.locator('aside [data-workspace-switch=sales]').click();
+  const sidebar = page.locator('[data-business-console-sidebar]');
+  const openWorkspaceChooser = async () => {
+    await sidebar.getByRole('link', {name: '返回总枢纽', exact: true}).click();
+    await page.getByRole('link', {name: '进入业务系统', exact: true}).click();
+    await page.waitForURL('**/business/workspaces');
+    return page.getByRole('navigation', {name: '工作台', exact: true});
+  };
+  const workspaces = await openWorkspaceChooser();
+  assert.deepEqual((await workspaces.locator('a strong').allTextContents()), ['内容工作台', '销售工作台']);
+  await workspaces.getByRole('link', {name: /^销售工作台/}).click();
   await page.waitForURL('**/business/sales*');
-  await page.locator('aside [data-workspace-switch=content]').click();
+  await sidebar.getByRole('link', {name: '销售台账', exact: true}).waitFor();
+  assert.equal(await sidebar.locator('a[href="/business/operations-schedule"]').count(), 0);
+  const returnChoices = await openWorkspaceChooser();
+  await returnChoices.getByRole('link', {name: /^内容工作台/}).click();
   await page.waitForURL('**/business/operations-schedule*');
+  await sidebar.getByRole('link', {name: '排期管理', exact: true}).waitFor();
+  assert.equal(await sidebar.locator('a[href="/business/sales"]').count(), 0);
   await snapshot(page, '05-content-workspace-switch');
   async function promotionPost(type: 'promotion_only' | 'promotion_then_continuous', title: string) {
     const continuous = type === 'promotion_then_continuous';
@@ -519,7 +528,7 @@ try {
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();
-  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、双向切换、员工预算填写、发布登记布局及笔记 ID 更正。');
+  console.log('绩效浏览器验收通过：双角色、跨月试算、终审版本、业务系统入口、员工预算填写、发布登记布局及笔记 ID 更正。');
 } finally {
   await browser.close();
   await fixture.stop();
