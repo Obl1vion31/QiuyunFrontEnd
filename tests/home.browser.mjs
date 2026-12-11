@@ -258,6 +258,8 @@ async function homeFirstPaint() {
         performance.getEntriesByName('first-contentful-paint').length > 0 &&
         document.querySelector('#' + role + ' h1')?.getBoundingClientRect().height > 0, workspace);
       early = await read();
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor),
+        'rgb(11, 27, 43)', name + ' 首屏底色使用封面深色');
       // Playwright's screenshot helper waits for fonts; capture the current rendered frame instead.
       const {data} = await cdp.send('Page.captureScreenshot');
       await writeFile(resolve(batch, 'screenshots', name + '-early.png'), Buffer.from(data, 'base64'));
