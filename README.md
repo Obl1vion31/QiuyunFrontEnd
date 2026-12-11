@@ -34,6 +34,7 @@
 
 销售从首页「进入业务系统」打开工作台。来源核对可关联正式内容库的推广、非推广已发布帖子，台账记录按账号保存在当前浏览器，月度私域来源与成本通过原入口填报。
 
+- [总工作台首页](https://qiuyun-frontend.vercel.app/)可切换前端内容、销售与中端，并从各页进入对应业务入口。
 - [公网工作台](https://qiuyun-frontend.vercel.app/business/operations-schedule)
 - [最新交接](handoff.md)：最近交付、验证范围和接手顺序。
 - [文档导航](docs/README.md)：业务规则、代码、数据库和发布说明。

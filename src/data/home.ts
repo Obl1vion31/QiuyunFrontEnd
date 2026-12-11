@@ -41,6 +41,7 @@ export interface WorkflowStage {
   label: string;
   verb: string;
   description: string;
+  links?: { label: string; href: string }[];
 }
 
 export interface SystemEntry {
@@ -61,9 +62,9 @@ export const homeContent = {
   // 2.1 Meta
   // 【关联】index.astro 的 <head> 使用 title/description，页脚使用 updatedAt。
   meta: {
-    title: '前端内容总控台',
-    description: '贯穿策划、内容、视觉、发布、用户触点与复盘的前端工作流总枢纽。',
-    updatedAt: '2026/10/23',
+    title: '湫云工作台 · 前端内容、销售与中端',
+    description: '湫云前端内容、销售和中端工作台，了解从内容触达、咨询成交到课程交付的完整流程。',
+    updatedAt: '2026/12/11',
   },
 
   // 2.2 Hero

@@ -18,7 +18,7 @@ home.ts
 
 ## 常见修改
 
-- 修改首页文案：编辑 `homeContent` 对应区块。
+- 前端文案和作品集见 `home.ts`。销售、中端文案、三站工作流与交接链接见 `home-workspaces.ts`。
 - 使用真实封面：先把图片放进 `public/images/home/`，再给封面增加 `image` 路径。
 - 启用系统入口：增加 `href`，并把 `status` 改为 `external`。
 

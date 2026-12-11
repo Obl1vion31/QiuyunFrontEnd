@@ -1,18 +1,21 @@
 ---
 import '../styles/workspace-glass.css';
 import '../styles/public-entry-glass.css';
-/** 静态总枢纽：首页数据统一来自 home.ts，首屏由 React Island 激活动效。 */
+import '../styles/home.css';
+import '../styles/home-sections.css';
+import '../styles/home-workspaces.css';
 import ContentTunnel from '../components/ContentTunnel';
+import HomeWorkspaceSections from '../components/HomeWorkspaceSections.astro';
 import SiteIcons from '../components/SiteIcons.astro';
 import QiuyunMark from '../components/QiuyunMark';
 import { homeContent } from '../data/home';
-import '../styles/home.css';
+import { contentWorkflow, departmentCovers, departmentEntries, homeWorkspaces } from '../data/home-workspaces';
+
 export const prerender = true;
-const { meta, hero, covers, mission, workflow, systems } = homeContent;
-const workflowTitle = workflow.title.replace('，', '，|').replace('持续', '|持续').split('|');
+const { meta, hero, covers, mission, systems } = homeContent;
 ---
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-home-roles={homeWorkspaces.map(workspace => workspace.id).join(' ')}>
   <head>
     <meta charset="UTF-8" />
     <meta name="description" content={meta.description} />
@@ -21,54 +24,47 @@ const workflowTitle = workflow.title.replace('，', '，|').replace('持续', '|
     <link rel="stylesheet" href="/fonts/misans-5.0.0/MiSansVF.css" />
     <title>{meta.title}</title>
     <SiteIcons />
+    <script is:inline>
+      const fragment = location.hash.slice(1);
+      const workspace = document.documentElement.dataset.homeRoles?.split(' ')
+        .find(id => fragment === id || fragment.startsWith(id + '-')) ?? 'content';
+      document.documentElement.dataset.homeWorkspace = workspace;
+      document.documentElement.dataset.homeTheme = workspace;
+    </script>
   </head>
   <body data-glass-surface="home" data-public-glass="home">
-    <a class="skip-link" href="#workflow-title">跳到工作流</a>
-    <main>
-      <ContentTunnel client:load covers={covers} stages={workflow.stages} eyebrow={hero.eyebrow}
-        title={hero.title} statement={hero.statement} note={hero.note} scrollHint={hero.scrollHint}
-        purposeEyebrow={mission.eyebrow} purposeBody={mission.body} boundary={mission.boundary} />
-      <div class="lower-content">
-        <section class="workflow" aria-labelledby="workflow-title">
-          <div class="shell workflow__inner">
-            <header class="section-heading">
-              <p class="eyebrow">{workflow.eyebrow}</p>
-              <h2 id="workflow-title" tabindex="-1">{workflowTitle.map(line => <span>{line}</span>)}</h2>
-              <p class="section-intro">{workflow.intro}</p>
-            </header>
-            <div class="workflow__body">
-              <ol class="workflow__track">
-                {workflow.stages.map((stage, index) => (
-                  <li>
-                    <div class="workflow__marker"><span>{String(index + 1).padStart(2, '0')}</span><i aria-hidden="true" /><b>{stage.label}</b></div>
-                    <h3>{stage.verb}</h3><p>{stage.description}</p>
-                  </li>
-                ))}
-              </ol>
-              <p class="workflow__return"><span aria-hidden="true">↩</span>结果不是终点，它会沿着轨道回到下一次策划。</p>
-            </div>
-          </div>
-        </section>
-        <section class="systems" aria-labelledby="systems-title">
-          <div class="shell systems__inner">
-            <header class="section-heading">
-              <p class="eyebrow">{systems.eyebrow}</p><h2 id="systems-title">{systems.title}</h2>
-              <p class="section-intro">{systems.intro}</p>
-            </header>
-            <div class="systems__list">
-              {systems.entries.map(entry => (
-                <article>
-                  <span class="entry-tag">{entry.eyebrow}</span>
-                  <div><h3>{entry.title}</h3><p>{entry.summary}</p></div>
-                  {entry.href ? <a class="entry-action" data-surface-press="directional" href={entry.href}>{entry.cta}<span aria-hidden="true">↗</span></a> : <span class="entry-status">{entry.cta}</span>}
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
+    <a class="skip-link" href="#workflow-title" data-home-skip>跳到工作流</a>
+    <header class="home-workspace-header" data-home-workspace-header>
+      <a class="home-workspace-brand" href="#content" data-workspace-link="content" data-workspace-start>
+        <QiuyunMark surface="tile" /><span>总工作台</span>
+      </a>
+      <nav class="home-workspace-tabs" aria-label="工作台首页">
+        {homeWorkspaces.map(workspace => (
+          <a href={'#' + workspace.id} data-workspace-tab={workspace.id} data-workspace-link={workspace.id} aria-current={workspace.id === 'content' ? 'page' : undefined}>{workspace.label}</a>
+        ))}
+      </nav>
+    </header>
+    <main class="home-workspaces" data-home-workspaces>
+      <div id="content" class="home-workspace-page" data-workspace-page="content">
+        <ContentTunnel client:load covers={covers} stages={contentWorkflow.stages} eyebrow={hero.eyebrow}
+          title={hero.title} statement={hero.statement} note={hero.note} scrollHint={hero.scrollHint}
+          purposeEyebrow={mission.eyebrow} purposeBody={mission.body} boundary={mission.boundary} />
+        <HomeWorkspaceSections workspace="content" workflow={contentWorkflow} entries={systems.entries} />
       </div>
-      <footer><div class="shell"><a class="footer-brand" href="/" aria-label="湫云 · 返回首页"><QiuyunMark size={24} surface="tile" /><span>QIUYUN FRONTEND</span></a><span>最后更新 {meta.updatedAt}</span></div></footer>
+      {departmentCovers.map(department => (
+        <div id={department.id} class="home-workspace-page" data-workspace-page={department.id}>
+          <ContentTunnel department={department} stages={department.workflow.stages} eyebrow={department.eyebrow}
+            title={department.title} statement={department.statement} note={department.note} scrollHint={department.scrollHint}
+            purposeEyebrow={mission.eyebrow} purposeBody={department.mission} boundary={department.boundary} />
+          <HomeWorkspaceSections workspace={department.id} workflow={department.workflow} entries={departmentEntries(department.business)} />
+        </div>
+      ))}
+      <footer><div class="shell"><a class="footer-brand" href="#content" data-workspace-link="content" data-workspace-start aria-label="湫云 · 返回总工作台"><QiuyunMark size={24} surface="tile" /><span>QIUYUN</span></a><span>最后更新 {meta.updatedAt}</span></div></footer>
     </main>
-  <script>import '../scripts/workspace-glass';</script>
+    <p class="home-visually-hidden" aria-live="polite" data-workspace-announcement></p>
+    <script>
+      import '../scripts/workspace-glass';
+      import '../scripts/home-workspaces';
+    </script>
   </body>
 </html>

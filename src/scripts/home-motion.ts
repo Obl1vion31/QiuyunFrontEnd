@@ -10,6 +10,7 @@ export function attachHomeMotion(hero: HTMLElement): () => void {
   const controls = hero.querySelector<HTMLElement>('[data-home-controls]')!;
   const toggle = hero.querySelector<HTMLButtonElement>('[data-home-toggle]')!;
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
+  const desktopLayout = matchMedia('(min-width: 721px)');
   const pointerCapability = matchMedia('(hover: hover) and (pointer: fine)');
   const hold = 2600, move = 1150, cycle = hold + move, flatRate = .22, count = cards.length;
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -20,6 +21,7 @@ export function attachHomeMotion(hero: HTMLElement): () => void {
   const idlePhase = (t: number) => Math.floor(t / cycle) + ease(clamp((t % cycle - hold) / move));
   let request = 0, last = 0, elapsed = 0, phase = 0, visible = true, paused = false;
   let currentStage = -1, dirty = true, lastPhase = -1, lastProgress = -1;
+  let stickyTop = 0;
   let pointer: {x:number;y:number}|null = null;
   const resetFace = (index:number) => {
     const tilt=tilts[index];tilt.x=tilt.y=tilt.vx=tilt.vy=0;
@@ -54,8 +56,11 @@ export function attachHomeMotion(hero: HTMLElement): () => void {
   const draw = (timestamp: number) => {
     request = 0;
     if (!visible || document.hidden) { last = 0; return; }
-    const bounds = hero.getBoundingClientRect(), distance = Math.max(1, hero.offsetHeight - frame.offsetHeight);
-    const reduced = preference.matches, p = reduced ? 0 : clamp(-bounds.top / distance);
+    const bounds = hero.getBoundingClientRect();
+    if (bounds.width === 0) { last = 0; return; }
+    const distance = Math.max(1, hero.offsetHeight - frame.offsetHeight);
+    if (dirty) stickyTop = Number.parseFloat(getComputedStyle(frame).top) || 0;
+    const reduced = preference.matches, p = reduced || !desktopLayout.matches ? 0 : clamp((stickyTop - bounds.top) / distance);
     const settle = reduced ? 0 : smooth(clamp((p - .2) / .55));
     const dt=last?Math.min(64,timestamp-last)/1000:1/60;
     if (last && !paused && !reduced) {

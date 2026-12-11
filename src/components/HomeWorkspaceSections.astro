@@ -1,0 +1,63 @@
+---
+import { homeContent, type SystemEntry } from '../data/home';
+import type { HomeWorkflow, HomeWorkspaceId } from '../data/home-workspaces';
+
+interface Props {
+  workspace: HomeWorkspaceId;
+  workflow: HomeWorkflow;
+  entries: SystemEntry[];
+}
+
+const { workspace, workflow, entries } = Astro.props;
+const prefix = workspace === 'content' ? '' : workspace + '-';
+const workflowId = prefix + 'workflow-title';
+const systemsId = prefix + 'systems-title';
+const { systems } = homeContent;
+---
+<div class="lower-content">
+  <section class="workflow cover-section cover-workflow" aria-labelledby={workflowId}>
+    <div class="shell workflow__inner">
+      <header class="section-heading">
+        <h2 id={workflowId} tabindex="-1">{workflow.title.map(line => <span>{line}</span>)}</h2>
+        <p class="section-intro">{workflow.intro}</p>
+      </header>
+      <div class="workflow__body">
+        <ol class="workflow__track">
+          {workflow.stages.map((stage, index) => (
+            <li id={prefix + 'stage-' + stage.id} tabindex="-1">
+              <div class="workflow__marker"><span>{String(index + 1).padStart(2, '0')}</span><i aria-hidden="true" /><b>{stage.label}</b></div>
+              <h3>{stage.verb}</h3>
+              <p>{stage.links?.length ? <>
+                <span data-workflow-copy>{stage.description}</span><br data-workflow-break />
+                <span class="workflow-entry-group">
+                  {stage.links.map(link => <a href={link.href}>{link.label}</a>)}
+                </span>
+              </> : stage.description}</p>
+            </li>
+          ))}
+        </ol>
+        <div class="workflow-footer">
+          <p class="workflow__return"><span aria-hidden="true">↩</span>{workflow.returnNote}</p>
+          <a class="workflow-handoff" href={'#' + workflow.next.id} data-workspace-link={workflow.next.id} data-workspace-start>{workflow.next.label}</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="systems cover-section" aria-labelledby={systemsId}>
+    <div class="shell systems__inner">
+      <header class="section-heading">
+        <h2 id={systemsId} tabindex="-1">{systems.title}</h2>
+        <p class="section-intro">{systems.intro}</p>
+      </header>
+      <div class="systems__list">
+        {entries.map(entry => (
+          <article>
+            <span class="entry-tag">{entry.eyebrow}</span>
+            <div><h3>{entry.title}</h3><p>{entry.summary}</p></div>
+            {entry.href ? <a class="entry-action" data-surface-press="directional" href={entry.href}>{entry.cta}<span aria-hidden="true">↗</span></a> : <span class="entry-status">{entry.cta}</span>}
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+</div>
