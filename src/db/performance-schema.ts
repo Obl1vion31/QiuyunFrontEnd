@@ -1,7 +1,7 @@
 import {check, integer, jsonb, pgTable, primaryKey, text, timestamp} from 'drizzle-orm/pg-core';
 import {sql} from 'drizzle-orm';
 import {authUser} from './schema';
-import type {PerformanceDecision, PerformanceSnapshot} from './performance-types';
+import type {PerformanceSnapshot, StoredPerformanceDecision} from './performance-types';
 import type {PerformanceBaseline} from './performance-calculation';
 
 export const operationsPerformanceAgreement = pgTable('operations_performance_agreement', {
@@ -22,7 +22,7 @@ export const operationsPerformanceDraft = pgTable('operations_performance_draft'
   month: text('month').notNull(),
   revision: integer('revision').notNull(),
   status: text('status').$type<'draft' | 'confirmed'>().notNull().default('draft'),
-  decisions: jsonb('decisions').$type<Record<string, PerformanceDecision>>().notNull().default({}),
+  decisions: jsonb('decisions').$type<Record<string, StoredPerformanceDecision>>().notNull().default({}),
   baseline: jsonb('baseline').$type<PerformanceBaseline[]>(),
   updatedBy: text('updated_by').notNull().references(() => authUser.id, {onDelete: 'restrict'}),
   updatedAt: timestamp('updated_at', {withTimezone: true}).notNull().defaultNow(),

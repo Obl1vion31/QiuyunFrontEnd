@@ -8,9 +8,9 @@ import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPe
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, readPerformanceSourcePostLinks, performanceMonth} from './performance-source';
 import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
-import {exclusionReasonFor, performanceWasConfirmed} from './performance-review-state';
+import {exclusionReasonFor, performanceAdjustment, performanceResultToConfirm, performanceWasConfirmed} from './performance-review-state';
 import {delayReviewResult} from './performance-delay-review';
-import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace} from './performance-types';
+import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace, StoredPerformanceDecision} from './performance-types';
 import {StaleWriteError, WorkflowError, lockSchedule} from './schedule-workflow';
 
 export {performanceMonth} from './performance-source';
@@ -53,7 +53,9 @@ const decisionSchema = z.strictObject({
   emptyRun: z.boolean().optional(),
   confirmed: z.boolean().optional(),
 });
-const decisionsSchema = z.record(z.string().regex(/^(promotion|non_promotion|delay|budget):[0-9a-f-]{36}$/i), decisionSchema)
+const rowIdSchema = z.string().regex(/^(promotion|non_promotion|delay|budget):[0-9a-f-]{36}$/i);
+const basisSchema = z.string().regex(/^[0-9a-f]{64}$/);
+const decisionsSchema = z.record(rowIdSchema, decisionSchema)
   .refine(value => Object.keys(value).length <= 1000, '本次提交记录过多。').default({});
 const submissionBase = {
   month: performanceMonthSchema,
@@ -64,10 +66,13 @@ export const performanceSubmissionSchema = z.union([
   z.strictObject({
     ...submissionBase, action: z.enum(['preview', 'save', 'finalize', 'reopen']),
     decisions: decisionsSchema,
-    basis: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    basis: basisSchema.optional(),
   }),
   z.strictObject({
-    ...submissionBase, action: z.literal('agreement'), basis: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    ...submissionBase, action: z.literal('confirm_row'), basis: basisSchema, rowId: rowIdSchema,
+  }),
+  z.strictObject({
+    ...submissionBase, action: z.literal('agreement'), basis: basisSchema.optional(),
     agreement: z.strictObject({
       effectiveMonth: performanceMonthSchema, reference: z.string().trim().min(1).max(1000),
     }),
@@ -133,6 +138,7 @@ function employeeRow(row: PerformanceRow): PerformanceRow {
   if (row.decision?.excluded) safe.note = '终审核对后不参与本月系数。';
   if (safe.delay) {const {dayItems,legacyBasis,...delay}=safe.delay;safe.delay=delay;}
   delete safe.decision;
+  delete safe.resultConfirmation;
   delete safe.comparisonGroups;
   delete safe.trialReferences;
   delete safe.promotionCanSetLeadTarget;
@@ -150,14 +156,30 @@ async function withSourcePostLinks(db: Database, view: PerformanceWorkspace) {
   return view.canReview ? {...view, sourcePostLinks: await readPerformanceSourcePostLinks(db, view.rows)} : view;
 }
 
-function fingerprint(snapshot: PerformanceSnapshot) {
-  return createHash('sha256').update(JSON.stringify(snapshot, (_key, value: unknown) => {
+function fingerprint(value: unknown) {
+  return createHash('sha256').update(JSON.stringify(value, (_key, value: unknown) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       const obj = value as Record<string, unknown>;
       return Object.fromEntries(Object.keys(obj).sort().map(key => [key, obj[key]]));
     }
     return value;
   })).digest('hex');
+}
+
+function confirmationBasis(row: PerformanceRow) {
+  if (row.delay) return fingerprint({delay: row.delay.basis, amount: row.amount, rules: performanceRules.version});
+  return fingerprint({
+    date: row.date, group: row.group, metric: row.metric, observed: row.observed, benchmark: row.benchmark,
+    rate: row.finalRate, facts: row.promotionFacts, observation: row.observationDetail, rules: performanceRules.version,
+    sources: row.sources.filter(source => !source.excluded && !source.unavailable).sort((a, b) => a.id.localeCompare(b.id)),
+  });
+}
+
+function draftAdjustments(decisions: Record<string, StoredPerformanceDecision>) {
+  return Object.fromEntries(Object.entries(decisions).flatMap(([id, stored]) => {
+    const adjustment = performanceAdjustment(stored);
+    return adjustment ? [[id, adjustment] as const] : [];
+  }));
 }
 
 async function workspace(
@@ -169,6 +191,8 @@ async function workspace(
   const {staff, staffOptions, projection} = scope;
   const state = staff ? await savedState(db, staff, month) : {draft: undefined, agreements: [], versions: []};
   const {draft, versions} = state;
+  const storedDecisions = draft?.decisions ?? {};
+  const adjustments = canReview ? draftAdjustments(storedDecisions) : {};
   const selected = viewingVersion === undefined ? versions[0] : versions.find(item => item.version === viewingVersion);
   if (viewingVersion !== undefined && !selected) throw new WorkflowError('没有找到该核算版本。', 404);
   const showFrozen = !!selected && (viewingVersion !== undefined || !canReview || draft?.status === 'confirmed');
@@ -180,7 +204,7 @@ async function workspace(
     month, rules: performanceRules, staff, staffOptions, canReview,
     revision: canReview && viewingVersion === undefined ? draft?.revision ?? 0 : 0, viewingVersion,
     status: showFrozen ? 'confirmed' : 'draft', ...agreementFor(month, state.agreements), history,
-    decisions: canReview ? draft?.decisions ?? {} : {}, rows: [], result: null, proposedResult: null, canFinalize: false,
+    decisions: adjustments, rows: [], result: null, proposedResult: null, canFinalize: false,
   };
   if (showFrozen) {
     const {rows, result, proposedResult, agreement, agreementApplies, rules, pendingDeliveries} = selected.snapshot;
@@ -194,11 +218,16 @@ async function workspace(
     if ('scopeNote' in scope) base.scopeNote = scope.scopeNote;
     return {scope, state, view: base};
   }
-  const decisions = proposal ?? draft?.decisions ?? {};
+  const decisions = proposal ?? adjustments;
   const settlement = await readDelaySettlement(db);
-  const {rows, pendingDeliveries, baseline, proposedRows} = await readPerformanceSources(
+  const {rows: calculatedRows, pendingDeliveries, baseline, proposedRows} = await readPerformanceSources(
     db, month, decisions, draft?.baseline ?? null, now, base.agreementApplies, staff, settlement,
   );
+  const rows = calculatedRows.map(row => {
+    const confirmation = storedDecisions[row.id]?.resultConfirmation;
+    return confirmation && performanceResultToConfirm(row) && confirmation.basis === confirmationBasis(row)
+      ? {...row, resultConfirmation: confirmation} : row;
+  });
   const result = calculatePerformance(rows);
   const proposedResult = calculatePerformance(proposedRows);
   const activeDelayDecisions = new Set(rows.filter(row => row.delay && row.decision).map(row => row.id));
@@ -322,6 +351,8 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     if (action === 'save') {
       const ids = Object.keys(input.decisions).filter(id => id.startsWith('delay:')).map(id => id.slice(6)).sort();
       for (const id of ids) await lockSchedule(tx,id);
+    } else if (action === 'confirm_row' && input.rowId.startsWith('delay:')) {
+      await lockSchedule(tx, input.rowId.slice(6));
     }
     const proposal = action === 'preview' || action === 'save' ? input.decisions : undefined;
     let current = await workspace(tx, actor, month, staff, now, proposal);
@@ -348,10 +379,24 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
     const {view} = current;
     let decisions = prior?.decisions ?? {};
     let baseline = prior?.baseline ?? null;
-    if (action !== 'agreement' && action !== 'reopen') {
-      decisions = action === 'finalize' ? view.decisions : input.decisions;
-      validateDecisions(decisions, view.rows, view.agreementApplies, prior?.decisions ?? {});
-      decisions = Object.fromEntries(Object.entries(decisions).filter(([, decision]) => decision.delayDayReviews?.length !== 0));
+    if (action === 'confirm_row') {
+      if (input.basis !== view.basis) throw new StaleWriteError('核算依据已更新，请核对当前结果。');
+      const row = view.rows.find(item => item.id === input.rowId);
+      const result = row && performanceResultToConfirm(row);
+      if (!row || !result) throw new WorkflowError('这条记录暂无可以直接确认的结果。', 422);
+      decisions = {...decisions, [row.id]: {
+        ...(decisions[row.id] ?? {note: ''}),
+        resultConfirmation: {basis: confirmationBasis(row), reviewedById: actor.id, reviewedAt: now.toISOString(), result},
+      }};
+    } else if (action === 'preview' || action === 'save' || action === 'finalize') {
+      const submitted = action === 'finalize' ? view.decisions : input.decisions;
+      validateDecisions(submitted, view.rows, view.agreementApplies, draftAdjustments(decisions));
+      decisions = Object.fromEntries(Object.entries(submitted).filter(([, decision]) => decision.delayDayReviews?.length !== 0));
+      for (const row of view.rows) {
+        if (row.resultConfirmation) {
+          decisions[row.id] = {...(decisions[row.id] ?? {note: ''}), resultConfirmation: row.resultConfirmation};
+        }
+      }
       baseline = current.baseline ?? null;
     }
     if (action === 'preview') return withSourcePostLinks(tx, view);

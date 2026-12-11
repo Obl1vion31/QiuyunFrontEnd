@@ -50,6 +50,24 @@ try {
     platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'scaling_continue',
   }).returning();
 
+  const [scalingContent] = await db.insert(s.operationsContent).values({operationType: 'promotion_only'}).returning();
+  const [scalingVersion] = await db.insert(s.operationsContentVersion).values({
+    contentId: scalingContent.id, versionNumber: 0, workType: 'new', contentName: '纯推广只放量 · 隔离验收',
+    subjectId: 'tmua', categoryId: 'small-class-or-tutoring',
+  }).returning();
+  const [scalingSchedule] = await db.insert(s.operationsContentSchedule).values({
+    contentVersionId: scalingVersion.id, plannedPublishAt: published, planEffectiveAt: published, actualPublishAt: published,
+    createdAt: published, completionStatus: 'on_time', isPromoted: true, promotionStatus: 'scaling',
+  }).returning();
+  const [scalingCampaign] = await db.insert(s.operationsPromotionCampaign).values({
+    scheduleId: scalingSchedule.id, startedOn: '2026-12-03', initialStage: 'scaling',
+    currentStage: 'scaling', currentStatus: 'scaling', dailyReviewEnabledOn: '2026-12-03',
+  }).returning();
+  await db.insert(s.operationsPromotionDailyMetric).values({
+    campaignId: scalingCampaign.id, metricDate: '2026-12-04', dailyStatus: 'active', stageTypeSnapshot: 'scaling', spend: '269.92',
+    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'scaling_continue',
+  });
+
   const context = await browser.newContext({viewport: {width: 1440, height: 900}, locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce'});
   const login = async (ctx: typeof context, data: {username: string; password: string}) => {
@@ -96,7 +114,20 @@ try {
     return await response.json() as PerformanceWorkspace;
   };
 
+  await page.goto(web);
+  await page.locator('[data-performance-ready=true]').waitFor();
+  const spendGroup = page.locator('[data-performance-group=spend]');
+  assert.equal(await spendGroup.getAttribute('open'), null);
+  await spendGroup.locator('summary').click();
+  const pureSpend = spendGroup.locator('[data-performance-row="budget:' + scalingContent.id + '"]');
+  assert.match(await pureSpend.innerText(), /本月实际花费 ¥269.92[\s\S]*放量无单独额度/);
+  assert.equal(await pureSpend.locator('[data-performance-confirm]').count(), 0);
+  const overBudget = spendGroup.locator('[data-performance-row="' + id + '"]');
+  assert.match(await overBudget.innerText(), /超支 ¥36.53[\s\S]*待决定是否扣款/);
+  assert.equal(await overBudget.locator('[data-performance-confirm]').count(), 0);
+
   await open('&view=review');
+  assert.equal(await spendGroup.getAttribute('open'), '');
   assert.equal(await execution.innerText(), '未执行');
   assert.equal(await amount.innerText(), '¥0.00');
   assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
