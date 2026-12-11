@@ -18,7 +18,6 @@
   box-sizing:border-box
 }
 html {
-  background:var(--night);
   scroll-behavior:auto
 }
 body {

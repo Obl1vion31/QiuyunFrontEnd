@@ -16,7 +16,7 @@ export const prerender = true;
 const { meta, hero, covers, mission, systems } = homeContent;
 ---
 <!doctype html>
-<html lang="zh-CN" data-home-roles={homeWorkspaces.map(workspace => workspace.id).join(' ')}>
+<html lang="zh-CN" style="background:#0b1b2b" data-home-roles={homeWorkspaces.map(workspace => workspace.id).join(' ')}>
   <head>
     <meta charset="UTF-8" />
     <meta name="description" content={meta.description} />
