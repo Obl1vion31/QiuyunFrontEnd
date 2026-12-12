@@ -65,13 +65,13 @@ const inspectorRows=renderRows.map(selected=>{
       {activeView === 'history' && <input type="hidden" name="group" value={grouped?'1':'0'}/>}
       {(selectedSubject||selectedCategory||selectedRole||mode!=='all')&&<a href={'?'+new URLSearchParams({view:activeView,mode:'all'})}>清除筛选</a>}
     </form>
-    {activeView==='history'&&<div class="vizToggle"><label><input type="checkbox" data-show-comparison/>显示同类对照</label></div>
+    {activeView==='history'&&<div class="vizToggle"><label><input type="checkbox" data-show-comparison/>显示同类对照</label></div>}
     {activeView==='history' && mode==='all' && <a class="standardWay" href={'?'+new URLSearchParams({view:'history',mode:'standard',group:'1',...(selectedSubject?{subject:selectedSubject}:{}),...(selectedCategory?{category:selectedCategory}:{}),...(selectedRole?{role:selectedRole}:{})})}>常规复盘 · 分类均值 →</a>}
     {activeView==='history' && mode==='standard' && <div class="review-display"><span>展示方式</span><BusinessViewSwitch label="复盘展示方式" name="review-display" value={grouped?'1':'0'} items={[{label:'按时间查看',value:'0'},{label:'分类均值查看',value:'1'}]} data-review-display/></div>}
     </div>
     <section class="review-workspace" data-inspector-host>
       <div class="table-pane">
-     }<div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
+        <div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
         <div data-flat-head hidden={grouped}><BusinessNonPromotionTableHead skipped={activeView==='skipped'} pending={activeView==='pending'} mode={mode}/></div>
         <div data-category-overview hidden={!grouped}>
           <div class="category-grid category-group-head" aria-hidden="true"><span>帖子分类</span><span>轮次</span><span>样本</span><span>阅读量均值</span><span>点击率</span><span>3 秒阅读率</span><span>明细</span></div>
