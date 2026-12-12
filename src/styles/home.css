@@ -161,3 +161,6 @@ figure{width:37%;border-radius:12px}.deck{height:clamp(300px,28vw,490px)}
 @media(max-width:730px){.work .step{scroll-margin-top:42px}}
 
 .skip-link{position:fixed;left:16px;top:-100px;z-index:10;padding:10px 18px;color:white;background:#103458;border-radius:10px}.skip-link:focus{top:14px}
+html[data-site=content] .login:not([data-login=content]),
+html[data-site=sales] .login:not([data-login=sales]),
+html[data-site=delivery] .login:not([data-login=delivery]){display:none}

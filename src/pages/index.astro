@@ -33,7 +33,7 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
 <header class="top"><div class="rail">
  <a class="logo" href="#content"><QiuyunMark surface="tile"/><b>湫云</b><span>QIUYUN</span></a>
  <nav aria-label="工作台首页">{homeWorkspaces.map(w=><a data-tab={w.id} href={'#'+w.id}>{w.label}</a>)}</nav>
- <a class="login liquid-glass-control liquid-glass-dark" href="/login">登录工作台<svg><use href="#ico-open"/></svg></a>
+ {pages.map(page => <a class="login liquid-glass-control liquid-glass-dark" data-login={page.id} href={page.entries[0].href ?? '/login'}>登录工作台<svg><use href="#ico-open"/></svg></a>)}
 </div></header>
 <main>
 {pages.map((p,i)=>{const prefix=i?p.id+'-':'';const entry=p.entries[0];
