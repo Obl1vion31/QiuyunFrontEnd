@@ -180,17 +180,6 @@ body.sales-trial {
 .sales-source-extra > summary { width: fit-content; color: #254aaf; font: 500 14px/22px var(--console-font); cursor: pointer; }
 .sales-source-extra > summary:not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
 .sales-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sales-trial-login { min-height: 100dvh; background: #e7efef; }
-.sales-trial-login header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px clamp(16px,4vw,44px); }
-.sales-trial-login header a { display: flex; align-items: center; gap: 10px; color: #213843; text-decoration: none; }
-.sales-trial-login section { width: min(460px,calc(100% - 32px)); box-sizing: border-box; margin: 6vh auto 0; padding: 24px; border: 1px solid #fff; border-radius: 16px; background: #f9fcfc; box-shadow: 0 14px 36px #10243e16; }
-.sales-trial-login section h1 { margin: 0 0 8px; font: 600 24px/32px var(--console-font); }
-.sales-workspace-choice nav { display: grid; gap: 10px; margin-top: 14px; }
-.sales-workspace-choice nav a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px; border: 1px solid #c3d4dc; border-radius: 9px; background: #f8fbfc; color: #213843; text-decoration: none; }
-.sales-workspace-choice nav a:hover { border-color: #8ba9db; background: #edf3fb; }
-.sales-workspace-choice nav :is(strong,small) { display: block; }
-.sales-workspace-choice nav small { color: #516773; font-size: 13px; }
-.sales-workspace-choice nav svg { width: 20px; height: 20px; flex: none; color: #254aaf; }
 @media (max-width: 1279px) {
   .sales-col-contact { width: 132px; }
   .sales-col-time { width: 142px; }

@@ -63,10 +63,14 @@ const track = (page: any) => {
 const button = (scope: any, name: string) => scope.getByRole('button', { name, exact: true });
 const link = (scope: any, name: string) => scope.getByRole('link', { name, exact: true });
 const input = (scope: any, name: string) => scope.locator('[name="' + name + '"]');
-const openWorkspaceChooser = async (page: any) => {
+const openSalesFromHome = async (page: any) => {
+  await link(page, '销售工作台').click();
+  await link(page, '进入销售台账').click();
+  await page.waitForURL('**/business/sales');
+};
+const openContentFromHome = async (page: any) => {
   await link(page, '进入业务系统').click();
-  await page.waitForURL('**/business/workspaces');
-  return page.getByRole('navigation', { name: '工作台', exact: true });
+  await page.waitForURL('**/business/operations-schedule');
 };
 const monthlyFacts = (snapshot: unknown) => JSON.stringify(snapshot, (key, value) =>
   key === 'generatedAt' || key === 'asOf' ? undefined : value);
@@ -161,7 +165,14 @@ try {
   const anonymous = await context.request.get(sales, { maxRedirects: 0 });
   assert.equal(anonymous.status(), 302);
   assert.equal((await context.request.get(sources + '?q=' + oldNote)).status(), 401);
-  assert.match(anonymous.headers().location, /^\/login\?next=/);
+  assert.equal(anonymous.headers().location, '/login?next=%2Fbusiness%2Fsales');
+  const legacy = await context.request.get(origin + '/business/workspaces', { maxRedirects: 0 });
+  assert.equal(legacy.status(), 302);
+  assert.equal(legacy.headers().location, '/business/operations-schedule');
+  await page.goto(origin);
+  await link(page, '登录工作台').click();
+  await page.waitForURL('**/login?next=%2Fbusiness%2Foperations-schedule');
+  assert.equal(await page.locator('[data-login-form]').getAttribute('data-next'), '/business/operations-schedule');
   await signIn(employee);
   assert.equal((await context.request.get(sales, { maxRedirects: 0 })).status(), 403);
   assert.equal((await context.request.get(sources + '?q=' + oldNote)).status(), 403);
@@ -169,8 +180,17 @@ try {
   assert.equal((await assistant.json()).rows[0].id, promo.schedule.id);
   const staff = await context.request.get(origin + '/business/workspaces', { maxRedirects: 0 });
   assert.equal(staff.headers().location, '/business/operations-schedule');
+  await page.goto(origin);
+  await openContentFromHome(page);
   await signOut();
-  await signIn(admin);
+  await page.goto(origin + '/#sales');
+  await link(page, '登录工作台').click();
+  await page.waitForURL('**/login?next=%2Fbusiness%2Fsales');
+  assert.equal(await page.locator('[data-login-form]').getAttribute('data-next'), '/business/sales');
+  await page.getByLabel('账号或用户名').fill(admin.username);
+  await page.getByLabel('密码').fill(admin.password);
+  await button(page, '登录工作台').click();
+  await page.waitForURL('**/business/sales');
   const lookup = async (query: string) => {
     const response = await context!.request.get(sources + '?' + new URLSearchParams({ q: query }));
     assert.equal(response.status(), 200, await response.text());
@@ -195,12 +215,11 @@ try {
   const baseline = await context.request.get(monthUrl);
   assert.equal(baseline.status(), 200);
   const monthlyBefore = monthlyFacts(await baseline.json());
-  await page.goto(origin + '/#systems-title');
-  const workspaces = await openWorkspaceChooser(page);
-  await workspaces.getByRole('link', { name: /内容工作台/ }).waitFor();
-  assert.equal(await workspaces.getByText('试用', { exact: true }).count(), 0);
-  await shot(page, '01-workspace-choice-1440');
-  await workspaces.getByRole('link', { name: /销售工作台/ }).click();
+  await page.goto(origin + '/#sales-systems-title');
+  await link(page, '进入销售台账').waitFor();
+  await shot(page, '01-sales-entry-1440');
+  await link(page, '进入销售台账').click();
+  await page.waitForURL('**/business/sales');
   await page.getByText('还没有客户', { exact: true }).waitFor();
   await shot(page, '02-empty-ledger-1440');
   const create = await registration(page, testName, '');
@@ -665,9 +684,7 @@ try {
   const sidebar = page.locator('[data-business-console-sidebar]');
   assert.equal(await sidebar.locator('a[href="/business/operations-schedule"]').count(), 0);
   await link(sidebar, '返回总枢纽').click();
-  const contentChooser = await openWorkspaceChooser(page);
-  await contentChooser.getByRole('link', { name: /内容工作台/ }).click();
-  await page.waitForURL('**/business/operations-schedule');
+  await openContentFromHome(page);
   assert.equal(await sidebar.locator('a[href="/business/sales"]').count(), 0);
   await link(page, '月度运营').click();
   await page.waitForURL('**/business/monthly-operations');
@@ -683,9 +700,7 @@ try {
   await page.setViewportSize({ width: 1024, height: 820 });
 
   await link(sidebar, '返回总枢纽').click();
-  const salesChooser = await openWorkspaceChooser(page);
-  await salesChooser.getByRole('link', { name: /销售工作台/ }).click();
-  await page.waitForURL('**/business/sales');
+  await openSalesFromHome(page);
   await button(page, oldName).waitFor();
   assert.deepEqual(errors, []);
   assert.deepEqual(transmitted, []);

@@ -8,9 +8,6 @@ body[data-public-glass]{--console-font:"MiSans VF","PingFang SC","Microsoft YaHe
 [data-public-glass=home] .systems{background:radial-gradient(ellipse at 90% 80%,#c8dcef80,transparent 75%),#e6eff2;border-top-color:#fff}
 [data-public-glass=home] .systems__list{padding:0 24px;border:1px solid #fff;border-radius:18px;background:linear-gradient(135deg,#ffffffed,#f1f8fac9);box-shadow:0 16px 36px -24px #244c6a66}
 [data-public-glass=home] .systems__list article:last-child{border-bottom:0}
-[data-public-glass=home] .entry-action{border:1px solid #fff9;border-radius:9px;background:linear-gradient(145deg,#3e6c91,#2c5375);box-shadow:inset 0 1px 0 #ffffff50,0 4px 10px -7px #244c6a66}
-[data-public-glass=home] [data-home-hero] header a[href="/login"]{border-color:#c3e0f659;background:linear-gradient(140deg,#ffffff1a,#d3ecfa12);box-shadow:inset 0 1px 0 #ffffff2e;backdrop-filter:blur(16px)}
-[data-public-glass=home] [data-home-controls] button{background:#edf6fc1a;backdrop-filter:blur(16px);border-color:#ffffff3d;box-shadow:inset 0 1px 0 #ffffff1a}
 [data-public-glass=home] .section-heading>.eyebrow{display:none}
 [data-public-glass=home] .section-heading h2{letter-spacing:-.03em}
 body[data-public-glass=login]{background:radial-gradient(ellipse at 10% 18%,#bcdfdcbd,transparent 72%),radial-gradient(ellipse at 90% 75%,#c6dbf4bd,transparent 75%),#e2edf1;color:#21323e;font-family:var(--console-font)}

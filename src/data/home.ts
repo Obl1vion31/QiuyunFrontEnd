@@ -27,6 +27,8 @@
 // ============================================================
 export type LinkStatus = 'external' | 'placeholder' | 'restricted';
 
+export const contentWorkspacePath = '/business/operations-schedule';
+
 export interface CoverItem {
   id: string;
   label: string;
@@ -129,7 +131,7 @@ export const homeContent = {
         summary: '计划、内容、任务、用户触点与复盘。',
         cta: '进入业务系统',
         status: 'external',
-        href: '/business/workspaces',
+        href: contentWorkspacePath,
       },
       {
         id: 'people',

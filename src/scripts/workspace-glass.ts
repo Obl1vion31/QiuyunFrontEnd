@@ -32,7 +32,10 @@ function mount(){
  window.addEventListener('pointercancel',()=>[...pressed].forEach(release),{signal});
  root.addEventListener('keydown',e=>{const el=identify(e.target);if(el&&!e.repeat&&(e.key==='Enter'||e.key===' '&&el.tagName==='BUTTON'))down(el);},{signal});
  root.addEventListener('keyup',()=>[...pressed].forEach(release),{signal});
- root.addEventListener('focusout',()=>[...pressed].forEach(release),{signal});
+ root.addEventListener('focusout',e=>{
+  const el=identify(e.target);
+  if(el&&(!(e.relatedTarget instanceof Node)||!el.contains(e.relatedTarget)))release(el);
+ },{signal});
  window.addEventListener('blur',()=>[...pressed].forEach(release),{signal});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)[...pressed].forEach(release);},{signal});
  // 只读来源保持原生details语义；业务分类展开仍由各页控制器负责。

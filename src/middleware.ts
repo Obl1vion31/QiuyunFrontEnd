@@ -17,6 +17,8 @@ export const onRequest = defineMiddleware(async ({ request, url, locals }, next)
   if (url.pathname === '/api/integrations/xiaohongshu/callback' && !url.search && ['GET', 'HEAD'].includes(request.method)) return next();
   // 定时任务使用独立 Bearer 凭据，在路由内校验；不依赖网页会话。
   if (url.pathname === '/api/cron/juguang-renewal') return next();
+  // 旧选择页只做跳转，登录由目标工作台统一处理。
+  if (/^\/business\/workspaces\/?$/.test(url.pathname)) return next();
   // 旧标签页仍可能轮询；退役接口在身份查询前返回，不再消耗协作数据库读写。
   if(!realtimeEditingEnabled&&url.pathname.startsWith('/api/collaboration/'))return collaborationDisabledResponse();
   const protectedPath = url.pathname === '/business' || url.pathname.startsWith('/business/')

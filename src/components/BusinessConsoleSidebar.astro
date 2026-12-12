@@ -118,22 +118,46 @@ const salesModules = [
 
   function initializeSidebar() {
     const sidebar = document.querySelector<HTMLElement>('[data-business-console-sidebar]');
-    if (!sidebar) return;
-    if (sidebar.hasAttribute('data-sales-sidebar')) {
-      const view = salesView(new URLSearchParams(location.search).get('view'));
-      const key = isStatView(view) ? 'monthly' : view;
-      for (const link of sidebar.querySelectorAll<HTMLAnchorElement>('[data-sales-nav]')) {
-        const selected = key === link.dataset.salesNav;
-        link.classList.toggle('active', selected);
-        if (selected) link.setAttribute('aria-current', 'page');
-        else link.removeAttribute('aria-current');
-      }
-      return;
-    }
-    if (sidebar.dataset.ready) return;
+    if (!sidebar || sidebar.dataset.ready) return;
     sidebar.dataset.ready = 'true';
     const lifecycle = new AbortController();
     const { signal } = lifecycle;
+    const nav = sidebar.querySelector<HTMLElement>('.business-sidebar__nav')!;
+    const desktop = matchMedia('(min-width: 901px)');
+
+    const alignHighlight = () => {
+      const current = desktop.matches ? nav.querySelector<HTMLAnchorElement>('a[aria-current="page"]') : null;
+      if (!current) {
+        delete nav.dataset.highlightReady;
+        return;
+      }
+      nav.style.setProperty('--sidebar-highlight-top', current.offsetTop + 'px');
+      nav.style.setProperty('--sidebar-highlight-height', current.offsetHeight + 'px');
+      nav.dataset.highlightReady = '';
+    };
+
+    desktop.addEventListener('change', alignHighlight, { signal });
+    document.addEventListener('astro:after-swap', () => {
+      if (!sidebar.isConnected) lifecycle.abort();
+    }, { signal });
+
+    if (sidebar.hasAttribute('data-sales-sidebar')) {
+      const links = sidebar.querySelectorAll<HTMLAnchorElement>('[data-sales-nav]');
+      const selectSalesView = () => {
+        const view = salesView(new URLSearchParams(location.search).get('view'));
+        const key = isStatView(view) ? 'monthly' : view;
+        for (const link of links) {
+          const selected = key === link.dataset.salesNav;
+          link.classList.toggle('active', selected);
+          if (selected) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        }
+        alignHighlight();
+      };
+      selectSalesView();
+      document.addEventListener('astro:after-swap', selectSalesView, { signal });
+      return;
+    }
     const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('a[data-module-id]')];
     let navigationGeneration = 0;
 
@@ -150,12 +174,15 @@ const salesModules = [
         ? saved
         : link.dataset.moduleHref!;
     });
-    const selectPath = (pathname: string) => links.forEach((link) => {
-      const selected = new URL(link.dataset.moduleHref!, location.origin).pathname === pathname;
-      link.classList.toggle('active', selected);
-      if (selected) link.setAttribute('aria-current', 'page');
-      else link.removeAttribute('aria-current');
-    });
+    const selectPath = (pathname: string) => {
+      for (const link of links) {
+        const selected = new URL(link.dataset.moduleHref!, location.origin).pathname === pathname;
+        link.classList.toggle('active', selected);
+        if (selected) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      alignHighlight();
+    };
 
     const legacyStage = sessionStorage.getItem(storageKey('promotion-stage'));
     if (legacyStage && !sessionStorage.getItem(storageKey('daily-promotion'))) {
@@ -200,7 +227,6 @@ const salesModules = [
     }, { signal });
 
     document.addEventListener('astro:after-swap', () => {
-      if (!sidebar.isConnected) { lifecycle.abort(); return; }
       rememberCurrentLocation();
       restoreModuleHrefs();
       selectPath(location.pathname);

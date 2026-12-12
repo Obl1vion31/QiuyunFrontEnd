@@ -277,7 +277,7 @@ const clientCategories=subjectCategories;
               { label: '台账', href: hrefFor({ display: 'ledger' }), active: selectedDisplay === 'ledger' || selectedView === 'promotion' },
             ]} />
             <button class="filter-button toolbar-action-secondary" type="button" disabled title="更多筛选将在数据维度确认后开放">筛选</button>
-            <button class="primary-action" type="button" data-open-new data-surface-press="directional" disabled={!monthCanCreate} data-business-operation="schedule.create" hidden={permissions['schedule.create']==='disabled'}><span>新做帖</span><b aria-hidden="true">＋</b></button>
+            <button class="primary-action liquid-glass-control liquid-glass-primary" type="button" data-open-new data-surface-press="directional" disabled={!monthCanCreate} data-business-operation="schedule.create" hidden={permissions['schedule.create']==='disabled'}><span>新做帖</span><b aria-hidden="true">＋</b></button>
           </BusinessToolbarActions>
         </BusinessConsoleToolbar>
 

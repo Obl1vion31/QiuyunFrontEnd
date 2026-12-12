@@ -1,13 +1,13 @@
 /** 首页浅弧封面带。数据由 home.ts 提供，动效只管理当前 Island 内的节点。 */
 import { useEffect, useRef, type CSSProperties } from 'react';
-import type { CoverItem, WorkflowStage } from '../data/home';
+import { contentWorkspacePath, type CoverItem, type WorkflowStage } from '../data/home';
 import type { DepartmentCover } from '../data/home-workspaces';
 import { attachHomeMotion } from '../scripts/home-motion';
 import QiuyunMark from './QiuyunMark';
 import styles from './ContentTunnel.module.css';
 interface Props {
   covers?: CoverItem[];
-  department?: Pick<DepartmentCover, 'id' | 'wordmark' | 'context' | 'cases'>;
+  department?: Pick<DepartmentCover, 'id' | 'wordmark' | 'context' | 'cases' | 'business'>;
   stages: WorkflowStage[]; eyebrow: string; title: string[];
   statement: string[]; note: string; scrollHint: string; purposeEyebrow: string;
   purposeBody: string; boundary: string;
@@ -26,6 +26,7 @@ export default function ContentTunnel(props: Props) {
   const section = useRef<HTMLElement>(null);
   const { department, covers = [], stages, eyebrow, title, statement, note, scrollHint, purposeEyebrow, purposeBody, boundary } = props;
   const portfolio = !department;
+  const loginHref = department ? department.business.href ?? '/login' : contentWorkspacePath;
   const prefix = department ? department.id + '-' : '';
   const titleId = prefix + 'page-title';
   const purposeId = prefix + 'purpose-title';
@@ -39,7 +40,7 @@ export default function ContentTunnel(props: Props) {
             <QiuyunMark surface="tile" /><span className={styles.wordmarkText} data-workspace-scramble="wordmark">QIUYUN <span>/</span>{' ' + (department?.wordmark ?? 'FRONTEND')}</span>
           </a>
           <span className={styles.context} data-workspace-scramble="context">{department?.context ?? 'CONTENT WORKSPACE'}</span>
-          <a className={styles.login} data-surface-press="directional" href="/login">登录工作台 <span aria-hidden="true">↗</span></a>
+          <a className={styles.login + " liquid-glass-control liquid-glass-dark"} data-surface-press="directional" href={loginHref}>登录工作台 <span aria-hidden="true">↗</span></a>
         </header>
         <div className={styles.ambient} aria-hidden="true" />
         <div className={`${styles.copy} shell`} data-home-copy>
@@ -84,7 +85,7 @@ export default function ContentTunnel(props: Props) {
           </div>
         </div>
         {portfolio && <div className={`${styles.controls} shell`} data-home-controls hidden>
-          <button type="button" className={styles.toggle} aria-label="暂停封面轮播" aria-pressed="false" data-home-toggle><span aria-hidden="true">Ⅱ</span><span data-home-toggle-label>暂停轮播</span></button>
+          <button type="button" className={styles.toggle + " liquid-glass-control liquid-glass-dark"} data-surface-press="directional" aria-label="暂停封面轮播" aria-pressed="false" data-home-toggle><span aria-hidden="true">Ⅱ</span><span data-home-toggle-label>暂停轮播</span></button>
         </div>}
         <div className={styles.scrollHint} aria-hidden="true" data-workspace-scramble="hint"><i />{scrollHint}</div>
       </div>

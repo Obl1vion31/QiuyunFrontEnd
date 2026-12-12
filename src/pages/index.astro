@@ -4,6 +4,7 @@ import '../styles/public-entry-glass.css';
 import '../styles/home.css';
 import '../styles/home-sections.css';
 import '../styles/home-workspaces.css';
+import '../styles/liquid-glass.css';
 import ContentTunnel from '../components/ContentTunnel';
 import HomeWorkspaceSections from '../components/HomeWorkspaceSections.astro';
 import BusinessConsoleFonts from '../components/BusinessConsoleFonts.astro';
@@ -40,6 +41,7 @@ const { meta, hero, covers, mission, systems } = homeContent;
         <QiuyunMark surface="tile" /><span>总工作台</span>
       </a>
       <nav class="home-workspace-tabs" aria-label="工作台首页">
+        <span class="home-workspace-selection liquid-glass-highlight" data-home-tab-indicator aria-hidden="true"></span>
         {homeWorkspaces.map(workspace => (
           <a href={'#' + workspace.id} data-workspace-tab={workspace.id} data-workspace-link={workspace.id} aria-current={workspace.id === 'content' ? 'page' : undefined}>{workspace.label}</a>
         ))}

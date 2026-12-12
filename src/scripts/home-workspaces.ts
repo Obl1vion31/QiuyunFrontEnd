@@ -8,7 +8,9 @@ const deck = document.querySelector<HTMLElement>('[data-home-workspaces]')!;
 const header = document.querySelector<HTMLElement>('[data-home-workspace-header]')!;
 const skip = document.querySelector<HTMLAnchorElement>('[data-home-skip]')!;
 const status = document.querySelector<HTMLElement>('[data-workspace-announcement]')!;
-const tabs = [...header.querySelectorAll<HTMLAnchorElement>('[data-workspace-tab]')];
+const nav = header.querySelector<HTMLElement>('.home-workspace-tabs')!;
+const indicator = nav.querySelector<HTMLElement>('[data-home-tab-indicator]')!;
+const tabs = [...nav.querySelectorAll<HTMLAnchorElement>('[data-workspace-tab]')];
 const pages = new Map([...deck.querySelectorAll<HTMLElement>('[data-workspace-page]')]
   .map(page => [page.dataset.workspacePage as HomeWorkspaceId, page] as const));
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,6 +27,47 @@ let active = readLocation().workspace;
 let target = active;
 let animation = 0;
 let scrambled: ReturnType<typeof scrambleHomeText>;
+let headerFrame = 0;
+
+function positionTab(workspace: HomeWorkspaceId, animate = false) {
+  const tab = tabs.find(link => link.dataset.workspaceTab === workspace);
+  if (!tab) return;
+  const bounds = tab.getBoundingClientRect();
+  nav.toggleAttribute('data-home-tabs-moving', animate);
+  indicator.style.setProperty('--home-tab-x', bounds.left - nav.getBoundingClientRect().left + 'px');
+  indicator.style.setProperty('--home-tab-width', bounds.width + 'px');
+  nav.setAttribute('data-home-tabs-ready', '');
+}
+
+function updateHeaderTone() {
+  headerFrame = 0;
+  const lower = pages.get(active)?.querySelector('.lower-content')?.getBoundingClientRect();
+  const center = header.getBoundingClientRect().bottom / 2;
+  header.toggleAttribute('data-home-header-scrolled', scrollY > 2);
+  header.toggleAttribute('data-home-header-light', !!lower && lower.top < center && lower.bottom > center);
+}
+
+function queueHeaderTone() {
+  if (!headerFrame) headerFrame = requestAnimationFrame(updateHeaderTone);
+}
+
+nav.addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse') return;
+  // The selected lens stays anchored while its rim reflects the pointer.
+  const bounds = indicator.getBoundingClientRect();
+  if (event.clientX >= bounds.left && event.clientX <= bounds.right) {
+    indicator.style.setProperty('--glass-pointer', (event.clientX - bounds.left) / bounds.width * 100 + '%');
+  }
+}, { passive: true });
+nav.addEventListener('pointerleave', () => indicator.style.removeProperty('--glass-pointer'));
+
+deck.addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
+  const control = event.target.closest<HTMLElement>('.liquid-glass-control');
+  if (!control) return;
+  const bounds = control.getBoundingClientRect();
+  control.style.setProperty('--glass-pointer', (event.clientX - bounds.left) / bounds.width * 100 + '%');
+}, { passive: true });
 
 function announceWorkspace(announce: boolean) {
   for (const tab of tabs) {
@@ -63,6 +106,7 @@ function present(next: HomeWorkspaceId, position?: ReturnType<typeof visibleSect
   active = next;
   root.dataset.homeWorkspace = next;
   announceWorkspace(previous !== next);
+  queueHeaderTone();
   const page = pages.get(next);
   const anchored = anchor ? document.getElementById(anchor) : null;
   if (anchored && page?.contains(anchored)) {
@@ -84,6 +128,7 @@ function select(next: HomeWorkspaceId, { record = true, start = false, anchor = 
   const position = start || anchor ? undefined : visibleSection();
   clearAnimation();
   target = next;
+  positionTab(next, true);
   root.dataset.homeTheme = next;
   if (record && location.hash !== '#' + next) history.pushState(null, '', '#' + next);
 
@@ -133,7 +178,10 @@ function finishTransition() {
   if (active !== target) present(target);
 }
 addEventListener('resize', finishTransition);
-addEventListener('scroll', () => { if (scrollY > 2) finishTransition(); }, { passive: true });
+addEventListener('scroll', () => {
+  if (scrollY > 2) finishTransition();
+  queueHeaderTone();
+}, { passive: true });
 reducedMotion.addEventListener('change', finishTransition);
 
 const details = [...deck.querySelectorAll<HTMLElement>('[data-workflow-copy]')].map(copy => ({
@@ -150,4 +198,12 @@ void document.fonts.ready.then(alignWorkflowLinks);
 alignWorkflowLinks();
 
 announceWorkspace(false);
+positionTab(active);
+updateHeaderTone();
+const tabSizes = new ResizeObserver(() => {
+  positionTab(target);
+  queueHeaderTone();
+});
+for (const tab of tabs) tabSizes.observe(tab);
+addEventListener('pageshow', queueHeaderTone);
 deck.setAttribute('data-workspace-ready', '');

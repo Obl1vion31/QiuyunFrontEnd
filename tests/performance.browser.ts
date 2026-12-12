@@ -308,20 +308,15 @@ try {
   await snapshot(page, '07-admin-december-backfill');
 
   const sidebar = page.locator('[data-business-console-sidebar]');
-  const openWorkspaceChooser = async () => {
-    await sidebar.getByRole('link', {name: '返回总枢纽', exact: true}).click();
-    await page.getByRole('link', {name: '进入业务系统', exact: true}).click();
-    await page.waitForURL('**/business/workspaces');
-    return page.getByRole('navigation', {name: '工作台', exact: true});
-  };
-  const workspaces = await openWorkspaceChooser();
-  assert.deepEqual((await workspaces.locator('a strong').allTextContents()), ['内容工作台', '销售工作台']);
-  await workspaces.getByRole('link', {name: /^销售工作台/}).click();
+  const returnToHome = () => sidebar.getByRole('link', {name: '返回总枢纽', exact: true}).click();
+  await returnToHome();
+  await page.getByRole('link', {name: '销售工作台', exact: true}).click();
+  await page.getByRole('link', {name: '进入销售台账', exact: true}).click();
   await page.waitForURL('**/business/sales*');
   await sidebar.getByRole('link', {name: '销售台账', exact: true}).waitFor();
   assert.equal(await sidebar.locator('a[href="/business/operations-schedule"]').count(), 0);
-  const returnChoices = await openWorkspaceChooser();
-  await returnChoices.getByRole('link', {name: /^内容工作台/}).click();
+  await returnToHome();
+  await page.getByRole('link', {name: '进入业务系统', exact: true}).click();
   await page.waitForURL('**/business/operations-schedule*');
   await sidebar.getByRole('link', {name: '排期管理', exact: true}).waitFor();
   assert.equal(await sidebar.locator('a[href="/business/sales"]').count(), 0);
