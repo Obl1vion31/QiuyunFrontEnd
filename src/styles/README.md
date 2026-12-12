@@ -22,7 +22,7 @@ Sheet／Dialog 的遮罩进入、退出及面板退出动画也在此统一维�
 
 `meeting-print.css`统一周／月例会的A4竖版纸面、指标重排、留白与长表分页。只作用于打印；会议页引入、服务端PDF最后内联，旧归档文件不随样式更新重建。
 
-已认可的桌面材质由 `workspace-glass.css` 管理，全部页面在 `data-glass-surface` 内使用公共宽度、MiSans、控件和面板；`schedule-glass.css` 负责排期连续筛选、日历／Week与详情的局部适配。主要容器承载光影，密集格子和输入保持清晰实底；比较颜色由指标语义标记维护，减少动态／透明度及打印有降级。`public-entry-glass.css` 承接首页与登录，不改九图构图与轮播。长期规则见设计规范，本轮整体验收保持本地、未发布。
+工作台通用材质在 `workspace-glass.css`，深色桌面侧栏在 `workspace-sidebar.css`。排期基础样式见 `schedule-glass.css`，各工作页面的局部布局见 `workspace-views.css`，月度运营见 `monthly-overview.css`。首页使用 `home.css`，登录使用 `public-entry-glass.css`。当前取舍见[设计原则](../../docs/DESIGN.md)。
 
 - `schedule-panel.css`：排期专属680px单层模态布局、内部视图与单层模糊优化，不改变其他Inspector消费者。
 

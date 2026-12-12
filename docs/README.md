@@ -12,7 +12,7 @@
 | 当前、下一步与暂缓事项 | [ROADMAP](ROADMAP.md) |
 | 共享容器、相邻视图、Inspector 的真实接入与验收 | [共享界面接入](code-study.md#共享界面接入)、[测试标准](../tests/README.md#界面一致性验收) |
 | 系统如何协作、修改功能从哪里开始 | [代码索引](code-study.md) |
-| 首页 Astro／React／CSS 详细教学 | [首页代码学习](home-code-study.md) |
+| 首页内容、样式和交互 | [首页代码学习](home-code-study.md) |
 | 数据库接入、查询、迁移、备份和账号 | [数据库指南](database-guide.md) |
 | 数据表、字段、版本和生命周期 | [数据模型](data-model/DATA-MODEL.md) |
 | 本地预览、公网发布与回滚 | [部署指南](deployment.md) |

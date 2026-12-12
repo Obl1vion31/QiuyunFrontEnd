@@ -8,8 +8,6 @@
 
 - `SiteIcons.astro`：首页、登录和全部业务页的共享站点图标引用；资源源文件位于 `public/images/brand/`。
 - `QiuyunMark.tsx` 与同名CSS Module：Astro／React共用的静态网页品牌图形，36px常规／24px页脚，深底浅色底板或浅底透明，不单独创建客户端岛。
-- `ContentTunnel.tsx`：首页 React Island，负责滚动进度、封面循环、流程状态和首屏结构。
-- `ContentTunnel.module.css`：负责 Hero 的封面纵深、统一遮罩、信息排版、流程轨道和响应式样式。
 - `BusinessConsoleSidebar.astro`：业务控制台共享导航，负责 Quiet Operations 视觉、持久化跨页切换、即时选择反馈及受控预取。
 - `BusinessNavigationLoading.astro`：共享切页细线、慢请求提示与辅助技术公告，不复制Toolbar或业务内容；实际生命周期交给business-navigation。
 - `BusinessConsoleFrame.astro`：业务页面的共享应用壳层，集中装配 Sidebar、Workspace 与控制台视觉变量。
@@ -31,28 +29,7 @@
 
 - `BusinessDateTimeFields.astro`：完整日期时间的共享拆分输入，原生日期在左、原生时间在右；原时间戳字段由共享客户端控制器同步，动态改期申请克隆同一模板。
 
-## 文件关系
-
-```text
-pages/index.astro
-        │ Props
-        ▼
-ContentTunnel.tsx
-        │ className 与 CSS 变量
-        ▼
-ContentTunnel.module.css
-```
-
-- 文案和封面数据来自 `src/data/home.ts`，组件不自行维护业务内容。
-- TSX 负责“什么时候、移动到哪里”，CSS Module 负责“长什么样、层级在哪里”。
-- `--scene-scale` 由 TSX 根据基准画布写入，CSS 用它整体缩放 3D 场景。
-
-## 阅读方式
-
-1. 先看两个文件顶部的说明卡。
-2. 再看 TSX 的编号 1–3 和 5，理解输入、配置、状态和页面结构。
-3. 最后看 TSX 编号 4 与 CSS 编号 1、3、5、6，理解动画和视觉层级。
-4. 只想修改某项效果时，根据文件头的 `【修改入口】` 直接跳转，不必从头逐行阅读。
+首页直接使用静态模板和共享标志，见[首页代码学习](../../docs/home-code-study.md)。
 
 ## 维护原则
 

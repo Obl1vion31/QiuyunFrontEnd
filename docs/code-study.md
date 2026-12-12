@@ -16,7 +16,7 @@ flowchart LR
 
 | 功能 | 页面入口 | 主要规则与接口 |
 | --- | --- | --- |
-| 总枢纽首页 | `src/pages/index.astro` | `src/data/home.ts`、`ContentTunnel`、`src/scripts/home-motion.ts`；浅弧与平带连续循环，后两区采用紧凑阅读布局 |
+| 总枢纽首页 | `src/pages/index.astro` | `src/data/home.ts`、`src/data/home-workspaces.ts`、`src/scripts/home-workspaces.js` 和 `src/styles/home.css`，见[首页代码学习](home-code-study.md) |
 | 组织与人员 | `src/pages/organization.astro` | `src/data/organization.ts`、`src/db/organization.ts`、`api/organization.ts`；岗位职责、资料与现有账号的多岗位任职 |
 | 年度规划 | `src/pages/business/annual-plan.astro` | `src/db/annual-plan*`、`api/operations-annual-plans*` |
 | 排期与版本 | `src/pages/business/operations-schedule.astro` | `src/db/validation.ts`、`api/operations-content*` |
@@ -66,7 +66,9 @@ flowchart LR
 
 下面的组件、位置和参数用于定位现有实现。设计取舍见[设计原则](DESIGN.md)。页面重排时优先复用数据与交互控制器，核对键盘、焦点、草稿和保存行为。
 
-总工作台首页由 `ContentTunnel` 复用首屏排版，原九图动效只在前端作品集运行。`HomeWorkspaceSections.astro` 与 `home-sections.css` 共同定义三页后半段的列宽、标题正文和按钮列。`home-workspaces.ts` 处理部门切换、深链接和焦点，原业务入口按各自权限继续访问。
+三站共用静态模板，用片段地址切换首页、工作流和系统入口。首屏入口与下方业务入口读同一个目标，详情见[首页代码学习](home-code-study.md)。
+
+桌面侧栏通过 `BusinessConsoleFrame.astro` 接入 `workspace-sidebar.css`，继续使用共享导航的选中状态。排期、规划、推广、非推广和例会的页面分层见 `workspace-views.css`。`workspace-views.js` 只接入规划定位、补录日期提示和例会类型筛选，历史、校验及保存仍由原控制器负责。非推广对照开关只改变展示。月度运营在 `BusinessMonthlyOperations.tsx` 并列接入发布与投入图表，通过原明细筛选定位，`monthly-overview.css` 负责布局。
 
 绩效与报酬共用工作台壳层、工具栏、展示切换、详情 Inspector 和确认框。月度视图接 `/api/performance`，按账号只读原排期和复盘。核对、试算、终审及其版本由服务端维护。首屏显示本月试算及确认入口。帖子明细分组分别折叠，旧待确认链接进入同月，带记录编号时展开所属分组并进入原详情。单条确认用月度版本和当前依据核对，确认和人工调整分别读取，保存操作者、时间及结果。月份结束后可一次确认当前试算，逐条调整只在需要时保存。效果详情在有同类平均时复用核算分档边界，显示基准、区间和实际落点，下方列出对照旧帖。原帖资料气泡复用工作台资料入口，链接由主管视图批量读取。服务端按曝光和阅读量汇总非推广历史，原始量不足显示「数据不全」。早期冻结记录仅从同一次登记补读数量。11 月试算自动覆盖同类常规复盘允许相差一天的样本，月初后补录不进入自动基准。历史记录按版本链接读取当时确认的口径、来源与结果，员工只能查看本人。预算日期和历史记录由 `promotion-budget-rules.ts` 解析，供推广及绩效使用。绩效按日度记录汇总本月测试、放量及实际总花费，从投放当日额度计算超出的消耗。新终审保存花费分项，旧版保持原金额。扣或不扣及告知记录保存在原核对数据中。实际计入的金额来自终审快照，编辑版另算本月试算。测试预算在实际开始的事务内保存，持续复盘整帖预算随发布登记保存。当日、次日与复盘更正共用同行的测试预算字段，测试预算和次日安排表头均复用 `BusinessFieldHelp`，分别解释 20% 停投规则和例会决定星号。放量沿用整帖预算余额，管理员调整沿用原投放入口。需求提出、收到和补充时间由排期中的 BusinessScheduleDependency 录入，复用共享日期时间输入和需求记录的 JSON 审计。绩效服务以真实发布时间和发布事件归月，终审快照保存已结排期，延期试算从登记的逐日归属算出，主管调整只覆盖所选日期并预览金额。排期原填写与绩效逐日核实复用 delay-cause-drag 的连续拖选和边缘滚动，各自保留备注、草稿和提交格式。未交付从月度核算展开。内容与销售从各自首页直接进入排期或台账，旧入口由 workspaces.astro 跳转到排期。窄屏侧栏导航固定单行，超窄时仅在内部横向滚动。协议表单以 `data-guard-local-history` 接入前后退的公共草稿保护，放弃后复位表单。
 
@@ -111,7 +113,7 @@ flowchart LR
 
 站点图标统一在各 HTML 页面 head 中接入 `SiteIcons.astro`，沿用同一 SVG／ICO 与 Apple 图标及缓存版本。主图位于 `public/images/brand/`，SVG 为三个纯矢量路径，透明 PNG 和平台图标均由该源导出；不将文字稿或内嵌位图当作 SVG 交付。
 
-网页内的品牌图形使用静态React组件 `QiuyunMark`，Astro直接SSR、首页由现有React Island复用，不单独新增客户端岛。`surface="tile"`用于首页、登录和页脚的深底区域，侧栏默认透明；`size={24}`仅用于页脚，其余36px。父级负责8px图文间距与品牌链接的可访问名称，组件负责固定占位、原图比例及浅底板。侧栏的两行文字在同一内部网格中保持原高度，不能由新增图标推移提醒或导航。
+网页内的品牌图形使用静态React组件 `QiuyunMark`，由 Astro 输出静态标记。`surface="tile"`用于首页、登录和页脚的深底区域，深色侧栏中通过共享样式提供浅底；`size={24}`仅用于页脚，其余36px。父级负责8px图文间距与品牌链接的可访问名称，组件负责固定占位、原图比例及浅底板。侧栏的两行文字在同一内部网格中保持原高度，不能由新增图标推移提醒或导航。
 
 公开总工作台首页、登录页和工作台页面的字体样式与加载脚本统一由 head 中的 [`BusinessConsoleFonts`](../src/components/BusinessConsoleFonts.astro) 接入。`business-font-assets.ts` 从固定MiSans CSS与原始WOFF2切片生成静态 `business.js`／`business.css`。head内的普通脚本在正文解析前用二进制FontFace同步准备常用字形，其余由CSS按需读取；不手抄56份声明、不改二进制、unicode-range或字重。Frame 直接使用共享 MiSans 字体栈，PDF 通过自身入口读取原始字体资产。`BusinessScheduleNotifications` 的实时状态不占布局行，错误放回首条标签。`pnpm test:first-paint` 在等待fonts.ready之前记录早期画面和实际使用字体，补充最终稳定图检查。
 
@@ -346,7 +348,6 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 保存连续性：过期对象在公共请求层停止自动重试，提示刷新；其他对象的版本独立。旧实时共享控制器只作保留实现，当前不调用ensure、恢复、接管或释放流程。
 
-首页封面交互：`ContentTunnel`的外层figure继续承接统一相位与循环变换，`data-home-cover-face`内层承接指针3D弹簧。`home-motion`复用同一rAF与可见性生命周期，以外层命中区域跟随静止光标，暂停仅冻结横向相位；减少动态效果、粗指针、隐藏和回收清理材质层，不建立第二个永久动画循环。
 
 推广历史单日更正由 `promotion-day-edit.ts` 在事务内读取相邻有效状态，`promotion-day-rules.mjs` 校验两条衔接；`api/promotion-daily/[id]` 及已登记日的 `promotion-timeline` 共用该服务。`BusinessPromotionMetric` 只显示当日安排，原生状态选择和指标共用既有表单；`contextRequired` 返回三天上下文，客户端使用公共 `businessConfirm` 后带 `confirmDayContext/contextFingerprint` 重交。仅选中日状态及派生阶段重建，后续原始记录与冻结会议不改；旧 reviewDecision 字段仅为存储衔接和旧表单兼容。初始日期等重建仍使用 `promotion-history-correction.ts` 的独立影响预览，不混入历史单日流程。`promotionMetricStatus` 继续统一表格、Inspector及新会议材料的有效状态。
 

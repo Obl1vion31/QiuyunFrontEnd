@@ -5,8 +5,8 @@
 | 目录／文件 | 职责 |
 | --- | --- |
 | `pages/index.astro` | 静态总枢纽首页 |
-| `components/ContentTunnel.tsx`、`scripts/home-motion.ts` | 首屏浅弧→平带的连续循环、暂停与可见性管理 |
-| `styles/home.css`、`components/ContentTunnel.module.css` | 首页基础排版、紧凑后两区与首屏局部样式 |
+| `scripts/home-workspaces.js`、`styles/home.css` | 三站首页、协作场景、作品轮播和键盘操作 |
+| `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |
 | `pages/organization.astro` | 组织岗位、协作资料与现有人员任职；管理员维护，员工只读 |
 | `pages/business/` | 年度规划、排期、推广、非推广、月度运营、例会和设置页面 |

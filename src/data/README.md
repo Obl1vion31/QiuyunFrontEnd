@@ -11,7 +11,7 @@
 ```text
 home.ts
   ├── pages/index.astro              页面 Meta、工作流、系统入口
-  └── components/ContentTunnel.tsx   Hero 文案、封面、底部流程轨道
+  └── home-workspaces.ts             补充部门工作流、场景和交接目标
 ```
 
 `home.ts` 只提供类型和内容，不负责 HTML、动画或 CSS。阅读时先看文件顶部说明卡，再按 `1. 数据类型`、`2.1–2.6 首页内容` 的编号跳转。
