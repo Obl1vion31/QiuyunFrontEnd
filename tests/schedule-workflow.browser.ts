@@ -123,7 +123,7 @@ try {
   await page.locator('[name=subject]').selectOption('step');await page.waitForURL((url:URL)=>url.searchParams.get('subject')==='step');assert.equal(await page.locator('[name=category]').inputValue(),'');
   await page.goto(`${baseURL}/business/non-promotion-review?view=pending&subject=tmua&category=innovation&row=${skipped.id}:day_15`);
   await page.locator('[data-inspector]').waitFor();assert.match(await page.locator('[data-inspector]>header').innerText(),/15 天/);
-  await page.locator('.checkpoint-action summary').click();await page.locator('[data-checkpoint-form] textarea').fill('二轮数据也无法获取');await page.locator('[data-checkpoint-form] button').click();await page.waitForURL('**view=skipped**');
+  await page.locator('[data-review-skip-toggle]').click();await page.locator('[data-checkpoint-form] textarea').fill('二轮数据也无法获取');await page.locator('[data-checkpoint-form] button').click();await page.waitForURL('**view=skipped**');
   await page.goto(`${baseURL}/business/non-promotion-review?view=skipped&subject=tmua&category=innovation&row=${skipped.id}:day_7`);
   await page.locator('[data-checkpoint-form] textarea').fill('平台数据恢复');await page.locator('[data-checkpoint-form] button').click();await page.waitForURL('**view=pending**');
   await page.screenshot({path:'.tools/test-artifacts/non-promotion-workflow-desktop.png',fullPage:true});

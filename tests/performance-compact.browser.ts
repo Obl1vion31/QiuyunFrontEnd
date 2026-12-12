@@ -73,8 +73,9 @@ try{
  const open=async(id:string)=>{
   await page.goto(baseURL+web+'&view=review&review='+id);
   await page.locator('[data-performance-ready=true]').waitFor();
-  await page.locator('#performance-review-inspector [data-performance-edit]').click();
-  const panel=page.locator('#performance-review-inspector[data-daily-delay=true]');
+  const narrow=page.locator('#performance-review-inspector[open]:not(:modal)');
+  await narrow.locator('[data-performance-edit]').click();
+  const panel=page.locator('#performance-review-inspector[data-daily-delay=true]:modal');
   await panel.waitFor({state:'visible'});await settleBusinessUI(page);return panel;
  };
  let panel=await open(shortId);
@@ -176,6 +177,33 @@ try{
  await readonly.getByText('原始记录',{exact:true}).click();
  assert.equal(await readonly.locator('[data-delay-review-day]:visible').count(),9);
  await page.keyboard.press('Escape');await readonly.waitFor({state:'hidden'});
+
+ await page.goto(baseURL+web);await page.locator('[data-performance-ready=true]').waitFor();
+ const delayGroup=page.locator('[data-performance-group=delay]');
+ await delayGroup.locator('summary').click();
+ const columnGeometry=()=>delayGroup.locator('.performance-records > li').evaluateAll((rows:Element[])=>rows.map(row=>
+  [...row.children].map(column=>{const {x,width}=column.getBoundingClientRect();return {x,width};})
+ ));
+ const initialColumns=await columnGeometry();
+ const desktopDetail=page.locator('#performance-review-inspector[open]:not(:modal)');
+ const clickTitle=async(id:string)=>{
+  const title=delayGroup.locator('[data-performance-title-open="'+id+'"]');
+  const label=(await title.innerText()).trim();
+  await title.click();
+  await desktopDetail.getByRole('heading',{name:label,exact:true}).waitFor();
+  assert.equal(await title.getAttribute('aria-expanded'),'true');
+  assert.equal(await delayGroup.locator('[data-performance-open="'+id+'"]').count(),1);
+  assert.deepEqual(await columnGeometry(),initialColumns);
+  return title;
+ };
+ await clickTitle(longId);
+ await clickTitle(shortId);
+ const lastTitle=await clickTitle(unknownId);
+ await shot(page,'05i-narrow-title-switch-1440');
+ await page.keyboard.press('Escape');await desktopDetail.waitFor({state:'hidden'});
+ assert(await lastTitle.evaluate((el:Element)=>el===document.activeElement));
+ checks.push('Desktop performance: two successive title clicks while the same narrow inspector is open preserve column geometry and return focus.');
+
  const staff=await context(employee),personal=await read(staff);assert.equal(personal.canReview,false);assert(personal.rows.filter(row=>row.delay).every(row=>!row.delay?.dayItems&&!row.decision),'员工原有可见范围保持，不新增运营原话与仲裁草稿');
  const employeeDelay=personal.rows.find(row=>row.kind==='delay');assert(employeeDelay);
  const employeePage=await staff.newPage();employeePage.on('pageerror',(e:Error)=>errors.push(e.message));

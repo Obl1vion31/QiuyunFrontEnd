@@ -1,5 +1,5 @@
 import { navigate } from 'astro:transitions/client';
-import { businessConfirm, closeBusinessDialog, setBusinessScrollLock, bindBusinessBackdrop } from './business-dialog';
+import { businessConfirm, closeBusinessDialog, setBusinessScrollLock, bindBusinessBackdrop, showBusinessDialog } from './business-dialog';
 
 /** 静态详情与惰性模板都使用同一条正文滚动轨道。 */
 function organizeInspector(element: HTMLElement) {
@@ -37,13 +37,25 @@ export function getInspector(element: HTMLElement, options: InspectorOptions = {
   return controller;
 }
 function createInspector(element: HTMLElement, options: InspectorOptions) {
-  const modal=element instanceof HTMLDialogElement&&element.hasAttribute('data-inspector-modal')?element:null;
-  if(modal)options.surface={open:()=>modal.showModal(),close:()=>closeBusinessDialog(modal)};
+  const dialog = element instanceof HTMLDialogElement && element.hasAttribute('data-inspector-modal') ? element : null;
+  const mobile = matchMedia('(max-width:900px)');
+  let modalEditor = false;
+  const showDialog = () => {
+    if (!dialog) return;
+    const blocking = mobile.matches || modalEditor;
+    dialog.setAttribute('aria-modal', String(blocking));
+    showBusinessDialog(dialog, blocking);
+  };
+  if (dialog) options.surface = {open: showDialog, close: () => closeBusinessDialog(dialog)};
   element.dataset.inspectorReady = 'true';
   const host = element.closest<HTMLElement>('[data-inspector-host]');
   const parameter = options.parameter ?? element.dataset.inspectorParameter;
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
+  const syncDialogMode = () => {
+    if (dialog?.open && dialog.dataset.closing !== 'true') showDialog();
+  };
+  if (dialog) mobile.addEventListener('change', syncDialogMode, {signal});
   let selected: string | null = null;
   let trigger: HTMLElement | null = null;
   let motion:Animation[]=[];
@@ -54,7 +66,7 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
   let viewportFrame = 0;
   const fitViewport = () => {
     if (options.surface || element.hidden || !selected) return;
-    setBusinessScrollLock(element,matchMedia('(max-width:900px)').matches);
+    setBusinessScrollLock(element,mobile.matches);
     if(host&&element.hasAttribute('data-inspector-align-host')){
       element.style.setProperty('--inspector-host-top', `${host.getBoundingClientRect().top}px`);
     }
@@ -111,18 +123,18 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
     }
     const wasVisible=!element.hidden,wasClosing=element.dataset.closing==='true';
     const previous=options.surface?null:getComputedStyle(element),from={width:options.surface?0:element.getBoundingClientRect().width,opacity:wasVisible?previous?.opacity??'1':'0',transform:wasVisible?previous?.transform??'none':'translateX(18px)'},oldGap=host&&!options.surface?getComputedStyle(host).columnGap:'0px';
-    if(modal&&wasClosing)modal.showModal();
+    if (dialog && wasClosing) showDialog();
     stopMotion();generation++;delete element.dataset.closing;
     if (source) trigger = source;
-    else if (!trigger?.isConnected) trigger = document.querySelector<HTMLElement>(`[data-inspector-key="${CSS.escape(id)}"],[data-inspect-id="${CSS.escape(id)}"]`);
+    else if (selected !== id || !trigger?.isConnected) trigger = document.querySelector<HTMLElement>(`[data-inspector-key="${CSS.escape(id)}"],[data-inspect-id="${CSS.escape(id)}"]`);
     if (selected !== id||wasClosing) { setClean(); if (options.render) options.render(id); else element.dispatchEvent(new CustomEvent('business:inspector-render-record',{detail:{id}})); }
     organizeInspector(element);
     const body = element.querySelector<HTMLElement>('[data-inspector-body]')!;
     if (selected !== id) body.scrollTop = 0;
     select(id);
     element.hidden = false;
-    element.setAttribute('role', modal?'dialog':options.surface ? 'region' : matchMedia('(max-width:900px)').matches ? 'dialog' : 'complementary');
-    if(modal||!options.surface)element.setAttribute('aria-modal', String(!!modal||matchMedia('(max-width:900px)').matches));
+    element.setAttribute('role', dialog ? 'dialog' : options.surface ? 'region' : mobile.matches ? 'dialog' : 'complementary');
+    if (!options.surface) element.setAttribute('aria-modal', String(mobile.matches));
     const token = generation;
     element.classList.add('is-open');fitViewport();
     if(options.surface)options.surface.open();
@@ -168,14 +180,14 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
     open(id, source);
   }, { signal });
   element.addEventListener('business:inspector-close', () => close(), { signal });
-  if(modal){
-    modal.addEventListener('cancel',event=>{event.preventDefault();close();},{signal});
-    bindBusinessBackdrop(modal,()=>void close(),signal);
+  if (dialog) {
+    dialog.addEventListener('cancel', event => {event.preventDefault(); close();}, {signal});
+    bindBusinessBackdrop(dialog, () => void close(), signal);
   }
   document.addEventListener('keydown', event => {
-    if (element.hidden || document.querySelector('dialog[open]')) return;
-    if (event.key === 'Escape') { event.preventDefault(); close(); }
-    if (event.key === 'Tab' && matchMedia('(max-width:900px)').matches) {
+    if (event.defaultPrevented || element.hidden || document.querySelector('dialog:modal')) return;
+    if (event.key === 'Escape' && !document.querySelector('[popover]:popover-open')) { event.preventDefault(); close(); }
+    if (event.key === 'Tab' && mobile.matches) {
       const nodes = [...element.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),summary,input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(node => {
         if(!node.getClientRects().length)return false;
         // Chrome 会为关闭 details 的内容保留布局盒；矩形存在不等于能聚焦。
@@ -225,6 +237,7 @@ function createInspector(element: HTMLElement, options: InspectorOptions) {
   document.addEventListener('submit', guardNavigation, {signal,capture:true});
   document.addEventListener('astro:before-swap', () => { stopMotion();setBusinessScrollLock(element,false);lifecycle.abort(); }, { once: true, signal });
   return { open, close, setClean,
+    setModalEditor: (active: boolean) => { modalEditor = active; syncDialogMode(); },
     refresh:()=>{if(!selected||dirty())return;const body=element.querySelector<HTMLElement>('[data-inspector-body]'),scroll=body?.scrollTop??0;options.render?.(selected);organizeInspector(element);const next=element.querySelector<HTMLElement>('[data-inspector-body]');if(next)next.scrollTop=scroll;},
     configure:(next:InspectorOptions)=>{Object.assign(options,next);syncContext();},
     setLocalParameters:(values:Record<string,string|null>)=>{

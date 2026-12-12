@@ -31,7 +31,10 @@ const day=(row:typeof rows[number])=>row.isMonthly?'月计划关联':row.planned
   </div>
  </section>
  <BusinessInspector class="inspector" parameter="request" templates label="排期申请详情" data-schedule-approval-inspector data-inspector-overlay data-inspector-align-host/>
- {rows.map(row=><template data-inspector-template={row.key}>
+ {rows.map(row=>{
+ const formId='schedule-approval-'+row.key;
+ const noteHint=formId+'-note';
+ return <template data-inspector-template={row.key}>
   <header>
    <div>
     <div class="inspector-header-meta">
@@ -44,23 +47,61 @@ const day=(row:typeof rows[number])=>row.isMonthly?'月计划关联':row.planned
    <button type="button" data-close-inspector aria-label="关闭详情">×</button>
   </header>
   <div class="inspector-body schedule-approval-detail">
-   {!row.isMonthly&&<>
-    <section class="inspector-title"><p>{row.subjectName}</p></section>
+   <section class="approval-request">
+    <h3>{row.title}</h3>
+    <p class="approval-requester">{row.requestedBy} · {businessDateTime(row.createdAt)}</p>
+    <div class="approval-diff"><BusinessChangeDiff changes={row.diff}/></div>
+    {row.reason&&<div class="approval-reason"><h4>申请原因</h4><p>{row.reason}</p></div>}
+   </section>
+   {!row.isMonthly&&<details class="approval-schedule-facts">
+    <summary>{row.scheduleId?'原排期与发布状态':'申请排期与发布状态'}</summary>
+    <p>{row.subjectName}</p>
     <dl class="detail-list">
      <div><dt>推广状态</dt><dd>{row.isPromoted?promotionLabels[row.promotionStatus]??row.promotionStatus:'非推广'}</dd></div>
      <div><dt>{row.scheduleId?'当前应发时间':'申请应发时间'}</dt><dd>{row.plannedPublishAt?planned(row):'—'}</dd></div>
      {row.scheduleId&&<div><dt>实发时间</dt><dd>{row.actualPublishAt?businessDateTime(row.actualPublishAt):'—'}</dd></div>}
      <div><dt>发布状态</dt><dd>{row.statusLabel}</dd></div>
     </dl>
-   </>}
-   <section class="inspector-section"><h3>{row.title}</h3><p>{row.requestedBy} · {businessDateTime(row.createdAt)}</p>{row.reason&&<p class="approval-reason">{row.reason}</p>}<div class="approval-diff"><BusinessChangeDiff changes={row.diff}/></div></section>
+   </details>}
+   {admin&&<div class="business-form approval-review-note" data-approval-review-note>
+    <label>审核说明<textarea form={formId} name="reason" maxlength="500" rows="1" aria-describedby={noteHint}/></label>
+    <small id={noteHint}>驳回时必填，通过时可选</small>
+   </div>}
   </div>
-  {admin&&<footer class="business-inspector-actions"><form class="business-form" data-schedule-approval={row.endpoint} data-approval-key={row.key} data-schedule-id={row.scheduleId}><label>审核说明<textarea name="reason" maxlength="500" rows="2"/></label><div class="business-action-group"><button type="submit" class="business-action-primary" name="action" value="approve">通过</button><button type="submit" class="business-action-secondary" name="action" value="reject">驳回</button></div><output role="alert"/></form></footer>}
- </template>)}
+  {admin&&<footer class="business-inspector-actions">
+   <form id={formId} class="business-form" data-schedule-approval={row.endpoint} data-approval-key={row.key} data-schedule-id={row.scheduleId}>
+    <output role="alert"/>
+    <div class="business-action-group"><button type="submit" class="business-action-primary" name="action" value="approve">通过</button><button type="submit" class="business-action-secondary" name="action" value="reject">驳回</button></div>
+   </form>
+  </footer>}
+ </template>;})}
 </section>
 <script>import '../scripts/schedule-approvals';</script>
 <style is:global>
-.schedule-approval-layout .approval-date-change{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.schedule-approval-detail{min-width:0}.schedule-approval-detail h3{margin:0 0 8px;font-size:var(--console-text)}.schedule-approval-detail .approval-reason{white-space:pre-wrap;overflow-wrap:anywhere}.schedule-approval-detail .approval-diff{margin-top:16px;min-width:0}.schedule-approval-layout .business-inspector-actions form{display:grid;gap:12px;margin:0;min-width:0}.schedule-approval-detail .detail-list dd{min-width:0;overflow-wrap:anywhere}.schedule-approval-item td:last-child a{position:relative;z-index:1}
+.schedule-approval-layout .approval-date-change{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.schedule-approval-detail{display:flex;flex-direction:column;gap:14px;min-width:0}
+.schedule-approval-detail>*{flex:none}
+.schedule-approval-detail :is(h3,h4){margin:0;color:var(--console-ink);font:600 var(--console-text)/var(--console-text-leading) var(--console-font)}
+.schedule-approval-detail .approval-requester{margin:2px 0 0;color:var(--console-muted)}
+.schedule-approval-detail .approval-reason{margin-top:12px}
+.schedule-approval-detail .approval-reason p{margin:2px 0 0;color:var(--console-ink);font:400 var(--console-text)/var(--console-text-leading) var(--console-font);white-space:pre-wrap;overflow-wrap:anywhere}
+.schedule-approval-detail .approval-diff{margin-top:8px;min-width:0}
+.schedule-approval-detail .business-change-field{padding:9px 10px;border:0;border-radius:8px;background:#e8f0f4}
+.schedule-approval-detail .business-change-field h4{margin-bottom:5px}
+.schedule-approval-detail .business-change-field dl{gap:4px}
+.schedule-approval-detail .business-change-field dl>div{grid-template-columns:max-content minmax(0,1fr);gap:8px;align-items:baseline}
+.schedule-approval-detail .business-change-field dd{text-align:right}
+.schedule-approval-detail .business-change-field dl>div:last-child dd{color:var(--console-blue);font-weight:600}
+.schedule-approval-detail .approval-schedule-facts{border-block:1px solid var(--console-line);padding:7px 0}
+.schedule-approval-detail .approval-schedule-facts>summary{cursor:pointer;color:var(--console-ink);font:500 var(--console-text)/var(--console-text-leading) var(--console-font)}
+.schedule-approval-detail .approval-schedule-facts p{margin:8px 0 0;color:var(--console-muted)}
+.schedule-approval-detail .approval-schedule-facts .detail-list{margin-top:4px}
+.schedule-approval-detail .approval-review-note{margin-top:auto;min-width:0}
+.schedule-approval-detail .approval-review-note.business-form textarea{min-height:52px}
+.schedule-approval-detail .approval-review-note small{display:block;margin-top:4px;color:var(--console-muted)}
+.schedule-approval-layout .business-inspector-actions form{display:grid;gap:8px;margin:0;min-width:0}
+.schedule-approval-detail .detail-list dd{min-width:0;overflow-wrap:anywhere}
+.schedule-approval-item td:last-child a{position:relative;z-index:1}
 .schedule-approval-layout .business-inspector-actions .business-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .schedule-approval-list .approval-request-meta{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;white-space:normal;overflow-wrap:anywhere}.approval-request-meta time{white-space:nowrap;font-variant-numeric:tabular-nums}
 [data-schedule-approval-inspector] .inspector-header-meta{flex-wrap:wrap}

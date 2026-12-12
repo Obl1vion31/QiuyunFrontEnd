@@ -397,7 +397,23 @@ const clientCategories=subjectCategories;
                 <section data-schedule-delay aria-label="延期说明" hidden></section>
                 <section class="inspector-section schedule-workflow-history schedule-detail-section" data-schedule-workflow-history aria-label="历史记录" hidden></section>
                 <section class="schedule-detail-section" data-promotion-state-history hidden></section>
-                <details class="inspector-danger business-form" data-business-operation="schedule.delete" hidden={Astro.locals.user?.role!=='admin'}><summary>更多操作</summary><label>取消排期原因<textarea data-inspector-cancel-reason rows="2" maxlength="2000"></textarea></label><button type="button" data-inspector-delete>取消这条排期</button><small role="alert" data-inspector-delete-error></small></details>
+                <details class="inspector-danger" data-business-operation="schedule.delete" data-business-eligible="false" hidden>
+                  <summary>更多操作</summary>
+                  <details class="schedule-cancel">
+                    <summary>取消排期</summary>
+                    <form class="business-form" data-inspector-cancel-form novalidate>
+                      <label>
+                        <span>取消原因 <small>（必填）</small></span>
+                        <textarea name="reason" data-inspector-cancel-reason aria-describedby="schedule-cancel-error" rows="2" maxlength="2000" required></textarea>
+                      </label>
+                      <output id="schedule-cancel-error" role="alert" data-inspector-delete-error></output>
+                      <div class="schedule-cancel-actions">
+                        <button type="button" class="business-action-secondary" data-inspector-cancel-collapse>收起</button>
+                        <button type="submit" class="business-action-primary" data-inspector-delete>确认取消</button>
+                      </div>
+                    </form>
+                  </details>
+                </details>
               </div>
               <footer class="inspector-actions business-inspector-actions"><button type="button" class="business-action-primary" data-inspector-publication data-business-operation="schedule.publish schedule.correctPublication" data-business-any hidden={permissions['schedule.publish']==='disabled'&&permissions['schedule.correctPublication']==='disabled'}>发布登记</button><div><button type="button" class="business-action-secondary" data-inspector-edit data-business-operation="schedule.edit schedule.reschedule schedule.overdueReschedule schedule.endPromotion" data-business-any hidden={['schedule.edit','schedule.reschedule','schedule.overdueReschedule','schedule.endPromotion'].every(key=>permissions[key as keyof typeof permissions]==='disabled')}>编辑排期</button><button type="button" class="business-action-secondary" data-inspector-placement hidden>移动／对换</button><button type="button" class="business-action-secondary" data-inspector-revise data-business-operation="schedule.revise" hidden={permissions['schedule.revise']==='disabled'}>创建改帖</button></div><span data-inspector-derived hidden></span></footer>
             </BusinessInspector>
@@ -617,7 +633,6 @@ import '../../scripts/operation-setup';</script>
   .inspector-section a[aria-disabled="true"]{color:#7b8581}
   .version-path{display:flex;align-items:center;gap:7px;color:#7c8882;font-size:var(--console-caption)}
   .version-path span{padding:4px 7px;border-radius:7px;background:#e4e9e6;font:500 var(--console-caption) var(--console-font);font-variant-numeric:tabular-nums}.version-path span:last-child{color:#fff;background:var(--blue)}
-  .inspector-danger{display:block;margin-top:24px;padding-top:0}.inspector-danger>summary{cursor:pointer;color:var(--muted);font-size:var(--console-caption);font-weight:500}.inspector-danger button{justify-self:start;border:0;padding:3px 0;color:#8b625b;background:transparent;font-size:var(--console-caption);font-weight:500;cursor:pointer}.inspector-danger button:hover,.inspector-danger button:focus-visible{color:#9a3e32;text-decoration:underline;text-underline-offset:3px}.inspector-danger small{color:#9a3e32;font-size:var(--console-caption);line-height:1.4}
 
   .calendar{overflow:hidden;border:1px solid #d0d6d2;border-radius:14px;background:#fafbf9}
   .weekdays,.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr)}
@@ -700,8 +715,6 @@ import '../../scripts/operation-setup';</script>
 .schedule-workflow-history p{margin:6px 0;white-space:pre-wrap;font:400 var(--console-caption)/var(--console-caption-leading) var(--console-font)}
 .schedule-workflow-history h4{margin:0 0 6px;font:600 var(--console-caption)/var(--console-caption-leading) var(--console-font)}
 .schedule-workflow-history small{display:block;color:var(--console-muted)}
-.inspector-danger summary{margin-bottom:8px}
-.inspector-danger small:empty{display:none}
 </style>
 
 <style>.inspector-delay-label{margin:0 0 12px;font:500 13px/20px var(--console-font);color:var(--console-ink)}</style>

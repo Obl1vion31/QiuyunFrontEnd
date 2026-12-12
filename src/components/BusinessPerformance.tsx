@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   BudgetDeductionDecision,
@@ -20,6 +20,7 @@ import PerformanceGradeRange from './PerformanceGradeRange';
 import WeeklyCardDetails from './WeeklyCardDetails';
 import { bindDelayCauseDrag, delayCauseOptions, type DelayCause } from '../scripts/delay-cause-drag';
 type InspectorController = ReturnType<typeof import('../scripts/business-inspector').getInspector>;
+const useClientLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const currency = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' });
 const rates = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 4 });
@@ -95,10 +96,11 @@ const canAdjust = (row: PerformanceRow) => !needsSourceData(row) && (needsReview
 type RowAction = (row: PerformanceRow, element: HTMLButtonElement) => void;
 type ConfirmationError = {rowId: string; message: string};
 
-function DetailsButton({ row, open }: { row: PerformanceRow; open: RowAction }) {
-  return <button type="button" className="business-action-secondary performance-detail" data-performance-open={row.id}
+function DetailsButton({ row, open, titleId }: { row: PerformanceRow; open: RowAction; titleId?: string }) {
+  return <button type="button" id={titleId} className={titleId ? 'performance-record-title' : 'business-action-secondary performance-detail'}
+    data-performance-open={titleId ? undefined : row.id} data-performance-title-open={titleId ? row.id : undefined}
     data-inspect-id={row.id} aria-controls="performance-review-inspector" aria-expanded={false}
-    onClick={event => open(row, event.currentTarget)}>查看详情</button>;
+    onClick={event => open(row, event.currentTarget)}>{titleId ? row.title : '查看详情'}</button>;
 }
 
 function RecordedTime({ value, empty = '未留存' }: { value: string | null; empty?: string }) {
@@ -217,7 +219,7 @@ function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError,
           const titleId = 'performance-post-title-' + row.id;
           return <li key={row.id} data-performance-row={row.id} data-delay-month={row.delay?.month}>
             <div className="performance-record-post">
-              <strong id={titleId}>{row.title}</strong>
+              <DetailsButton row={row} open={open} titleId={titleId} />
               <span>{isQuality(row) ? kinds[row.kind] : row.group} · <time dateTime={row.date} className="performance-date">{row.date}</time>
                 {row.delay?.backfill && ' · 往月补登'}</span>
             </div>
@@ -763,9 +765,12 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     ? arbitrationSummary?.rowId === row.id ? arbitrationSummary : summarizeDelayReview(row, initialDelayReviewValues(row))
     : null;
   const showInspectorFooter = Boolean(editableRow || detailMessage || proposal?.result && workspace.result);
-  useEffect(() => {
-    if (surface) surface.dataset.dailyDelay = String(editingRow && Boolean(row?.delay?.dayItems));
-  }, [surface, editingRow, row?.id]);
+  const editingDailyDelay = editingRow && Boolean(row?.delay?.dayItems);
+  useClientLayoutEffect(() => {
+    if (!surface) return;
+    surface.dataset.dailyDelay = String(editingDailyDelay);
+    controller.current?.setModalEditor(editingDailyDelay);
+  }, [surface, editingDailyDelay]);
   const staffLabel = workspace.staffOptions.find(item => item.id === workspace.staff)?.label;
   const agreementState = workspace.agreementApplies ? '协议已生效' : workspace.agreement ? '协议待生效' : '按试算规则';
   const monthHref = (version?: number) => {
