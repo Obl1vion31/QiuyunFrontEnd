@@ -225,6 +225,10 @@ try {
  await form.getByRole('button',{name:'恢复为待复盘'}).click();
  await awaitCount(p,'nonPromotionDue','2');
 
+ if(process.env.WORKSPACE_PENDING_SCOPE==='inspectors'){
+  assert.deepEqual(errors,[]);
+  console.log('两档桌面待审／待复盘开关和切条几何、审核及必填说明、手机关闭、复盘保存／不复盘／恢复通过');
+ }else{
  await p.getByRole('link',{name:'已复盘',exact:true}).click();
  await p.locator('select[name=mode]').selectOption('instant');
  await p.waitForURL('**/business/non-promotion-review?**mode=instant**');
@@ -275,6 +279,7 @@ try {
  await capture(p,'monthly-complete-1440');
  assert.deepEqual(errors,[]);
  console.log('三账号新旧申请、合并待办与真实录入／跳过／恢复、角色提醒、缺项明细、失败恢复通过');
+ }
 }finally{
  await browser?.close();
  await f.stop();
