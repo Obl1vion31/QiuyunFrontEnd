@@ -1,4 +1,5 @@
 ---
+import viewStyles from '../../styles/workspace-views.css?url';
 import {saveResultUnknownMessage} from '../../db/business-messages';
 import {readMonthlyMeeting} from '../../db/monthly-meeting';
 import '../../styles/meeting-print.css';
@@ -125,19 +126,23 @@ const latestCompletedWeekly=meetings.filter(m=>m.status==='completed'&&m.meeting
 const defaultStart=requestedFrom&&/^\d{4}-\d{2}-\d{2}$/.test(requestedFrom)&&requestedFrom<=defaultEnd?requestedFrom:latestCompletedWeekly?new Date(Date.parse(`${latestCompletedWeekly.periodEnd}T00:00:00Z`)+86400000).toISOString().slice(0,10):new Date(Date.parse(`${defaultEnd}T00:00:00Z`)-6*86400000).toISOString().slice(0,10);
 
 ---
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>{selected?.name??'例会总览'} · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>{selected?.name??'例会总览'} · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /><link rel="stylesheet" href={viewStyles} />
+<script src="../../scripts/workspace-views.js"></script>
+</head><body data-workspace-view="meeting-review">
 <BusinessConsoleFrame active="meeting-review">
   <BusinessConsoleToolbar layout="title" title={selected?.name??'例会总览'} subtitle={selected ? `${selected.meetingType==='monthly'?'月例会':'周例会'} · ${editing?'会前 V0 · 草稿':`${versionLabel(selectedVersion)} V${selectedVersion?.versionNumber??0}${versionDraft?' · 草稿':''}`}` : '周例会、月例会与结论归档'}><BusinessToolbarActions slot="end">{selected?<a class="secondary" href="/business/meeting-review">返回例会总览</a>:<button data-open-create class="secondary">新建例会</button>}</BusinessToolbarActions></BusinessConsoleToolbar>
   <main class="business-console-content">{selected?.meetingType==='monthly'&&<p class="monthly-caption">{Astro.url.searchParams.get('material')==='frozen'?'当前为历史版本快照。':monthlySealed?'月度材料与计划已封存；核心结论、下一步行动可保存文字修订。':meetingPlanState?.firstFinalizedAt?'预排期已确认，首轮排期及管理员核对在排期页进行。封存前本页展示最新材料。':'本月材料尚未封存，当前工作页显示最新月度数据。历史版本保留当时材料。'}</p>}{selectedVersion&&<header class="meeting-print-heading"><h1>{selected?.name}</h1><p>{selected?.periodStart}—{selected?.periodEnd} · V{selectedVersion.versionNumber} · {versionLabel(selectedVersion)}</p></header>}{error && <p role="alert">{error}</p>}
     {!selected&&<section class="meeting-records" aria-label="例会记录">
-      <BusinessSectionHeader title="例会记录"/>
+      <div class="meetingTop"><BusinessSectionHeader title="例会记录"/>
+  <div class="meetingChoices" role="group" aria-label="按会议类型查看">{[['all','全部'],['weekly','周会'],['monthly','月会']].map(([key,text])=><button type="button" data-meeting-filter={key} aria-pressed={key==='all'}>{text}</button>)}</div></div>
+  <p class="noMeeting" hidden>当前类型暂无例会记录</p>
       <div data-meeting-list>{meetings.map(m=>{
         const current=historicalVersions.find(v=>v.meetingId===m.id&&v.versionNumber===m.currentVersionNumber&&!v.invalidatedAt&&v.lifecycleStatus!=='draft');
         const pending=historicalVersions.find(v=>v.meetingId===m.id&&!v.invalidatedAt&&v.lifecycleStatus==='draft');
         const versionNumber=pending?.versionNumber??m.currentVersionNumber;
         const state=pending?`${pending.stage==='post'?'会后':'会前'}草稿`:current?.stage==='pre'?'会前定稿':current?.stage==='post'?(m.meetingType==='monthly'?(current.sealed?'已封存':'预排期'):'会后定稿'):m.status==='draft'?'草稿':'历史定稿';
-        return <BusinessMeetingRecord meetingId={m.id} href={`?meeting=${m.id}`} title={m.name} version={`V${versionNumber}`} status={state} hasActions={!!(current?.stage==='post'||m.status==='completed'&&(pending||current?.stage==='pre')||m.status==='draft'&&Astro.locals.user?.role==='admin')}>
-          <span>会议 <strong>{businessDateTime(m.meetingAt)}</strong> · {m.meetingType==='monthly'?'月例会':'周例会'}</span>
+        return <BusinessMeetingRecord meetingId={m.id} href={`?meeting=${m.id}`} title={m.name} version={`V${versionNumber}`} status={state} tone={pending || (!current && m.status==='draft') ? 'pending' : current?.stage==='post' && m.meetingType==='monthly' && current.sealed ? 'sealed' : 'saved'} hasActions={!!(current?.stage==='post'||m.status==='completed'&&(pending||current?.stage==='pre')||m.status==='draft'&&Astro.locals.user?.role==='admin')}>
+          <span data-record-type={m.meetingType}>会议 <strong>{businessDateTime(m.meetingAt)}</strong> · {m.meetingType==='monthly'?'月例会':'周例会'}</span>
           <span>复盘 <strong>{m.periodStart} 至 {m.periodEnd}</strong></span>
           <span>周期 {m.periodStart.slice(0,4)}年{Number(m.periodStart.slice(5,7))}月{m.meetingType==='weekly'?` · 第${Math.ceil(Number(m.periodStart.slice(8,10))/7)}周`:''}</span>
           <Fragment slot="actions">

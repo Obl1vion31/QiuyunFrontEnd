@@ -1,0 +1,25 @@
+@media(min-width:901px){
+html body .business-console-frame[data-glass-surface] .business-sidebar{
+ color:#edf6ff;background:radial-gradient(ellipse 160% 76% at 5% -22%,#3f7d9480,transparent),linear-gradient(160deg,#152d46f7,#0d233aed 60%,#112c43f5);box-shadow:inset -1px 0 0 #ffffff12,4px 0 20px #142d4610;border:0;backdrop-filter:blur(34px) saturate(1.3)}
+html body .business-console-frame[data-glass-surface] .business-sidebar :is(.business-sidebar__brand,.business-sidebar__nav a,.business-sidebar__settings,.business-sidebar__brand-copy,.business-sidebar__brand-copy strong,.business-account__trigger,.business-account__name,.business-sidebar__hub){color:#e4eff8}
+html body .business-console-frame[data-glass-surface] .business-sidebar :is(.business-sidebar__group h2,.business-sidebar__brand-copy span,.business-account__trigger span:last-child){color:#b2ccdf}
+body .business-sidebar .business-sidebar__brand>svg,body .business-sidebar .business-sidebar__brand img{background:#f3fffe;border-radius:10px;padding:3px}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav{--sidebar-highlight-fill:radial-gradient(ellipse 120% 94% at 30% 0%,#ffffffab,transparent 75%),linear-gradient(138deg,#a4e3ed,#beefeaeb);--sidebar-highlight-rim:inset 0 1px 1px #fff9,inset 0 -1px 1px #8bbcca,0 5px 12px #05213435}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav a:not(.active):is(:hover,:focus-visible),html body .business-console-frame[data-glass-surface] .business-sidebar :is(.business-account__trigger,.business-sidebar__hub):hover{background:#ffffff16;color:white}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav a.active{color:#0b3948;border-color:transparent}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav a.active strong,html body .business-console-frame[data-glass-surface] .business-sidebar__nav a:not(.active) strong{color:inherit}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav[data-highlight-ready] a.active{background:transparent;box-shadow:none}
+html body .business-console-frame[data-glass-surface] .business-sidebar__nav :focus-visible{outline:2px solid #a9f1ea;outline-offset:-2px}
+html body .business-console-frame[data-glass-surface] .business-sidebar__foot{border-color:#ffffff29}
+}
+@media(prefers-reduced-transparency:reduce) and (min-width:901px){html body .business-console-frame[data-glass-surface] .business-sidebar{background:#132d46;backdrop-filter:none}}
+@media(min-width:901px){
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications{padding:0;background:none;border:0;box-shadow:none}
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications a{color:#edf8ff;background:linear-gradient(130deg,#ffffff1e,#caedfb12);border:1px solid #e4f5ff25;box-shadow:inset 0 1px 1px #ffffff24}
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications a:hover{background:#ffffff24}
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications b{color:#ffe3bd;background:#ffc99e20}
+}
+@media(min-width:901px){
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications a{padding:8px 12px;border-radius:10px}
+html body .business-console-frame[data-glass-surface] .business-sidebar .schedule-notifications [data-schedule-notification-error]{color:#ffe2b5}
+}

@@ -1,4 +1,5 @@
 ---
+import viewStyles from '../../styles/workspace-views.css?url';
 import '../../styles/annual-plan-order.css';
 import {annualOrderFingerprint,compareAnnualPlanOrder} from '../../db/annual-plan-order';
 import {readTaxonomy} from '../../db/taxonomy-store';
@@ -194,8 +195,10 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
     <meta name="robots" content="noindex,nofollow" />
     <meta name="description" content="统一查看总规划和各学科的年度细致规划。" />
     <title>THE PLAN · 年度总周期规划</title>
-  <SiteIcons /><BusinessConsoleFonts /></head>
-  <body>
+  <SiteIcons /><BusinessConsoleFonts /><link rel="stylesheet" href={viewStyles} />
+<script src="../../scripts/workspace-views.js"></script>
+</head>
+  <body data-workspace-view="annual-plan">
     <BusinessConsoleFrame active="annual-plan">
         <BusinessConsoleToolbar title="总周期规划" subtitle={`${selectedYear} 年度规划`}>
           <BusinessToolbarPeriodNav slot="center" previousHref={hrefForYear(selectedYear - 1)} nextHref={hrefForYear(selectedYear + 1)} label={`${selectedYear}`} />
@@ -317,15 +320,16 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
             <span class="status-chip promotion-chip" data-promotion></span>
           </div>
         </div>
-        <section class="inspector-section timeline-section" data-annual-timeline>
-          <header><strong>年度时间轨道</strong></header>
+        <div class="planLinks" role="group" aria-label="详情定位"><button type="button" data-plan-target="blocks">时间安排</button><button type="button" data-plan-target="support">资料与备注</button><button type="button" data-plan-target="history">版本历史</button></div>
+  <section class="inspector-section timeline-section"  data-annual-timeline>
+          <header><strong>年度安排</strong><small>点色块定位</small></header>
           <div class="mini-months" aria-hidden="true">
             {months.map((month) => <span class:list={{ 'quarter-start': [1, 4, 7, 10].includes(month) }}>{month}</span>)}
           </div>
           <div class="mini-timeline" data-mini-timeline></div>
         </section>
         <section class="inspector-section" data-annual-blocks>
-          <header><strong>时间块</strong></header>
+
           <div class="block-list" data-block-list></div>
         </section>
         <p class="annual-planning-empty" data-annual-planning-empty hidden>尚未设置时间块</p>
@@ -334,7 +338,7 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
           <div class="link-list" data-link-list></div><p data-note></p>
         </details>
         <section class="inspector-section annual-version-history">
-          <button class="history-button annual-history-trigger" type="button" data-load-history aria-expanded="false">版本历史 <span>查看全部版本 →</span></button>
+          <button class="history-button annual-history-trigger" type="button" data-load-history aria-expanded="false"><span>重新读取历史 ↻</span></button>
           <div class="history-list" data-history-list></div>
         </section>
       </div>

@@ -11,7 +11,6 @@
  *
  * 【关联】
  * - pages/index.astro 读取 homeContent 并组装整张首页；
- * - components/ContentTunnel.tsx 使用 CoverItem 和 WorkflowStage 类型；
  * - public/images/home/ 保存 covers 中引用的真实图片。
  *
  * 【修改入口】
@@ -66,11 +65,11 @@ export const homeContent = {
   meta: {
     title: '湫云工作台 · 前端内容、销售与中端',
     description: '湫云前端内容、销售和中端工作台，了解从内容触达、咨询成交到课程交付的完整流程。',
-    updatedAt: '2026/12/11',
+    updatedAt: '2026/12/13',
   },
 
   // 2.2 Hero
-  // 【关联】全部字段作为 Props 传给 ContentTunnel。
+  // 【关联】由首页读取标题、英文眉题和三个内容目标。
   hero: {
     eyebrow: 'FRONTEND CONTENT WORKSPACE',
     title: ['前端内容', '工作台'],

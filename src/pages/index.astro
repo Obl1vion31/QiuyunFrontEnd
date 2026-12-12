@@ -1,73 +1,84 @@
 ---
-import '../styles/workspace-glass.css';
-import '../styles/public-entry-glass.css';
-import '../styles/home.css';
-import '../styles/home-sections.css';
-import '../styles/home-workspaces.css';
+import viewStyles from '../styles/home.css?url';
 import '../styles/liquid-glass.css';
-import ContentTunnel from '../components/ContentTunnel';
-import HomeWorkspaceSections from '../components/HomeWorkspaceSections.astro';
 import BusinessConsoleFonts from '../components/BusinessConsoleFonts.astro';
 import SiteIcons from '../components/SiteIcons.astro';
 import QiuyunMark from '../components/QiuyunMark';
-import { homeContent } from '../data/home';
-import { contentWorkflow, departmentCovers, departmentEntries, homeWorkspaces } from '../data/home-workspaces';
-
-export const prerender = true;
-const { meta, hero, covers, mission, systems } = homeContent;
+import {homeContent as home} from '../data/home';
+import {homeWorkspaces, contentWorkflow, departmentCovers, departmentEntries, teams, examples} from '../data/home-workspaces';
+export const prerender=true;
+const departments = departmentCovers.map(d => ({ ...d, entries: departmentEntries(d.business) }));
+const pages=[{id:'content',...home.hero,mission:home.mission.body,boundary:home.mission.boundary,workflow:contentWorkflow,entries:home.systems.entries},...departments];
+const icons=['M4 4h16v16H4zM8 9h8m-8 4h6m-6 4h4','M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 20 11M8 9h8M8 13h5','M12 6C9 4 5 4 2 5v13q5-1 10 1 5-2 10-1V5q-5-1-10 1v13'];
+const curves=[
+ 'M -200 580 C 70 278 277 673 551 510 S 797 38 1012 151 S 1218 515 1650 89',
+ 'M -180 462 C 138 383 300 623 496 474 C 652 351 749 34 931 167 C 1045 248 1091 456 1271 387 Q 1468 317 1600 31',
+ 'M -125 490 Q 384 688 704 302 C 893 68 1034 170 1190 306 Q 1414 527 1605 397'
+];
+const arrow='M4 12h16m-6-6 6 6-6 6';
+const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 6 6':name==='pause'?'M8 5v14m8-14v14':name==='play'?'M7 4v16l12-8z':'M5 19 19 5M6 5h13v13';
 ---
-<!doctype html>
-<html lang="zh-CN" style="background:#0b1b2b" data-home-roles={homeWorkspaces.map(workspace => workspace.id).join(' ')}>
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="description" content={meta.description} />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b1b2b" />
-    <BusinessConsoleFonts />
-    <title>{meta.title}</title>
-    <SiteIcons />
-    <script is:inline>
-      const fragment = location.hash.slice(1);
-      const workspace = document.documentElement.dataset.homeRoles?.split(' ')
-        .find(id => fragment === id || fragment.startsWith(id + '-')) ?? 'content';
-      document.documentElement.dataset.homeWorkspace = workspace;
-      document.documentElement.dataset.homeTheme = workspace;
-    </script>
-  </head>
-  <body data-glass-surface="home" data-public-glass="home">
-    <a class="skip-link" href="#workflow-title" data-home-skip>跳到工作流</a>
-    <header class="home-workspace-header" data-home-workspace-header>
-      <a class="home-workspace-brand" href="#content" data-workspace-link="content" data-workspace-start>
-        <QiuyunMark surface="tile" /><span>总工作台</span>
-      </a>
-      <nav class="home-workspace-tabs" aria-label="工作台首页">
-        <span class="home-workspace-selection liquid-glass-highlight" data-home-tab-indicator aria-hidden="true"></span>
-        {homeWorkspaces.map(workspace => (
-          <a href={'#' + workspace.id} data-workspace-tab={workspace.id} data-workspace-link={workspace.id} aria-current={workspace.id === 'content' ? 'page' : undefined}>{workspace.label}</a>
-        ))}
-      </nav>
-    </header>
-    <main class="home-workspaces" data-home-workspaces>
-      <div id="content" class="home-workspace-page" data-workspace-page="content">
-        <ContentTunnel client:load covers={covers} stages={contentWorkflow.stages} eyebrow={hero.eyebrow}
-          title={hero.title} statement={hero.statement} note={hero.note} scrollHint={hero.scrollHint}
-          purposeEyebrow={mission.eyebrow} purposeBody={mission.body} boundary={mission.boundary} />
-        <HomeWorkspaceSections workspace="content" workflow={contentWorkflow} entries={systems.entries} />
-      </div>
-      {departmentCovers.map(department => (
-        <div id={department.id} class="home-workspace-page" data-workspace-page={department.id}>
-          <ContentTunnel department={department} stages={department.workflow.stages} eyebrow={department.eyebrow}
-            title={department.title} statement={department.statement} note={department.note} scrollHint={department.scrollHint}
-            purposeEyebrow={mission.eyebrow} purposeBody={department.mission} boundary={department.boundary} />
-          <HomeWorkspaceSections workspace={department.id} workflow={department.workflow} entries={departmentEntries(department.business)} />
-        </div>
-      ))}
-      <footer><div class="shell"><a class="footer-brand" href="#content" data-workspace-link="content" data-workspace-start aria-label="湫云 · 返回总工作台"><QiuyunMark size={24} surface="tile" /><span>QIUYUN</span></a><span>最后更新 {meta.updatedAt}</span></div></footer>
-    </main>
-    <p class="home-visually-hidden" aria-live="polite" data-workspace-announcement></p>
-    <script>
-      import '../scripts/workspace-glass';
-      import '../scripts/home-workspaces';
-    </script>
-  </body>
-</html>
+<!doctype html><html lang="zh-CN" data-site="content"><head>
+<meta charset="UTF-8"/><meta name="theme-color" content="#0a1c31"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>{home.meta.title}</title>
+<meta name="description" content={home.meta.description}/><SiteIcons/><BusinessConsoleFonts/>
+<script is:inline>document.documentElement.dataset.site=/^#(delivery|sales)(-|$)/.exec(location.hash)?.[1]||'content'</script>
+<link rel="stylesheet" href={viewStyles} />
+
+</head>
+<body>
+<a class="skip-link" href="#workflow-title">跳到工作流</a>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>
+ {['next','back','open','pause','play'].map(n=><symbol id={'ico-'+n} viewBox="0 0 24 24"><path d={symbol(n)}/></symbol>)}
+</defs></svg>
+<header class="top"><div class="rail">
+ <a class="logo" href="#content"><QiuyunMark surface="tile"/><b>湫云</b><span>QIUYUN</span></a>
+ <nav aria-label="工作台首页">{homeWorkspaces.map(w=><a data-tab={w.id} href={'#'+w.id}>{w.label}</a>)}</nav>
+ <a class="login liquid-glass-control liquid-glass-dark" href="/login">登录工作台<svg><use href="#ico-open"/></svg></a>
+</div></header>
+<main>
+{pages.map((p,i)=>{const prefix=i?p.id+'-':'';const entry=p.entries[0];
+ return <article class="site" data-page={p.id}>
+ <section class="stage" aria-labelledby={prefix+'headline'}>
+ <svg class="current" viewBox="0 0 1440 660" preserveAspectRatio="none" aria-hidden="true">
+ <defs><linearGradient id={'wave'+i} x1="0" y1=".4" x2="1" y2=".2"><stop offset="0%" stop-color="var(--mist)" stop-opacity=".06"/><stop offset="32%" stop-color="var(--mist)" stop-opacity=".12"/><stop offset="68%" stop-color="var(--signal)" stop-opacity=".85"/><stop offset="100%" stop-color="var(--mist)" stop-opacity=".45"/></linearGradient></defs>
+ {Array.from({length:44},(_,n)=><path fill="none" stroke={'url(#wave'+i+')'} stroke-width={n%10===0?1.1:.58} opacity={.78-.009*n} transform={`translate(${n*2.7-65} ${n*2.3+4})`} d={curves[i]}/>)}
+ </svg>
+ <div class="hero rail">
+ <div class="intro">
+ <div class="brow">{p.eyebrow}</div><h1 id={prefix+'headline'}>{p.title[0]}<br/>{p.title[1]}<span class="dot" aria-hidden="true"></span></h1>
+ <h2>{p.mission}</h2>
+
+ <div class="actions">{entry.href?<a class="enter" href={entry.href}>{entry.cta}<svg><use href="#ico-next"/></svg></a>:<span class="waiting">中端业务系统 · 筹备中</span>}
+ <a class="more" href={'#'+prefix+'workflow-title'}>查看工作流<svg><use href="#ico-next"/></svg></a></div>
+ </div>
+ {i===0?<section class="gallery" aria-label="前端作品集" aria-roledescription="轮播">
+ <div class="deck">{home.covers.map((c,k)=><figure data-offset={(k+10)%9-4} aria-hidden={Math.abs((k+10)%9-4)>2} data-card={k} style={'--pos:'+((k+10)%9-4)}><img src={c.image} width="1080" height="1443" alt={c.label+' · '+c.caption} fetchpriority={k===3?'high':'auto'} onerror="this.hidden=true;this.nextElementSibling.hidden=false"/><span hidden>{c.label}<br/>{c.caption}</span></figure>)}</div>
+ <div class="transport"><button aria-label="上一张" data-step="-1"><svg><use href="#ico-back"/></svg></button><div class="count"><span data-index>04</span> / 09</div><button aria-label="下一张" data-step="1"><svg><use href="#ico-next"/></svg></button><button class="pause" aria-label="暂停轮播" data-pause><svg><use href="#ico-pause"/></svg></button></div>
+ </section>:
+ <section class="exchange" aria-label="三端协作">
+ <div class="network" aria-label="切换工作台">
+ {teams.map((team,j)=><a href={'#'+homeWorkspaces[j].id} data-team={j} aria-label={homeWorkspaces[j].label} aria-current={j===i?'page':undefined}><span><svg viewBox="0 0 24 24"><path d={icons[j]}/></svg></span>{team}</a>)}
+ <svg class="waveLink" viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">
+ {Array.from({length:17},(_,k)=><path d={'M 100 52 Q 150 '+(10+k*5)+' 200 52 T 300 52 Q 350 '+(94-k*5)+' 400 52 T 500 52'} opacity={.13+k*.016} />)}
+ </svg>
+ </div>
+ <div class="exchangeTopics" role="group" aria-label="选择协作场景">
+ {examples[i-1].map((ex,j)=><button type="button" data-topic={j} aria-pressed={j===0}>{ex[0]}</button>)}
+ </div>
+ <div class="exchangeCopy" aria-live="polite">{examples[i-1].map((ex,j)=><div data-case={j} data-from={ex[1]} data-to={ex[2]} hidden={j!==0}>
+ <a href={'#'+homeWorkspaces[ex[2]].id} aria-label={'前往'+homeWorkspaces[ex[2]].label}>{teams[ex[1]]}<svg aria-hidden="true"><use href="#ico-next"/></svg>{teams[ex[2]]}<svg aria-hidden="true"><use href="#ico-open"/></svg></a>
+ <h3>{ex[3]}</h3><p>{ex[4]}</p>
+ </div>)}</div>
+ </section>}
+ </div>
+ </section>
+ <div class="intent"><div class="rail">{i===0?p.statement.map(s=><div><svg aria-hidden="true"><use href="#ico-next"/></svg>{s}</div>):p.statement.map((s,j)=><a href={'#'+prefix+'stage-'+p.workflow.stages[j*2].id}><span>0{j+1}</span>{s}{j!==2&&<svg aria-hidden="true" viewBox="0 0 64 16" preserveAspectRatio="none"><path d="M1 8H62M55 1L62 8 55 15"/></svg>}</a>)}</div></div>
+ <section class="work rail" aria-labelledby={prefix+'workflow-title'}>
+ <div class="section-name"><h2 id={prefix+'workflow-title'} tabindex="-1">工作流</h2><p>{p.workflow.intro}</p></div>
+ <div class="steps">{p.workflow.stages.map((s,j)=><div class="step" id={prefix+'stage-'+s.id} tabindex="-1"><span>0{j+1}</span><h3>{s.label}</h3><b>{s.verb}</b><p>{s.description}</p>{s.links?.map(link=><a href={link.href}>{link.label}<svg><use href="#ico-open"/></svg></a>)}</div>)}</div>
+ <div class="handoff"><p>{p.workflow.returnNote}</p><a href={'#'+p.workflow.next.id}>{p.workflow.next.label}<svg><use href="#ico-next"/></svg></a></div>
+ </section>
+ <section class="links"><div class="rail"><div><h2 id={prefix+'systems-title'} tabindex="-1">系统入口</h2><p>{p.boundary}</p></div><div>{p.entries.map(e=><div class="entry"><h3>{e.title}</h3><p>{e.summary}</p>{e.href?<a href={e.href}>{e.cta}<svg><use href="#ico-open"/></svg></a>:<span>{e.cta}</span>}</div>)}</div></div></section>
+ </article>})}
+</main><footer class="rail"><a href="#content" aria-label="湫云 · 返回总工作台"><QiuyunMark size={24} surface="tile" />湫云 · 总工作台</a> <span>最后更新 {home.meta.updatedAt}</span></footer>
+<script src="../scripts/home-workspaces.js"></script></body></html>

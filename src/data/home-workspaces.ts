@@ -19,16 +19,11 @@ export interface HomeWorkflow {
 
 export interface DepartmentCover {
   id: HomeDepartmentId;
-  wordmark: string;
-  context: string;
-  cases: string;
   eyebrow: string;
   title: string[];
-  note: string;
   mission: string;
   boundary: string;
   statement: string[];
-  scrollHint: string;
   workflow: HomeWorkflow;
   business: SystemEntry;
 }
@@ -61,28 +56,23 @@ export const departmentEntries = (entry: SystemEntry) => [entry, ...sharedEntrie
 export const departmentCovers: DepartmentCover[] = [
   {
     id: 'sales',
-    wordmark: 'SALES',
-    context: 'SALES WORKSPACE',
-    cases: '销售案例',
     eyebrow: 'SALES AND ENROLLMENT',
     title: ['销售', '工作台'],
-    note: '接住前端转来的微信咨询，帮学生选课和报名。',
-    mission: '衔接前端与中端，用心交付每一位学生。',
-    boundary: '问清需求，给出合适的选课方案，跟进成交，把报名交接好。',
-    statement: ['接到咨询，反馈前端', '讲清课程，跟进成交', '交接报名，反馈中端'],
-    scrollHint: '滚动，查看销售工作流',
+    mission: '接住每一次咨询，把真实需求带回团队。',
+    boundary: '跟进咨询、报名与续费，向前端和中端反馈需求。',
+    statement: ['梳理咨询与首购意愿','确认报名并交接教务','跟进续费与课程反馈'],
     workflow: {
       title: departmentWorkflowTitle,
-      intro: '前端触点运营引导小红书用户加微信。销售接手课程沟通、成交和后续跟进。',
+      intro: '从前端带来的咨询出发，确认报名后交给教务，再跟进课程体验与续费意愿。',
       stages: [
-        { id: 'inquiry', label: '接到咨询', verb: '把咨询反馈给前端', description: '销售登记学生和咨询。前端填渠道、帖子和来意。' },
-        { id: 'needs', label: '登记需求', verb: '问清需求再给方案', description: '根据目标、水平和时间，给出个性化首购方案。' },
-        { id: 'course', label: '讲清课程', verb: '核对报名信息', description: '核对所选课程、班期、课时、价格和承诺。' },
-        { id: 'payment', label: '成交', verb: '确认付款到账', description: '登记课程和实付金额。' },
-        { id: 'handoff', label: '交付', verb: '把报名交给中端', description: '交接报名信息，中端确认接收并安排上课。' },
-        { id: 'follow-up', label: '跟踪结果', verb: '跟进续费意愿', description: '把续费意愿和对课程体系的意见交给中端。' },
+        { id: 'inquiry', label: '接收咨询', verb: '追溯咨询来源', description: '了解学生从哪篇内容找到湫云，记下想解决的第一件事。' },
+        { id: 'needs', label: '梳理需求', verb: '分清目标和顾虑', description: '结合学生的考试时间、基础和目标，了解首购意愿与顾虑。' },
+        { id: 'course', label: '推荐课程', verb: '说明课程安排', description: '核对班期、课时和费用，向中端确认课程能否覆盖学生的问题。' },
+        { id: 'payment', label: '确认报名', verb: '核对实付信息', description: '确认所选课程、到账金额和约定的服务。' },
+        { id: 'handoff', label: '交接教务', verb: '说清报名与需求', description: '把课程、目标和特殊安排交给中端，确认接收。' },
+        { id: 'follow-up', label: '跟进续费', verb: '把问题带回团队', description: '把首购和续费顾虑反馈给中端，把集中咨询的时间和问题反馈给前端。' },
       ],
-      returnNote: '咨询情况反馈给前端，续费意愿和课程反馈给中端。',
+      returnNote: '把需求出现的时间和内容告诉前端，把首购与续费顾虑交给中端。',
       next: { id: 'delivery', label: '报名后交给中端工作台' },
     },
     business: {
@@ -94,37 +84,48 @@ export const departmentCovers: DepartmentCover[] = [
   },
   {
     id: 'delivery',
-    wordmark: 'DELIVERY',
-    context: 'TEACHING WORKSPACE',
-    cases: '教学案例',
-    eyebrow: 'TEACHING AND DELIVERY',
+    eyebrow: 'ACADEMIC OPERATIONS',
     title: ['中端', '工作台'],
-    note: '接收销售交来的报名和需求，跟进每个学生从入班到结课。',
-    mission: '把学生接进课堂，把课程交付到位。',
-    boundary: '老师跟进学习进度和反馈，课程到阶段结束时，与学生确认续课或结课。',
-    statement: ['接好报名', '准备课程并完成教学', '记录学习反馈和后续安排'],
-    scrollHint: '滚动，查看中端工作流',
+    mission: '统筹师资、模考与讲义，做好教务准备。',
+    boundary: '工作台负责教务统计与课程筹备，授课在教学系统内进行。',
+    statement: ['核对报名与师资安排','筹备模考、试题和讲义','汇总反馈，调整课程与资料'],
     workflow: {
       title: departmentWorkflowTitle,
-      intro: '从接收报名到续课或结课，老师跟进每个学生的学习进度。',
+      intro: '核对销售交来的报名信息，组织师资与课程材料，授课由专门的教学系统承接。',
       stages: [
-        { id: 'receive', label: '接收报名', verb: '核对交接资料', description: '确认学生目标、报名课程、可上课时间和销售备注。' },
-        { id: 'placement', label: '安排入班', verb: '确认班期与老师', description: '确定适合的授课老师、班型和首课安排。' },
-        { id: 'prepare', label: '课前准备', verb: '把讲义和模考备齐', description: '核对讲义版本、课前任务和模考时间。' },
-        { id: 'teach', label: '上课交付', verb: '跟进学习进度', description: '记录课堂表现、常见卡点和需要补充的资料。' },
-        { id: 'renew', label: '续课或结课', verb: '确认下一阶段', description: '结合学习目标和实际反馈，记录续课、停课或结课及原因。' },
-        { id: 'feedback', label: '回传反馈', verb: '把学习结果带回团队', description: '向前端和销售反馈常见需求、课程适配度及售前沟通问题。' },
+        { id: 'receive', label: '报名交接', verb: '核对班期和目标', description: '接收销售确认的课程、学习目标、开课时间与特殊安排。' },
+        { id: 'placement', label: '教师统计', verb: '核对师资与课时', description: '按科目梳理教师安排、可用时段与课时，核对班级需求。' },
+        { id: 'prepare', label: '模考筹备', verb: '安排考务节点', description: '确定考试范围、日期、负责老师与阅卷安排。' },
+        { id: 'teach', label: '出题审校', verb: '核对题目和解析', description: '按考点分配命题，检查难度、答案、解析及试卷版本。' },
+        { id: 'renew', label: '讲义编排', verb: '组织课程资料', description: '编排讲义、例题与模考讲评材料，核对版本，交由教学系统用于授课。' },
+        { id: 'feedback', label: '课程复盘', verb: '反馈课程中的难点', description: '结合教师反馈和销售跟进，整理高频问题、讲义缺口及续费顾虑。' },
       ],
-      returnNote: '把课堂反馈和续课、结课原因带回课程规划，也给前端选题和销售沟通提供依据。',
+      returnNote: '把课程安排同步给销售，把易错考点和资料需求反馈给前端。',
       next: { id: 'content', label: '把反馈带回前端内容工作台' },
     },
     business: {
       id: business.id,
       eyebrow: business.eyebrow,
       title: business.title,
-      summary: '报名接收、课程准备、教学交付和学生反馈。',
+      summary: '报名交接、师资统计、模考筹备、试题与讲义管理。',
       status: 'placeholder',
       cta: '筹备中',
     },
   },
 ];
+
+// 协作示例按工作台顺序指定反馈的来源和去向，均为业务说明。
+export const teams=['前端','销售','中端'];
+export const examples=[
+ [
+  ['推广时机',1,0,'什么时间适合推什么内容？','销售整理报名、模考、出分前后的咨询变化。前端对照推广记录，判断何时推讲义、何时推答疑。'],
+  ['附带需求',1,0,'咨询课程时，还在问什么？','把选课之外反复出现的问题带给前端。学生常问限时训练怎么做，就和中端评估是否推出配套模考。'],
+  ['首次付费',1,2,'学生第一次付费前在犹豫什么？','分清是基础要求、课程难度、时间还是费用。把具体顾虑交给中端，核对入门课程与试听安排。'],
+  ['续费反馈',1,2,'哪个环节影响了续费意愿？','跟进学生对进度、讲义和答疑的反馈。中端按课程阶段核对问题，决定哪些环节值得调整。']
+ ],[
+  ['教师统计',1,2,'从报名需求核对师资','销售交接科目、班型和预计开课时间。教务统计教师课时与空档，核对班级安排，再同步可选班期。'],
+  ['模考筹备',2,0,'从考试日倒排准备时间','中端明确模考范围、命题、审校和讲评时间。前端据此安排报名提醒与考前内容。'],
+  ['出题与讲义',0,2,'把高频问题编进讲义','前端整理学生常问的问题，中端按考点安排出题与复核，把例题、解法和易错点编入讲义。'],
+  ['课程调整',2,1,'把反馈落到具体课程','教务对照首购顾虑、教师反馈与续费情况，定位问题较多的环节，再把调整后的安排同步给销售。']
+ ]
+] as const;

@@ -5,6 +5,7 @@ interface Props {
   title: string;
   version?: string;
   status: string;
+  tone?: 'pending' | 'sealed' | 'saved';
   hasActions: boolean;
   invalidated?: boolean;
 }
@@ -16,7 +17,7 @@ const titleCharacters=[...title],lastCharacter=titleCharacters.pop();
   <div class="meeting-record__body">
     <header class="meeting-record__heading">
       <div class="meeting-record__identity"><a class="meeting-name" href={href} title={title}>{version?<>{titleCharacters.join('')}<span style="white-space:nowrap">{lastCharacter}<span class="meeting-record__version"> · {version}</span></span></>:title}</a></div>
-      <span class="meeting-record__status">{status}</span>
+      <span class="meeting-record__status" data-state={Astro.props.tone}>{status}</span>
     </header>
     <div class="meeting-record__metadata"><slot /></div>
   </div>

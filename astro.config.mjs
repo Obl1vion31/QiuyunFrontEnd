@@ -14,8 +14,7 @@ const allowedDomains = [
   ...(authHost && !['localhost', '127.0.0.1', 'qiuyun-frontend.vercel.app'].includes(authHost) ? [{ hostname: authHost }] : []),
 ];
 
-// 当前只启用 React 集成：首页的 ContentTunnel 以 React Island 实现滚动映射，
-// 其余页面结构继续由 Astro 静态输出。
+// 首页由 Astro 静态生成，工作台交互组件使用 React。
 export default defineConfig({
   output: 'server',
   adapter: process.env.VERCEL === '1' ? vercel({includeFiles:['chromium.br','fonts.tar.br','al2023.tar.br','swiftshader.tar.br'].map(name=>'node_modules/@sparticuz/chromium/bin/'+name)}) : node({ mode: 'standalone' }),

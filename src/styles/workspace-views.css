@@ -1,0 +1,237 @@
+body .business-console-frame[data-glass-surface] .status-strip{margin:0 0 13px;padding:0;box-shadow:none}
+body .business-console-frame[data-glass-surface] .status-strip>a{min-height:51px;background:transparent;padding:7px 9px;border-right-color:#e0e7ec;gap:8px;box-shadow:none}
+body .business-console-frame[data-glass-surface] .status-strip>a:is(:hover,.active){background:#e5f6f0;color:#12564e;box-shadow:inset 0 -3px #0a7666}
+body .business-console-frame[data-glass-surface] .status-strip>a.active span{color:inherit}
+body .business-console-frame[data-glass-surface] .status-strip strong{font-size:19px}
+body .business-console-frame[data-glass-surface] .status-strip .attention-summary:has(strong){color:#8d480d}
+body .business-console-frame[data-glass-surface] .workflow-queue-nav{margin:0 0 11px}
+body .business-console-frame[data-glass-surface] .workflow-queue-nav a{background:#fff;padding:5px 12px}
+@media(min-width:320px){
+html body .business-console-frame[data-glass-surface=schedule] .workspace-main:has(.workflow-queue-nav a:only-child){display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+html body .business-console-frame[data-glass-surface=schedule] .workspace-main>*{grid-column:1/-1;min-width:0}
+html body .business-console-frame[data-glass-surface=schedule] .workspace-main:has(.workflow-queue-nav a:only-child)>.status-strip{grid-column:1}
+html body .business-console-frame[data-glass-surface=schedule] .workspace-main:has(.workflow-queue-nav a:only-child)>.workflow-queue-nav{grid-column:2;margin:0 0 13px}
+html body .business-console-frame[data-glass-surface=schedule] .workflow-queue-nav a:only-child{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:11px;height:53px}
+}
+@media(min-width:901px) and (max-width:1200px){
+html body .business-console-frame[data-glass-surface=schedule] .status-strip strong{font-size:15px}
+html body .business-console-frame[data-glass-surface=schedule] .status-strip>a{gap:4px;padding:4px 5px}
+}
+
+body .meetingChoices,body .planLinks{display:flex;align-items:center;gap:3px;background:#1936550d;border-radius:11px;padding:4px}
+body .meetingChoices button,body .planLinks button{display:inline-flex;align-items:center;justify-content:center;font:510 14px/20px var(--console-font);color:#405267;border-radius:8px;box-shadow:none;border:0;background:none;cursor:pointer;padding:7px 14px;white-space:nowrap;min-height:0}
+body .meetingChoices button[aria-pressed=true],body .planLinks button[aria-pressed=true]{background:white;color:#113958;box-shadow:0 1px 5px #16345624;font-weight:620}
+body .meetingChoices button:hover,body .planLinks button:hover{color:#0c6699;background-color:#ffffffaf}
+body .meetingChoices button:focus-visible,body .planLinks button:focus-visible{outline:2px solid #217db6}
+
+body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f);border:0;padding:18px 22px;box-shadow:none;align-items:center;color:white}
+body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header :is(h2,h1,small,[data-close-inspector]){color:#fff}
+body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header [data-close-inspector]{background:#ffffff17;border:1px solid #ffffff36;border-radius:100%;min-height:32px;min-width:32px;box-shadow:0 1px 4px #0001;align-self:center}
+body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header [data-close-inspector]:hover{background:#ffffff34}
+@media(min-width:901px){
+body[data-workspace-view] .business-console-frame .business-inspector[data-inspector-overlay].is-open{width:clamp(385px,31vw,484px)}
+body[data-workspace-view] #schedule-panel[data-view=detail]{width:min(574px,62vw);max-width:none}
+body[data-workspace-view] #schedule-panel:not([data-view=detail]){width:min(744px,78vw);max-width:none}
+}
+body[data-workspace-view] #schedule-panel .business-inspector>header :is(small,[data-inspector-kind]){color:#cbe2ee}
+body[data-workspace-view] #schedule-panel .business-inspector>header [data-inspector-version]{background:#b5f8dd;color:#123c3a}
+body[data-workspace-view] .business-console-frame [data-inspector] .business-action-primary{background:#143e5e;color:white;border-color:#143e5e}
+body[data-workspace-view] [data-inspector] .business-action-primary:hover{background:#125273}
+body[data-workspace-view=annual-plan] .business-inspector .inspector-body{background:#f8fafc;padding:18px 21px 26px}
+body[data-workspace-view] .business-inspector .inspector-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px;padding:0}
+body[data-workspace-view] .business-inspector .inspector-identity [data-section-label]{display:none}
+body[data-workspace-view] .business-inspector .inspector-identity .relation-line{font:600 14px/21px var(--console-font);color:#163452;margin:0}
+body[data-workspace-view] .business-inspector .inspector-identity .status-line{margin:0;gap:6px;flex-wrap:wrap}
+body[data-workspace-view] .inspector-identity .status-line span{padding:3px 7px;border-radius:6px;border:none;background:#e5eff6;font-size:12px}
+body[data-workspace-view] .inspector-identity .status-line [data-promotion]{background:#dcf3ed;color:#116451}
+body .planLinks{margin-bottom:21px}
+body .planLinks button{flex:1;padding-inline:5px;font-size:13px}
+[data-pane=blocks] :is(.annual-support,.annual-version-history),[data-pane=history] :is([data-annual-timeline],[data-annual-blocks],.annual-support,[data-annual-planning-empty]),[data-pane=support] :is([data-annual-timeline],[data-annual-blocks],.annual-version-history,[data-annual-planning-empty]){display:none!important}
+body[data-workspace-view] .inspector .timeline-section header{display:flex;justify-content:space-between;align-items:baseline}
+body[data-workspace-view] .inspector .timeline-section header small{font-weight:450;font-size:12px;color:#50657a}
+body[data-workspace-view] .inspector .mini-block{cursor:pointer;pointer-events:auto}
+body[data-workspace-view] .inspector .mini-block:is(:focus,:hover){outline:2px solid #1d79be;outline-offset:2px}
+body[data-workspace-view] .inspector .block-list{display:grid;gap:10px;counter-reset:block}
+body[data-workspace-view] .inspector .block-detail{padding:14px 15px;background:white;border:1px solid #dce6ed;border-radius:14px;margin:0;counter-increment:block}
+body[data-workspace-view] .inspector .block-detail:focus{outline:2px solid #397eab;background:#f0f8ff}
+body[data-workspace-view] .inspector .block-detail .block-primary{justify-content:flex-start;align-items:center;gap:10px;flex-wrap:wrap}
+body[data-workspace-view] .inspector .block-detail .block-primary:before{content:counter(block,decimal-leading-zero);color:#577387;font:500 12px/20px var(--console-font)}
+body[data-workspace-view] .inspector .block-detail .block-primary strong{font-size:15px}
+body[data-workspace-view] .inspector .block-detail .block-secondary{margin:6px 0 0;color:#364e60;line-height:1.6}
+body[data-workspace-view] .inspector .block-detail .block-phases{gap:6px;display:flex;flex-wrap:wrap}
+body[data-workspace-view] .inspector .block-detail .block-phases li{border-radius:5px;font:500 12px/19px var(--console-font);padding:3px 7px}
+body[data-workspace-view] .inspector .block-detail .block-phases li.paid{background:#d7eaf9;color:#124d78}
+body[data-workspace-view] .inspector .block-detail .block-phases li:not(.paid){background:#edf2f5;color:#34526b}
+body[data-workspace-view] .business-console-frame .daily-section [data-residual-trigger]{display:inline-flex;gap:5px;align-items:center;justify-content:center;padding:8px 14px;background:#eff6ff;border:1px solid #c6d9ed;border-radius:9px;color:#184f80;white-space:nowrap}
+body[data-workspace-view] .business-console-frame .daily-section [data-residual-trigger][aria-expanded=true]{background:#173b5a;color:white}
+body[data-workspace-view] .business-console-frame .daily-section [data-residual-editor]{margin:0;padding:20px 18px 24px;background:linear-gradient(117deg,#ebf6ff,#f2faf9);border:1px solid #bdd7ea;border-radius:13px;scroll-margin-block:100px 40px}
+body[data-workspace-view] .daily-section [data-residual-editor] h3{margin:0 0 15px;color:#173956;font:630 16px/22px var(--console-font)}
+body[data-workspace-view] .daily-section .review-residual-search,body[data-workspace-view] .daily-section .review-residual-choice{padding:0;margin:10px 0;min-width:0}
+body[data-workspace-view] .daily-section .review-residual-search input{background:white}
+body[data-workspace-view] .daily-section .dateRange{margin:10px 0 0;font-size:13px;color:#20547a}
+body[data-workspace-view] .daily-section .review-residual-search [data-residual-close]{background:white;border-radius:50%;height:32px;width:32px}
+body[data-workspace-view] .promotionHistoryTitle,body[data-workspace-view] .meetingTop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+body[data-workspace-view] .promotionHistoryTitle .history-mode-switch{margin:0;padding:0;border:0}
+body[data-workspace-view] .promotionHistoryTitle h2{margin:0;font-size:21px}
+body[data-workspace-view] .history-head .history-filters{margin:7px 0 0}
+body[data-workspace-view] .meetingTop{padding:15px 21px;border-bottom:1px solid #21395215}
+body[data-workspace-view] [data-meeting-list] .meeting-record[hidden]{display:none!important}
+body[data-workspace-view] [data-meeting-list] .meeting-record__status{background:#edf2f5;color:#36536c;font-size:12px;font-weight:550;padding:3px 8px;border-radius:7px}
+body[data-workspace-view] [data-meeting-list] .meeting-record__status[data-state=pending]{background:#fff2d4;color:#7e4b09}
+body[data-workspace-view] [data-meeting-list] .meeting-record__status[data-state=sealed]{background:#dcf4e8;color:#136046}
+body[data-workspace-view] [data-meeting-list] .meeting-record:hover{background:#fff9}
+body[data-workspace-view] .noMeeting{padding:18px 22px}
+
+
+body[data-workspace-view] .review-controls{align-items:flex-end;gap:12px;flex-wrap:wrap}
+body[data-workspace-view] .standardWay{display:inline-flex;align-items:center;text-decoration:none;font-size:14px;font-weight:550;color:#164b75;background:#f9fdffb8;box-shadow:0 1px 3px #20456612;padding:10px 14px;border-radius:10px;border:1px solid #f9ffff}
+body[data-workspace-view] .standardWay:hover{background:#fff}
+.vizToggle{margin-left:auto;display:flex;align-items:center;min-height:39px}
+.vizToggle label{display:flex;align-items:center;gap:6px;cursor:pointer;color:#324e64;font:500 14px/20px var(--console-font)}
+.vizToggle input{height:16px;width:16px;accent-color:#176991}
+body[data-workspace-view] .review-controls:not(:has([data-show-comparison]:checked))~.review-workspace .review-row .result-track{display:none}
+body[data-workspace-view] .review-controls:not(:has([data-show-comparison]:checked))~.review-workspace .metric .metric-cell{grid-template-rows:auto auto auto;row-gap:2px}
+body[data-workspace-view] .table-pane .review-table .review-row:not(.table-head){min-height:68px;align-items:center;color:#1b334a}
+body[data-workspace-view] .table-pane .review-table .review-row:not(.table-head)>span{padding-block:12px}
+body[data-workspace-view] .table-pane .review-table .review-row:hover:not(.table-head){background:#edf6ff}
+body[data-workspace-view] .table-pane .review-table .review-row .post-cell,body[data-workspace-view] .table-pane .review-row .post-cell :is(.review-post-title,.review-title-button,.review-post-category),body[data-workspace-view] .table-pane .review-row.table-head>span:nth-child(2){justify-content:start;justify-items:start;text-align:left}
+body[data-workspace-view] .table-pane .review-table .review-title-button strong{font-size:15px;font-weight:590;color:#102c43}
+body[data-workspace-view] .table-pane .review-table .review-row .review-kind{color:#285b76;font-weight:530}
+body[data-workspace-view] .table-pane .review-table .review-row .review-post-category{flex-wrap:wrap;row-gap:2px}
+body[data-workspace-view] .table-pane .review-table .review-row .review-scope-label{color:#754919}
+body[data-workspace-view] .table-pane .review-table .review-row .review-entry-button{color:#174f7c;border-radius:9px;box-shadow:none;background:#ebf4fb;border-color:#d6e8f7}
+body[data-workspace-view] .table-pane .review-table .review-row .review-entry-button:hover{background:#164566;color:white}
+body[data-workspace-view] .table-pane .review-table .review-row .metric-primary small{font-size:12px}
+body[data-workspace-view] .table-pane .review-table .review-row .metric-cell em{font:400 12px/18px var(--console-font)}
+body[data-workspace-view] .table-pane .review-table .review-row :is(.review-count,.metric-primary) strong{font:600 17px/22px var(--console-font)}
+body[data-workspace-view] .table-pane .review-table .review-extra-label{font-size:12px}
+body[data-workspace-view] .table-pane .review-table .review-row .review-extra{gap:2px}
+body[data-workspace-view] .table-pane .review-table .review-row .date-cell time{font-weight:590}
+@media(min-width:901px){
+body[data-workspace-view] .review-table[data-view=history]{--review-columns:125px minmax(200px,1.6fr) minmax(82px,.63fr) minmax(88px,.64fr) minmax(145px,1fr) minmax(148px,1.1fr) 94px}
+body[data-workspace-view] .review-table[data-view=history] .review-row{min-width:992px;column-gap:8px}
+body[data-workspace-view] .review-table[data-view=pending]{--review-columns:minmax(142px,18%) 1fr minmax(130px,16%) 116px}
+body[data-workspace-view] .review-table .review-row>.date-cell,body[data-workspace-view] .review-table .table-head>span:first-child{text-align:left;justify-content:start;padding-left:21px}
+body[data-workspace-view] .review-table .review-row .review-action-cell{padding-right:11px}
+body[data-workspace-view] .review-table .review-row .review-entry-button{min-width:0;width:100%;max-width:98px;padding-inline:5px}
+body[data-workspace-view] .review-table .review-row .review-read-count,body[data-workspace-view] .review-table .review-row .review-exposure-count{align-self:start}
+}
+@media(max-width:730px){
+body[data-workspace-view] .review-controls .vizToggle{margin-left:0}
+body[data-workspace-view] .meetingChoices button{padding-inline:10px;font-size:13px}
+body[data-workspace-view] .meetingTop{padding:12px}
+body[data-workspace-view] .business-console-frame .daily-section [data-residual-trigger]{padding:6px 8px;font-size:12px}
+body[data-workspace-view] .inspector .planLinks button{font-size:12px}
+body[data-workspace-view] .business-console-frame .daily-section [data-residual-editor]{padding:14px 10px}
+body[data-workspace-view] .daily-section .review-residual-search label{min-width:130px;flex:1}
+body[data-workspace-view] .daily-section .review-residual-choice label{min-width:0;max-width:100%}
+}
+
+body[data-workspace-view] .inspector .block-detail .block-primary{display:flex;justify-content:flex-start!important}
+body[data-workspace-view] .inspector .block-detail .block-promotion{margin-left:auto;font-size:12px;color:#466075}
+body[data-workspace-view] .review-controls:not(:has([data-show-comparison]:checked))~.review-workspace .category-metric .result-track{display:none}
+body[data-workspace-view] .review-table[data-view=history] .review-row:not(.table-head)>span.metric{align-self:start}
+body[data-workspace-view] .review-table .review-row .review-post-title{align-items:baseline}
+body[data-workspace-view] .review-table .review-row .review-title-button strong{text-wrap:pretty}
+body[data-workspace-view] .review-table .review-row .metric-cell em{flex-wrap:nowrap;white-space:nowrap}
+
+html body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f)!important;color:white!important}
+html body[data-workspace-view] #schedule-panel .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f)!important}
+
+
+html body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header :is(p,.promotion-inspector-status){color:#d3e5f5}
+html body[data-workspace-view=non-promotion-review] .business-console-frame .business-inspector[data-inspector]>header span{color:#98f4d1}
+body[data-workspace-view] .review-table .review-row:not(.table-head)>span[role=cell].metric{align-self:start;align-content:start}
+body[data-workspace-view] .review-table .review-row .metric .metric-primary{align-items:baseline;line-height:22px}
+body[data-workspace-view] .review-table .review-row .metric-cell em{flex-wrap:wrap}
+@container nonpromotion-table (min-width:695px) and (max-width:994px){
+body[data-workspace-view] .review-table[data-view=history]:not([data-grouped=true]){--review-columns:92px minmax(126px,1fr) 65px 65px minmax(122px,.85fr) minmax(126px,.85fr) 72px}
+body[data-workspace-view] .review-table[data-view=history]:not([data-grouped=true]) .review-row{min-width:0;column-gap:3px}
+body[data-workspace-view] .review-table[data-view=history] .review-row>span[role]{padding-inline:2px}
+body[data-workspace-view] .review-table[data-view=history] .review-row :is(.date-cell,.table-head)>time{font-size:13px}
+body[data-workspace-view] .review-table[data-view=history] .review-row .review-entry-button{font-size:13px;padding:5px 2px}
+body[data-workspace-view] .table-pane .review-table .review-row :is(.review-count,.metric-primary) strong{font-size:15px}
+body[data-workspace-view] .review-table[data-view=history] .metric-cell em{font-size:11px}
+body[data-workspace-view] .review-table[data-view=history] .review-row .review-post-category{gap:2px 5px}
+}
+@media(max-width:900px){
+html body .business-console-frame[data-glass-surface=schedule] .workspace-main:has(.workflow-queue-nav a:only-child){column-gap:7px}
+html body .business-console-frame[data-glass-surface=schedule] .workflow-queue-nav a:only-child{font-size:12px;padding-inline:7px;height:51px}
+html body .business-console-frame[data-glass-surface=schedule] .status-strip{max-width:100%;width:100%}
+}
+
+body[data-workspace-view=annual-plan] [data-pane=support] [data-annual-support]:has([data-link-list]:not([hidden]),[data-note]:not([hidden])) summary{display:none}
+body[data-workspace-view=annual-plan] .annual-version-history .annual-history-trigger{justify-content:flex-end;margin:0 0 6px;padding-top:0}
+body[data-workspace-view=annual-plan] [data-pane] .planLinks+.timeline-section,body[data-workspace-view=annual-plan] [data-pane] :is(.annual-version-history,.annual-support){margin-top:0;padding-top:0}
+/* 补录不需要选择下一步。实际状态和“无需后续动作”仍一起显示。 */
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid{grid-template-columns:60px minmax(127px,1.7fr) 91px minmax(83px,1.1fr) minmax(68px,1fr) minmax(65px,1fr) minmax(70px,1fr) repeat(4,minmax(71px,1fr)) minmax(140px,1.7fr) 0 96px;min-width:1084px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :is(.review-pilot-identity,.review-entry-identity){left:60px;padding-inline:8px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-no-next{grid-column:3;grid-row:1;align-self:end;padding-bottom:12px;font-size:12px;color:#4f6878}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-day-state{padding:0 0 20px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-next{display:none}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-calculated{padding:0 5px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :is(.review-pilot-api-heading,.review-pilot-actual-heading)>span{padding-inline:1px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :is(.review-number,[data-juguang-field]) input{width:calc(100% - 10px);padding-inline:4px;margin-inline:5px}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid:has([data-success]) [data-form-message]{color:#156441}
+body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-submit[data-success]{cursor:default;background:#ecf9f0;border-color:#91d2a5;color:#156441;opacity:1}
+@media(max-width:600px){
+body[data-workspace-view] #daily-table .review-pilot-grid :is(.review-pilot-identity,.review-entry-identity){position:static}
+}
+@media(max-width:730px){
+body[data-workspace-view] #daily-table [data-residual-candidates]>label:first-child{flex:1 0 100%;width:100%}
+body[data-workspace-view] #daily-table [data-residual-candidates]>label:nth-child(2){flex:1 0 145px;width:auto}
+body[data-workspace-view] #daily-table [data-residual-candidates] :is(select,input){width:100%;min-width:0;text-overflow:ellipsis}
+}
+
+/* 版本、说明、操作各占一层。保留原来加载、恢复和错误提醒的节点。 */
+body[data-workspace-view=annual-plan] .business-inspector .annual-version-history [data-history-list] {display:grid;gap:12px}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:7px 10px;min-width:0;padding:15px 16px;border:1px solid #dfebf1;background:#ffffffeb;border-radius:14px;margin:0}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>:not(button){flex:1 0 100%;min-width:0;overflow-wrap:anywhere;margin:0}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article .annual-version-meta strong{display:inline-block;background:#e4eff8;border-radius:7px;padding:3px 9px;color:#154669;font:600 14px/20px var(--console-font)}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>p:not([role]){font:550 16px/1.45 var(--console-font);color:#162f45}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>small{font:420 13px/1.6 var(--console-font);color:#4e6474;padding-bottom:7px}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>button{font:500 14px/20px var(--console-font);padding:7px 13px;border-radius:9px;margin:0;background:#fff;color:#29415b}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>button:first-of-type{background:#e9f3fc;border-color:#c9deef;color:#15486b}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>button:enabled:hover{color:#fff;background:#17496f}
+body[data-workspace-view=annual-plan] .annual-version-history [data-history-list]>article>.snapshot-view{margin:6px 0 0;padding:14px 12px;background:#f0f6fa;border-radius:10px;line-height:1.65}
+body[data-workspace-view=annual-plan] .annual-version-history .snapshot-view ul{padding-left:18px}
+body[data-workspace-view=annual-plan] .annual-version-history .snapshot-view li+li{margin-top:6px}
+/* 推广的标题在一行，完整内容交由原有详情承载。 */
+body[data-workspace-view] .business-console-frame .promotion-summary>header a{max-width:100%;min-width:0;display:block}
+body[data-workspace-view] .business-console-frame .promotion-summary>header a strong,
+body[data-workspace-view] .business-console-frame .review-entry-identity>strong,
+body[data-workspace-view] .business-console-frame .review-post-name{max-width:100%;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-wrap:nowrap;line-height:1.5}
+body[data-workspace-view] #daily-table [data-review-container] .review-pilot-grid{
+ grid-template-columns:72px 192px 80px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) minmax(96px,1.2fr) minmax(96px,1.2fr) minmax(154px,1.6fr) var(--tomorrow,166px) 120px;min-width:calc(1306px + var(--tomorrow,166px))}
+body[data-workspace-view] #daily-table [data-review-container]:has(.promotion-budget-choice:not([hidden])){--tomorrow:272px}
+body[data-workspace-view] #daily-table [data-review-container] .review-decision:not(:has(.promotion-budget-choice:not([hidden]))){width:150px;justify-self:center}
+/* 已复盘 */
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head){min-height:82px;align-items:center;background:#ffffffc9}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head)>span{padding-block:15px}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head)>span[role=cell]{align-self:center}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head) .review-post-title{gap:6px;min-width:0;max-width:100%}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-title-button{min-width:0}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-title-button strong{font:560 15px/1.5 var(--console-font);white-space:normal}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-post-category{gap:4px 10px;color:#506577}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .review-count strong,
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .review-extra-value,
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .metric-primary strong{font:560 17px/24px var(--console-font);font-variant-numeric:tabular-nums;color:#132e43}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head):is(:hover,.selected){background:#eff8ff}
+body[data-workspace-view] .review-table[data-view=history] .metric-cell .metric-primary{gap:6px;display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap}
+body[data-workspace-view] .review-table[data-view=history] .metric-cell .metric-primary small{font-size:12px;font-weight:520}
+body[data-workspace-view] .review-table[data-view=history] .review-extra-label{color:#506577;font-size:12px}
+body[data-workspace-view] .review-table[data-view=history] .metric-cell em{gap:2px}
+body[data-workspace-view] .review-controls:not(:has([data-show-comparison]:checked))~.review-workspace .review-table[data-view=history] .metric-cell :is(em,small){display:none}
+body[data-workspace-view] .review-controls:not(:has([data-show-comparison]:checked))~.review-workspace .review-table .metric-cell{grid-template-rows:auto;gap:0}
+body[data-workspace-view] .review-table[data-view=history] .review-row .review-extra{gap:3px}
+body[data-workspace-view] .review-table[data-view=history] .review-row [data-label=帖子] .review-scope-label{color:#7c481a}
+body[data-workspace-view] .review-controls .vizToggle label{padding:8px 13px;color:#194563;border:1px solid #fff9;background:#ffffff80;border-radius:10px}
+@container nonpromotion-table (max-width:994px){
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .review-count strong,body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .metric-primary strong{font-size:15px}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head)>span{padding-block:12px}
+}
+
+body[data-workspace-view] .review-table[data-view=history] .review-row:not([data-cohort-eligible=true]) .metric-cell .result-track{display:none}
+body[data-workspace-view] .review-table[data-view=history] .review-row:not([data-cohort-eligible=true]) .metric-cell{grid-template-rows:auto;gap:0}
+body[data-workspace-view] .review-table .metric-cell .metric-primary small[hidden],body[data-workspace-view] .review-table .metric-cell em[hidden]{display:none}
+body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row .date-cell{font-variant-numeric:tabular-nums}

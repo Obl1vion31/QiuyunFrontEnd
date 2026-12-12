@@ -1,4 +1,5 @@
 ---
+import viewStyles from '../../styles/workspace-views.css?url';
 import BusinessFieldHelp from '../../components/BusinessFieldHelp.astro';
 import {formatReadDuration} from '../../db/review-statistics';
 import {reviewAvailableMessage} from '../../db/business-messages';
@@ -41,7 +42,8 @@ const inspectorRows=renderRows.map(selected=>{
  return {...selected,cumulative,historyRows,trendPoints,formId};
 });
 ---
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>非推广复盘 · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>非推广复盘 · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /><link rel="stylesheet" href={viewStyles} />
+</head><body data-workspace-view="non-promotion-review">
 <BusinessConsoleFrame active="non-promotion-review" notifications={Astro.locals.user?.role==='employee'&&mode==='all'&&!loadError&&!selectedSubject&&!selectedCategory&&!selectedRole?{nonPromotionDue:pendingPostCount}:undefined}>
   <BusinessConsoleToolbar title="非推广复盘" mobilePriority="center">
     <BusinessToolbarSegmented slot="center" label="非推广复盘视图" items={[
@@ -63,10 +65,13 @@ const inspectorRows=renderRows.map(selected=>{
       {activeView === 'history' && <input type="hidden" name="group" value={grouped?'1':'0'}/>}
       {(selectedSubject||selectedCategory||selectedRole||mode!=='all')&&<a href={'?'+new URLSearchParams({view:activeView,mode:'all'})}>清除筛选</a>}
     </form>
+    {activeView==='history'&&<div class="vizToggle"><label><input type="checkbox" data-show-comparison/>显示同类对照</label></div>
+    {activeView==='history' && mode==='all' && <a class="standardWay" href={'?'+new URLSearchParams({view:'history',mode:'standard',group:'1',...(selectedSubject?{subject:selectedSubject}:{}),...(selectedCategory?{category:selectedCategory}:{}),...(selectedRole?{role:selectedRole}:{})})}>常规复盘 · 分类均值 →</a>}
     {activeView==='history' && mode==='standard' && <div class="review-display"><span>展示方式</span><BusinessViewSwitch label="复盘展示方式" name="review-display" value={grouped?'1':'0'} items={[{label:'按时间查看',value:'0'},{label:'分类均值查看',value:'1'}]} data-review-display/></div>}
     </div>
     <section class="review-workspace" data-inspector-host>
-      <div class="table-pane"><div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
+      <div class="table-pane">
+     }<div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
         <div data-flat-head hidden={grouped}><BusinessNonPromotionTableHead skipped={activeView==='skipped'} pending={activeView==='pending'} mode={mode}/></div>
         <div data-category-overview hidden={!grouped}>
           <div class="category-grid category-group-head" aria-hidden="true"><span>帖子分类</span><span>轮次</span><span>样本</span><span>阅读量均值</span><span>点击率</span><span>3 秒阅读率</span><span>明细</span></div>
@@ -121,9 +126,9 @@ const inspectorRows=renderRows.map(selected=>{
         </section>
         {activeView!=='skipped'&&selected.metric&&<section class="review-result" data-review-result>
           <header><h2>复盘结果</h2>{!selected.historical&&<button type="button" data-review-edit>编辑复盘</button>}</header>
-          {selected.historical&&<p class="hint">{selected.row.legacy?'历史版本 · 原始结果只读保留':'旧口径 · 原始结果只读保留'}</p>}
+          {selected.historical&&<p class="hint">{selected.row.legacy?'历史版本 · 原始结果只读保留':selected.statisticsScope==='version_interval'?'按当时区间统计 · 只读':selected.statisticsScope==='legacy_cumulative'?'按整篇帖子累计 · 只读':'历史记录 · 只读'}</p>}
           <dl class="review-result-facts">
-            <div class="review-result-range"><dt>{selected.cumulative?'累计区间':'统计区间'}</dt><dd>{selected.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':`${selected.metric.statisticsFrom??shanghaiDateKey(selected.row.actualPublishAt)} 至 `}<span data-review-value="recordedThrough">{selected.metric.recordedThrough}</span></dd>{selected.cumulative&&<small>含推广期间</small>}</div>
+            <div class="review-result-range"><dt>{selected.cumulative?'累计区间':'统计区间'}</dt><dd>{selected.statisticsScope==='legacy_cumulative'?'整篇累计至 ':`${selected.metric.statisticsFrom??shanghaiDateKey(selected.row.actualPublishAt)} 至 `}<span data-review-value="recordedThrough">{selected.metric.recordedThrough}</span></dd>{selected.cumulative&&<small>含推广期间</small>}</div>
             <div><dt>{selected.cumulative?'累计阅读量':'阅读量'}</dt><dd data-review-value="readCount">{selected.metric.readCount?.toLocaleString('zh-CN')??'—'}</dd></div>
             <div><dt>{selected.cumulative?'累计总曝光量':'曝光量'}</dt><dd data-review-value="exposureCount">{selected.metric.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div>
             <div><dt>点击率</dt><dd data-review-value="clickRate">{selected.metric.clickRate==null?'—':Number(selected.metric.clickRate).toFixed(2)+'%'}</dd></div>
@@ -133,7 +138,7 @@ const inspectorRows=renderRows.map(selected=>{
         </section>}
         {selected.metric&&selected.historyRows.length>0&&<details class="review-post-history" data-review-section><summary>本帖往期记录 ({selected.historyRows.length})</summary><div data-disclosure-body>
           {selected.row.mode==='continuous'&&<NonPromotionReadingTrend scheduleId={selected.row.id} points={selected.trendPoints}/>}
-          {selected.historyRows.map(item=><section class="review-history-record"><header><strong>截至 {item.metric!.recordedThrough}</strong>{item.statisticsScope!=='version_cumulative'&&item.row.mode==='continuous'&&<span>旧口径 · 只读</span>}</header><p>{item.statisticsScope==='legacy_cumulative'?'旧累计口径 · 截至 ':`${item.metric!.statisticsFrom??shanghaiDateKey(item.row.actualPublishAt)} 至 `}{item.metric!.recordedThrough}</p><dl><div><dt>阅读量</dt><dd>{item.metric!.readCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>曝光量</dt><dd>{item.metric!.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>点击率</dt><dd>{item.metric!.clickRate==null?'—':Number(item.metric!.clickRate).toFixed(2)+'%'}</dd></div><div><dt>{item.statisticsScope==='version_cumulative'?'平均阅读时长':'3 秒阅读率'}</dt><dd>{item.statisticsScope==='version_cumulative'?formatReadDuration(item.metric!.averageReadDurationSeconds):item.metric!.threeSecondReadRate==null?'—':Number(item.metric!.threeSecondReadRate).toFixed(2)+'%'}</dd></div></dl></section>)}
+          {selected.historyRows.map(item=><section class="review-history-record"><header><strong>截至 {item.metric!.recordedThrough}</strong>{item.statisticsScope!=='version_cumulative'&&item.row.mode==='continuous'&&<span>{item.statisticsScope==='version_interval'?'历史区间':'整篇累计'} · 只读</span>}</header><p>{item.statisticsScope==='legacy_cumulative'?'整篇累计至 ':`${item.metric!.statisticsFrom??shanghaiDateKey(item.row.actualPublishAt)} 至 `}{item.metric!.recordedThrough}</p><dl><div><dt>阅读量</dt><dd>{item.metric!.readCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>曝光量</dt><dd>{item.metric!.exposureCount?.toLocaleString('zh-CN')??'—'}</dd></div><div><dt>点击率</dt><dd>{item.metric!.clickRate==null?'—':Number(item.metric!.clickRate).toFixed(2)+'%'}</dd></div><div><dt>{item.statisticsScope==='version_cumulative'?'平均阅读时长':'3 秒阅读率'}</dt><dd>{item.statisticsScope==='version_cumulative'?formatReadDuration(item.metric!.averageReadDurationSeconds):item.metric!.threeSecondReadRate==null?'—':Number(item.metric!.threeSecondReadRate).toFixed(2)+'%'}</dd></div></dl></section>)}
         </div></details>}
         {activeView!=='skipped'&&<form id={selected.formId} hidden={!!selected.metric} class="review-form business-form" data-review-form data-collaboration-resource={`schedule:${selected.row.id}:non:${selected.checkpoint.type}`} data-collaboration-label={`${selected.row.contentName} · ${names[selected.checkpoint.type]}`} data-success-href={viewHref('history')}>
           {selected.metric&&<h2>编辑复盘</h2>}

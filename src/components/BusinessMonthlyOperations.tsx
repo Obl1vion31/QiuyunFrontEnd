@@ -1,6 +1,6 @@
 import {readableOperationError} from '../db/business-messages';
 import ScheduleExecutionSummary from './ScheduleExecutionSummary';
-import MonthlyOperationsCharts from './MonthlyOperationsCharts';
+import {PublicationChart,InvestmentChart} from './MonthlyOperationsCharts';
 import '../styles/report-presentation.css';
 import {Fragment,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import MonthlyPrivatePanel from './MonthlyPrivatePanel';
@@ -100,7 +100,18 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
   motion.addEventListener('change',reduce);document.addEventListener('visibilitychange',visible);
   return()=>{observer.disconnect();animations.forEach(a=>a.cancel());pending.forEach(n=>n.removeAttribute('data-chart-pending'));motion.removeEventListener('change',reduce);document.removeEventListener('visibilitychange',visible);};
  },[data?.query.month]);
- function show(next:View,filter:Detail){setView(next);setDetail(filter);requestAnimationFrame(()=>{details.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});details.current?.focus({preventScroll:true});});}
+ const [focusArea,setFocusArea]=useState('');
+ const returned=useRef<HTMLElement|null>(null);
+ useEffect(()=>{setFocusArea('');returned.current=null},[data?.query.month,data?.query.subject,data?.query.category]);
+ function returnToMetric(){
+  const node = returned.current?.isConnected ? returned.current : root.current?.querySelector<HTMLElement>('[data-value=planned]')?.parentElement;
+  node?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  node?.focus({preventScroll:true});
+  setFocusArea('');
+ }
+ function show(next:View,filter:Detail){
+  returned.current=document.activeElement as HTMLElement;
+  setFocusArea(next+':'+filter);setView(next);setDetail(filter);requestAnimationFrame(()=>{details.current?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});details.current?.focus({preventScroll:true});});}
  const taxonomy=data?.taxonomy;
  const categories=taxonomy?.subjectCategories.filter(c=>query.subject?c.subjectId===query.subject:taxonomy.subjectCategories.find(t=>t.id===c.id)===c)??[];
  const scheduleRows=data?.scheduleRows.filter(row=>detail==='published'?row.publishedThisMonth:detail==='moved'?row.movedOut:detail==='changed'?row.changedPending:row.currentMonth&&(detail==='onTime'?row.status==='on_time':detail==='pending'?!row.actualAt&&!row.missing:detail==='delayed'?row.status==='delayed':detail==='operationalDelayed'?row.delayAttribution==='operational':detail==='missing'?row.missing:detail==='severe'?row.severe:detail==='operational'?row.operational:true))??[];
@@ -118,7 +129,10 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
    {error&&<div className={styles.error} role="alert"><span>{error}{data&&` 当前仍显示${monthLabel(data.query.month)}的数据。`}</span><button onClick={()=>void load(query)}>重试</button></div>}
    {data&&pub&&spend&&<div data-report-month={data.query.month}>
     <div className={styles.dateline}><span>{monthLabel(data.query.month)}<span className={styles.muted}> · 自然月</span></span><span>更新于 {businessDateTime(data.generatedAt)}</span></div>
-    <section className={styles.metrics} aria-label="发布执行指标">
+    <div className="chapters" data-focus={focusArea}>
+    <section className="pubBlock">
+     <h2>发布执行</h2>
+     <div className={styles.metrics} aria-label="发布执行指标">
      <button className={styles.metric} onClick={()=>show('publication','planned')}><span>当前本月应发</span><strong data-value="planned">{count(pub.planned)}<small>篇</small></strong><em><span>已登记 {pub.registered}</span><span>待登记 {pub.planned-pub.registered}</span></em></button>
      <button className={styles.metric} onClick={()=>show('publication','published')}><span>本月发布量</span><strong data-value="published">{count(pub.published)}<small>篇</small></strong><em><span>新做 {pub.newPublished}</span><span>改帖 {pub.revisionPublished}</span>{pub.crossMonthPublished>0&&<span>跨月 {pub.crossMonthPublished}</span>}</em></button>
      <div className={`${styles.metric} ${styles.delayMetric}`} data-delay-card>
@@ -126,6 +140,10 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
       <button type="button" className={styles.delayValue} aria-label={`${delayRate==null?'暂无已发布记录':delayRate.toFixed(1)+'%'}，${delayScope==='all'?'查看全部延期已发布明细':'查看运营延期已发布明细'}`} onClick={()=>show('publication',delayScope==='all'?'delayed':'operationalDelayed')}><strong data-value="delay-rate">{delayRate==null?'—':delayRate.toFixed(1)+'%'}</strong></button>
       <em>{pub.registered?`${delayScope==='all'?'延期':'运营延期'}/已发 ${delayCount}/${pub.registered}`:'暂无已发布记录'}</em>
      </div>
+     </div>
+     <PublicationChart publication={data.publication} onSelect={(view,detail)=>show(view,detail as Detail)}/>
+     </section>
+     <section className="spendBlock"><h2>推广投入</h2>
      <div className={`${styles.metric} ${styles.spendMetric}`}>
       <span>{data.query.subject||data.query.category?'筛选范围消耗':'已登记推广消耗'}</span>
       <button type="button" className={styles.delayValue} onClick={()=>show('promotion','all')} aria-label={`查看推广消耗明细 ${money(spend.spend)}`}><strong data-value="spend">{money(spend.spend)}</strong></button>
@@ -133,7 +151,8 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
        {gaps>0&&<button type="button" className={styles.textButton} onClick={()=>show('promotion','gaps')}>待补 {gaps} 条日度数据</button>}
       </em>
      </div>
-    </section>
+    <InvestmentChart data={data} onSelect={(view,detail)=>show(view,detail as Detail)}/>
+     </section></div>
     <section className={styles.attention} aria-label="执行关注项">
      <button className={pub.severe?styles.warning:''} onClick={()=>show('publication','severe')}><span>未登记 &gt;48小时</span><b>{pub.severe}<small>篇</small></b></button>
      <button onClick={()=>show('publication','operational')}><span>运营原因延期</span><b>{pub.operational}<small>篇</small></b></button>
@@ -141,10 +160,10 @@ export default function BusinessMonthlyOperations({initial,query:initialQuery,er
      <button onClick={()=>show('publication','moved')}><span>改出本月未登记</span><b>{pub.movedOut}<small>篇</small></b></button>
     </section>
     {data.scheduleComparison&&<ScheduleExecutionSummary key={data.query.month} value={data.scheduleComparison}/>}
-    <MonthlyOperationsCharts data={data} onSelect={(view,detail)=>show(view,detail as Detail)}/>
+
     <MonthlyPrivatePanel data={data} admin={admin} onSaved={()=>load(query,false)}/>
     <section ref={details} tabIndex={-1} className={styles.details} aria-label="可追溯明细">
-     <header className={styles.detailHeader}><h2>可追溯明细</h2><div className={styles.switch} role="group" aria-label="明细类型"><button aria-pressed={view==='publication'} onClick={()=>{setView('publication');setDetail('planned');}}>发布执行</button><button aria-pressed={view==='promotion'} onClick={()=>{setView('promotion');setDetail('all');}}>推广消耗</button></div></header>
+     <header className={styles.detailHeader}><h2>可追溯明细</h2><button className="toResult" type="button" onClick={returnToMetric}>返回指标 ↑</button><div className={styles.switch} role="group" aria-label="明细类型"><button aria-pressed={view==='publication'} onClick={()=>{setView('publication');setDetail('planned');}}>发布执行</button><button aria-pressed={view==='promotion'} onClick={()=>{setView('promotion');setDetail('all');}}>推广消耗</button></div></header>
      <div className={styles.detailFilters}>{view==='publication'?<><label>查看<select aria-label="发布明细范围" value={detail} onChange={e=>setDetail(e.target.value as Detail)}>{filters.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><span>按已保存仲裁统计，每篇只计一次；未仲裁的单独列出。</span></>:<><button aria-pressed={detail==='all'} onClick={()=>setDetail('all')}>全部消耗</button><button aria-pressed={detail==='wasted'} onClick={()=>setDetail('wasted')}>测试空跑</button><button aria-pressed={detail==='gaps'} onClick={()=>setDetail('gaps')}>待补数据</button>{detail.startsWith('subject:')&&<span>{data.subjects.find(s=>s.id===detail.slice(8))?.name}</span>}<span>成本＝合计消耗 ÷ 合计人数；缺失不补零。</span></>}</div>
      {view==='publication'?<div className={styles.tableScroll}><table className={styles.publicationTable}><thead><tr><th>帖子 / 版本</th><th>最新应发时间</th><th>登记的实发时间</th><th>执行状态</th><th scope="col" className={styles.publicationReasonColumn}>延期归属 / 改期</th><th>原记录</th></tr></thead><tbody>{scheduleRows.map(row=><PublicationExecutionRow key={row.id} row={row}/>)}{!scheduleRows.length&&<tr><td colSpan={6} className={styles.empty}>当前范围暂无记录</td></tr>}</tbody></table></div>:detail==='gaps'?<div className={styles.gaps}>{data.missingRows.map(row=><div key={row.campaignId}><div><strong>{row.contentName} · V{row.versionNumber}</strong><details><summary>待补 {row.dates.length} 天 · {row.dates[0]} 至 {row.dates.at(-1)}</summary><div className={styles.dateList}>{row.dates.map(date=><span key={date}>{date}</span>)}</div></details></div><a href={`/business/daily-promotion-review?view=history&campaign=${row.campaignId}&from=${data.from}&to=${data.through}`} target="_blank" rel="noopener">去补录 ↗</a></div>)}{!data.missingRows.length&&<p className={styles.empty}>所选月份暂无待补日度数据</p>}</div>:detail==='wasted'?<><p className={styles.costNote}>截至当前已确认失败；后续淘汰、补录或更正会更新原消耗月份。淘汰后残留包含在月内消耗中。</p><div className={styles.tableScroll}><table className={styles.wastedTable}><thead><tr><th>帖子 / 版本</th><th>学科 / 分类</th><th>测试轮次</th><th>淘汰日期</th><th>本月空跑</th><th>整轮累计</th><th>原记录</th></tr></thead><tbody>{data.wastedRows.map(row=><tr key={row.key} className={styles.discarded}><td><strong>{row.contentName} <small>V{row.versionNumber}</small></strong></td><td>{row.subjectName}<span>{row.categoryName??'未分类'}</span></td><td>第 {row.cycle} 轮<span>{row.startedOn} 开始</span></td><td>{row.discardedOn}</td><td>{money(row.monthSpend)}{row.residualSpend>0&&<span>含残留 {money(row.residualSpend)}</span>}</td><td>{money(row.totalSpend)}</td><td><a href={scheduleHref(row.scheduleId)} target="_blank" rel="noopener">查看 ↗</a></td></tr>)}{!data.wastedRows.length&&<tr><td colSpan={7} className={styles.empty}>本月暂无已确认测试空跑记录</td></tr>}</tbody></table></div></>:<>
       <div className={styles.tableScroll}><table className={styles.costTable}><thead><tr><th>学科 / 帖子分类</th><th>合计消耗</th><th>测试空跑</th><th>实际开口</th><th>实际留资</th><th>开口成本</th><th>留资成本</th></tr></thead><tbody>{data.categories.filter(g=>!detail.startsWith('subject:')||g.subjectId===detail.slice(8)).map(group=><tr key={group.key}><td><button className={styles.groupButton} aria-pressed={detail===`group:${group.key}`} onClick={()=>setDetail(detail===`group:${group.key}`?'all':`group:${group.key}`)}>{group.subjectName} · {group.categoryName??'未分类'}<small>{group.posts} 篇 · 点击查看组成</small></button></td><td>{money(group.spend)}</td><td>{money(group.wasted)}</td><td>{count(group.actualOpenCount)}</td><td>{count(group.actualLeadCount)}</td><td>{money(group.actualOpenCost)}</td><td>{money(group.actualLeadCost)}</td></tr>)}{!data.categories.length&&<tr><td colSpan={7} className={styles.empty}>本月尚无已登记推广数据</td></tr>}</tbody></table></div>

@@ -1,4 +1,5 @@
 ---
+import viewStyles from '../../styles/workspace-views.css?url';
 import {effectiveCategoryName} from '../../db/content-config';
 import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
 import BusinessPromotionDataTable from '../../components/BusinessPromotionDataTable.astro';
@@ -227,8 +228,10 @@ const historyHref = (overrides: Record<string, string>) => {
     <meta name="robots" content="noindex,nofollow" />
     <meta name="description" content="填写推广帖日度数据，查看测试与放量生命周期。" />
     <title>Daily Promotion Review · 内容发布控制台</title>
-  <SiteIcons /><BusinessConsoleFonts /></head>
-  <body>
+  <SiteIcons /><BusinessConsoleFonts /><link rel="stylesheet" href={viewStyles} />
+<script src="../../scripts/workspace-views.js"></script>
+</head>
+  <body data-workspace-view="daily-promotion-review">
     <BusinessConsoleFrame active="daily-promotion" notifications={Astro.locals.user?.role==='employee'&&!databaseError&&activeView==='daily'?{promotionPending:pendingCount}:undefined}>
         <BusinessPromotionToolbar history={activeView==='history'} />
 
@@ -244,15 +247,18 @@ const historyHref = (overrides: Record<string, string>) => {
             {lifecycleRows.length===0?<div class="empty-state"><strong>当前没有可展示的推广生命周期</strong></div>:<div class="lifecycle-list"><div class="lifecycle-column-head"><span>内容 / 版本</span><span>阶段轨迹</span><span class="lifecycle-total-head"><span>总消耗</span><span>实际开口成本</span><span>实际留资成本</span></span><span>当前状态</span><span>详情</span></div>{lifecycleRows.map(entry=><BusinessPromotionSummary entry={entry} daily href={`?campaign=${entry.key}`}/>)}</div>}
           </section>
           <section class="daily-section" id="daily-table" aria-labelledby="daily-title">
-            <div class="pending-heading"><BusinessSectionHeader title="每日复盘" headingId="daily-title" contained wrap><Fragment slot="heading-end"><small data-promotion-pending-count>{pendingCount} 项待填写</small><small data-promotion-saved-count hidden={!savedCount}> · 已保存 {savedCount} 项</small></Fragment><BusinessToolbarActions slot="end" variant="section"><button type="button" class="primary-action" data-save-all disabled={!pendingCount}>一键保存 ({pendingCount})</button><button class="review-residual-trigger" type="button" data-residual-trigger>补录</button><a href="?view=history"><span>历史总览</span><span aria-hidden="true">↗</span></a></BusinessToolbarActions></BusinessSectionHeader></div>
+            <div class="pending-heading"><BusinessSectionHeader title="每日复盘" headingId="daily-title" contained wrap><Fragment slot="heading-end"><small data-promotion-pending-count>{pendingCount} 项待填写</small><small data-promotion-saved-count hidden={!savedCount}> · 已保存 {savedCount} 项</small></Fragment><BusinessToolbarActions slot="end" variant="section"><button type="button" class="primary-action" data-save-all disabled={!pendingCount}>一键保存 ({pendingCount})</button><button class="review-residual-trigger" type="button" data-residual-trigger aria-controls="residual-entry" aria-expanded="false">淘汰后补录</button></BusinessToolbarActions></BusinessSectionHeader></div>
             <BusinessPromotionDailyPosts rows={timelineRows} context={promotionContext} metrics={metrics} now={now}/>
           </section>
 
           </>}
 
           {activeView === 'history' && <section class="history-workspace" aria-labelledby="history-title">
-            <div class="history-head"><a class="history-back" href="?view=daily">← 返回每日复盘</a>
-              <BusinessPageHeader title="推广历史总览" headingId="history-title" />
+            <div class="history-head">
+              <div class="promotionHistoryTitle"><BusinessPageHeader title="推广历史总览" headingId="history-title" /><form class="history-mode-switch" method="get" data-history-mode-form>
+              <input type="hidden" name="view" value="history"/><input type="hidden" name="from" value={historyFrom}/><input type="hidden" name="to" value={historyTo}/><input type="hidden" name="q" value={historyQuery}/><input type="hidden" name="status" value={historyStatus}/>
+              <BusinessViewSwitch label="历史总览粒度" name="mode" value={historyMode} items={[{label:'帖子视角',value:'post'},{label:'日视角',value:'day'}]}/>
+            </form></div>
               <form class="history-filters business-filter" method="get">
                 <input type="hidden" name="view" value="history" />
                 <input type="hidden" name="mode" value={historyMode} />
@@ -266,10 +272,7 @@ const historyHref = (overrides: Record<string, string>) => {
                 <BusinessToolbarActions variant="section"><button type="submit" class="primary-action">查看</button><a href={`?view=history&mode=${historyMode}`}>重置范围</a></BusinessToolbarActions>
               </form>
             </div>
-            <form class="history-mode-switch" method="get" data-history-mode-form>
-              <input type="hidden" name="view" value="history"/><input type="hidden" name="from" value={historyFrom}/><input type="hidden" name="to" value={historyTo}/><input type="hidden" name="q" value={historyQuery}/><input type="hidden" name="status" value={historyStatus}/>
-              <BusinessViewSwitch label="历史总览粒度" name="mode" value={historyMode} items={[{label:'帖子视角',value:'post'},{label:'日视角',value:'day'}]}/>
-            </form>
+
             <div class="history-layout">
               {historyMode==='post'?<div class="history-list">
                 <div class="lifecycle-column-head"><span>内容 / 版本</span><span>阶段轨迹</span><span class="lifecycle-total-head"><span>总消耗</span><span>实际开口成本</span><span>实际留资成本</span></span><span>当前状态</span><span>详情</span></div>
@@ -283,7 +286,7 @@ const historyHref = (overrides: Record<string, string>) => {
               </div>:<div class="day-history">
                 {historyDayGroups.length>0&&<p class="promotion-table-hint">左右滑动查看全部指标</p>}
                 {!historyDayGroups.length&&<div class="empty-state">该范围内没有日度记录。</div>}
-                {historyDayGroups.map(group=><details class="day-group" data-day-group={group.metricDate}>
+                {historyDayGroups.map((group,i)=><details open={i===0&&!Astro.url.searchParams.has("row")} class="day-group" data-day-group={group.metricDate}>
                   <summary><h2>{group.metricDate}</h2><span>{group.rows.length} 条记录</span></summary>
                   <BusinessPromotionDataTable rows={group.rows} showPost/>
                 </details>)}

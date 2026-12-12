@@ -1,4 +1,5 @@
 ---
+import viewStyles from '../styles/workspace-sidebar.css?url';
 import '../styles/workspace-glass.css';
 import '../styles/schedule-glass.css';
 import BusinessConsoleSidebar from './BusinessConsoleSidebar.astro';
@@ -45,6 +46,7 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
 })();
 </script>
 {realtimeEditingEnabled&&<link rel="stylesheet" href={collaborationStyles}/>}
+<link rel="stylesheet" href={viewStyles} />
 <div class="app-shell business-console-frame" data-glass-surface={active} data-user-role={Astro.locals.user?.role} data-user-id={Astro.locals.user?.id}>
   <script is:inline type="application/json" id="business-permissions" set:html={JSON.stringify(permissions).replace(/</g,'\\u003c')}/>
   {notifications&&<script is:inline type="application/json" data-schedule-notification-snapshot set:html={JSON.stringify(notifications).replace(/</g,'\\u003c')}/>}
