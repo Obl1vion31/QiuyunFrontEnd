@@ -48,6 +48,24 @@ function initialize() {
   inspector.addEventListener('business:inspector-render',prepareForms);prepareForms();
   inspector.addEventListener('click',async event=>{
     const target=event.target as Element,form=inspector.querySelector<HTMLFormElement>('[data-review-form]'),summary=inspector.querySelector<HTMLElement>('[data-review-result]');
+    const skipToggle=target.closest<HTMLButtonElement>('[data-review-skip-toggle]');
+    if(skipToggle){
+      if(skipToggle.closest('footer')?.getAttribute('aria-busy')==='true')return;
+      const panel=inspector.querySelector<HTMLElement>('[data-review-skip-panel]');
+      const body=inspector.querySelector<HTMLElement>('[data-inspector-body]');
+      if(!panel||!body)return;
+      const opening=panel.hidden;
+      if(opening)panel.dataset.returnScroll=String(body.scrollTop);
+      panel.hidden=!opening;
+      skipToggle.setAttribute('aria-expanded',String(opening));
+      if(opening){
+        body.scrollTop=body.scrollHeight;
+        panel.querySelector<HTMLElement>('select')?.focus({preventScroll:true});
+      }else{
+        body.scrollTop=Number(panel.dataset.returnScroll);
+      }
+      return;
+    }
     if(target.closest('[data-review-edit]')&&form&&summary){
       const identity=inspector.querySelector<HTMLFormElement>('[data-id-correction]:not([hidden])');
       if(identity){identity.querySelector<HTMLElement>('input[name=platformNoteId]')?.focus({preventScroll:true});return;}
@@ -236,7 +254,8 @@ function initialize() {
     const controls=Array.from(form.elements);
     const output=controls.find((control):control is HTMLOutputElement=>control instanceof HTMLOutputElement);
     const button=controls.find((control):control is HTMLButtonElement=>control instanceof HTMLButtonElement&&control.type==='submit');
-    if(!output||!button||button.disabled)return;
+    const pendingActions=inspector.querySelector<HTMLElement>('.review-save-actions');
+    if(!output||!button||button.disabled||pendingActions?.getAttribute('aria-busy')==='true')return;
     if(savedReviews.has(form)){
        button.disabled=true;try{await refresh();controller.refresh();document.dispatchEvent(new Event('business:promotion-fragment-updated'));}catch{output.textContent='复盘已保存，详情读取失败。请点击重新读取。';}finally{button.disabled=false;}return;
      }
@@ -250,6 +269,7 @@ if(savedIdentities.has(form)){
     }
     const payload=new FormData(form),writingFields=form.matches('[data-review-form]')?form.querySelector<HTMLFieldSetElement>('fieldset'):null,wasDisabled=writingFields?.disabled??false;
      if(writingFields)writingFields.disabled=true;
+     pendingActions?.setAttribute('aria-busy','true');
      button.disabled = true; output.setAttribute('role','status');output.textContent = '正在保存…';
     try {
       const endpoint = form.matches('[data-id-correction]') ? form.action : form.matches('[data-checkpoint-form]') ? '/api/non-promotion-checkpoints' : '/api/non-promotion-reviews';
@@ -278,6 +298,7 @@ if(savedIdentities.has(form)){
       } else await navigate(form.dataset.successHref || location.href);
     } catch (error) { output.setAttribute('role','alert');output.textContent = savedReviews.has(form)?'复盘已保存，详情读取失败。请点击重新读取，无需再次保存。':error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
     finally {
+      pendingActions?.removeAttribute('aria-busy');
       if(writingFields)writingFields.disabled=wasDisabled;
       button.disabled=form.dataset.editLock==='blocked';
       if(button.disabled)button.dataset.lockDisabled='true';

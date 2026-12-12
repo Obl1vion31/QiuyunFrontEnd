@@ -91,6 +91,41 @@ export function setBusinessScrollLock(owner:HTMLElement,locked:boolean){
   else{scrollLocks.delete(owner);if(!scrollLocks.size&&lockedScroll){const position=lockedScroll;lockedScroll=undefined;delete document.documentElement.dataset.businessScrollLocked;window.scrollTo(position.x,position.y);}}
 }
 document.addEventListener('astro:before-swap',()=>{scrollLocks.clear();lockedScroll=undefined;delete document.documentElement.dataset.businessScrollLocked;});
+function prepareBusinessDialogOpen(dialog: HTMLDialogElement) {
+  if (dialog.open && closing.has(dialog)) {
+    const style = getComputedStyle(dialog), backdrop = getComputedStyle(dialog, '::backdrop');
+    dialog.style.setProperty('--business-enter-opacity', style.opacity);
+    dialog.style.setProperty('--business-enter-transform', style.transform);
+    dialog.style.setProperty('--business-backdrop-enter-opacity', backdrop.opacity);
+    modalGenerations.set(dialog, (modalGenerations.get(dialog) ?? 0) + 1);
+    closing.delete(dialog);
+    delete dialog.dataset.closing;
+  } else if (!dialog.open) {
+    for (const key of ['--business-enter-opacity', '--business-enter-transform', '--business-backdrop-enter-opacity']) dialog.style.removeProperty(key);
+  }
+}
+
+export function showBusinessDialog(dialog: HTMLDialogElement, modal: boolean) {
+  const changingMode = dialog.open && dialog.matches(':modal') !== modal;
+  if (dialog.open && !changingMode && !closing.has(dialog)) return;
+  const active = document.activeElement;
+  if (changingMode) {
+    // Reopen the same dialog to switch top-layer membership without clearing its form.
+    prepareBusinessDialogOpen(dialog);
+    (natives.get(dialog) ?? HTMLDialogElement.prototype.close.bind(dialog))();
+    setBusinessScrollLock(dialog, false);
+  }
+  if (modal) {
+    dialog.showModal();
+  } else {
+    const position = {x: scrollX, y: scrollY};
+    prepareBusinessDialogOpen(dialog);
+    dialog.show();
+    window.scrollTo(position.x, position.y);
+  }
+  if (changingMode && active instanceof HTMLElement && dialog.contains(active)) active.focus({preventScroll: true});
+}
+
 export function closeBusinessDialog(dialog:HTMLDialogElement,value?:string):Promise<void> {
   if(!dialog.open)return Promise.resolve();
   const current=closing.get(dialog);if(current)return current;
@@ -140,11 +175,7 @@ function initialize(){
     natives.set(dialog,dialog.close.bind(dialog));const showModal=dialog.showModal.bind(dialog);
     dialog.showModal=()=>{
       const position={x:scrollX,y:scrollY};
-      if(dialog.open&&closing.has(dialog)){
-        const style=getComputedStyle(dialog),backdrop=getComputedStyle(dialog,'::backdrop');
-        dialog.style.setProperty('--business-enter-opacity',style.opacity);dialog.style.setProperty('--business-enter-transform',style.transform);dialog.style.setProperty('--business-backdrop-enter-opacity',backdrop.opacity);
-        modalGenerations.set(dialog,(modalGenerations.get(dialog)??0)+1);closing.delete(dialog);delete dialog.dataset.closing;
-      }else if(!dialog.open){for(const key of ['--business-enter-opacity','--business-enter-transform','--business-backdrop-enter-opacity'])dialog.style.removeProperty(key);}
+      prepareBusinessDialogOpen(dialog);
       setBusinessScrollLock(dialog,true);try{showModal();window.scrollTo(position.x,position.y);}catch(error){setBusinessScrollLock(dialog,false);throw error;}
     };
     dialog.close=(value?:string)=>{void closeBusinessDialog(dialog,value);};

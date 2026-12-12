@@ -138,7 +138,22 @@
 }
 .performance-records > li:hover { background: #f6fafc; }
 .performance-record-post { display: grid; gap: 2px; overflow-wrap: anywhere; }
-.performance-record-post strong { font-weight: 600; }
+.performance-record-title {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.performance-record-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.performance-record-title:focus-visible { outline: 2px solid var(--console-blue); outline-offset: 2px; border-radius: 4px; }
 .performance-record-post > span { color: var(--console-muted); font-size: var(--console-caption); }
 .performance-record-result {
   display: flex;

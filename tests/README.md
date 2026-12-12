@@ -22,7 +22,7 @@
 
 `tests/meeting-grace.browser.ts` 在实际Vercel包与隔离数据库验证01:30／04:59:59可定稿、页面跨05:00锁定及服务端拒绝；复现V2会前草稿同号会后定稿、取消、两项旧文字为空、冻结指标／旧版不变、原生效日推广安排及自动PDF。桌面1440／1024及员工查看，`MEETING_GRACE_DIR`指定产物；默认连接本机PostgreSQL，资源受限时`MEETING_GRACE_PGLITE=1`使用仓库已有PGlite协议夹具。边界与原修订／回溯规则由`meeting-version-workflow.test.ts`覆盖。
 
-`tests/workspace-pending.browser.ts` 使用实际运行包和隔离 PostgreSQL 核对三账号的新旧排期申请、三种非推广待办及录入／跳过／恢复、角色提醒和月度缺项明细。用 `WORKSPACE_PENDING_ENTRY` 指定入口，`WORKSPACE_PENDING_DIR` 指定截图目录。
+`tests/workspace-pending.browser.ts` 使用实际运行包与隔离 PostgreSQL，核对排期待审的改动摘要、操作区、直接切换及真实审核。非推广待复盘核对资料入口、两率对齐、底栏、不复盘及恢复。1440／1024 比较开关前后表格、各列与实际短列表高度。入口和证据目录用 WORKSPACE_PENDING_ENTRY 和 WORKSPACE_PENDING_DIR 指定。
 
 `tests/inspector-pointer.browser.ts` 使用实际目标包与本机隔离 PostgreSQL，覆盖排期详情／编辑／发布／移动、推广帖子／单日、非推广的内按外放、外按内放、遮罩拖动返回、pointercancel，正常遮罩点击、Esc、焦点及未保存确认；管理员1440／1024、员工1440和减少动态。`POINTER_BEFORE=1` 可对已有旧包复现排期误关闭，`POINTER_DIR` 指定原始证据目录。
 
@@ -34,7 +34,7 @@
 
 `tests/inspector-promotion-actions.browser.ts`另以已发布、推广待开始的真实前置条件，核对排期中的首次安排表单仍可由双方保存，不将实际操作随只读历史合并而移除。
 
-`tests/history-inspector-overlay.browser.ts`在实际运行包和隔离PostgreSQL核对推广历史帖子／日视角、每日生命线及非推广历史平铺／分类视图：同时检查原Inspector的338px／380px宽度及桌面边距，并逐帧比较背景列表坐标及宽度，前后核对正文、顶栏和侧栏；检查滚动锁、Esc／遮罩、焦点、快速前后退、未保存取消和减少动态效果。不能只因左侧不伸缩就将面板擅自加宽认定通过。`HISTORY_OVERLAY_ENTRY`指定运行入口，`HISTORY_OVERLAY_DIR`指定产物；`HISTORY_OVERLAY_BEFORE=1`只记录旧停靠包的1440挤压。桌面1920／1440／1024，员工1440。
+`tests/history-inspector-overlay.browser.ts` 在实际运行包与隔离 PostgreSQL 核对推广生命线、推广历史帖子／日视角、非推广历史平铺／分类五种入口。检查原窄宽度、列表几何、桌面直接切换、未保存保护、焦点和前后退。390仅核对恢复移动端模态时保持当前记录及切回桌面。运行入口和证据目录用 HISTORY_OVERLAY_ENTRY 和 HISTORY_OVERLAY_DIR 指定。
 
 先按本次改动及真实消费者选择最小必要覆盖。下方是按需专项目录，历史交接的命令、五档截图和PDF页数不是每轮要求。
 

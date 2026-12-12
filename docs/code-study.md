@@ -74,7 +74,7 @@ flowchart LR
 
 排期单层 Sheet 与所有 modal Inspector 的遮罩点击统一接入 business-dialog.bindBusinessBackdrop，通过主指针起点、拖动及取消判断完整点击，再交回原关闭流程。不要只按 click 的最终坐标判断，浏览器会将内按外放的 click 归到整个 dialog。未保存保护及动画仍由原控制器负责，真实鼠标回归见 tests/inspector-pointer.browser.ts。
 
-非推广待复盘／不复盘和排期待审使用 BusinessInspector 的非模态浮层选项。列表仍由原布局决定宽高，桌面浮层每次打开聚焦关闭控件。待复盘将提交按钮通过原生 form 属性关联原表单，业务锁使用表单控件集合统一禁用。排期详情先读取月历／台账的发布状态，再由 workflow 更新同一个状态字段。
+非推广待复盘／不复盘和排期待审使用 BusinessInspector 的覆盖交互。提交按钮与正文表单可通过原生 form 属性关联，列宽和滚动由原列表控制。待复盘和取消排期均在各自面板的正文内展开原因区，沿用原提交和错误反馈。
 
 延期说明由 schedule-delay.ts／schedule-delay.css 共用于排期与助手；排期适配器通过 prepare 接入原 reasonForm，助手仅展示。workflow 的 days 与查帖 delayDays 同源，history-people 仅追加姓名展示值，保存仍携带原更新时间及历史长度；通用业务历史不再生成延期事件。日期与最新字段共享布局，延期及业务历史由 business-record-disclosure 共用默认收起的标题，草稿按排期修订／天数保留，取消复用公共确认。
 
@@ -150,7 +150,7 @@ flowchart LR
 
 模板中的业务表单由页面适配器代理事件；`business:inspector-render` 只初始化新挂载内容，不导航、不重建列表。需要异步补充时立即显示本地内容，在请求后比较选择和请求代次，失败在面板内提供重试；排期的 [operations-workflow](../src/scripts/operations-workflow.ts) 是完整实例。
 
-`BusinessInspector modal`以BusinessSheet作为原生dialog根节点，只复用模态与生命周期，CSS保留原Inspector的338px／380px断点、边距与圆角，不能继承编辑抽屉的680px规格。仍由同一getInspector控制选中、模板、草稿、URL与焦点，正文组织时绑定实际标题。公共Dialog负责220ms进出、遮罩和滚动锁，Esc／遮罩接回原关闭保护；背景表格不改宽或复制布局。纯Inspector模态仍算本地历史选择，快速前后退取消旧退出。未设置modal及排期contained接入保持原控制方式。
+使用原生 dialog 的窄 Inspector 由同一个 `getInspector` 在桌面以普通浮层打开，移动端和绩效逐日编辑进入模态。始终复用选中状态、模板、渲染代次、草稿、URL 与焦点。实际模态才应用背景锁和遮罩点击，关闭沿用公共 220ms 生命周期。推广历史浮层放在有裁切和磨砂的表格外层之外，保留固定定位。
 
 排期 `showPanel` 读取时清空并隐藏待处理分组，收到真实待办才显现，空结果继续隐藏。历史区立即显示标题，以该区为 `beginBusinessRead` 目标，设置 `aria-busy`；超过500ms显示就地读取反馈，成功后再区分业务时间线与“暂无业务历史”，失败与只读重试也留在此区。关闭、切帖或离开详情复用原取消与代次校验，不增加请求。`test:inspector-loading` 检查快慢读取期间的实际高度、资料起点与重试、切帖、关闭清理；`business-history-inspector.browser.ts`检查双角色共享时间线、筛选分页和查帖呈现。
 

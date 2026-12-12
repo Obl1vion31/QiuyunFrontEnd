@@ -38,8 +38,14 @@ function initialize(){
       const inspectorRevise = document.querySelector('[data-inspector-revise]');
       const inspectorDerived = document.querySelector('[data-inspector-derived]');
       const inspectorPublication = document.querySelector('[data-inspector-publication]');
-      const inspectorDelete = document.querySelector('[data-inspector-delete]');
-      const inspectorDeleteError = document.querySelector('[data-inspector-delete-error]');
+      const cancelForm = inspector.querySelector('[data-inspector-cancel-form]');
+      const cancelDisclosure = cancelForm.closest('details');
+      const moreOperations = cancelDisclosure.parentElement;
+      const cancelReason = cancelForm.elements.namedItem('reason');
+      const cancelError = cancelForm.querySelector('[data-inspector-delete-error]');
+      const collapseCancel = cancelForm.querySelector('[data-inspector-cancel-collapse]');
+      const confirmCancel = cancelForm.querySelector('[data-inspector-delete]');
+      let cancellingSchedule = false;
       const publicationDialog = document.querySelector('#publication-dialog');
       
       const publicationForm = document.querySelector('#publication-form');
@@ -55,9 +61,22 @@ function initialize(){
       let placement;
       const formChanges=trackFormChanges(form,()=>{dirty=formChanges.dirty;});
       const publicationChanges=trackFormChanges(publicationForm,()=>{publicationDirty=publicationChanges.dirty;});
-      const panelDirty=()=>formChanges.dirty||publicationChanges.dirty||placement?.isDirty()||inspector.dataset.dirty==='true';
-      const markClean=()=>{formChanges.capture();publicationChanges.capture();placement?.clean();dirty=false;publicationDirty=false;form.dataset.dirty='false';publicationForm.dataset.dirty='false';inspector.dataset.dirty='false';inspector.querySelectorAll('form[data-dirty]').forEach(f=>f.dataset.dirty='false');document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));};
+      const cancelChanges=trackFormChanges(cancelForm,()=>{
+        if(cancelChanges.dirty)inspector.dataset.dirty='true';
+        else if(!inspector.querySelector('form[data-dirty=true]'))controller.setClean();
+      });
+      function resetCancellation(){
+        cancelDisclosure.open=false;
+        moreOperations.open=false;
+        cancelForm.reset();
+        cancelReason.removeAttribute('aria-invalid');
+        cancelError.textContent='';
+        cancelChanges.capture();
+      }
+      const panelDirty=()=>formChanges.dirty||publicationChanges.dirty||cancelChanges.dirty||placement?.isDirty()||inspector.dataset.dirty==='true';
+      const markClean=()=>{formChanges.capture();publicationChanges.capture();placement?.clean();resetCancellation();dirty=false;publicationDirty=false;form.dataset.dirty='false';publicationForm.dataset.dirty='false';inspector.dataset.dirty='false';inspector.querySelectorAll('form[data-dirty]').forEach(f=>f.dataset.dirty='false');document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));};
       async function mayLeavePanel(){
+        if(cancellingSchedule)return false;
         if(!panelDirty())return true;
         if(leaving)return leaving;
         leaving=businessConfirm('有尚未保存的修改，是否放弃？').then(accepted=>{if(accepted)markClean();return accepted;}).finally(()=>leaving=undefined);
@@ -203,6 +222,11 @@ function initialize(){
         inspectorCompletion.className = 'inspector-completion publish-' + record.completionState;
         if (inspectorCompletion.textContent !== record.completionLabel) inspectorCompletion.textContent = record.completionLabel;
       };
+      function setCancellationEligibility(record){
+        const eligible=actorRole==='admin'&&!record.actualPublishAt;
+        moreOperations.dataset.businessEligible=String(eligible);
+        moreOperations.hidden=!eligible||!mayOperate('schedule.delete');
+      }
       const fillInspector = (record) => {
         if (!record) return;
         activeRecord = record;
@@ -254,7 +278,8 @@ function initialize(){
         inspectorPublication.textContent = record.actualPublishAt ? '查看／编辑发布登记' : '发布登记';
         inspectorPublication.dataset.businessOperation=record.actualPublishAt?'schedule.publish schedule.correctPublication':'schedule.publish';
         inspectorPublication.hidden=!mayOperate('schedule.publish')&&!(record.actualPublishAt&&mayOperate('schedule.correctPublication'));
-        inspectorDeleteError.textContent = '';document.querySelector('[data-inspector-cancel-reason]').value='';
+        if(controller.selected!==record.id||record.actualPublishAt&&cancelReason.value)resetCancellation();
+        setCancellationEligibility(record);
         document.dispatchEvent(new CustomEvent('business:schedule-selected', { detail: record }));
       };
       const openInspector = record => {
@@ -436,27 +461,59 @@ function initialize(){
       }
       bindRange();
       document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',closeForm));
-      inspectorDelete?.addEventListener('click', async () => {
-        const record = activeRecord;
-        const error = inspectorDeleteError;
-        const reason=document.querySelector('[data-inspector-cancel-reason]').value.trim();
-        if(!reason){error.textContent='请填写取消排期的原因。';return;}
-        if (!record || inspectorDelete.disabled || !await window.businessConfirm(`确定取消“${record.contentName}”的排期吗？帖子内容和历史会保留。`,{title:'取消排期',confirmLabel:'确认取消',cancelLabel:'继续查看'})) return;
-        if(activeRecord?.id!==record.id)return;
-        inspectorDelete.disabled=true;
-        if (error) error.textContent = '';
+      for(const disclosure of [moreOperations,cancelDisclosure]){
+        disclosure.querySelector(':scope > summary').addEventListener('click',event=>{
+          if(cancellingSchedule)event.preventDefault();
+        });
+      }
+      collapseCancel.addEventListener('click',()=>{
+        cancelDisclosure.open=false;
+        cancelDisclosure.querySelector(':scope > summary').focus({preventScroll:true});
+      });
+      cancelReason.addEventListener('input',()=>{
+        if(cancelReason.value.trim())cancelReason.removeAttribute('aria-invalid');
+        cancelError.textContent='';
+      });
+      function setCancellationBusy(busy){
+        cancelReason.disabled=busy;
+        collapseCancel.disabled=busy;
+        confirmCancel.disabled=busy;
+        confirmCancel.textContent=busy?'正在取消…':'确认取消';
+      }
+      cancelForm.addEventListener('submit',async event=>{
+        event.preventDefault();
+        const record=activeRecord;
+        if(!record||record.actualPublishAt||moreOperations.hidden||cancellingSchedule||savedTarget)return;
+        const reason=cancelReason.value.trim();
+        if(!reason){
+          cancelReason.setAttribute('aria-invalid','true');
+          cancelError.textContent='请填写取消排期的原因。';
+          cancelReason.focus();
+          return;
+        }
+        setCancellationBusy(true);
+        cancellingSchedule=true;
+        cancelError.textContent='';
         try {
-          const response = await fetch(`/api/operations-content/${record.id}`, {
-            method: 'DELETE',
-            headers: { Accept: 'application/json','Content-Type':'application/json' },body:JSON.stringify({reason}),
+          const response=await fetch('/api/operations-content/'+record.id,{
+            method:'DELETE',
+            headers:{Accept:'application/json','Content-Type':'application/json'},
+            body:JSON.stringify({reason}),
           });
-          const result = await response.json();
-          if (response.ok) {await finishSaved({id:null,month:record.plannedPublishAt.slice(0,7)});return;}
-          if (error) error.textContent = result.message ?? '删除失败，请重试。';
+          const result=await response.json();
+          if(response.ok){
+            cancellingSchedule=false;
+            moreOperations.dataset.businessEligible='false';
+            moreOperations.hidden=true;
+            await finishSaved({id:null,month:record.plannedPublishAt.slice(0,7)});
+            return;
+          }
+          cancelError.textContent=result.message??'取消排期失败，请重试。';
         } catch {
-          if (error) error.textContent = saveResultUnknownMessage;
+          cancelError.textContent=saveResultUnknownMessage;
         } finally {
-          inspectorDelete.disabled=false;
+          cancellingSchedule=false;
+          setCancellationBusy(false);
         }
       });
       const publicationControl = (name) => publicationForm.elements.namedItem(name);
@@ -685,7 +742,7 @@ function initialize(){
         record.requiresPlanApproval=data.requiresPlanApproval;record.delayThresholdHours=data.schedule.delayThresholdHours;record.completionState=data.completionState;record.completionLabel=data.completionLabel;record.delayLabel=data.delayLabel;
         record.actualPublishAt=asInput(data.schedule.actualPublishAt);record.allowEmptyPublicationLink=data.allowEmptyPublicationLink;
         record.actualDisplay=data.schedule.actualPublishAt?window.businessDateTime(data.schedule.actualPublishAt):'—';
-        if(activeRecord?.id===record.id){inspectorRevise.dataset.businessEligible=String(canCreateRevision(record));applyBusinessPermissions(inspector);setInspectorText('[data-inspector-planned]',record.plannedDisplay);setInspectorText('[data-inspector-actual]',record.actualDisplay);setInspectorCompletion(record);inspectorPublication.textContent=record.actualPublishAt?'查看／编辑发布登记':'发布登记';}
+        if(activeRecord?.id===record.id){if(record.actualPublishAt&&moreOperations.dataset.businessEligible==='true')resetCancellation();setCancellationEligibility(record);inspectorRevise.dataset.businessEligible=String(canCreateRevision(record));applyBusinessPermissions(inspector);setInspectorText('[data-inspector-planned]',record.plannedDisplay);setInspectorText('[data-inspector-actual]',record.actualDisplay);setInspectorCompletion(record);inspectorPublication.textContent=record.actualPublishAt?'查看／编辑发布登记':'发布登记';}
       },{signal:pageLife.signal});
       document.addEventListener('business:schedule-execution-saved',event=>{
         if(!activeRecord||event.detail.id!==activeRecord.id)return;

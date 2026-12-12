@@ -109,9 +109,9 @@ async function open(trigger:HTMLButtonElement){
  }finally{opening=false;}
 }
 // 在目标动作之前完成确认与退出，取消时不打开另一条记录或关闭 Inspector。
-document.addEventListener('pointerdown',event=>{if(active&&changed(active)&&!active.form.contains(event.target as Node)&&!(event.target as Element).closest('[data-business-popover]')&&!document.querySelector('dialog[open]'))event.preventDefault();},true);
+document.addEventListener('pointerdown',event=>{if(active&&changed(active)&&!active.form.contains(event.target as Node)&&!(event.target as Element).closest('[data-business-popover]')&&!document.querySelector('dialog:modal'))event.preventDefault();},true);
 document.addEventListener('click',event=>{
- if(replaying||document.querySelector('dialog[open]'))return;
+ if(replaying||document.querySelector('dialog:modal'))return;
  const target=event.target as Element,trigger=target.closest<HTMLButtonElement>('[data-meeting-change]');
  if(trigger){event.preventDefault();event.stopImmediatePropagation();void open(trigger);return;}
  if(!active||active.form.contains(target)||target.closest('a[target=_blank],[data-business-popover]'))return;
@@ -124,7 +124,7 @@ document.addEventListener('click',event=>{
  if(active.closing)return;
  void dismissMeetingDecision(false).then(accepted=>{if(!accepted)return;const control=target.closest<HTMLElement>('a,button,input,textarea,select,summary,[data-inspector-key]');if(control){replaying=true;control.focus({preventScroll:true});control.click();replaying=false;}});
 },true);
-window.addEventListener('keydown',event=>{if(event.key==='Escape'&&active&&!document.querySelector('dialog[open],[data-popover-panel]:popover-open')){event.preventDefault();event.stopImmediatePropagation();void dismissMeetingDecision();}},{capture:true});
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&active&&!document.querySelector('dialog:modal,[data-popover-panel]:popover-open')){event.preventDefault();event.stopImmediatePropagation();void dismissMeetingDecision();}},{capture:true});
 for(const event of ['resize','scroll'])window.addEventListener(event,()=>{if(active&&!active.closing)position(active);},true);
 document.addEventListener('business:promotion-fragment-updated',()=>{
  if(!active||active.closing)return;

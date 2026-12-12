@@ -14,7 +14,7 @@ import * as s from '../src/db/schema';
 const before=process.env.POINTER_BEFORE==='1',dir=process.env.POINTER_DIR??'.tools/test-artifacts/inspector-pointer';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
 const clockFile=resolve(dir,'clock.txt');await writeFile(clockFile,'2026-11-16T12:00:00+08:00');
-const fixture=await startPostgresFixture({clockFile,entry:'.tools/serve-vercel.mjs'}),{db,baseURL}=fixture;
+const fixture=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'}),{db,baseURL}=fixture;
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
 const contexts:any[]=[],checks:string[]=[],errors:string[]=[];let page:any,video:any;let clipStart=0,clipEnd=0,recordStarted=0;
 async function login(actor:any,record=false){
@@ -72,13 +72,15 @@ try{
     for(const scenario of scenarios){
      await tab.goto(baseURL+scenario.url);if(scenario.expand)await tab.locator(scenario.expand).click();const row=tab.locator(scenario.row).first();await row.click();const pane=tab.locator('dialog[data-inspector-modal][open]');await pane.waitFor();await gestures(tab,pane,role+' '+scenario.label+' '+width);
      if(role==='admin'&&width===1440)await tab.screenshot({path:dir+'/screenshots/'+scenario.name+'-drag-kept-1440.png'});
-     const outside=(await points(pane)).outside;await tab.mouse.click(outside.x,outside.y);await pane.waitFor({state:'hidden'});assert(await row.evaluate((node:HTMLElement)=>document.activeElement===node));
+     assert.equal(await pane.evaluate((node:Element)=>node.matches(':modal')),false);
+     const outside=(await points(pane)).outside;await tab.mouse.click(outside.x,outside.y);assert(await pane.isVisible());
      await row.click();await pane.waitFor();await tab.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
+     assert(await row.evaluate((node:HTMLElement)=>document.activeElement===node));
     }
    }
   }
   await page.emulateMedia({reducedMotion:'reduce'});await openSchedule();await gestures(page,sheet,'减少动态排期');await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
-  checks.push('两种共享外壳的真实遮罩点击、Esc、关闭后焦点及减少动态保持');
+  checks.push('Desktop narrow inspectors remain open after an outside click; schedule backdrop, Esc, returned focus and reduced motion retain their behavior.');
  }
  if(!before)await writeFile(dir+'/video-timing.json',JSON.stringify({start:clipStart,duration:clipEnd-clipStart}));
  assert.deepEqual(errors,[]);await writeFile(dir+'/result.json',JSON.stringify({passed:true,before,checks,errors,productionWrites:false},null,2));console.log(checks.join('\n'));

@@ -69,18 +69,35 @@ try{
  await first.locator('input[value=self]').check();await first.locator('textarea').fill('提交审核的一天');await last.locator('summary').click();await last.locator('input[value=external]').check();await last.locator('textarea').fill('另一条尚未保存的输入');
  await first.locator('button[type=submit]').click();await first.locator('output').getByText('已提交管理员审核。',{exact:true}).waitFor();assert.equal(await last.locator('textarea').inputValue(),'另一条尚未保存的输入');assert.equal(await page.locator('[data-inspector]').getAttribute('data-dirty'),'true');
  {const answer=respondToBusinessConfirm(page,true);await page.locator('[data-close-inspector]').click();await answer;}
- // 删除排期使用共享确认，取消没有写入，已有改帖继续由服务端保护。
+ // 取消排期在详情内展开。收起不会提交，已登记实发的排期没有取消入口。
  const deletes:string[]=[];settings.on('request',(request:any)=>{if(request.method()==='DELETE')deletes.push(request.url());});
  for(const width of [1440,390,320]){
-  await settings.setViewportSize({width,height:900});await settings.goto(baseURL+`/business/operations-schedule?row=${two.id}`);await settings.locator('[data-inspector].is-open').waitFor();await settings.locator('.inspector-danger summary').click();const button=settings.locator('[data-inspector-delete]');await button.click();await settings.locator('[data-business-confirm][open]').waitFor();
-  assert.equal(await settings.locator('[data-confirm-title]').innerText(),'删除排期');assert.equal(await settings.locator('[data-confirm-cancel]').evaluate((n:HTMLElement)=>n===document.activeElement),true);assert.match(await settings.locator('[data-confirm-message]').innerText(),/虚构交互未登记帖/);assert.equal(await settings.locator('[data-business-confirm]').evaluate((n:HTMLElement)=>n.scrollWidth<=n.clientWidth),true);
-  const confirmControls=await settings.locator('[data-business-confirm] button').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>({height:n.getBoundingClientRect().height,font:getComputedStyle(n).fontFamily,size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight})));assert.ok(confirmControls.every((c:any)=>Math.abs(c.height-40)<=1&&c.size==='14px'&&c.weight==='500'&&c.font.includes('PingFang')),`确认框按钮接入工作台常规规格：${JSON.stringify(confirmControls)}`);
-  await button.evaluate((n:HTMLButtonElement)=>n.click());assert.equal(await settings.locator('[data-business-confirm][open]').count(),1);await settings.screenshot({path:`.tools/test-artifacts/schedule-delete-confirm-${width}.png`});await settings.keyboard.press('Escape');await settings.locator('[data-business-confirm]').waitFor({state:'hidden'});assert.equal(await button.evaluate((n:HTMLElement)=>n===document.activeElement),true);assert.equal((await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,two.id))).length,1);
- }assert.equal(deletes.length,0,'取消与重复点击不发送删除请求');
- const [original]=await db.select().from(s.operationsContentVersion).where(eq(s.operationsContentVersion.id,one.contentVersionId));await db.insert(s.operationsContentVersion).values({contentId:original.contentId,versionNumber:1,sourceVersionId:original.id,workType:'revision',contentName:'虚构受保护改帖',subjectId:'tmua',categoryId:'temporary'});
- await settings.setViewportSize({width:1440,height:900});await settings.goto(baseURL+`/business/operations-schedule?row=${one.id}`);await settings.locator('.inspector-danger summary').click();{const answer=respondToBusinessConfirm(settings,true);await settings.locator('[data-inspector-delete]').click();await answer;}await settings.locator('[data-inspector-delete-error]').getByText(/为保护历史记录不能删除/).waitFor();assert.equal((await db.select().from(s.operationsContentVersion).where(eq(s.operationsContentVersion.contentId,original.contentId))).length,2);
- await settings.goto(baseURL+`/business/operations-schedule?row=${two.id}`);await settings.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});await settings.locator('.inspector-danger summary').click();await settings.locator('[data-inspector-delete]').click();await settings.locator('[data-business-confirm][open]').waitFor();assert.match(await settings.locator('[data-confirm-message]').innerText(),/虚构交互未登记帖/);
- const deletedResponse=settings.waitForResponse((response:any)=>response.url().endsWith(`/api/operations-content/${two.id}`)&&response.request().method()==='DELETE'),deletedNavigation=settings.waitForEvent('domcontentloaded').catch(()=>null);await settings.locator('[data-confirm-accept]').click();const deletion=await deletedResponse;assert.equal(deletion.status(),200,deletion.status()===200?'':await deletion.text());await deletedNavigation;await settings.waitForLoadState('networkidle');assert.equal((await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,two.id))).length,0);
+  await settings.setViewportSize({width,height:900});
+  await settings.goto(baseURL+'/business/operations-schedule?row='+two.id);
+  await settings.locator('#schedule-panel [data-inspector].is-open').waitFor();
+  await settings.locator('.inspector-danger > summary').click();
+  const disclosure=settings.locator('.schedule-cancel > summary');
+  const inline=settings.locator('[data-inspector-cancel-form]');
+  await disclosure.click();
+  await inline.getByRole('textbox',{name:/取消原因/}).fill('虚构验收取消说明');
+  const controls=await inline.locator('button').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>({height:n.getBoundingClientRect().height,font:getComputedStyle(n).fontFamily,size:getComputedStyle(n).fontSize,weight:getComputedStyle(n).fontWeight})));
+  assert.ok(controls.every((control:any)=>Math.abs(control.height-40)<=1&&control.size==='14px'&&control.weight==='500'&&control.font.includes('PingFang')));
+  await inline.getByRole('button',{name:'收起'}).click();
+  assert.equal(await disclosure.evaluate((node:HTMLElement)=>node===document.activeElement),true);
+  assert.equal(await inline.isVisible(),false);
+  assert.equal(await settings.locator('[data-business-confirm][open]').count(),0);
+  assert.equal(deletes.length,0);
+  const [row]=await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,two.id));
+  assert.equal(row.cancelledAt,null);
+  await disclosure.click();
+  await inline.getByRole('textbox',{name:/取消原因/}).fill('');
+  await settings.locator('#schedule-panel [data-close-inspector]').click();
+  await settings.locator('#schedule-panel').waitFor({state:'hidden'});
+ }
+ await settings.setViewportSize({width:1440,height:900});
+ await settings.goto(baseURL+'/business/operations-schedule?row='+one.id);
+ await settings.locator('#schedule-panel [data-inspector].is-open').waitFor();
+ assert.equal(await settings.locator('.inspector-danger').isVisible(),false);
  // 同一草稿的站内导航、退出与删除都使用站内确认，取消保留输入。
  const day=previousDateKey(shanghaiDateKey(new Date())),meetingInput=new FormData();for(const [key,value]of Object.entries({name:'虚构确认框草稿',periodStart:day,periodEnd:day,meetingAt:new Date().toISOString()}))meetingInput.set(key,value);
  const created=await fetch(baseURL+'/api/meeting-reviews',{method:'POST',headers:{Origin:baseURL,Cookie:adminCookie},body:meetingInput});assert.equal(created.status,201);const meeting=await created.json();meetingInput.set('name','虚构其他待删除草稿');const otherResponse=await fetch(baseURL+'/api/meeting-reviews',{method:'POST',headers:{Origin:baseURL,Cookie:adminCookie},body:meetingInput});assert.equal(otherResponse.status,201);const otherMeeting=await otherResponse.json();await settings.goto(baseURL+`/business/meeting-review?meeting=${meeting.id}`);await settings.getByRole('textbox',{name:'核心结论',exact:true}).fill('取消操作应保留的草稿');
@@ -95,5 +112,5 @@ try{
  await settings.route('**/api/meeting-reviews',async(route:any)=>{if(route.request().method()==='DELETE')await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'虚构删除失败，稍后重试。'})});else await route.continue();});{const answer=respondToBusinessConfirm(settings,true);await settings.locator(`[data-delete-one="${meeting.id}"]`).click();await answer;}await settings.locator('[data-meeting-delete-message]').getByText('虚构删除失败，稍后重试。',{exact:true}).waitFor();assert.equal(await settings.locator(`[data-delete-one="${meeting.id}"]`).count(),1);await settings.unroute('**/api/meeting-reviews');
  {const answer=respondToBusinessConfirm(settings,true);await settings.locator(`[data-delete-one="${meeting.id}"]`).click();await answer;}await settings.locator(`[data-delete-one="${meeting.id}"]`).waitFor({state:'detached'});assert.equal((await db.select().from(s.operationsReviewMeeting).where(eq(s.operationsReviewMeeting.id,meeting.id))).length,0);
  assert.deepEqual(errors,[]);
- await manager.close();await context.close();console.log('通过：100/450ms无闪烁、慢请求局部加载与旧响应隔离、日期回显、抽屉退出、草稿与权限；桌面/手机删除确认、取消与历史保护、导航/退出确认及例会草稿失败重试，无原生弹框。');
+ await manager.close();await context.close();console.log('通过：100/450ms无闪烁、慢请求局部加载与旧响应隔离、日期回显、抽屉退出、草稿与权限；桌面/手机取消排期内联展开、取消与实发保护、导航/退出确认及例会草稿失败重试，无原生弹框。');
 }catch(error){console.error(fixture.logs().slice(-5000));throw error;}finally{await browser?.close();await fixture.stop();}
