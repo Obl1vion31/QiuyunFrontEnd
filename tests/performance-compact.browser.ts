@@ -184,25 +184,29 @@ try{
  const columnGeometry=()=>delayGroup.locator('.performance-records > li').evaluateAll((rows:Element[])=>rows.map(row=>
   [...row.children].map(column=>{const {x,width}=column.getBoundingClientRect();return {x,width};})
  ));
- const initialColumns=await columnGeometry();
  const desktopDetail=page.locator('#performance-review-inspector[open]:not(:modal)');
- const clickTitle=async(id:string)=>{
-  const title=delayGroup.locator('[data-performance-title-open="'+id+'"]');
-  const label=(await title.innerText()).trim();
-  await title.click();
-  await desktopDetail.getByRole('heading',{name:label,exact:true}).waitFor();
-  assert.equal(await title.getAttribute('aria-expanded'),'true');
-  assert.equal(await delayGroup.locator('[data-performance-open="'+id+'"]').count(),1);
-  assert.deepEqual(await columnGeometry(),initialColumns);
-  return title;
- };
- await clickTitle(longId);
- await clickTitle(shortId);
- const lastTitle=await clickTitle(unknownId);
- await shot(page,'05i-narrow-title-switch-1440');
- await page.keyboard.press('Escape');await desktopDetail.waitFor({state:'hidden'});
- assert(await lastTitle.evaluate((el:Element)=>el===document.activeElement));
- checks.push('Desktop performance: two successive title clicks while the same narrow inspector is open preserve column geometry and return focus.');
+ for(const width of [1440,1024]){
+  await page.setViewportSize({width,height:1050});
+  await settleBusinessUI(page);
+  const initialColumns=await columnGeometry();
+  const clickTitle=async(id:string)=>{
+   const title=delayGroup.locator('[data-performance-title-open="'+id+'"]');
+   const label=(await title.innerText()).trim();
+   await title.click();
+   await desktopDetail.getByRole('heading',{name:label,exact:true}).waitFor();
+   assert.equal(await title.getAttribute('aria-expanded'),'true');
+   assert.equal(await delayGroup.locator('[data-performance-open="'+id+'"]').count(),1);
+   assert.deepEqual(await columnGeometry(),initialColumns);
+   return title;
+  };
+  await clickTitle(longId);
+  await clickTitle(shortId);
+  const lastTitle=await clickTitle(unknownId);
+  await shot(page,'05i-narrow-title-switch-'+width);
+  await page.keyboard.press('Escape');await desktopDetail.waitFor({state:'hidden'});
+  assert(await lastTitle.evaluate((el:Element)=>el===document.activeElement));
+ }
+ checks.push('Desktop performance: two successive title clicks while the same narrow inspector is open preserve column geometry and return focus at 1440/1024.');
 
  const staff=await context(employee),personal=await read(staff);assert.equal(personal.canReview,false);assert(personal.rows.filter(row=>row.delay).every(row=>!row.delay?.dayItems&&!row.decision),'员工原有可见范围保持，不新增运营原话与仲裁草稿');
  const employeeDelay=personal.rows.find(row=>row.kind==='delay');assert(employeeDelay);
