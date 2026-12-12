@@ -209,47 +209,6 @@ body:has(.business-console-frame[data-glass-surface]){background:#e2edf1}
 @media (max-width:900px) {
  .business-console-frame[data-glass-surface] :is(.business-sidebar__nav a.active,.business-sidebar__settings.active){color:#28558f;background:linear-gradient(125deg,#ffffffed,#d7e9f4d9);box-shadow:inset 0 1px 0 #fff,0 4px 12px -9px #254c6b77}
 }
-@media (min-width:901px) {
- [data-glass-surface] .business-sidebar__nav {
-  position:relative;
-  isolation:isolate;
-  --sidebar-highlight-fill:linear-gradient(155deg,#f8ffffd9 3%,#e9f6f9b3 42%,#c7dfedaa);
-  --sidebar-highlight-rim:inset 0 0 0 1px #6c9fb026,inset 0 1px 0 #ffffffd9;
- }
- .business-console-frame[data-glass-surface] .business-sidebar__nav a.active {
-  color:#224d83;
-  background:transparent;
- }
- [data-glass-surface] .business-sidebar__nav::before,
- .business-console-frame[data-glass-surface] .business-sidebar__nav:not([data-highlight-ready]) a.active {
-  background:var(--sidebar-highlight-fill);
-  box-shadow:var(--sidebar-highlight-rim);
- }
- .business-console-frame[data-glass-surface] .business-sidebar__nav a.active:focus-visible {
-  outline:2px solid var(--console-blue);
-  outline-offset:-2px;
- }
- [data-glass-surface] .business-sidebar__nav[data-highlight-ready]::before {
-  content:"";
-  position:absolute;
-  inset:0 0 auto;
-  z-index:-1;
-  height:var(--sidebar-highlight-height);
-  border-radius:10px;
-  pointer-events:none;
-  transform:translateY(var(--sidebar-highlight-top));
-  transition:transform 200ms var(--console-motion-ease);
- }
-}
-@media (prefers-reduced-motion:reduce) {
- [data-glass-surface] .business-sidebar__nav[data-highlight-ready]::before {transition:none}
-}
-@media (prefers-reduced-transparency:reduce) {
- [data-glass-surface] .business-sidebar__nav {
-  --sidebar-highlight-fill:#dce9f1;
-  --sidebar-highlight-rim:inset 0 0 0 1px #a6becc;
- }
-}
 .business-console-frame[data-glass-surface] .business-toolbar .toolbar-segmented a.active{background:#fff;color:#244e77;box-shadow:0 2px 6px #1d496a17}
 .business-console-frame[data-glass-surface] .business-view-switch input[type=radio]:checked+span{color:#244e77;background:#fff;box-shadow:0 2px 6px #1d496a17}
 .business-console-frame[data-glass-surface] .business-view-switch label:has(input:checked){background:transparent;box-shadow:none}
