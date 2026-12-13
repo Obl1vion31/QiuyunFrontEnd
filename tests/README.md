@@ -131,7 +131,7 @@ HTTP回归直接调用正式入口，使用本机隔离PostgreSQL。普通内容
 
 浏览器工具通过 `PLAYWRIGHT_MODULE` 指定；默认读取项目内被忽略的 `.tools/tooling/node_modules/playwright/index.mjs`。Chromium 可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定下载位置。截图与录屏按 [协作约定](../AGENTS.md) 暂存和清理，不放入网站公开资源。
 
-首页测试用 `pnpm test:home` 读取构建后的静态资源，Vercel 包用 `HOME_STATIC_ROOT=.vercel/output/static`。检查三站入口、工作流交接、协作场景、九图轮播、暂停、键盘、减少动态效果和缺图提示，检查脚本接管前后标题位置、品牌图形、桌面首屏与页面级溢出。设置 `HOME_EVIDENCE_DIR` 指定本轮项目内的临时截图目录。
+首页测试用 `pnpm test:home` 启动构建后的 Node 服务，Vercel 运行包设置 `HOME_ENTRY=tests/vercel-server.fixture.mjs`，已启动的隔离服务可指定 `HOME_ORIGIN`。`pnpm test:organization` 覆盖主管入口、逐站返回、空白管理视图和跨角色直达权限。检查三站入口、工作流交接、协作场景、九图轮播、暂停、键盘、减少动态效果和缺图提示，检查脚本接管前后标题位置、品牌图形、桌面首屏与页面级溢出。设置 `HOME_EVIDENCE_DIR` 指定本轮项目内的临时截图目录。
 
 可选 `--wide-only`、`--first-paint-only` 或 `--record-only` 分别核对宽屏、首屏和录制轮播。人工核对真实标题、封面可读性和入口，必要时从首帧观察过渡。
 

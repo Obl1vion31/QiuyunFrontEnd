@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-  Home[静态首页] --> Workspace[内容工作台]
+  Home[公开首页] --> Workspace[内容工作台]
   Workspace --> Pages[Astro 业务页面]
   Pages --> API[受会话保护的 API]
   API --> Rules[校验、事务与共享规则]
@@ -17,7 +17,7 @@ flowchart LR
 | 功能 | 页面入口 | 主要规则与接口 |
 | --- | --- | --- |
 | 总枢纽首页 | `src/pages/index.astro` | `src/data/home.ts`、`src/data/home-workspaces.ts`、`src/scripts/home-workspaces.js` 和 `src/styles/home.css`，见[首页代码学习](home-code-study.md) |
-| 总工作台 | `src/pages/business/overview.astro` | 账号菜单与页面共用 `src/auth/overview.ts` 的两位主管账号 ID 摘要校验。隔离环境用 `QIUYUN_OVERVIEW_ID_HASHES` 指定两个测试账号 ID 的 SHA-256 摘要，以逗号分隔 |
+| 总工作台 | `src/pages/business/overview.astro` | 三站首页入口、总工作台和管理视图共用 `src/auth/overview.ts` 的两位主管账号 ID 摘要校验。隔离环境用 `QIUYUN_OVERVIEW_ID_HASHES` 指定两个测试账号 ID 的 SHA-256 摘要，以逗号分隔 |
 | 组织与人员 | `src/pages/organization.astro` | `src/data/organization.ts`、`src/db/organization.ts`、`api/organization.ts`；岗位职责、资料与现有账号的多岗位任职 |
 | 年度规划 | `src/pages/business/annual-plan.astro` | `src/db/annual-plan*`、`api/operations-annual-plans*` |
 | 排期与版本 | `src/pages/business/operations-schedule.astro` | `src/db/validation.ts`、`api/operations-content*` |
@@ -67,7 +67,7 @@ flowchart LR
 
 下面的组件、位置和参数用于定位现有实现。设计取舍见[设计原则](DESIGN.md)。页面重排时优先复用数据与交互控制器，核对键盘、焦点、草稿和保存行为。
 
-三站共用静态模板，用片段地址切换首页、工作流和系统入口。首屏入口与下方业务入口读同一个目标，详情见[首页代码学习](home-code-study.md)。
+三站共用服务端模板，用片段地址切换首页、工作流和系统入口。首屏入口与下方业务入口读同一个目标，详情见[首页代码学习](home-code-study.md)。
 
 桌面侧栏通过 `BusinessConsoleFrame.astro` 静态导入 `workspace-sidebar.css`，样式随公共页面头加载，继续使用共享导航的选中状态。排期、规划、推广、非推广和例会的页面分层见 `workspace-views.css`。`workspace-views.js` 只接入规划定位、补录日期提示和例会类型筛选，历史、校验及保存仍由原控制器负责。非推广对照开关只改变展示。月度运营在 `BusinessMonthlyOperations.tsx` 并列接入发布与投入图表，通过原明细筛选定位，`monthly-overview.css` 负责布局。
 

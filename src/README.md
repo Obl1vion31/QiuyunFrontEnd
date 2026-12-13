@@ -1,14 +1,14 @@
 # 源代码
 
-本目录包含静态首页、动态业务页面、受会话保护的 API，以及共享界面和业务规则。全局功能定位见 [代码索引](../docs/code-study.md)，首页逐段教学见 [首页代码学习](../docs/home-code-study.md)。
+本目录包含公开首页、动态业务页面、受会话保护的 API，以及共享界面和业务规则。全局功能定位见 [代码索引](../docs/code-study.md)，首页逐段教学见 [首页代码学习](../docs/home-code-study.md)。
 
 | 目录／文件 | 职责 |
 | --- | --- |
-| `pages/index.astro` | 静态总枢纽首页 |
+| `pages/index.astro` | 服务端显示三站首页及获授权的主管入口 |
 | `scripts/home-workspaces.js`、`styles/home.css` | 三站首页、协作场景、作品轮播和键盘操作 |
 | `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |
-| `pages/business/overview.astro` | 指定账号可访问的总工作台筹备页，入口与页面统一校验 |
+| `pages/business/overview.astro` | 总工作台首页和 `overview/manage.astro` 管理视图，入口与页面统一校验 |
 | `pages/organization.astro` | 组织岗位、协作资料与现有人员任职；管理员维护，员工只读 |
 | `pages/business/` | 年度规划、排期、推广、非推广、月度运营、例会和设置页面 |
 | `pages/api/` | 同源、登录与权限校验后的 HTTP 入口 |

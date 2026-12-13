@@ -14,7 +14,7 @@ const allowedDomains = [
   ...(authHost && !['localhost', '127.0.0.1', 'qiuyun-frontend.vercel.app'].includes(authHost) ? [{ hostname: authHost }] : []),
 ];
 
-// 首页由 Astro 静态生成，工作台交互组件使用 React。
+// 首页按请求显示获授权的入口，工作台交互组件使用 React。
 export default defineConfig({
   output: 'server',
   adapter: process.env.VERCEL === '1' ? vercel({includeFiles:['chromium.br','fonts.tar.br','al2023.tar.br','swiftshader.tar.br'].map(name=>'node_modules/@sparticuz/chromium/bin/'+name)}) : node({ mode: 'standalone' }),

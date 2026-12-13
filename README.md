@@ -6,7 +6,7 @@
 
 首页“组织与人员”进入 `/organization`，通过团队架构与协作流程联动查看岗位职责、交付物和资料，右上角“团队成员”查看兼任关系。管理员维护职责与任职，员工只读；人员复用现有账号，岗位与系统权限分开。
 
-指定的两位主管可从账号菜单进入独立的总工作台（`/business/overview`）。经营报表与组织总架构仍在筹备，原有三站照常切换。
+指定的两位主管可从三站首页右上角进入[总工作台](https://qiuyun-frontend.vercel.app/business/overview)，再前往独立的管理视图。经营报告和组织总架构只保留切换入口，返回时保留原站。
 
 首页「绩效与报酬」先看本月试算，再到「帖子明细」按组展开延期核对、投放花费和帖子数据。有待确认结果时可以在本行确认，调整从「查看详情」进入。帖子效果自动算出系数，详情直接列出对照旧帖。延期在实发后整笔归月，按已登记的逐日原因试算，主管可更正归属；尚未发或未登记的排期在待交付中跟进。投放详情显示本月测试、放量和实际总花费，以及花费当天适用的上限和扣款情况。月份结束后可一次确认当前试算。
 
@@ -57,7 +57,7 @@ pnpm dev
 
 ## 技术与命令
 
-Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。首页静态生成，业务页面和 API 动态运行；本机采用 Node adapter，公网采用 Vercel adapter。
+Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。首页由服务器按登录身份显示入口，业务页面和 API 动态运行；本机采用 Node adapter，公网采用 Vercel adapter。
 
 | 命令 | 使用时机 |
 | --- | --- |
