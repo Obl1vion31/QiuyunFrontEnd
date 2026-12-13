@@ -8,7 +8,7 @@ const expires = Astro.locals.session?.expiresAt;
 ---
 <div class="overview" hidden={!active} data-session-until={expires && new Date(expires).getTime()}>
   <img class="sculpture" src="/images/brand/qiuyun-glass-cloud.png" alt="" width="1983" height="793" fetchpriority={active ? 'high' : 'low'} />
-  <main class="heroText">
+  <main class="heroText rail">
     <div class="upper" lang="en">QIUYUN &nbsp;/&nbsp; EXECUTIVE WORKSPACE</div>
     <h1 tabindex="-1">总工作台</h1>
     <p>综合前端投入、销售营收与课程交付，<br/>决定下一阶段的预算与资源安排。</p>
