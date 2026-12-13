@@ -105,7 +105,7 @@ async function firstPaint(width, height) {
     const loaded = page.goto(url + '#' + id, { waitUntil: 'load' });
     const header = page.locator('.site:visible h1');
     await header.waitFor();
-    const primary = page.locator('.site:visible .intro, .site:visible .gallery, .site:visible .exchange, .site:visible [data-case]:visible');
+    const primary = page.locator('.site:visible .intro, .site:visible .intro h1, .site:visible .gallery, .site:visible .exchange, .site:visible [data-case]:visible');
     assert(await primary.evaluateAll(nodes => nodes.every(node => {
       const css = getComputedStyle(node);
       return css.opacity === '1' && css.transform === 'none' && !node.getAnimations().length;
@@ -122,10 +122,27 @@ async function firstPaint(width, height) {
     const marks = page.locator('[data-qiuyun-mark]');
     assert.equal(await marks.count(), 2);
     assert.ok(await marks.evaluateAll((ns) => ns.every((n) => n.complete && n.naturalWidth > 0)));
-    let layout;
+    const effects = await page.evaluateHandle(() => {
+      const changes = new Set();
+      document.addEventListener('animationstart', ({ target }) => {
+        if (target.matches('.intro h1')) changes.add('标题');
+        if (target.matches('.gallery,.exchange')) changes.add('主视觉');
+      });
+      document.body.addEventListener('transitionrun', (e) => {
+        if (e.target === document.body && e.propertyName === 'background-color') changes.add('底色');
+      });
+      return changes;
+    });
+    let layout, previous = id;
     for (const w of workspaces) {
+      await effects.evaluate(set => set.clear());
       await page.locator('[data-tab=' + w + ']').click();
       await checkPage(page, w);
+      await page.evaluate(() => Promise.allSettled(document.getAnimations()
+        .filter(a => a.effect.getComputedTiming().iterations !== Infinity).map(a => a.finished)));
+      assert.deepEqual(await effects.evaluate(set => [...set].sort()),
+        previous === w ? [] : ['标题', '主视觉', '底色'].sort(), '切换才播放过渡');
+      previous = w;
       const section = page.locator('.site:visible');
       const current = await statementLayout(section);
       layout ??= current;
@@ -150,6 +167,8 @@ async function handoffs() {
   for (const id of workspaces) {
     await checkPage(page, id);
     const panel = page.locator('[data-page=' + id + ']');
+    assert.equal(await panel.locator('h1,.gallery,.exchange').evaluateAll(
+      nodes => nodes.some(n => n.getAnimations().length > 0)), false, '减少动态效果时直接显示目标站');
     const links = panel.locator('.intent a');
     assert.equal(await links.count(), id === 'content' ? 0 : 3);
     if (id !== 'content') {

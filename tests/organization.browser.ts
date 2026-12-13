@@ -167,12 +167,18 @@ try {
         await page.locator('[data-tab="' + site + '"]').click();
         await page.locator('[data-tab="' + site + '"][aria-current=page]').waitFor();
         const before = documents;
+        await page.evaluate(() => document.fonts.ready);
+        const brand = page.locator('.top .logo');
+        const mark = await brand.elementHandle();
+        const bounds = await brand.boundingBox();
         if (site === 'content') await page.locator('[data-step="1"]').click();
         const card = await page.locator('[data-index]').textContent();
         await entry.press('Enter');
         await page.waitForURL(overview + '?from=' + site);
         assert(await page.locator('.overview').isVisible());
         assert.equal(await page.title(), '总工作台 · 湫云');
+        assert(await mark.evaluate((node: Element) => node === document.querySelector('.top .logo')));
+        assert.deepEqual(await brand.boundingBox(), bounds, '总工作台与来源站共用同一品牌区域');
         assert.equal(await page.locator('main:visible').count(), 1);
         assert.equal(await page.locator('.explore').getAttribute('href'), '/business/overview/manage?from=' + site);
         await page.goBack();
@@ -197,6 +203,8 @@ try {
         await page.locator('[data-page="' + site + '"]:visible').waitFor();
         assert.equal(documents, beforeReturn, '直接进入总工作台也能原地返回');
         assert.equal(await page.locator('.overview-go:focus').count(), 1);
+        await page.evaluate(() => document.fonts.ready);
+        assert.deepEqual(await brand.boundingBox(), bounds, '返回来源站后品牌位置和尺寸保持不变');
       }
       checks.push('三站与总工作台键盘进入、前后退、返回原站、焦点和轮播保留，无整页重载');
     }
