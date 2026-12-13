@@ -1,5 +1,4 @@
 ---
-import { canOpenOverview } from '../auth/overview';
 import BusinessAssistantEntry from './BusinessAssistantEntry.astro';
 import { salesPath } from '../sales-trial/model';
 interface Props { placement?: 'sidebar' | 'toolbar' }
@@ -14,7 +13,6 @@ const panelId = `business-account-${placement}`;
   </button>
   <div id={panelId} popover="auto" class="business-account__panel">
     <strong>{user.name||user.username}</strong><small>{user.role === 'admin' ? '管理员' : '员工'}</small>
-    {canOpenOverview(user) && <a class="business-account__monthly" href="/business/overview" data-astro-prefetch="false">总工作台 →</a>}
     {placement === 'toolbar' && !inSales && <>
       <a class="business-account__monthly" href="/business/monthly-operations">月度运营 →</a>
       <a class="business-account__monthly" href="/business/performance" data-astro-prefetch="false">绩效与报酬 →</a>

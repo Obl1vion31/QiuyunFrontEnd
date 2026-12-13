@@ -8,3 +8,14 @@ export function canOpenOverview(user: OperationsUser | null | undefined): boolea
   return user?.role === 'admin' && approved.length === 2
     && approved.includes(createHash('sha256').update(user.id).digest('hex'));
 }
+
+export function overviewPage(user: OperationsUser | null, url: URL) {
+  if (!canOpenOverview(user)) {
+    return new Response('当前账号无权访问总工作台。', {
+      status: 403,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' },
+    });
+  }
+  const from = url.searchParams.get('from');
+  return { from: from === 'sales' || from === 'delivery' ? from : 'content' };
+}

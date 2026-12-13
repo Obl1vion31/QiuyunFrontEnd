@@ -1,0 +1,42 @@
+---
+import SiteIcons from '../../../components/SiteIcons.astro';
+import BusinessConsoleFonts from '../../../components/BusinessConsoleFonts.astro';
+import QiuyunMark from '../../../components/QiuyunMark';
+import { overviewPage } from '../../../auth/overview';
+import '../../../styles/overview.css';
+
+export const prerender = false;
+const access = overviewPage(Astro.locals.user, Astro.url);
+if (access instanceof Response) return access;
+const organization = Astro.url.searchParams.get('view') === 'organization';
+const title = organization ? '组织总架构' : '经营报告';
+const reports = `/business/overview/manage?from=${access.from}`;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>{title} · 总工作台 · 湫云</title>
+    <SiteIcons/><BusinessConsoleFonts/>
+  </head>
+  <body class="management">
+    <header class="management-header">
+      <div class="barShell">
+        <a class="brand" href={`/#${access.from}`} aria-label="湫云 · 三站首页">
+          <QiuyunMark/><span><em>QIUYUN</em>管理视图</span>
+        </a>
+        <nav class="sectionSwitch" aria-label="管理视图">
+          <a href={reports} aria-current={!organization ? 'page' : undefined}>经营报告</a>
+          <a href={reports + '&view=organization'} aria-current={organization ? 'page' : undefined}>组织总架构</a>
+        </nav>
+        <a class="back" href={`/business/overview?from=${access.from}`} aria-label="返回总工作台">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+          <span>返回总工作台</span>
+        </a>
+      </div>
+    </header>
+    <main aria-label={title}></main>
+  </body>
+</html>

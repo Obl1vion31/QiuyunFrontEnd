@@ -1,5 +1,6 @@
 /** 业务页面与接口统一使用数据库会话；保留服务端性能观测。 */
 import { defineMiddleware } from 'astro:middleware';
+import { getSessionCookie } from 'better-auth/cookies';
 import { getAuth } from './auth/auth';
 import { deniedResponse, requiresAdmin } from './auth/permissions';
 import {isBusinessWrite,runBusinessWrite} from './db/business-approvals';
@@ -24,12 +25,16 @@ export const onRequest = defineMiddleware(async ({ request, url, locals }, next)
   const protectedPath = url.pathname === '/business' || url.pathname.startsWith('/business/')
     || url.pathname === '/organization' || url.pathname.startsWith('/organization/')
     || (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/auth/'));
-  if (!protectedPath && url.pathname !== '/login') return next();
+  // 首页保持公开。没有会话就不访问账号服务，也不让共享缓存复用个性化入口。
+  const home = url.pathname === '/';
+  if (home && !getSessionCookie(request, { cookiePrefix: 'qiuyun' })) return next();
+  if (!home && !protectedPath && url.pathname !== '/login') return next();
   const startedAt = performance.now();
   let sessionResult;
   try {
     sessionResult = await getAuth().api.getSession({ headers: request.headers, returnHeaders: true });
   } catch {
+    if (home) return next();
     return Response.json({ message: '账号服务暂时不可用，请稍后重试。' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
   const identity = sessionResult.response;
