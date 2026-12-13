@@ -39,10 +39,6 @@ body [data-glass-surface] [data-monthly-operations] .chapters [data-delay-card]{
 body [data-glass-surface] [data-monthly-operations] .chapters [data-monthly-chart=spend]{margin-top:12px}
 body [data-glass-surface] [data-monthly-operations] form.business-filter label{flex:1 1 130px;min-width:0}
 .toResult{padding:6px 8px;white-space:nowrap}}
-@media(min-width:901px){
-html body .business-console-frame[data-glass-surface] .business-sidebar :is(.business-account__trigger,.business-account__name,.business-account__role,.business-sidebar__hub){color:#e3eff8;background:none}
-html body .business-console-frame[data-glass-surface] .business-sidebar :is(.business-account__trigger,.business-sidebar__hub):hover{background:#27445f}
-}
 html body .business-console-frame[data-glass-surface] [data-monthly-operations] .chapters .pubBlock [aria-label="发布执行指标"]>button:first-child{box-shadow:none!important}
 html body .business-console-frame[data-glass-surface] [data-monthly-operations] .chapters .pubBlock [aria-label="发布执行指标"]>button{border-radius:7px;box-shadow:none!important}
 html body .business-console-frame[data-glass-surface] [data-monthly-operations] .chapters .pubBlock [aria-label="发布执行指标"]>button:hover{background:#eff7f6}

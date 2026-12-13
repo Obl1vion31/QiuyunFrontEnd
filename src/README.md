@@ -8,6 +8,7 @@
 | `scripts/home-workspaces.js`、`styles/home.css` | 三站首页、协作场景、作品轮播和键盘操作 |
 | `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |
+| `pages/business/overview.astro` | 指定账号可访问的总工作台筹备页，入口与页面统一校验 |
 | `pages/organization.astro` | 组织岗位、协作资料与现有人员任职；管理员维护，员工只读 |
 | `pages/business/` | 年度规划、排期、推广、非推广、月度运营、例会和设置页面 |
 | `pages/api/` | 同源、登录与权限校验后的 HTTP 入口 |

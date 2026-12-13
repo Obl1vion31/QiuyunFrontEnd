@@ -1,0 +1,8 @@
+---
+import type { OrganizationMember, PositionKey } from '../data/organization';
+interface Props { members: OrganizationMember[]; position: PositionKey }
+const { members, position } = Astro.props;
+---
+<span class="org-owners" data-org-assignees={position}>
+  {members.length ? members.map(member => <span>{member.name}{!member.enabled && <small>账号已停用</small>}</span>) : <span class="org-unassigned">待安排</span>}
+</span>

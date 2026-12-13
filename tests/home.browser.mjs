@@ -67,6 +67,10 @@ async function checkPage(page, id) {
   assert.equal(await page.locator('h1:visible').count(), 1);
   assert.equal(await page.locator('.login:visible').getAttribute('href'), entries[workspaces.indexOf(id)]);
   assert.equal(await panel.locator('.step').count(), 6);
+  assert(await panel.locator('.step').evaluateAll(steps => steps.every(step => {
+    const css = getComputedStyle(step);
+    return parseFloat(css.paddingLeft) > 0 && css.paddingLeft === css.paddingRight;
+  })), '工作流两侧都有留白');
   assert.equal(await panel.locator('.entry').count(), 3);
   const hrefs = await panel.locator('.entry a').evaluateAll((ns) => ns.map((n) => n.getAttribute('href')));
   for (const href of ['/organization', '/business/performance']) assert.ok(hrefs.includes(href));
@@ -191,10 +195,12 @@ async function carousel() {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.mouse.move(0, 0);
   await page.locator('.logo').focus();
+  const start = Date.now();
   await page.waitForFunction(
     (src) => document.querySelector('figure[data-offset="0"] img').getAttribute('src') !== src,
     first,
   );
+  assert(Date.now() - start < 3400, '作品应在约 2.1 秒内切换');
   await control.click();
   const stopped = await center();
   await page.mouse.move(0, 0);

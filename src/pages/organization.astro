@@ -3,7 +3,6 @@ import SiteIcons from '../components/SiteIcons.astro';
 import BusinessConsoleFonts from '../components/BusinessConsoleFonts.astro';
 import BusinessConsoleFrame from '../components/BusinessConsoleFrame.astro';
 import BusinessConsoleToolbar from '../components/BusinessConsoleToolbar.astro';
-import BusinessViewSwitch from '../components/BusinessViewSwitch.astro';
 import OrganizationWorkspace from '../components/OrganizationWorkspace.astro';
 import { getDb } from '../db/client';
 import { readOrganization } from '../db/organization';
@@ -14,8 +13,11 @@ const view = Astro.url.searchParams.get('view') === 'people' ? 'people' : 'roles
 ---
 <!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>组织与人员 · 内容工作台</title><SiteIcons/><BusinessConsoleFonts/></head><body>
   <BusinessConsoleFrame active="organization">
-    <BusinessConsoleToolbar title="组织与人员" subtitle="岗位分工与团队任职" mobilePriority="center" transition:persist="organization-toolbar">
-      <BusinessViewSwitch slot="center" label="组织视图" name="organization-view" value={view} items={[{ label: '岗位与协作', value: 'roles' }, { label: '人员任职', value: 'people' }]} data-organization-view/>
+    <BusinessConsoleToolbar title="组织与人员" layout="title" transition:persist="organization-toolbar">
+      <a slot="end" class="org-view-link" data-organization-view href={view === "roles" ? "/organization?view=people" : "/organization"}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v2zm14-18a4 4 0 0 1 0 8m2 3q4 1 4 7h-2"/></svg>
+        <span>{view === "roles" ? "团队成员" : "返回架构"}</span>
+      </a>
     </BusinessConsoleToolbar>
     <main class="business-console-content organization-content"><OrganizationWorkspace workspace={workspace} view={view} editable={Astro.locals.user?.role === 'admin'}/></main>
   </BusinessConsoleFrame>

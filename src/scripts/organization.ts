@@ -84,7 +84,6 @@ function initializeOrganization() {
       });
     }
     const body = root.querySelector<HTMLElement>('[data-org-members]')!;
-    const managers = workspace.members.filter(member => member.enabled && member.positions.includes('supervisor')).map(member => member.name);
     body.querySelectorAll<HTMLElement>('[data-org-member]').forEach(row => { if (!workspace.members.some(member => member.id === row.dataset.orgMember)) row.remove(); });
     for (const member of workspace.members) {
       let row = [...body.querySelectorAll<HTMLElement>('[data-org-member]')].find(item => item.dataset.orgMember === member.id);
@@ -92,7 +91,6 @@ function initializeOrganization() {
       row.querySelector('[data-member-name]')!.textContent = member.name;
       row.querySelector('[data-member-username]')!.textContent = member.username;
       row.querySelector('[data-member-status]')!.textContent = member.enabled ? '' : '账号已停用';
-      row.querySelector('[data-member-managers]')!.textContent = member.positions.includes('supervisor') ? '共同管理团队' : managers.join('、') || '待安排';
       const tags = row.querySelector('[data-member-positions]')!;
       tags.replaceChildren(...member.positions.map(key => { const span = document.createElement('span'); span.textContent = positionNames[key]; return span; }));
       if (!member.positions.length) { const span = document.createElement('span'); span.className = 'org-unassigned'; span.textContent = '待安排'; tags.append(span); }
@@ -101,18 +99,39 @@ function initializeOrganization() {
     root.querySelector('[data-org-member-count]')!.textContent = `(${workspace.members.length})`;
     root.querySelector<HTMLElement>('[data-org-no-members]')!.hidden = workspace.members.length > 0;
   };
-  const selectView = (view: string, push = false) => {
+  const switcher = document.querySelector<HTMLAnchorElement>('[data-organization-view]')!;
+  const selectView = (view: 'roles' | 'people') => {
     root.dataset.view = view;
     root.querySelectorAll<HTMLElement>('[data-org-panel]').forEach(panel => panel.hidden = panel.dataset.orgPanel !== view);
-    document.querySelectorAll<HTMLInputElement>('[name=organization-view]').forEach(input => input.checked = input.value === view);
-    if (push) { const url = new URL(location.href); if (view === 'people') url.searchParams.set('view', 'people'); else url.searchParams.delete('view'); history.pushState(history.state, '', url); }
+    switcher.href = view === 'roles' ? '/organization?view=people' : '/organization';
+    switcher.querySelector('span')!.textContent = view === 'roles' ? '团队成员' : '返回架构';
   };
-  selectView(new URL(location.href).searchParams.get('view') === 'people' ? 'people' : 'roles');
-  document.querySelector('[data-organization-view]')?.addEventListener('change', () => selectView(document.querySelector<HTMLInputElement>('[name=organization-view]:checked')!.value, true), { signal });
-  document.addEventListener('business:local-history-pop', event => { if (location.pathname !== '/organization') return; event.preventDefault(); selectView(new URL(location.href).searchParams.get('view') === 'people' ? 'people' : 'roles'); }, { signal });
+  const readView = () => selectView(new URL(location.href).searchParams.get('view') === 'people' ? 'people' : 'roles');
+  readView();
+  switcher.addEventListener('click', event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.pushState(history.state, '', switcher.href);
+    readView();
+  }, { signal });
+  document.addEventListener('business:local-history-pop', event => {
+    if (location.pathname !== '/organization') return;
+    event.preventDefault();
+    readView();
+  }, { signal });
+
+  const selectRole = (key: string) => {
+    root.querySelectorAll<HTMLElement>('[data-org-role]').forEach(node => {
+      node.setAttribute('aria-pressed', String(node.dataset.orgRole === key));
+    });
+    root.querySelectorAll<HTMLElement>('[data-org-detail]').forEach(article => {
+      article.inert = article.dataset.orgDetail !== key;
+    });
+  };
   root.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button'); if (!button) return;
-    if (button.dataset.editPosition) open({ kind: 'position', key: button.dataset.editPosition as PositionKey }, button);
+    if (button.dataset.orgRole) selectRole(button.dataset.orgRole);
+    else if (button.dataset.editPosition) open({ kind: 'position', key: button.dataset.editPosition as PositionKey }, button);
     else if (button.dataset.editMember) open({ kind: 'member', userId: button.dataset.editMember }, button);
     else if (button.hasAttribute('data-org-close')) void close();
     else if (button.hasAttribute('data-org-add-reference')) { addReference().querySelector<HTMLInputElement>('input')!.focus(); changed(); }
@@ -141,9 +160,6 @@ function initializeOrganization() {
     }
   }, { signal });
   document.addEventListener('business:navigation-discard', () => { document.documentElement.dataset.unsaved = 'false'; if (editor?.open) void close(true); }, { signal });
-  const flow = root.querySelector<HTMLElement>('.org-flow');
-  const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting) && flow) { flow.dataset.flowVisible = 'true'; observer.disconnect(); } }, { threshold: .25 });
-  if (flow) observer.observe(flow);
-  document.addEventListener('astro:before-swap', () => { lifecycle.abort(); observer.disconnect(); }, { once: true });
+  document.addEventListener('astro:before-swap', () => lifecycle.abort(), { once: true });
 }
 initializeOrganization(); document.addEventListener('astro:page-load', initializeOrganization);

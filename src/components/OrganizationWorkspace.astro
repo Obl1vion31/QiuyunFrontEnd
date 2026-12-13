@@ -1,52 +1,78 @@
 ---
+import OrgOwners from './OrgOwners.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import BusinessSectionHeader from './BusinessSectionHeader.astro';
 import BusinessToolbarActions from './BusinessToolbarActions.astro';
 import OrganizationMemberRow from './OrganizationMemberRow.astro';
-import { positionKeys, positionNames, type OrganizationWorkspace } from '../data/organization';
+import { positionKeys, positionNames, type OrganizationWorkspace, type PositionKey } from '../data/organization';
 interface Props { workspace: OrganizationWorkspace; view: 'roles' | 'people'; editable: boolean }
 const { workspace, view, editable } = Astro.props;
-const supervisor = workspace.positions.find(row => row.key === 'supervisor');
-const managers = workspace.members.filter(member => member.enabled && member.positions.includes('supervisor')).map(member => member.name);
-const owners = (key: string) => workspace.members.filter(member => member.positions.includes(key as typeof positionKeys[number]));
+const stages = [
+  ['supervisor', '确定方向'], ['media', '准备需求'], ['design', '设计交付'],
+  ['media', '审查与发布'], ['touchpoint', '承接咨询'],
+] as const;
+const owners = (key: PositionKey) => workspace.members.filter(member => member.positions.includes(key));
+const details = [
+  ['responsibilities', '核心职责'], ['collaboration', '协作关系'], ['deliverables', '主要交付物'],
+] as const;
 ---
 <div class="organization-workspace" data-organization data-view={view}>
-  <script is:inline type="application/json" data-organization-data set:html={JSON.stringify(workspace).replace(/</g, '\\u003c')} />
+  <script is:inline type="application/json" data-organization-data set:html={JSON.stringify(workspace).replace(/</g, '\u003c')} />
   <section data-org-panel="roles" hidden={view !== 'roles'} aria-label="岗位与协作">
-    {supervisor && <section class="organization-panel org-supervisors" aria-labelledby="org-supervisor-heading">
-      <div class="org-supervisor-heading"><h2 id="org-supervisor-heading">主管</h2><span>共同管理团队</span></div>
-      <div class="org-supervisor-owners" data-org-assignees="supervisor">{owners('supervisor').map(member => <span>{member.name}{!member.enabled && <small>账号已停用</small>}</span>)}</div>
-      <div class="org-supervisor-copy"><p data-position-field="supervisor:responsibilities">{supervisor.responsibilities}</p><p class="org-secondary" data-position-field="supervisor:deliverables">{supervisor.deliverables}</p>
-        <details class="org-position-details"><summary>协作与资料</summary><div><p data-position-field="supervisor:collaboration">{supervisor.collaboration}</p><ul data-position-references="supervisor">{supervisor.references.map(reference => <li><a href={reference.url} target="_blank" rel="noopener noreferrer">{reference.label}</a></li>)}</ul></div></details>
+    <section class="organization-panel org-board" aria-labelledby="org-structure">
+      <div class="org-chart">
+        <h2 id="org-structure">团队架构</h2>
+        <div class="org-tree">
+          {positionKeys.map(key => (
+            <button type="button" class="org-branch" data-org-role={key} aria-controls="org-detail" aria-pressed={key === 'media'}>
+              <strong>{key === 'supervisor' ? '共同主管' : positionNames[key]}</strong>
+              <OrgOwners members={owners(key)} position={key} />
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          ))}
+        </div>
       </div>
-      {editable && <BusinessToolbarActions variant="section"><button type="button" data-edit-position="supervisor">编辑职责</button></BusinessToolbarActions>}
-    </section>}
-    <section class="organization-panel org-position-panel" aria-labelledby="org-positions-heading">
-      <div class="org-section-header"><BusinessSectionHeader title="岗位分工" headingId="org-positions-heading" description="同一人可以兼任多个岗位"/></div>
-      <div class="org-table-scroll"><table class="org-position-table"><colgroup><col class="org-position-col"/><col class="org-owner-col"/><col/><col class="org-delivery-col"/></colgroup><thead><tr><th scope="col">岗位</th><th scope="col">当前负责人</th><th scope="col">核心职责与协作</th><th scope="col">主要交付</th></tr></thead><tbody>
-        {workspace.positions.filter(position => position.key !== 'supervisor').map(position => <tr>
-          <th scope="row"><strong>{position.name}</strong>{editable && <BusinessToolbarActions variant="section"><button type="button" data-edit-position={position.key}>编辑职责</button></BusinessToolbarActions>}</th>
-          <td><div class="org-owners" data-org-assignees={position.key}>{owners(position.key).length ? owners(position.key).map(member => <span>{member.name}{!member.enabled && <small>账号已停用</small>}</span>) : <span class="org-unassigned">待安排</span>}</div></td>
-          <td><p data-position-field={`${position.key}:responsibilities`}>{position.responsibilities}</p><details class="org-position-details"><summary>协作与资料</summary><div><p data-position-field={`${position.key}:collaboration`}>{position.collaboration}</p><ul data-position-references={position.key}>{position.references.map(reference => <li><a href={reference.url} target="_blank" rel="noopener noreferrer">{reference.label}</a></li>)}</ul></div></details></td>
-          <td><p data-position-field={`${position.key}:deliverables`}>{position.deliverables}</p></td>
-        </tr>)}
-      </tbody></table></div>
+      <div class="org-detail" id="org-detail" aria-live="polite">
+        {workspace.positions.map(position => (
+          <article data-org-detail={position.key} aria-labelledby={'org-role-' + position.key} inert={position.key !== 'media'}>
+            <header>
+              <h2 id={'org-role-' + position.key}>{position.name}</h2>
+              {editable && <BusinessToolbarActions variant="section"><button type="button" data-edit-position={position.key}>编辑职责</button></BusinessToolbarActions>}
+            </header>
+            <div class="org-byline"><span>负责人</span><OrgOwners members={owners(position.key)} position={position.key} /></div>
+            <div class="org-copy" tabindex="0" role="region" aria-label={position.name + '职责与资料'}>
+              {details.map(([field, label]) => <section>
+                <h3>{label}</h3>
+                <p data-position-field={position.key + ':' + field}>{position[field]}</p>
+              </section>)}
+              <div class="org-materials">
+                <h3><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 15l6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3"/></svg>协作资料</h3>
+                <ul data-position-references={position.key}>{position.references.map(reference => <li><a href={reference.url} target="_blank" rel="noopener noreferrer">{reference.label}</a></li>)}</ul>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
     </section>
     <section class="organization-panel org-flow" aria-labelledby="org-flow-heading">
-      <div class="org-section-header"><BusinessSectionHeader title="内容协作流程" headingId="org-flow-heading"/></div>
+      <h2 id="org-flow-heading">内容协作流程</h2>
       <ol class="org-workflow">
-        {[
-          ['主管', '规划与方向'], ['新媒体运营', '项目文档与任务'], ['视觉设计', '设计交付'], ['新媒体运营', '审查与发布'], ['用户触点运营', '用户承接'],
-        ].map(([position, task]) => <li><span>{position}</span><strong>{task}</strong></li>)}
+        {stages.map(([key, task], index) => <li>
+          {index > 0 && <svg aria-hidden="true" viewBox="0 0 34 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h29m-7-6 7 6-7 6"/></svg>}
+          <button type="button" data-org-role={key} aria-controls="org-detail" aria-pressed={key === 'media'}><strong>{task}</strong><span>{positionNames[key]}</span></button>
+        </li>)}
       </ol>
-      <div class="org-feedback-loop"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M4 11V6h5M4 6l4 4a7 7 0 1 1-1 8"/></svg><p>用户反馈回流至新媒体运营，推动内容调整；客户来源与销售核对，作为成本核算依据。</p></div>
+      <div class="org-feedback-loop">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 2 4 4-4 4M20 6H9a6 6 0 0 0-6 6m5 10-4-4 4-4m-4 4h11a6 6 0 0 0 6-6"/></svg>
+        <p>用户反馈回到新媒体运营，复盘结果交给主管。用户触点运营与销售核对客户来源，供成本核算使用。</p>
+      </div>
     </section>
     <nav class="org-business-links" aria-label="相关业务"><span>相关业务</span><a href="/business/annual-plan">总周期规划</a><a href="/business/operations-schedule">排期与交付</a><a href="/business/monthly-operations">月度运营</a><a href="/business/meeting-review">例会复盘</a></nav>
   </section>
   <section data-org-panel="people" hidden={view !== 'people'} aria-labelledby="org-people-heading">
     <section class="organization-panel">
-      <div class="org-section-header"><BusinessSectionHeader title="团队成员" headingId="org-people-heading" description="按人员查看岗位与主管关系"><span slot="heading-end" data-org-member-count>({workspace.members.length})</span>{editable && <BusinessToolbarActions slot="end" variant="section"><a href="/business/settings?view=accounts">账号管理</a></BusinessToolbarActions>}</BusinessSectionHeader></div>
-      <div class="org-table-scroll"><table class="org-people-table"><thead><tr><th scope="col">姓名</th><th scope="col">登录账号</th><th scope="col">担任岗位</th><th scope="col">主管</th>{editable && <th scope="col">操作</th>}</tr></thead><tbody data-org-members>{workspace.members.map(member => <OrganizationMemberRow member={member} managers={managers} editable={editable}/>)}</tbody></table></div>
+      <div class="org-section-header"><BusinessSectionHeader title="团队成员" headingId="org-people-heading" description="查看任职与账号状态"><span slot="heading-end" data-org-member-count>({workspace.members.length})</span>{editable && <BusinessToolbarActions slot="end" variant="section"><a href="/business/settings?view=accounts">账号管理</a></BusinessToolbarActions>}</BusinessSectionHeader></div>
+      <div class="org-table-scroll"><table class="org-people-table"><thead><tr><th scope="col">姓名</th><th scope="col">登录账号</th><th scope="col">担任岗位</th>{editable && <th scope="col">操作</th>}</tr></thead><tbody data-org-members>{workspace.members.map(member => <OrganizationMemberRow member={member} editable={editable}/>)}</tbody></table></div>
       <p class="org-empty" data-org-no-members hidden={workspace.members.length > 0}>暂无人员账号。</p>
     </section>
     <p class="org-account-note">岗位用于安排工作分工，系统权限沿用账号现有授权。</p>

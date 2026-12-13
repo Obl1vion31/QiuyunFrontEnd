@@ -21,7 +21,7 @@
       root.dataset.site === 'content' &&
       (resumed || !gallery.matches(':hover,:focus-within'))
     )
-      timer = setTimeout(() => advance(1), 4200);
+      timer = setTimeout(() => advance(1), 2100);
   }
   function advance(d) {
     index = (index + d + 9) % 9;

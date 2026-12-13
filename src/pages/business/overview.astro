@@ -1,0 +1,49 @@
+---
+import SiteIcons from '../../components/SiteIcons.astro';
+import BusinessConsoleFonts from '../../components/BusinessConsoleFonts.astro';
+import QiuyunMark from '../../components/QiuyunMark';
+import { canOpenOverview } from '../../auth/overview';
+
+export const prerender = false;
+if (!canOpenOverview(Astro.locals.user)) {
+  return new Response('当前账号无权访问总工作台。', {
+    status: 403,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'private, no-store' },
+  });
+}
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>总工作台 · 湫云</title>
+    <SiteIcons/><BusinessConsoleFonts/>
+  </head>
+  <body>
+    <header><a href="/" aria-label="湫云 · 返回首页"><QiuyunMark /> QIUYUN</a><a href="/business/operations-schedule">返回内容工作台 ↗</a></header>
+    <main>
+      <section>
+        <h1>总工作台</h1>
+        <ul>{['经营报表','组织总架构'].map(label => <li>{label}<span>筹备中</span></li>)}</ul>
+      </section>
+    </main>
+  </body>
+</html>
+<style>
+  body{margin:0;min-height:100svh;display:grid;grid-template-rows:auto 1fr;color:#f1f9ff;background:radial-gradient(ellipse 70% 94% at 94% 6%,#215e72,transparent),linear-gradient(130deg,#102237,#183d51);font-family:'MiSans VF',sans-serif}
+  header,header a,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  header{padding:24px 5vw}
+  header a{color:inherit;font-size:14px;text-decoration:none}
+  header a:hover{text-decoration:underline}
+  header a:first-child{font-weight:700;letter-spacing:.1em}
+  header :global(img){width:34px;height:34px;background:white;border-radius:10px;padding:3px}
+  main{display:grid;place-items:center;padding:6vh 6vw 14vh}
+  section{width:min(680px,100%)}
+  h1{font-size:clamp(38px,5vw,60px);margin:0 0 .8em}
+  ul{padding:0;margin:0;display:grid;gap:14px}
+  li{padding:22px 24px;border:1px solid #d7faff40;border-radius:18px;background:linear-gradient(125deg,#e7faff1f,#fff1);box-shadow:inset 0 1px #ffffff18;font-size:20px;font-weight:550}
+  span{color:#b5e8ed;font-size:14px}
+</style>

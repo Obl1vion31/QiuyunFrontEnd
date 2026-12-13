@@ -1,3 +1,4 @@
+import { provisionAccount } from '../src/auth/provision';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { eq, sql } from 'drizzle-orm';
@@ -6,7 +7,7 @@ import { organizationAccounts } from './organization.fixture';
 import { initialPositions } from '../src/data/organization';
 import { readOrganization, saveOrganization } from '../src/db/organization';
 import * as s from '../src/db/schema';
-const f = await startPostgresFixture({ accounts: organizationAccounts, entry: process.env.ORG_ENTRY });
+const f = await startPostgresFixture({ accounts: organizationAccounts, overviewUsers: organizationAccounts.slice(0, 2).map(account => account.username), entry: process.env.ORG_ENTRY });
 try {
   const { db, baseURL } = f;
   const before = { users: await db.select().from(s.authUser), credentials: await db.select().from(s.authAccount), subjects: await db.select().from(s.operationsSubject) };
@@ -56,6 +57,17 @@ try {
   const last = changes.find(row => JSON.stringify(row.after) === JSON.stringify(final))!, first = changes.find(row => row.id !== last.id)!;
   assert.deepEqual(last.before, first.after); assert.deepEqual(first.before, ['media', 'design']);
   assert.equal((await db.select().from(s.authUser).where(eq(s.authUser.id, operator.id)))[0].role, 'employee');
+  const overview = baseURL + '/business/overview';
+  assert.equal((await fetch(overview, {redirect: 'manual'})).headers.get('location'), '/login?next=%2Fbusiness%2Foverview');
+  const other = {...organizationAccounts[0], username:'other_admin', name:'其他测试管理员'};
+  const extra = await provisionAccount(db, other);
+  await saveOrganization(db, admin, {kind:'member', userId:extra.id, positions:['supervisor']});
+  for (const [cookie, expected] of [[adminCookie, 200], [await login(organizationAccounts[1]), 200], [employeeCookie, 403], [await login(other), 403]] as const) {
+    const response = await fetch(overview, {headers:{cookie}});
+    assert.equal(response.status, expected);
+    assert.match(response.headers.get('Cache-Control')!, /no-store/);
+    assert.equal((await response.text()).includes('组织总架构'), expected === 200);
+  }
   console.log('PASS: 兼容迁移与三账号任职、匿名保护、双方权限、跨站/非法输入、资料链接、重复保存、更名保持与真实并发更正');
 } catch (error) { console.error(f.logs()); throw error; }
 finally { await f.stop(); }
