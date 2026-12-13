@@ -2,10 +2,11 @@ import {businessConfirm} from './business-dialog';
 
 type Row={id:string;sectionKey:string;sortOrder:number};
 type Gesture={row:HTMLElement;handle:HTMLButtonElement;original:string[];visible:string[];centres:number[];height:number;offset:number;pointerY:number;startY:number;pointerId?:number;capture?:HTMLElement;started:boolean;keyboard:boolean};
-/** 矩阵中只移动既有整行；隐藏行仍占据原序位。保存与拖动是两件独立操作。 */
+/** 矩阵中只移动既有整行；隐藏行仍占据原序位。放下时仅提交实际发生的顺序变化。 */
 export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record<string,string>){
  const abort=new AbortController(),{signal}=abort;
- let group:HTMLElement|null=null,original:string[]=[],dirty=false,busy=false,replaying=false;
+ let group:HTMLElement|null=null,original:string[]=[],dirty=false,replaying=false;
+ let saving:Promise<void>|null=null;
  let gesture:Gesture|null=null,ghost:HTMLElement|null=null,settling:Animation|null=null,scrollFrame=0,animations:Animation[]=[],lastHandle:HTMLButtonElement|null=null;
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  const nodes=(section:HTMLElement)=>[...section.querySelectorAll<HTMLElement>(':scope > [data-row-id]')];
@@ -13,7 +14,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  const rect=(row:HTMLElement)=>row.querySelector<HTMLElement>('.section-cell')!.getBoundingClientRect();
  const message=(text:string)=>{if(group)group.querySelector<HTMLOutputElement>('[data-order-message]')!.textContent=text;};
  const announce=(text:string)=>{if(group)group.querySelector<HTMLOutputElement>('[data-order-announcement]')!.textContent=text;};
- function mark(){dirty=order().some((id,i)=>id!==original[i]);document.documentElement.dataset.unsaved=String(dirty);controls();}
+ function mark(){dirty=order().some((id,i)=>id!==original[i]);document.documentElement.dataset.unsaved=String(dirty);}
  function render(ids:string[],animate=false){
   if(!group)return;
   const before=new Map(nodes(group).map(row=>[row.dataset.rowId!,rect(row).top]));
@@ -28,22 +29,22 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  function controls(){
   for(const section of document.querySelectorAll<HTMLElement>('[data-section]')){
    const count=nodes(section).filter(row=>!row.hidden).length,allowed=section.dataset.reorderable==='true';
-   for(const handle of section.querySelectorAll<HTMLButtonElement>('[data-order-handle]')){handle.disabled=busy||!allowed||count<2;handle.title=count<2?'只有一条可见规划行，暂无需调整顺序':'拖动调整顺序；键盘按空格选中后用方向键移动';}
+   for(const handle of section.querySelectorAll<HTMLButtonElement>('[data-order-handle]')){handle.disabled=!!saving||!allowed||count<2;handle.title=count<2?'只有一条可见规划行，暂无需调整顺序':'拖动调整顺序；键盘按空格选中后用方向键移动';}
   }
-  if(!group)return;const locked=busy||!!gesture||!!settling,show=dirty||!!gesture?.started||!!settling;
-  const save=group.querySelector<HTMLButtonElement>('[data-save-order]')!,cancel=group.querySelector<HTMLButtonElement>('[data-cancel-order]')!;
-  save.hidden=!show;cancel.hidden=!show;save.disabled=locked||!dirty;cancel.disabled=locked;
- }
- function activate(section:HTMLElement){
-  group=section;original=order();dirty=false;message('');group.dataset.ordering='true';controls();
  }
  function startHandle(handle:HTMLButtonElement,keyboard:boolean,pointer?:PointerEvent){
+  if(gesture||saving)return;
   const section=handle.closest<HTMLElement>('[data-section]')!;
   if(group&&group!==section){
    if(dirty){void leave().then(ok=>{if(ok)handle.focus({preventScroll:true});});return;}
    end(false);
   }
-  if(!group)activate(section);begin(handle,keyboard,pointer);
+  if(!group){
+   group=section;
+   original=order();
+  }
+  group.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=true;
+  begin(handle,keyboard,pointer);
  }
  function clearVisuals(){
   cancelAnimationFrame(scrollFrame);settling?.cancel();settling=null;ghost?.remove();ghost=null;
@@ -52,19 +53,23 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   document.body.classList.remove('annual-plan-sorting');
  }
  function end(restore:boolean){
-  if(!group)return;stopGesture(false);clearVisuals();if(restore)render(original);
-  delete group.dataset.ordering;
-  for(const name of ['save','cancel'])group.querySelector<HTMLButtonElement>(`[data-${name}-order]`)!.hidden=true;
+  if(!group)return;
+  clearVisuals();
+  if(restore)render(original);
+  group.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=true;
   animations.forEach(animation=>animation.cancel());animations=[];
   dirty=false;document.documentElement.dataset.unsaved='false';group=null;controls();
  }
  async function leave(){
-  if(!group)return true;if(busy||gesture)return false;
+  if(saving)await saving;
+  if(signal.aborted||gesture)return false;
+  if(!group)return true;
   if(dirty&&!await businessConfirm('规划行顺序尚未保存，是否放弃这次调整？',{title:'离开顺序调整',confirmLabel:'放弃调整',cancelLabel:'继续调整'}))return false;
   message('');end(true);return true;
  }
  function begin(handle:HTMLButtonElement,keyboard:boolean,pointer?:PointerEvent){
-  if(!group||busy||gesture)return;clearVisuals();animations.forEach(animation=>animation.cancel());animations=[];
+  if(!group)return;
+  clearVisuals();animations.forEach(animation=>animation.cancel());animations=[];
   const row=handle.closest<HTMLElement>('[data-row-id]')!,bounds=rect(row),visible=nodes(group).filter(node=>!node.hidden);
   gesture={row,handle,original:order(),visible:visible.map(row=>row.dataset.rowId!),centres:visible.map(row=>{const box=rect(row);return box.top+scrollY+box.height/2;}),height:bounds.height,offset:(pointer?.clientY??bounds.top)-bounds.top,pointerY:pointer?.clientY??bounds.top,startY:pointer?.clientY??bounds.top,started:keyboard,keyboard};
   lastHandle=handle;handle.focus({preventScroll:true});message('');
@@ -113,23 +118,81 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   if(current.pointerId!==undefined&&current.capture?.hasPointerCapture(current.pointerId))current.capture.releasePointerCapture(current.pointerId);
   if(!commit&&group)render(current.original,true);
   mark();document.body.classList.remove('annual-plan-sorting');current.handle.setAttribute('aria-pressed','false');
-  announce(commit?'已放下，点击保存顺序后生效。':'已取消这次移动。');
-  const finish=()=>{clearVisuals();if(group?.contains(current.row))current.handle.focus({preventScroll:true});controls();};
+  announce(commit?'已放下。':'已取消这次移动。');
+  const finish=()=>{
+   if(dirty)clearVisuals();
+   else end(false);
+   if(!saving)current.handle.focus({preventScroll:true});
+  };
   if(commit&&ghost&&!reduced()){
    const delta=rect(current.row).top-Number.parseFloat(ghost.style.top);
    settling=ghost.animate([{transform:'translateY(-1px)'},{transform:`translateY(${delta}px)`}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});settling.onfinish=finish;
   }else finish();
-  controls();
+  if(!dirty)return;
+  if(commit&&order().some((id,i)=>id!==current.original[i]))saveOrder();
+  else showRecovery('顺序尚未保存。');
  }
- document.addEventListener('business:navigation-discard',()=>end(true),{signal});
+ function showRecovery(text:string){
+  message(text);
+  group!.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=false;
+ }
+ function saveOrder(){
+  if(!group||saving||!dirty)return;
+  const section=group;
+  const sectionKey=section.dataset.section!;
+  const orderedIds=order();
+  section.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=true;
+  message('正在保存顺序…');
+  saving=submit().finally(()=>{
+   saving=null;
+   if(signal.aborted)return;
+   controls();
+   if(document.activeElement===document.body)lastHandle?.focus({preventScroll:true});
+  });
+  controls();
+
+  async function submit(){
+   try{
+    const response=await fetch(`/api/operations-annual-plans/year/${year}/order`,{
+     method:'PATCH',
+     headers:{'Content-Type':'application/json','X-Business-Feedback':'local'},
+     body:JSON.stringify({sectionKey,orderedIds,expectedFingerprint:fingerprints[sectionKey]})
+    });
+    const result=await response.json();
+    if(settling)await settling.finished;
+    if(group!==section||signal.aborted)return;
+    if(!response.ok)throw new Error(result.message||'暂时无法保存顺序，请稍后再试。');
+    if(response.status===202){
+     message('顺序已提交管理员审核，通过后生效。');
+     end(true);
+     return;
+    }
+    fingerprints[sectionKey]=result.fingerprint;
+    result.orderedIds.forEach((id:string,index:number)=>{
+     const row=rows.find(row=>row.id===id);
+     if(row)row.sortOrder=index;
+    });
+    message('顺序已保存');
+    end(false);
+   }catch(error){
+    if(group!==section||signal.aborted)return;
+    showRecovery(error instanceof TypeError?'未收到保存结果，请刷新核对顺序。':error instanceof Error?error.message:'暂时无法保存顺序。');
+   }
+  }
+ }
+ function discard(){
+  stopGesture(false);
+  end(true);
+ }
+ document.addEventListener('business:navigation-discard',discard,{signal});
  document.addEventListener('click',event=>{
   if(replaying||!group)return;
-  const target=(event.target as Element).closest<HTMLElement>('[data-inspect-id],[data-open-new],[data-new-section],[data-edit-row],[data-edit-year],[data-copy-year],[data-filter]');
+  const target=(event.target as Element).closest<HTMLElement>('[data-inspect-id],[data-open-new],[data-new-section],[data-edit-row],[data-edit-year],[data-copy-year],[data-filter],[data-show-inactive]');
   if(!target)return;event.preventDefault();event.stopImmediatePropagation();void leave().then(ok=>{if(ok){replaying=true;target.click();replaying=false;}});
  },{capture:true,signal});
  document.addEventListener('pointerdown',event=>{
   const handle=(event.target as Element).closest<HTMLButtonElement>('[data-order-handle]');
-  if(!handle||handle.disabled||busy||event.button!==0||!event.isPrimary)return;
+  if(!handle||handle.disabled||event.button!==0||!event.isPrimary)return;
   event.preventDefault();startHandle(handle,false,event);
  },{signal});
  document.addEventListener('pointermove',event=>{if(gesture?.pointerId===event.pointerId){gesture.pointerY=event.clientY;updatePointer();}},{signal});
@@ -138,9 +201,9 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  document.addEventListener('lostpointercapture',event=>{if(gesture?.pointerId===(event as PointerEvent).pointerId)stopGesture(false);},{signal});
  window.addEventListener('blur',()=>stopGesture(false),{signal});window.addEventListener('resize',()=>stopGesture(false),{signal});
  document.addEventListener('keydown',event=>{
-  const handle=(event.target as Element).closest<HTMLButtonElement>('[data-order-handle]');if(!handle||handle.disabled||busy)return;
+  const handle=(event.target as Element).closest<HTMLButtonElement>('[data-order-handle]');if(!handle||handle.disabled)return;
   if(event.key==='Escape'&&gesture){event.preventDefault();stopGesture(false);return;}
-  if(event.key===' '||event.key==='Enter'){event.preventDefault();if(!gesture)startHandle(handle,true);else if(gesture.keyboard)stopGesture(true);return;}
+  if(event.key===' '||event.key==='Enter'){event.preventDefault();if(event.repeat)return;if(!gesture)startHandle(handle,true);else if(gesture.keyboard)stopGesture(true);return;}
   if(!gesture?.keyboard||!group)return;
   if(event.key==='Tab'){stopGesture(false);return;}
   if(event.key==='ArrowUp'||event.key==='ArrowDown'){
@@ -149,22 +212,15 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   }
  },{signal});
  document.addEventListener('click',event=>{
-  const target=(event.target as Element).closest<HTMLButtonElement>('[data-save-order],[data-cancel-order]');if(!target)return;
-  const section=target.closest<HTMLElement>('[data-section]')!;
-  if(!group||section!==group||busy||gesture||settling)return;
-  if(target.hasAttribute('data-cancel-order')){void leave().then(ok=>{if(ok)lastHandle?.focus({preventScroll:true});});return;}
-  if(!dirty)return;busy=true;message('正在保存顺序…');controls();
-  void(async()=>{
-   try{
-    const response=await fetch(`/api/operations-annual-plans/year/${year}/order`,{method:'PATCH',headers:{'Content-Type':'application/json','X-Business-Feedback':'local'},body:JSON.stringify({sectionKey:group!.dataset.section,orderedIds:order(),expectedFingerprint:fingerprints[group!.dataset.section!]})});
-    const result=await response.json();if(!response.ok)throw new Error(result.message||'暂时无法保存顺序，请稍后再试。');
-    if(response.status===202){message('顺序已提交管理员审核，通过后生效。');end(true);}
-    else{render(result.orderedIds);fingerprints[group!.dataset.section!]=result.fingerprint;result.orderedIds.forEach((id:string,index:number)=>{const row=rows.find(row=>row.id===id);if(row)row.sortOrder=index;});message('顺序已保存');end(false);}
-    lastHandle?.focus({preventScroll:true});
-   }catch(error){message(error instanceof TypeError?'暂未收到顺序保存结果。请保留当前顺序，重新打开总周期规划核对后再提交。':error instanceof Error?error.message:'暂时无法保存顺序。当前调整已保留。');}
-   finally{busy=false;controls();}
-  })();
+  const target=(event.target as Element).closest<HTMLButtonElement>('[data-order-recovery] button');
+  if(!target||!group?.contains(target)||saving||gesture)return;
+  if(target.hasAttribute('data-retry-order'))saveOrder();
+  else{
+   message('');
+   end(true);
+   lastHandle?.focus({preventScroll:true});
+  }
  },{signal});
  controls();document.addEventListener('annual:visibility-change',controls,{signal});
- document.addEventListener('astro:before-swap',()=>{end(true);abort.abort();},{once:true,signal});
+ document.addEventListener('astro:before-swap',()=>{discard();abort.abort();},{once:true,signal});
 }

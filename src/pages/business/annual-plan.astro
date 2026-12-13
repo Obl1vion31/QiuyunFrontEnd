@@ -269,7 +269,19 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
               {sectionInfo.map((section) => {
                 const sectionRows = clientRows.filter((row) => row.sectionKey === section.key);
                 return <div class="section-group" data-section={section.key} data-tone={section.tone} data-reorderable={section.subjectId&&section.key===`subject:${section.subjectId}`&&permissions['annual.edit']!=='disabled'?'true':'false'}>
-                  <div class="section-band"><strong>{section.label}</strong><div class="annual-order-toolbar"><output data-order-message role="status"></output><output data-order-announcement class="annual-order-sr-only" role="status"></output><span>{sectionRows.length} 条规划行</span>{section.subjectId&&section.key===`subject:${section.subjectId}`&&permissions['annual.edit']!=='disabled'&&<><button type="button" data-save-order hidden>保存顺序</button><button type="button" data-cancel-order hidden>取消</button></>}</div></div>
+                  <div class="section-band">
+                    <strong>{section.label}</strong>
+                    <div class="annual-order-toolbar">
+                      <output data-order-message role="status"></output>
+                      <output data-order-announcement class="annual-order-sr-only" role="status"></output>
+                      <span>{sectionRows.length} 条规划行</span>
+                      {section.subjectId&&section.key===`subject:${section.subjectId}`&&permissions['annual.edit']!=='disabled'&&
+                        <div data-order-recovery hidden>
+                          <button type="button" data-retry-order>重试保存</button>
+                          <button type="button" data-restore-order>恢复原顺序</button>
+                        </div>}
+                    </div>
+                  </div>
                   {sectionRows.map((row) => <div class:list={['plan-row', { inactive: !row.isActive }]} data-row-id={row.id} data-inactive={!row.isActive ? 'true' : 'false'}>
                     <div class="section-cell annual-sort-cell">{permissions['annual.edit']!=='disabled'&&<div class="annual-row-order"><button type="button" disabled={sectionRows.filter(row=>row.isActive).length<2} data-order-handle data-row-name={row.rowName} aria-label={`拖动${row.rowName}调整顺序`} aria-describedby="annual-order-help" aria-pressed="false" title="拖动调整顺序；键盘按空格选中后用方向键移动"><svg viewBox="0 0 16 20" width="16" height="20" aria-hidden="true">{[5,11].flatMap(x=>[4,10,16].map(y=><circle cx={x} cy={y} r="1.25"/>))}</svg></button></div>}</div>
                     <div class="sop-cell">
@@ -402,7 +414,7 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
         <footer class="dialog-actions"><button class="quiet-button" type="button" data-close-copy>取消</button><button class="save-button" type="submit">复制年度 →</button></footer>
       </form>
     </BusinessFormDialog>
-    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下，Esc取消本次移动；点击保存顺序后生效。</p>
+    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下并自动保存，Esc 取消本次移动。</p>
     <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({ rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
     <script>import '../../scripts/annual-plan';</script>
   </body>

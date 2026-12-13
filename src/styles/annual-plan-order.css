@@ -1,7 +1,7 @@
 .annual-order-toolbar{position:sticky;right:9px;display:flex;align-items:center;gap:12px;min-width:0}
 .annual-order-toolbar button{font:500 var(--console-caption)/20px var(--console-font);border:1px solid var(--console-line);border-radius:5px;background:#fff;color:var(--console-ink);min-height:28px;padding:3px 8px;cursor:pointer;white-space:nowrap}
-.annual-order-toolbar [data-save-order]{background:var(--console-blue);border-color:var(--console-blue);color:#fff}
-.annual-order-toolbar button:disabled{opacity:.4;cursor:default}
+.annual-order-toolbar [data-retry-order]{background:var(--console-blue);border-color:var(--console-blue);color:#fff}
+.annual-order-toolbar [data-order-recovery]:not([hidden]){display:flex;gap:8px}
 .annual-order-toolbar output:not(.annual-order-sr-only){max-width:38em;font:400 var(--console-caption)/20px var(--console-font);color:var(--console-muted)}
 .section-band:has(.annual-order-toolbar){align-items:center;gap:12px;min-height:38px}
 .annual-row-order{display:flex;align-items:center;justify-content:flex-start;width:100%}
