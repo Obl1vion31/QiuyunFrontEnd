@@ -69,7 +69,7 @@ flowchart LR
 
 下面的组件、位置和参数用于定位现有实现。设计取舍见[设计原则](DESIGN.md)。页面重排时优先复用数据与交互控制器，核对键盘、焦点、草稿和保存行为。
 
-三站共用服务端模板，用片段地址切换首页、工作流和系统入口。首屏入口与下方业务入口读同一个目标，详情见[首页代码学习](home-code-study.md)。
+三站和获授权的总工作台首页共用 `WorkspaceHome.astro`。切换品牌首页复用当前文档，三站内的工作流和系统入口使用片段地址。首屏入口与下方业务入口读同一个目标，详情见[首页代码学习](home-code-study.md)。
 
 桌面侧栏通过 `BusinessConsoleFrame.astro` 静态导入 `workspace-sidebar.css`，样式随公共页面头加载，继续使用共享导航的选中状态。排期、规划、推广、非推广和例会的页面分层见 `workspace-views.css`。`workspace-views.js` 只接入规划定位、补录日期提示和例会类型筛选，历史、校验及保存仍由原控制器负责。非推广对照开关只改变展示。月度运营在 `BusinessMonthlyOperations.tsx` 并列接入发布与投入图表，通过原明细筛选定位，`monthly-overview.css` 负责布局。
 

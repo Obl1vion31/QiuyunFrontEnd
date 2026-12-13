@@ -29,7 +29,7 @@
 
 - `BusinessDateTimeFields.astro`：完整日期时间的共享拆分输入，原生日期在左、原生时间在右；原时间戳字段由共享客户端控制器同步，动态改期申请克隆同一模板。
 
-首页使用服务端模板和共享标志，见[首页代码学习](../../docs/home-code-study.md)。
+`WorkspaceHome.astro` 承载三站首页，只有获授权的主管会同时收到 `OverviewLanding.astro` 的总工作台品牌首页，见[首页代码学习](../../docs/home-code-study.md)。
 
 ## 维护原则
 

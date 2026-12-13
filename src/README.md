@@ -4,7 +4,7 @@
 
 | 目录／文件 | 职责 |
 | --- | --- |
-| `pages/index.astro` | 服务端显示三站首页及获授权的主管入口 |
+| `pages/index.astro` | 按身份输出共用首页模板，主管可以在三站和总工作台首页间原地切换 |
 | `scripts/home-workspaces.js`、`styles/home.css` | 三站首页、协作场景、作品轮播和键盘操作 |
 | `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |

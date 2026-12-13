@@ -1,6 +1,8 @@
 # 首页代码学习
 
-三个工作台共用服务端生成的公开首页。中间件仅在带有会话凭据时尝试读取身份，不加载业务表。主管入口由服务器直接输出，响应禁止共享缓存。
+三个工作台共用服务端生成的公开首页。中间件仅在带有会话凭据时尝试读取身份，不加载业务表。服务器只向获授权主管同时输出三站和总工作台首页，响应禁止共享缓存。
+
+[三站首页](../src/pages/index.astro)与[总工作台首页](../src/pages/business/overview.astro)保留独立地址。两个入口复用 [WorkspaceHome](../src/components/WorkspaceHome.astro)，其中 [OverviewLanding](../src/components/OverviewLanding.astro) 只包含品牌画面与管理入口。普通点击在当前文档中切换，并同步地址、标题、主题色和键盘焦点。轮播离开时暂停，返回保留位置和手动暂停状态。管理视图、报表及业务数据不随首页预载。直达、刷新、另开标签页和管理视图仍由服务器核对身份。
 
 总工作台与管理视图共用账号校验。`from` 只接受 `content`、`sales`、`delivery`，其他值返回前端。管理视图默认显示经营报告，`view=organization` 切到组织总架构。
 
@@ -12,7 +14,7 @@
 | --- | --- |
 | 前端定位、作品和共用入口 | [home.ts](../src/data/home.ts) 里的 `hero`、`mission`、`covers` 和 `systems` |
 | 销售、中端的职责、协作示例和交接去向 | [home-workspaces.ts](../src/data/home-workspaces.ts) 里的 `departmentCovers`、`examples` 和 `contentWorkflow` |
-| 标题、作品集、工作流、系统入口 | [index.astro](../src/pages/index.astro) |
+| 标题、作品集、工作流、系统入口 | [WorkspaceHome.astro](../src/components/WorkspaceHome.astro) |
 | 导航、轮播、协作场景切换和焦点 | [home-workspaces.js](../src/scripts/home-workspaces.js) |
 | 品牌色、布局、封面层次和减少动态效果 | [home.css](../src/styles/home.css) |
 
