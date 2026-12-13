@@ -59,6 +59,7 @@
     }
   });
   motion.onchange = () => {
+    root.removeAttribute('data-home-switch');
     paused = motion.matches;
     refresh();
   };
@@ -68,10 +69,17 @@
   }).observe(gallery);
   document.addEventListener('visibilitychange', refresh);
   const sites = $('[data-home-sites]');
+  const logo = $('.top .logo');
   const overview = $('.overview');
   const inOverview = () => /^\/business\/overview\/?$/.test(location.pathname);
   const expired = () => Date.now() >= Number(overview.dataset.sessionUntil);
-  function route() {
+  // 动效只跟随真正的首页切换，初次加载、锚点定位和原页内的操作不重播。
+  function selectSite(next, animate) {
+    if (root.dataset.site === next) return;
+    root.toggleAttribute('data-home-switch', animate && !motion.matches && !document.hidden);
+    root.dataset.site = next;
+  }
+  function route(animate = false) {
     if (overview && inOverview() && root.dataset.site !== 'overview' && expired()) {
       location.reload();
       return;
@@ -80,9 +88,10 @@
     if (overview && inOverview()) {
       const from = new URLSearchParams(location.search).get('from');
       const site = from === 'sales' || from === 'delivery' ? from : 'content';
-      for (const link of $$('[data-home-return]')) link.href = `/#${site}`;
+      logo.href = $('.top .return').href = `/#${site}`;
+      logo.setAttribute('aria-label', '湫云 · 三站首页');
       $('.explore').href = `/business/overview/manage?from=${site}`;
-      root.dataset.site = 'overview';
+      selectSite('overview', animate);
       document.title = '总工作台 · 湫云';
       $('meta[name="theme-color"]').content = '#03162a';
       sites.hidden = true;
@@ -95,6 +104,8 @@
       return;
     }
     if (wasOverview) {
+      logo.href = '#content';
+      logo.setAttribute('aria-label', '湫云 · 前端内容工作台');
       overview.hidden = true;
       sites.hidden = false;
       $('meta[name="theme-color"]').content = '#0a1c31';
@@ -104,7 +115,7 @@
     if (root.dataset.site !== id) {
       for (const panel of document.querySelectorAll('.topic-changed')) panel.classList.remove('topic-changed');
     }
-    root.dataset.site = id;
+    selectSite(id, animate && (!hash || hash === id));
     $('.skip-link').href = '#' + (id === 'content' ? '' : id + '-') + 'workflow-title';
     document.title = $('[data-tab=' + id + ']').textContent + ' · 湫云';
     $$('[data-tab]').forEach((a) => {
@@ -127,17 +138,18 @@
   }
   // 仅接管服务器已经放到当前文档中的两个首页，其他链接保持浏览器原生导航。
   if (overview) {
-    for (const link of $$('.overview-go, [data-home-return]')) {
+    for (const link of $$('.overview-go, .top .return, .top .logo')) {
       link.addEventListener('click', (event) => {
+        if (link === logo && !inOverview()) return;
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
             event.altKey || event.shiftKey || link.target || expired()) return;
         event.preventDefault();
         history.pushState(null, '', link.href);
-        route();
+        route(true);
       });
     }
     addEventListener('popstate', () => {
-      if (inOverview() || root.dataset.site === 'overview') route();
+      if (inOverview() || root.dataset.site === 'overview') route(true);
     });
     // 回到旧标签时重新核实权限。管理视图始终是独立的受保护请求。
     document.addEventListener('visibilitychange', async () => {
@@ -154,7 +166,7 @@
   }
   advance(0);
   route();
-  addEventListener('hashchange', route);
+  addEventListener('hashchange', () => route(true));
   for (const link of $$('a[href^="#"]'))
     link.addEventListener('click', () => {
       if (location.hash === link.hash) route();

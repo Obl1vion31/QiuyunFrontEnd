@@ -1,24 +1,13 @@
 ---
-import QiuyunMark from './QiuyunMark';
 import type { HomeWorkspaceId } from '../data/home-workspaces';
 
 interface Props { fromSite?: HomeWorkspaceId }
 const { fromSite } = Astro.props;
 const active = fromSite !== undefined;
-const home = `/#${fromSite ?? 'content'}`;
 const expires = Astro.locals.session?.expiresAt;
 ---
 <div class="overview" hidden={!active} data-session-until={expires && new Date(expires).getTime()}>
   <img class="sculpture" src="/images/brand/qiuyun-glass-cloud.png" alt="" width="1983" height="793" fetchpriority={active ? 'high' : 'low'} />
-  <header class="mast">
-    <a href={home} data-home-return class="brand" aria-label="湫云 · 三站首页">
-      <span class="mark"><QiuyunMark/></span><strong>湫云</strong><span class="english">QIUYUN</span>
-    </a>
-    <a href={home} data-home-return class="return">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-      三站首页
-    </a>
-  </header>
   <main class="heroText">
     <div class="upper" lang="en">QIUYUN &nbsp;/&nbsp; EXECUTIVE WORKSPACE</div>
     <h1 tabindex="-1">总工作台</h1>

@@ -12,6 +12,7 @@ import type { HomeWorkspaceId } from '../data/home-workspaces';
 
 interface Props { showOverview: boolean; fromSite?: HomeWorkspaceId }
 const { showOverview, fromSite } = Astro.props;
+const returnHome = `/#${fromSite ?? 'content'}`;
 const departments = departmentCovers.map(d => ({ ...d, entries: departmentEntries(d.business) }));
 const pages=[{id:'content',...home.hero,mission:home.mission.body,boundary:home.mission.boundary,workflow:contentWorkflow,entries:home.systems.entries},...departments];
 const icons=['M4 4h16v16H4zM8 9h8m-8 4h6m-6 4h4','M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 20 11M8 9h8M8 13h5','M12 6C9 4 5 4 2 5v13q5-1 10 1 5-2 10-1V5q-5-1-10 1v13'];
@@ -35,20 +36,30 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
 
 </head>
 <body>
-{showOverview && <OverviewLanding fromSite={fromSite}/>}
-<div data-home-sites hidden={!!fromSite}>
+<div class="home-glows" aria-hidden="true">
+ {homeWorkspaces.map(({id}) => <div data-glow={id}></div>)}
+ {showOverview && <div data-glow="overview"></div>}
+</div>
 <a class="skip-link" href="#workflow-title">跳到工作流</a>
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs>
  {['next','back','open','pause','play'].map(n=><symbol id={'ico-'+n} viewBox="0 0 24 24"><path d={symbol(n)}/></symbol>)}
 </defs></svg>
 <header class="top"><div class="rail">
- <a class="logo" href="#content"><QiuyunMark surface="tile"/><b>湫云</b><span>QIUYUN</span></a>
+ <a class="logo" href={fromSite ? returnHome : '#content'} aria-label={fromSite ? '湫云 · 三站首页' : '湫云 · 前端内容工作台'}><QiuyunMark surface="tile"/><b>湫云</b><span>QIUYUN</span></a>
  <nav aria-label="工作台首页">{homeWorkspaces.map(w=><a data-tab={w.id} href={'#'+w.id}>{w.label}</a>)}</nav>
  {pages.map(page => <div class="access" data-login={page.id}>
    {showOverview && <a class="overview-go" href={`/business/overview?from=${page.id}`} data-astro-prefetch="false">总工作台<svg><use href="#ico-open"/></svg></a>}
    <a class="login liquid-glass-control liquid-glass-dark" href={page.entries[0].href ?? '/login'}>{Astro.locals.user ? '进入工作台' : '登录工作台'}<svg><use href="#ico-open"/></svg></a>
  </div>)}
+ {showOverview && (
+    <a href={returnHome} class="return">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      三站首页
+    </a>
+ )}
 </div></header>
+{showOverview && <OverviewLanding fromSite={fromSite}/>}
+<div data-home-sites hidden={!!fromSite}>
 <main>
 {pages.map((p,i)=>{const prefix=i?p.id+'-':'';const entry=p.entries[0];
  return <article class="site" data-page={p.id}>
