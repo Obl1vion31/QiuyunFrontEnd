@@ -76,7 +76,7 @@ footer{padding:30px 0;color:white;font-size:14px}
 /* 各站的光晕独立叠放。底色与光晕各自插值，不需要保留两份可操作内容。 */
 .home-glows{position:absolute;inset:0 0 auto;height:100svh;z-index:-1;overflow:hidden;pointer-events:none}
 .home-glows [data-glow]{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse 68% 53svh at 78% 38svh,color-mix(in srgb,var(--glow) 45%,transparent),transparent),radial-gradient(ellipse 66% 46svh at 5% 89svh,color-mix(in srgb,var(--mist) 14%,transparent),transparent)}
-.home-glows [data-glow]:not([data-glow=overview]):before{content:"";position:absolute;inset:var(--mast) 0 var(--foot);opacity:.35;b
+.home-glows [data-glow]:not([data-glow=overview]):before{content:"";position:absolute;inset:var(--mast) 0 var(--foot);opacity:.35;background:radial-gradient(ellipse 47% 76% at 77% 57%,color-mix(in srgb,var(--glow) 48%,transparent),transparent),radial-gradient(ellipse 24% 36% at 88% 59%,color-mix(in srgb,var(--signal) 15%,transparent),transparent)}
 .home-glows [data-glow=overview]{background:radial-gradient(ellipse 56% 75% at 100% 10%,#0d5261,transparent 78%),radial-gradient(ellipse at 81% 110%,#103f4d99,transparent 58%)}
 [data-site=content] [data-glow=content],[data-site=sales] [data-glow=sales],
 [data-site=delivery] [data-glow=delivery],[data-site=overview] [data-glow=overview]{opacity:1}
