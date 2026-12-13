@@ -59,14 +59,31 @@ try {
   assert.equal((await db.select().from(s.authUser).where(eq(s.authUser.id, operator.id)))[0].role, 'employee');
   const overview = baseURL + '/business/overview';
   assert.equal((await fetch(overview, {redirect: 'manual'})).headers.get('location'), '/login?next=%2Fbusiness%2Foverview');
+  assert.equal((await fetch(overview + '/manage?from=sales', {redirect:'manual'})).headers.get('location'), '/login?next=%2Fbusiness%2Foverview%2Fmanage%3Ffrom%3Dsales');
+  for (const cookie of ['', 'qiuyun.session_token=expired']) {
+    const response = await fetch(baseURL + '/', { headers: { cookie } });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('cache-control')!, /no-store/);
+    assert.doesNotMatch(await response.text(), /href="\/business\/overview/);
+  }
   const other = {...organizationAccounts[0], username:'other_admin', name:'其他测试管理员'};
   const extra = await provisionAccount(db, other);
   await saveOrganization(db, admin, {kind:'member', userId:extra.id, positions:['supervisor']});
   for (const [cookie, expected] of [[adminCookie, 200], [await login(organizationAccounts[1]), 200], [employeeCookie, 403], [await login(other), 403]] as const) {
-    const response = await fetch(overview, {headers:{cookie}});
-    assert.equal(response.status, expected);
-    assert.match(response.headers.get('Cache-Control')!, /no-store/);
-    assert.equal((await response.text()).includes('组织总架构'), expected === 200);
+    const headers = { cookie };
+    const home = await fetch(baseURL + '/', { headers });
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get('Cache-Control')!, /no-store/);
+    assert.equal((await home.text()).includes('href="/business/overview?from='), expected === 200);
+    for (const path of ['', '/manage', '/manage?view=organization']) {
+      const response = await fetch(overview + path, { headers });
+      assert.equal(response.status, expected);
+      assert.match(response.headers.get('Cache-Control')!, /no-store/);
+      const html = await response.text();
+      assert.equal(html.includes('进入管理视图'), expected === 200 && !path);
+      assert.equal(html.includes('组织总架构'), expected === 200 && !!path);
+      if (expected === 200 && path) assert.match(html, /<main [^>]*>\s*<\/main>/);
+    }
   }
   console.log('PASS: 兼容迁移与三账号任职、匿名保护、双方权限、跨站/非法输入、资料链接、重复保存、更名保持与真实并发更正');
 } catch (error) { console.error(f.logs()); throw error; }
