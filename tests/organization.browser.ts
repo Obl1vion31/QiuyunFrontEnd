@@ -159,12 +159,28 @@ try {
     await page.goto(fixture.baseURL + '/#sales');
     const entry = page.getByRole('link', { name: '总工作台', exact: true });
     assert.equal(await entry.count(), index ? 0 : 1);
+    assert.equal(await page.locator('.overview').count(), index ? 0 : 1);
     if (!index) {
+      let documents = 0;
+      page.on('request', (request: any) => { if (request.isNavigationRequest()) documents++; });
       for (const site of ['sales', 'delivery', 'content']) {
         await page.locator('[data-tab="' + site + '"]').click();
         await page.locator('[data-tab="' + site + '"][aria-current=page]').waitFor();
-        await entry.click();
+        const before = documents;
+        if (site === 'content') await page.locator('[data-step="1"]').click();
+        const card = await page.locator('[data-index]').textContent();
+        await entry.press('Enter');
         await page.waitForURL(overview + '?from=' + site);
+        assert(await page.locator('.overview').isVisible());
+        assert.equal(await page.title(), '总工作台 · 湫云');
+        assert.equal(await page.locator('main:visible').count(), 1);
+        assert.equal(await page.locator('.explore').getAttribute('href'), '/business/overview/manage?from=' + site);
+        await page.goBack();
+        await page.locator('[data-page="' + site + '"]:visible').waitFor();
+        assert.equal(await page.locator('[data-index]').textContent(), card);
+        await page.goForward();
+        await page.locator('.overview:visible').waitFor();
+        assert.equal(documents, before, '三站与总工作台之间不重复请求文档');
         assert.equal(await page.locator('nav[aria-label="管理视图"]').count(), 0);
         await page.getByRole('link', { name: '进入管理视图' }).click();
         await page.waitForURL(overview + '/manage?from=' + site);
@@ -174,10 +190,15 @@ try {
           assert.equal((await page.locator('main').innerHTML()).trim(), '');
         }
         await page.getByRole('link', {name: '返回总工作台'}).click();
+        await page.locator('.overview:visible').waitFor();
+        const beforeReturn = documents;
         await page.getByRole('link', {name: '三站首页', exact: true}).click();
         await page.waitForURL(fixture.baseURL + '/#' + site);
         await page.locator('[data-page="' + site + '"]:visible').waitFor();
+        assert.equal(documents, beforeReturn, '直接进入总工作台也能原地返回');
+        assert.equal(await page.locator('.overview-go:focus').count(), 1);
       }
+      checks.push('三站与总工作台键盘进入、前后退、返回原站、焦点和轮播保留，无整页重载');
     }
     videos.push(await page.video().path()); await context.close();
   }

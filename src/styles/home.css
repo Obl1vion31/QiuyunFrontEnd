@@ -32,7 +32,8 @@ h1{font-size:clamp(70px,6.5vw,108px);font-weight:680;line-height:1.07;letter-spa
 .deck{width:100%;height:clamp(352px,30vw,514px);perspective:1300px;display:grid;place-items:center;position:relative;transform-style:preserve-3d}
 figure{position:absolute;width:39%;aspect-ratio:1080/1443;color:#0d2437;background:#faf7ef;overflow:hidden;border-radius:9px;
  box-shadow:0 25px 45px -16px #001023ac;transform:rotateZ(-3deg);transition:transform .74s cubic-bezier(.2,.78,.2,1),filter .66s,opacity .44s;will-change:transform}
-figure img{width:100%;height:100%;object-fit:contain}figure span{padding:28px}figure img[hidden]+span{display:block}
+figure img{width:100%;height:100%;object-fit:contain}
+figure img[hidden]+span{display:block;position:absolute;inset:auto 0 0;background:#fffaf1f2;padding:6% 7%;font-size:clamp(12px,1vw,16px);line-height:1.5}
 [data-offset="1"]{transform:translate3d(50%,4%,-106px) rotateY(-17deg) rotateZ(9deg);filter:brightness(.88)}
 [data-offset="-1"]{transform:translate3d(-53%,3%,-115px) rotateY(13deg) rotateZ(-13deg);filter:brightness(.88)}
 [data-offset="2"]{transform:translate3d(89%,12%,-248px) rotateY(-20deg) rotateZ(18deg);filter:brightness(.57)}

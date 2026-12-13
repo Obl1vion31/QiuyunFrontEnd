@@ -19,7 +19,7 @@ export async function GET() {
   const covers = await Promise.all(
     homeContent.covers.map(async ({ image }, index) => {
       if (!image) return '';
-      return `[data-card="${index}"] img{background:${await preview(image, 192)} center/contain no-repeat}`;
+      return `[data-card="${index}"]{background-image:${await preview(image, 192)};background-position:center;background-size:contain;background-repeat:no-repeat}`;
     }),
   );
   return new Response(

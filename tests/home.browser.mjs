@@ -215,6 +215,8 @@ async function carousel() {
   const fallback = failure.locator('figure[data-offset="0"] span');
   await fallback.waitFor();
   assert.ok((await fallback.innerText()).trim().length > 0);
+  assert.ok(await failure.locator('figure[data-offset="0"]').evaluate(el =>
+    getComputedStyle(el).backgroundImage.includes('data:image/webp')), '原图失败时仍保留封面预览');
   await failure.close();
 }
 try {

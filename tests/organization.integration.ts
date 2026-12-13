@@ -64,7 +64,7 @@ try {
     const response = await fetch(baseURL + '/', { headers: { cookie } });
     assert.equal(response.status, 200);
     assert.match(response.headers.get('cache-control')!, /no-store/);
-    assert.doesNotMatch(await response.text(), /href="\/business\/overview/);
+    assert.doesNotMatch(await response.text(), /href="\/business\/overview|进入管理视图|qiuyun-glass-cloud/);
   }
   const other = {...organizationAccounts[0], username:'other_admin', name:'其他测试管理员'};
   const extra = await provisionAccount(db, other);
@@ -74,7 +74,10 @@ try {
     const home = await fetch(baseURL + '/', { headers });
     assert.equal(home.status, 200);
     assert.match(home.headers.get('Cache-Control')!, /no-store/);
-    assert.equal((await home.text()).includes('href="/business/overview?from='), expected === 200);
+    const content = await home.text();
+    assert.equal(content.includes('href="/business/overview?from='), expected === 200);
+    assert.equal(content.includes('进入管理视图'), expected === 200);
+    assert.equal(content.includes('qiuyun-glass-cloud'), expected === 200);
     for (const path of ['', '/manage', '/manage?view=organization']) {
       const response = await fetch(overview + path, { headers });
       assert.equal(response.status, expected);
