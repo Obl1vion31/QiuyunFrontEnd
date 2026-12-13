@@ -70,6 +70,9 @@
   function route() {
     const hash = location.hash.slice(1),
       id = /^(sales|delivery)(-|$)/.exec(hash)?.[1] || 'content';
+    if (root.dataset.site !== id) {
+      for (const panel of document.querySelectorAll('.topic-changed')) panel.classList.remove('topic-changed');
+    }
     root.dataset.site = id;
     $('.skip-link').href = '#' + (id === 'content' ? '' : id + '-') + 'workflow-title';
     document.title = $('[data-tab=' + id + ']').textContent + ' · 湫云';
@@ -102,6 +105,8 @@
 for (const section of document.querySelectorAll('.exchange')) {
   const buttons = Array.from(section.querySelectorAll('[data-topic]'));
   const show = (n) => {
+    if (buttons[n].getAttribute('aria-pressed') === 'true') return;
+    section.classList.add('topic-changed');
     for (const [k, b] of buttons.entries()) b.setAttribute('aria-pressed', String(n === k));
     section.querySelectorAll('[data-case]').forEach((v, i) => (v.hidden = i !== n));
     const { from, to } = section.querySelector('[data-case="' + n + '"]').dataset;
@@ -111,7 +116,6 @@ for (const section of document.querySelectorAll('.exchange')) {
     });
     section.dataset.flow = from + to;
   };
-  show(0);
   buttons.forEach((b, k) => {
     b.onclick = () => show(k);
     b.onkeydown = (e) => {

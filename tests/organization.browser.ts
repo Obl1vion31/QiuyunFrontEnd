@@ -40,7 +40,7 @@ try {
     assert.equal(access.status(), index ? 403 : 200);
     assert.match(access.headers()['cache-control'], /no-store/);
     await page.locator('.business-sidebar [data-account-trigger]').click();
-    assert.equal(await page.getByRole('link', { name: /总工作台/ }).count(), index ? 0 : 1);
+    assert.equal(await page.getByRole('link', { name: /总工作台/ }).count(), 0);
     await page.keyboard.press('Escape');
     if (!index) {
       await page.route('**/*.css', async (route: any) => {
@@ -155,6 +155,30 @@ try {
     }
     for (const width of [390, 320]) { await page.setViewportSize({ width, height: 844 }); await page.goto(fixture.baseURL + '/organization'); await shot(page, role + '-limited-touch-roles-' + width); await page.getByRole('link', { name: '团队成员' }).click(); await shot(page, role + '-limited-touch-people-' + width); }
     if (!index) { await page.setViewportSize({ width: 390, height: 844 }); await page.locator('[data-edit-member]').first().click(); await shot(page, 'admin-limited-touch-editor-390'); await page.getByRole('button', { name: '关闭编辑', exact: true }).click(); await page.locator('#organization-editor').waitFor({ state: 'hidden' }); }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(fixture.baseURL + '/#sales');
+    const entry = page.getByRole('link', { name: '总工作台', exact: true });
+    assert.equal(await entry.count(), index ? 0 : 1);
+    if (!index) {
+      for (const site of ['sales', 'delivery', 'content']) {
+        await page.locator('[data-tab="' + site + '"]').click();
+        await page.locator('[data-tab="' + site + '"][aria-current=page]').waitFor();
+        await entry.click();
+        await page.waitForURL(overview + '?from=' + site);
+        assert.equal(await page.locator('nav[aria-label="管理视图"]').count(), 0);
+        await page.getByRole('link', { name: '进入管理视图' }).click();
+        await page.waitForURL(overview + '/manage?from=' + site);
+        for (const label of ['经营报告', '组织总架构']) {
+          await page.getByRole('link', { name: label }).click();
+          await page.locator('nav [aria-current="page"]').filter({hasText: label}).waitFor();
+          assert.equal((await page.locator('main').innerHTML()).trim(), '');
+        }
+        await page.getByRole('link', {name: '返回总工作台'}).click();
+        await page.getByRole('link', {name: '三站首页', exact: true}).click();
+        await page.waitForURL(fixture.baseURL + '/#' + site);
+        await page.locator('[data-page="' + site + '"]:visible').waitFor();
+      }
+    }
     videos.push(await page.video().path()); await context.close();
   }
   assert.deepEqual(errors, []); await writeFile(dir + '/result.json', JSON.stringify({ checks, paintChecks, errors, videos, baseURL: keep ? fixture.baseURL : undefined, dataSource: '隔离PostgreSQL，三名测试人员；职责来自正式初始化内容', desktop: [1920, 1440, 1024], limitedTouch: [390, 320] }, null, 2));

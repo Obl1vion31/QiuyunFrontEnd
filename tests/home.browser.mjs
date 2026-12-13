@@ -1,42 +1,36 @@
-/** 实测构建后的公开首页。仅提供静态文件，测试不读取业务数据。 */
-import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, resolve, extname, sep } from 'node:path';
-import { createServer } from 'node:http';
+/** 使用实际服务端首页，匿名访问无需业务数据库。 */
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { once } from 'node:events';
-import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 const { chromium } = await import(
   process.env.PLAYWRIGHT_MODULE ||
     new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href
 );
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const staticRoot = resolve(root, process.env.HOME_STATIC_ROOT || 'dist/client');
 const evidence = process.env.HOME_EVIDENCE_DIR;
-const types = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css',
-  '.js': 'text/javascript',
-  '.png': 'image/png',
-  '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2',
-  '.jpg': 'image/jpeg',
-};
-const server = createServer(async (req, res) => {
-  try {
-    let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    if (path === '/') path = '/index.html';
-    else if (
-      !['/_astro/', '/fonts/', '/images/home/', '/images/brand/'].some((prefix) => path.startsWith(prefix))
-    )
-      throw Error();
-    const file = resolve(staticRoot, '.' + path);
-    if (!file.startsWith(staticRoot + sep)) throw Error();
-    const data = await readFile(file);
-    res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' }).end(data);
-  } catch {
-    res.writeHead(404).end();
+let server;
+async function startHome() {
+  const probe = createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const origin = 'http://127.0.0.1:' + port + '/';
+  server = spawn(process.execPath, [process.env.HOME_ENTRY || 'dist/server/entry.mjs'], {
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) }, stdio: 'inherit',
+  });
+  for (let n = 0; n < 100 && server.exitCode === null; n++) {
+    const res = await fetch(origin).catch(() => null);
+    if (res) {
+      await res.body?.cancel();
+      assert.equal(res.status, 200);
+      return origin;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
   }
-});
+  throw Error('首页服务启动失败');
+}
 const browser = await chromium.launch();
 const failures = [];
 const workspaces = ['content', 'sales', 'delivery'];
@@ -52,9 +46,7 @@ const widths = process.argv.includes('--wide-only')
 const record = process.argv.includes('--record-only');
 if (record && !evidence) throw Error('录屏请通过 HOME_EVIDENCE_DIR 指定本轮项目内的临时目录');
 if (evidence) await mkdir(evidence, { recursive: true });
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const url = process.env.HOME_ORIGIN || 'http://127.0.0.1:' + server.address().port + '/';
+let url;
 async function open(width, height, options = {}) {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce', ...options });
   page.on('pageerror', (err) => failures.push(err.message));
@@ -87,7 +79,7 @@ async function checkPage(page, id) {
   );
 }
 async function firstPaint(width, height) {
-  const page = await open(width, height);
+  const page = await open(width, height, { reducedMotion: 'no-preference' });
   // 暂缓交互脚本，在脚本接管前后检查首页、目标和首屏位置。
   let resume;
   const gate = new Promise((r) => {
@@ -102,6 +94,11 @@ async function firstPaint(width, height) {
     const loaded = page.goto(url + '#' + id, { waitUntil: 'load' });
     const header = page.locator('.site:visible h1');
     await header.waitFor();
+    const primary = page.locator('.site:visible .intro, .site:visible .gallery, .site:visible .exchange, .site:visible [data-case]:visible');
+    assert(await primary.evaluateAll(nodes => nodes.every(node => {
+      const css = getComputedStyle(node);
+      return css.opacity === '1' && css.transform === 'none' && !node.getAnimations().length;
+    })), '首屏正文、作品和协作文案从首次显示就清晰稳定');
     await page.evaluate(() => document.fonts.ready);
     await checkPage(page, id);
     const before = await header.boundingBox();
@@ -221,6 +218,7 @@ async function carousel() {
   await failure.close();
 }
 try {
+  url = process.env.HOME_ORIGIN || await startHome();
   if (!record) for (const [w, h] of widths) await firstPaint(w, h);
   if (!process.argv.includes('--first-paint-only') && !process.argv.includes('--wide-only')) {
     await handoffs();
@@ -229,6 +227,6 @@ try {
   assert.deepEqual(failures, []);
   console.log('首页验收通过');
 } finally {
-  server.close();
+  server?.kill();
   await browser.close();
 }
