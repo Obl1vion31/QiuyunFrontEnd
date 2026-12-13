@@ -40,8 +40,6 @@ figure img{width:100%;height:100%;object-fit:contain}figure span{padding:28px}fi
 figure[aria-hidden=true]{opacity:0;transform:translate3d(calc(var(--pos)*28%),18%,-425px) rotateZ(calc(var(--pos)*8deg));transition:opacity .28s,transform .65s}
 .transport{position:relative;gap:12px;margin-top:25px}.transport button{width:36px;height:36px;justify-content:center;border-radius:50%;border:1px solid #ffffff55}
 .transport button:hover{background:#ffffff20}.transport .pause{border-color:transparent;margin-left:6px}.count{font-size:13px;color:#c6d4e3;font-variant-numeric:tabular-nums}.count span{font-size:16px;color:white;font-weight:630}
-.intent{color:white}.intent .rail{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff40;padding:30px 0 34px;font-size:clamp(15px,1.26vw,21px);font-weight:520}
-.intent .rail div{display:flex;gap:16px;align-items:center}.intent svg{color:var(--signal);width:23px;height:23px}
 .work{width:100%;padding:68px max(6%,(100% - 1580px)/2);background:#fcfcfa}
 .section-name,.handoff,.entry,footer{display:flex;align-items:center;justify-content:space-between;gap:28px}
 .work h2,.links h2{font-size:34px;font-weight:640}
@@ -57,9 +55,9 @@ figure[aria-hidden=true]{opacity:0;transform:translate3d(calc(var(--pos)*28%),18
 .links{background:var(--wash);padding:52px 0}.links .rail{display:grid;grid-template-columns:30% 1fr;gap:9%}.links h2{margin:8px 0 15px}
 .entry{padding:20px 0}.entry h3{min-width:6em;font-size:18px}.entry p{flex:1}.entry+.entry{border-top:1px solid #cdd7dc}
 footer{padding:30px 0;color:white;font-size:14px}
-@media(max-width:1200px){.rail{width:92%}.work{width:100%;padding:50px 4%}.steps{grid-template-columns:repeat(3,1fr);gap:24px}.intro p,.intro h2{max-width:92%}.intent .rail{font-size:15px}.links .rail{gap:4%}}
-@media(max-width:900px){.top nav{gap:20px}.logo span{display:none}.top .rail{height:68px}.hero{min-height:0}.intro h1{font-size:56px}.actions{gap:12px}.enter,.waiting{padding:13px;gap:10px}.deck{height:270px}.intro h2{font-size:17px}.intro p{font-size:14px}.intent .rail div{gap:6px}.intent svg{width:15px}}
-@media(max-width:730px){.rail{width:90%}.top .rail{grid-template-columns:1fr auto;grid-template-rows:58px 44px;height:auto}.top nav{grid-row:2;grid-column:1/-1;font-size:13px;justify-content:space-between;gap:0}.hero{grid-template-columns:1fr;padding:34px 0 24px}.intro h1{font-size:clamp(36px,10vw,48px)}h1 br{display:none}.intro h2{margin:16px 0 8px;max-width:100%;font-size:16px}.actions{margin-top:18px;font-size:14px;gap:20px}.intro p{max-width:none}.gallery{margin:28px 0 0}.deck{height:54vw;perspective:820px}.transport{margin-top:12px}.intent .rail{display:grid;gap:11px;padding:22px 0}.intent .rail div{gap:13px}.work{width:100%;padding:32px 5%}.work h2,.links h2{font-size:24px}.section-name,.handoff{display:grid;gap:10px}.steps{grid-template-columns:1fr 1fr;gap:12px;margin:26px 0}.step{padding-inline:clamp(8px,2.3vw,14px)}.step h3{font-size:17px}.links .rail{grid-template-columns:1fr;gap:8px}.entry{display:grid;grid-template-columns:auto auto;gap:7px}.entry p{grid-row:2;grid-column:1/-1}.entry a{justify-self:end;margin:0}.links{padding:18px 0}.current{transform:translateY(20%)}}
+@media(max-width:1200px){.rail{width:92%}.work{width:100%;padding:50px 4%}.steps{grid-template-columns:repeat(3,1fr);gap:24px}.intro p,.intro h2{max-width:92%}.links .rail{gap:4%}}
+@media(max-width:900px){.top nav{gap:20px}.logo span{display:none}.top .rail{height:68px}.hero{min-height:0}.intro h1{font-size:56px}.actions{gap:12px}.enter,.waiting{padding:13px;gap:10px}.deck{height:270px}.intro h2{font-size:17px}.intro p{font-size:14px}}
+@media(max-width:730px){.rail{width:90%}.top .rail{grid-template-columns:1fr auto;grid-template-rows:58px 44px;height:auto}.top nav{grid-row:2;grid-column:1/-1;font-size:13px;justify-content:space-between;gap:0}.hero{grid-template-columns:1fr;padding:34px 0 24px}.intro h1{font-size:clamp(36px,10vw,48px)}h1 br{display:none}.intro h2{margin:16px 0 8px;max-width:100%;font-size:16px}.actions{margin-top:18px;font-size:14px;gap:20px}.intro p{max-width:none}.gallery{margin:28px 0 0}.deck{height:54vw;perspective:820px}.transport{margin-top:12px}.work{width:100%;padding:32px 5%}.work h2,.links h2{font-size:24px}.section-name,.handoff{display:grid;gap:10px}.steps{grid-template-columns:1fr 1fr;gap:12px;margin:26px 0}.step{padding-inline:clamp(8px,2.3vw,14px)}.step h3{font-size:17px}.links .rail{grid-template-columns:1fr;gap:8px}.entry{display:grid;grid-template-columns:auto auto;gap:7px}.entry p{grid-row:2;grid-column:1/-1}.entry a{justify-self:end;margin:0}.links{padding:18px 0}.current{transform:translateY(20%)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
 
 .waiting{padding:9px 0;background:transparent;color:var(--signal);font-weight:550}
@@ -90,13 +88,11 @@ h1{letter-spacing:-.025em;font-size:clamp(66px,min(6.6vw,10.8svh),116px);line-he
 .enter{border-radius:60px;box-shadow:inset 0 1px 1px #fff,0 10px 32px #03142640,inset 0 -2px 3px #27577238;background:linear-gradient(130deg,color-mix(in srgb,var(--signal) 66%,white),var(--signal));font-weight:630}
 .enter:hover{transform:translateY(-2px);filter:brightness(1.07)}
 .actions{margin-top:34px}.stage:before{opacity:.35}.current{opacity:.47}
-.intent .rail{border:0;min-height:var(--foot);padding:12px 0 32px}
-.intent .rail div{gap:14px;font-weight:500;letter-spacing:.025em}.intent svg{padding:7px;width:34px;height:34px;border-radius:100%;box-shadow:inset 0 1px 1px #ffffff52;background:#ffffff10}
 .transport{min-height:48px;gap:6px;padding:5px 7px;margin-top:34px}.transport button{border:0}.transport .pause{margin:0}.transport .count{padding:0 2px;font-size:12px}
 figure{width:37%;border-radius:12px}.deck{height:clamp(300px,28vw,490px)}
-@media(min-width:731px) and (max-width:1190px){.top nav a{padding:9px 14px}.intent .rail div{font-size:14px;gap:9px}.hero{grid-template-columns:42% 58%}}
-@media(min-width:731px) and (max-width:900px){.top nav a{padding:9px 8px;font-size:12px}.login{padding:10px 12px}.intent .rail div{font-size:13px;gap:5px}.intent svg{width:24px;height:24px;padding:5px}}
-@media(max-width:730px){:root{--mast:111px;--foot:158px}.top nav{width:100%;padding:4px}.top nav a{padding:8px 0;font-size:12px}.login{padding:9px 14px;font-size:13px}.hero{grid-template-columns:1fr;padding:24px 0 14px}.brow{margin-bottom:13px;font-size:11px}.intro h2{font-size:15px;margin-top:13px}.actions{margin-top:19px}.deck{height:52vw}.transport{margin-top:15px}.intent .rail{padding:16px 0 27px;gap:9px}.intent svg{width:27px;height:27px}.intent .rail div{font-size:14px}}
+@media(min-width:731px) and (max-width:1190px){.top nav a{padding:9px 14px}.hero{grid-template-columns:42% 58%}}
+@media(min-width:731px) and (max-width:900px){.top nav a{padding:9px 8px;font-size:12px}.login{padding:10px 12px}}
+@media(max-width:730px){:root{--mast:111px;--foot:158px}.top nav{width:100%;padding:4px}.top nav a{padding:8px 0;font-size:12px}.login{padding:9px 14px;font-size:13px}.hero{grid-template-columns:1fr;padding:24px 0 14px}.brow{margin-bottom:13px;font-size:11px}.intro h2{font-size:15px;margin-top:13px}.actions{margin-top:19px}.deck{height:52vw}.transport{margin-top:15px}}
 @media(prefers-reduced-motion:reduce){.top nav:before{transition:none;animation:none}}
 @media(prefers-reduced-transparency:reduce){.top nav,.login,.transport{background:var(--base);backdrop-filter:none}}
 
@@ -124,15 +120,18 @@ figure{width:37%;border-radius:12px}.deck{height:clamp(300px,28vw,490px)}
 .exchangeCopy a svg:last-child{opacity:.73;margin-left:-6px}
 .exchangeCopy h3{font-size:clamp(23px,1.8vw,32px);font-weight:595;margin:10px 0 6px;letter-spacing:.015em}
 .exchangeCopy p{line-height:1.8;color:#edf7f9;font-size:clamp(15px,1.08vw,18px);text-wrap:pretty}
-.intent .rail:has(>a){gap:24px}
-.intent .rail a{display:flex;flex:1;align-items:center;gap:15px;white-space:nowrap}
-.intent .rail a:last-child{flex:0}
-.intent .rail a:hover{color:var(--signal)}
-.intent .rail a span{color:var(--signal);font-size:12px;font-weight:540;letter-spacing:.09em;font-variant-numeric:tabular-nums}
-.intent .rail a svg{height:15px;flex:1;width:auto;min-width:22px;max-width:100px;border-radius:0;background:none;box-shadow:none;padding:0;stroke-width:1.25;margin:0 auto;opacity:.8}
-.intent .rail a svg path{vector-effect:non-scaling-stroke}
+.intent{color:white}
+.intent .rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) max(15em,22%);align-items:center;min-height:var(--foot);padding:12px 0 32px;font-size:clamp(15px,1.26vw,21px);font-weight:520}
+.intent-item{display:grid;gap:0;grid-template-columns:max(12em,44%) minmax(0,1fr);align-items:center}
+.intent-item:last-child{grid-template-columns:1fr}
+@media(min-width:731px){.intent-item:first-child{grid-template-columns:11em minmax(0,1fr)}}
+.intent-label{display:flex;align-items:center;gap:clamp(8px,1vw,15px);white-space:nowrap}
+.intent-number{color:var(--signal);font-size:12px;font-weight:540;letter-spacing:.09em;font-variant-numeric:tabular-nums}
+.intent-item svg{color:var(--signal);width:min(100px,65%);height:16px;justify-self:center;stroke-width:1.25;opacity:.8}
+.intent-item path{vector-effect:non-scaling-stroke}
+a.intent-item:is(:hover,:focus-visible){color:var(--signal)}
 @media(max-width:1040px){
-.intent .rail:has(>a){gap:10px;font-size:14px}.intent .rail a{gap:8px}
+.intent .rail{font-size:14px}.intent-label{gap:8px}
 .exchange{padding:21px}.exchangeTopics{margin-block:17px}.exchangeCopy{min-height:166px}
 .network>a span{width:53px;height:53px;border-radius:18px}.waveLink{top:-25px}
 }
@@ -140,7 +139,9 @@ figure{width:37%;border-radius:12px}.deck{height:clamp(300px,28vw,490px)}
 .exchange{width:100%;padding:17px;border-radius:24px;margin-top:18px}
 .exchangeCopy{min-height:150px;padding:0}.exchangeCopy h3{margin:6px 0;font-size:20px}.exchangeCopy p{font-size:14px;line-height:1.65}.exchangeTopics{margin:15px 0}.exchangeTopics button{font-size:12px;min-height:34px}
 .network>a{font-size:12px;gap:6px}.network>a span{width:44px;height:44px;border-radius:16px}.network>a svg{width:21px;height:21px}.waveLink{top:-27px}
-.intent .rail:has(>a){display:grid;gap:11px;padding-block:24px}.intent .rail a svg{width:29px;flex:none;margin-left:6px}
+.intent .rail{grid-template-columns:1fr;gap:11px;padding-block:24px}
+.intent-item{grid-template-columns:1fr 20px;gap:10px}
+.intent-item svg{transform:rotate(90deg);width:20px;height:12px}
 }
 @media(prefers-reduced-transparency:reduce){.exchange{backdrop-filter:none;background:var(--base)}}
 .exchangeTopics button{display:flex;align-items:center;justify-content:center;text-align:center}
@@ -152,7 +153,6 @@ figure{width:37%;border-radius:12px}.deck{height:clamp(300px,28vw,490px)}
 .topic-changed .network a[data-direction=receiver] span:after{animation:arrive .4s ease-out}
 @keyframes arrive{from{transform:scale(.45);opacity:.4}65%{transform:scale(1.22)}}
 }
-@media(max-width:730px){.intent .rail a svg{transform:rotate(90deg);width:17px;height:10px}.intent .rail a{gap:10px}}
 @media(min-width:901px){.work .step{scroll-margin-top:160px}}
 @media(min-width:731px) and (max-width:900px){.work .step{scroll-margin-top:145px}}
 .work h2{scroll-margin-top:26px}
