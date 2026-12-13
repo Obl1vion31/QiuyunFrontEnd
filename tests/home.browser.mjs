@@ -42,7 +42,7 @@ const wide = [
 ];
 const widths = process.argv.includes('--wide-only')
   ? wide
-  : [[1440, 900], [1280, 800], [1024, 768], ...wide, [390, 844], [320, 720]];
+  : [[1440, 900], [1280, 800], [1024, 768], [731, 840], ...wide, [390, 844], [320, 720]];
 const record = process.argv.includes('--record-only');
 if (record && !evidence) throw Error('录屏请通过 HOME_EVIDENCE_DIR 指定本轮项目内的临时目录');
 if (evidence) await mkdir(evidence, { recursive: true });
@@ -78,6 +78,17 @@ async function checkPage(page, id) {
     '页面出现横向溢出 ' + page.viewportSize().width + ' ' + id,
   );
 }
+async function statementLayout(section) {
+  const row = section.locator('.intent .rail');
+  assert.deepEqual(await row.locator('.intent-number').allTextContents(), ['01', '02', '03']);
+  assert.equal(await row.locator('svg:visible').count(), 2);
+  assert.ok(await row.locator('.intent-label').evaluateAll(labels =>
+    labels.every(label => label.scrollWidth <= label.clientWidth + 1)), '底部文字超出栏宽');
+  return row.evaluate(rail => [...rail.querySelectorAll('.intent-number, svg')].map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return [x, y - rail.getBoundingClientRect().y, width, height].map(Math.round);
+  }));
+}
 async function firstPaint(width, height) {
   const page = await open(width, height, { reducedMotion: 'no-preference' });
   // 暂缓交互脚本，在脚本接管前后检查首页、目标和首屏位置。
@@ -111,10 +122,14 @@ async function firstPaint(width, height) {
     const marks = page.locator('[data-qiuyun-mark]');
     assert.equal(await marks.count(), 2);
     assert.ok(await marks.evaluateAll((ns) => ns.every((n) => n.complete && n.naturalWidth > 0)));
+    let layout;
     for (const w of workspaces) {
       await page.locator('[data-tab=' + w + ']').click();
       await checkPage(page, w);
       const section = page.locator('.site:visible');
+      const current = await statementLayout(section);
+      layout ??= current;
+      assert.deepEqual(current, layout, width + ' 切到 ' + w + ' 后底部编号或箭头移动');
       if (width >= 1024)
         assert.ok((await section.locator('.work').boundingBox()).y >= height - 1, '首屏提前露出工作流');
       if (evidence) await page.screenshot({ path: resolve(evidence, w + '-' + width + '.png') });
@@ -135,7 +150,14 @@ async function handoffs() {
   for (const id of workspaces) {
     await checkPage(page, id);
     const panel = page.locator('[data-page=' + id + ']');
+    const links = panel.locator('.intent a');
+    assert.equal(await links.count(), id === 'content' ? 0 : 3);
     if (id !== 'content') {
+      for (const i of [0, 1, 2]) {
+        const stage = await panel.locator('.step').nth(i * 2).getAttribute('id');
+        await links.nth(i).press('Enter');
+        await page.waitForFunction(target => document.activeElement?.id === target, stage);
+      }
       const topics = panel.locator('[data-topic]');
       assert.equal(await topics.count(), 4);
       for (let i = 0; i < 4; i++) {

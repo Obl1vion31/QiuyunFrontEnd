@@ -86,7 +86,16 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
  </section>}
  </div>
  </section>
- <div class="intent"><div class="rail">{i===0?p.statement.map(s=><div><svg aria-hidden="true"><use href="#ico-next"/></svg>{s}</div>):p.statement.map((s,j)=><a href={'#'+prefix+'stage-'+p.workflow.stages[j*2].id}><span>0{j+1}</span>{s}{j!==2&&<svg aria-hidden="true" viewBox="0 0 64 16" preserveAspectRatio="none"><path d="M1 8H62M55 1L62 8 55 15"/></svg>}</a>)}</div></div>
+ <div class="intent"><div class="rail">
+  {p.statement.map((statement,j)=>{
+    const href=p.id==='content'?undefined:'#'+prefix+'stage-'+p.workflow.stages[j*2].id;
+    const Item=href?'a':'span';
+    return <Item class="intent-item" href={href}>
+      <span class="intent-label"><span class="intent-number">0{j+1}</span>{statement}</span>
+      {j !== p.statement.length - 1 && <svg aria-hidden="true" viewBox="0 0 100 16" preserveAspectRatio="xMaxYMid slice"><path d="M0 8H98M88 1L98 8 88 15"/></svg>}
+    </Item>;
+  })}
+ </div></div>
  <section class="work rail" aria-labelledby={prefix+'workflow-title'}>
  <div class="section-name"><h2 id={prefix+'workflow-title'} tabindex="-1">工作流</h2><p>{p.workflow.intro}</p></div>
  <div class="steps">{p.workflow.stages.map((s,j)=><div class="step" id={prefix+'stage-'+s.id} tabindex="-1"><span>0{j+1}</span><h3>{s.label}</h3><b>{s.verb}</b><p>{s.description}</p>{s.links?.map(link=><a href={link.href}>{link.label}<svg><use href="#ico-open"/></svg></a>)}</div>)}</div>
