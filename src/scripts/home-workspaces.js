@@ -67,7 +67,38 @@
     refresh();
   }).observe(gallery);
   document.addEventListener('visibilitychange', refresh);
+  const sites = $('[data-home-sites]');
+  const overview = $('.overview');
+  const inOverview = () => /^\/business\/overview\/?$/.test(location.pathname);
+  const expired = () => Date.now() >= Number(overview.dataset.sessionUntil);
   function route() {
+    if (overview && inOverview() && root.dataset.site !== 'overview' && expired()) {
+      location.reload();
+      return;
+    }
+    const wasOverview = root.dataset.site === 'overview';
+    if (overview && inOverview()) {
+      const from = new URLSearchParams(location.search).get('from');
+      const site = from === 'sales' || from === 'delivery' ? from : 'content';
+      for (const link of $$('[data-home-return]')) link.href = `/#${site}`;
+      $('.explore').href = `/business/overview/manage?from=${site}`;
+      root.dataset.site = 'overview';
+      document.title = '总工作台 · 湫云';
+      $('meta[name="theme-color"]').content = '#03162a';
+      sites.hidden = true;
+      overview.hidden = false;
+      if (!wasOverview) {
+        scrollTo({ top: 0, behavior: 'instant' });
+        $('.heroText h1').focus({ preventScroll: true });
+      }
+      refresh();
+      return;
+    }
+    if (wasOverview) {
+      overview.hidden = true;
+      sites.hidden = false;
+      $('meta[name="theme-color"]').content = '#0a1c31';
+    }
     const hash = location.hash.slice(1),
       id = /^(sales|delivery)(-|$)/.exec(hash)?.[1] || 'content';
     if (root.dataset.site !== id) {
@@ -88,10 +119,38 @@
       anchor.focus({ preventScroll: true });
     } else {
       scrollTo({ top: 0, behavior: 'instant' });
-      if (document.activeElement?.closest('[data-page]'))
+      if (wasOverview) $('[data-login=' + id + '] .overview-go').focus({ preventScroll: true });
+      else if (document.activeElement?.closest('[data-page]'))
         $('[data-tab=' + id + ']').focus({ preventScroll: true });
     }
     refresh();
+  }
+  // 仅接管服务器已经放到当前文档中的两个首页，其他链接保持浏览器原生导航。
+  if (overview) {
+    for (const link of $$('.overview-go, [data-home-return]')) {
+      link.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+            event.altKey || event.shiftKey || link.target || expired()) return;
+        event.preventDefault();
+        history.pushState(null, '', link.href);
+        route();
+      });
+    }
+    addEventListener('popstate', () => {
+      if (inOverview() || root.dataset.site === 'overview') route();
+    });
+    // 回到旧标签时重新核实权限。管理视图始终是独立的受保护请求。
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) return;
+      try {
+        const check = await fetch('/business/overview', {
+          method: 'HEAD', cache: 'no-store', redirect: 'manual',
+        });
+        if (check.type === 'opaqueredirect' || [401, 403].includes(check.status)) location.reload();
+      } catch {
+        // 离线期间保留已显示的品牌页，不加载管理数据。
+      }
+    });
   }
   advance(0);
   route();

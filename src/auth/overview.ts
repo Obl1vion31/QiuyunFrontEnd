@@ -17,5 +17,5 @@ export function overviewPage(user: OperationsUser | null, url: URL) {
     });
   }
   const from = url.searchParams.get('from');
-  return { from: from === 'sales' || from === 'delivery' ? from : 'content' };
+  return { from: from === 'sales' || from === 'delivery' ? from : 'content' } as const;
 }
