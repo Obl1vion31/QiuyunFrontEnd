@@ -1,3 +1,4 @@
+import { beginWrite, readAgain } from './business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
 import {contentRoleLabel,type ContentRole} from '../db/content-roles';
 import {operationTypeLabels,type OperationType} from '../db/operation-types';
@@ -38,7 +39,7 @@ function initialize(){
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
   panel.querySelector('[data-review-plan-summary]')!.textContent=`${data.operationType?operationTypeLabels[data.operationType]:reviewModeLabels[mode]} · ${data.reviewActive?(data.activatedOn?'持续复盘自 '+data.activatedOn+' 启用':'已启用'):data.pendingCycle?'实发时间尚未生效':data.historicalCycle?'历史周期 · 只读保留':data.operationType==='promotion_then_continuous'?'持续复盘尚未启用':'推广日度复盘'}${data.contentRole?' · '+contentRoleLabel(data.contentRole):''} · 统计起点 ${data.statisticsFrom??data.publishedOn??'未记录'}`;
   if(data.finalReviewOn){const summary=panel.querySelector('[data-review-plan-summary]')!;summary.textContent=`最终复盘 ${data.finalReviewOn} · 每7天一次`;summary.append(el('br'),document.createTextNode(data.historicalCycle?'历史周期 · 只读保留':data.statisticsFrom?'统计起点 '+data.statisticsFrom:'推广正常结束后自动安排'));if(data.statisticsFrom&&data.finalReviewOn<data.statisticsFrom)summary.append(el('br'),document.createTextNode('请延长最终复盘日期'));}
-  form.action=`/api/operations-content/${owner}`;form.dataset.collaborationResource=`schedule:${owner}`;form.dataset.collaborationLabel=current!.contentName;
+  form.setAttribute('action',`/api/operations-content/${owner}`);form.dataset.collaborationResource=`schedule:${owner}`;form.dataset.collaborationLabel=current!.contentName;
   const management=form.closest('details') as HTMLDetailsElement;management.dataset.businessEligible=String(!data.operationType&&data.reviewActive);management.hidden=management.dataset.businessEligible==='false';
   if(form.dataset.dirty!=='true')fill(form.querySelector('[data-review-plan-fields]')!,data);
   add.dataset.businessEligible=String(mode==='continuous'&&data.reviewActive&&!data.finalReviewOn);add.hidden=add.dataset.businessEligible==='false';add.dataset.publishedOn=data.statisticsFrom??data.publishedOn??'';add.dataset.collaborationResource=`schedule:${owner}`;add.dataset.collaborationLabel=current!.contentName;input(add,'scheduleId').value=owner;(input(add,'dueOn') as HTMLInputElement).min=data.activatedOn??data.publishedOn??'';
@@ -58,7 +59,14 @@ function initialize(){
   }
  };
  listen('business:schedule-selected',async event=>{
-  const record=(event as CustomEvent<RecordView>).detail;current=record;view=undefined;panel.hidden=true;(form.querySelector('[data-review-plan-fields]') as HTMLFieldSetElement).disabled=true;add.hidden=true;add.dataset.businessEligible='false';form.closest<HTMLDetailsElement>('details')!.dataset.businessEligible='false';list.replaceChildren();
+  const record=(event as CustomEvent<RecordView>).detail;
+  if(current?.id!==record.id){
+   form.querySelector<HTMLTextAreaElement>('[name=changeReason]')!.value='';
+   form.querySelector('output')!.textContent='';
+   form.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled=false;
+   delete form.dataset.dirty;
+  }
+  current=record;view=undefined;panel.hidden=true;(form.querySelector('[data-review-plan-fields]') as HTMLFieldSetElement).disabled=true;add.hidden=true;add.dataset.businessEligible='false';form.closest<HTMLDetailsElement>('details')!.dataset.businessEligible='false';list.replaceChildren();
   if(!record.actualPublishAt)return;
   try{const data=await read(record,panel);if(data&&current?.id===record.id)render(data);}catch(error){if(current?.id===record.id){panel.hidden=false;panel.querySelector('[data-review-plan-summary]')!.textContent=readableOperationError(error,'读取失败，请重试');}}
  });
@@ -96,12 +104,24 @@ function initialize(){
  panel.addEventListener('input',event=>{const control=event.target as HTMLInputElement,target=control.closest<HTMLFormElement>('form');if(target)target.dataset.dirty='true';if(control.name==='dueOn'&&view?.publishedOn){const helper=control.parentElement?.querySelector('[data-review-node-days]');if(helper)helper.textContent=control.value?'含发布当天，共 '+cumulativeDays(view.publishedOn,control.value)+' 天':'';}});
  panel.addEventListener('submit',async event=>{
   const target=event.target as HTMLFormElement;if(!target.matches('form'))return;event.preventDefault();if(!target.reportValidity())return;
-  const output=target.querySelector('output')!,button=target.querySelector<HTMLButtonElement>('button[type=submit]')!;button.disabled=true;output.setAttribute('role','status');output.textContent='正在保存…';
-  try{const response=await fetch(target===form?target.action:'/api/non-promotion-checkpoints',{method:target===form?'PATCH':'POST',body:new FormData(target)}),json=await response.json();if(!response.ok)throw new Error(json.message||'保存失败');target.dataset.dirty='false';
+  const output=target.querySelector('output')!,button=target.querySelector<HTMLButtonElement>('button[type=submit]')!;const write=beginWrite(button);let saved=false,updated=false;button.disabled=true;target.inert=true;output.setAttribute('role','status');output.textContent='';
+  try{const response=await fetch(target===form?target.getAttribute('action')!:'/api/non-promotion-checkpoints',{method:target===form?'PATCH':'POST',body:new FormData(target)}),json=await response.json();if(!response.ok){
+    if(json.code==='SCHEDULE_REASON_REQUIRED'&&target===form){
+     form.querySelector<HTMLElement>('[data-review-plan-reason]')!.hidden=false;
+     const reason=form.querySelector<HTMLTextAreaElement>('[name=changeReason]')!;
+     reason.required=true;target.inert=false;reason.focus();
+    }
+    throw new Error(json.message||'保存失败');
+   }
+   if(target===form)form.querySelector<HTMLTextAreaElement>('[name=changeReason]')!.value='';
+   target.dataset.dirty='false';
    if(!panel.querySelector('form[data-dirty=true]'))getInspector(inspector).setClean();
+   saved=true;write.saved(response.status===202?'已提交':'已保存');
    output.textContent=response.status===202?'已提交管理员审核':'已保存';
-   if(response.status!==202&&current){const data=await read(current,panel);if(data)render(data);document.dispatchEvent(new CustomEvent('business:review-plan-history-updated',{detail:{id:current.id}}));}
-  }catch(error){output.setAttribute('role','alert');output.textContent=readableOperationError(error,saveResultUnknownMessage);}finally{button.disabled=false;}
+   if(response.status!==202&&current){const data=await read(current,panel);if(data){render(data);updated=true;}document.dispatchEvent(new CustomEvent('business:review-plan-history-updated',{detail:{id:current.id}}));}
+  }catch(error){output.setAttribute('role','alert');output.textContent=saved?'已保存，复盘计划更新失败。':readableOperationError(error,saveResultUnknownMessage);
+    if(saved&&current)readAgain(output,()=>read(current!,panel).then(data=>{if(data){render(data);button.disabled=false;}}));
+   }finally{write.finish();target.inert=false;button.disabled=saved&&!updated;}
  });
  const selected=inspector.dataset.selectedId,records=document.querySelector('[data-schedule-records]');if(selected&&records){const record=JSON.parse(records.textContent||'[]').find((r:RecordView)=>r.id===selected);if(record)document.dispatchEvent(new CustomEvent('business:schedule-selected',{detail:record}));}
 }

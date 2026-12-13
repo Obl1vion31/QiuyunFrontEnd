@@ -1,0 +1,77 @@
+/* 保留原文和子节点，避免保存中增宽、丢失图标或破坏 React 更新。 */
+:root button[data-write-state] {
+  position: relative;
+  transform: none !important;
+  box-sizing: border-box;
+  min-width: var(--write-width) !important;
+  max-width: var(--write-width) !important;
+  min-height: var(--write-height) !important;
+  max-height: var(--write-height) !important;
+  overflow: hidden;
+  opacity: 1 !important;
+  color: transparent !important;
+  cursor: progress !important;
+  text-shadow: none !important;
+  transition: none !important;
+}
+button[data-write-state] > * { visibility: hidden; }
+:root button[data-write-state]::before,
+:root button[data-write-state]::after {
+  position: absolute;
+  box-sizing: border-box;
+  display: block;
+  pointer-events: none;
+  color: var(--write-color);
+  background: transparent;
+  opacity: 1;
+  inset: auto;
+  top: 50%;
+}
+:root button[data-write-state]::after {
+  content: attr(data-write-label);
+  left: calc(50% + 9px);
+  transform: translate(-50%,-50%);
+  white-space: nowrap;
+  line-height: 1.25;
+  font: inherit;
+}
+:root button[data-write-state]::before {
+  content: "";
+  left: var(--write-offset);
+  width: 13px;
+  height: 13px;
+  margin-top: -6.5px;
+  border: 2px solid color-mix(in srgb,currentColor 35%,transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: write-turn .72s linear infinite;
+}
+:root button[data-write-small]::before { left: calc(50% - 6.5px); }
+:root button[data-write-small]::after { display: none; }
+:root button[data-write-state="saved"]::before {
+  width: 12px;
+  height: 7px;
+  border-radius: 0;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  margin-top: -5px;
+  transform: rotate(-45deg);
+  animation: none;
+}
+@keyframes write-turn { to { transform: rotate(1turn); } }
+.business-write-hint {
+  position: fixed;
+  inset: auto;
+  z-index: 1500;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--console-line);
+  border-radius: 7px;
+  background: var(--console-surface,#fff);
+  color: var(--console-ink,#213447);
+  font: 500 var(--console-caption,13px)/20px var(--console-font, sans-serif);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion:reduce) {
+  :root button[data-write-state]::before { animation: none; }
+}

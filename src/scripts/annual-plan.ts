@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {initializeAnnualOrder} from './annual-plan-order';
 import {mayOperate} from './business-permissions';
 import {businessConfirm} from './business-dialog';
@@ -111,13 +112,21 @@ function initializeAnnualPlan() {
 
   async function submit(form: HTMLFormElement, path: string, method: string, body: unknown, success: (result: any) => void) {
     if (form.dataset.saving) return;
+    const write=beginWrite(form.querySelector<HTMLButtonElement>('button[type=submit]')!,form===copyForm?'复制':'保存');
+    const bodyPanel=form.querySelector<HTMLElement>('.sheet-body,.dialog-body');
+    if(bodyPanel)bodyPanel.inert=true;
     form.dataset.saving = 'true'; const message = q<HTMLElement>('.form-message, [role=alert]', form); message.textContent = '';
     try {
       const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const result = await response.json();
-      if(response.status===202){clearUnsaved();window.location.reload();return;}
-      if (response.ok){clearUnsaved();success(result);} else message.textContent = result.fields ? Object.values(result.fields).flat().join('；') : result.message ?? '保存失败，请重试。';
-    } catch { message.textContent = '网络暂时不可用，填写内容已保留，请重试。'; }
-    finally { delete form.dataset.saving; }
+      if(response.status===202){clearUnsaved();write.navigate('已提交审核');window.location.reload();return;}
+      if (response.ok){
+        clearUnsaved();
+        if(form===copyForm)write.navigate('年度规划已复制',`/business/annual-plan?year=${result.year}`);
+        else write.navigate(form===yearForm?'年度说明已保存':'规划行已保存');
+        success(result);
+      } else message.textContent = result.fields ? Object.values(result.fields).flat().join('；') : result.message ?? '保存失败，请重试。';
+    } catch { message.textContent = '未收到保存结果，请先核对最新记录。'; }
+    finally { if(bodyPanel)bodyPanel.inert=false;write.finish();delete form.dataset.saving; }
   }
   rowForm.addEventListener('submit', event => {
     event.preventDefault();
@@ -209,9 +218,9 @@ function initializeAnnualPlan() {
           const restore = document.createElement('button'); restore.type = 'button'; restore.hidden=!mayOperate('annual.restore'); restore.textContent = '恢复此版本';
           restore.addEventListener('click', async () => {
             if (!await businessConfirm(`将 V${version.versionNumber} 的内容恢复为新版本，当前及历史版本都会保留。`,{title:'恢复历史版本',confirmLabel:'恢复为新版本',cancelLabel:'取消'})) return;
-            restore.disabled = true;showError('');
-            try { const response = await fetch(`/api/operations-annual-plans/${row.id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ versionNumber: version.versionNumber, expectedVersionNumber: row.currentVersionNumber }) }); const result = await response.json(); if (response.ok) {clearUnsaved();window.location.reload();} else showError(result.message||'恢复失败，请重试。'); }
-            catch { showError('恢复失败，请重试。'); } finally { restore.disabled = false; }
+            const write=beginWrite(restore,'恢复');restore.disabled = true;showError('');
+            try { const response = await fetch(`/api/operations-annual-plans/${row.id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ versionNumber: version.versionNumber, expectedVersionNumber: row.currentVersionNumber }) }); const result = await response.json(); if (response.ok) {clearUnsaved();write.navigate(response.status===202?'已提交审核':'规划版本已恢复');window.location.reload();} else showError(result.message||'恢复失败，请重试。'); }
+            catch { showError('未收到恢复结果，请先核对最新记录。'); } finally { write.finish();restore.disabled = false; }
           }); article.append(restore);
         } target.append(article);
       }

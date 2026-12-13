@@ -1,5 +1,7 @@
 # 页面交互
 
+`business-write.ts` 管理手动写入按钮、慢请求提示、重读和目标页成功消息。调用方式见[共享界面接入](../../docs/code-study.md#共享界面接入)。`meeting-review.js` 接入例会创建、草稿删除和旧版报告，React 例会沿用组件内的提交与确认。
+
 `promotion-review-days.ts` 管理推广日期行的午夜／返回刷新，数据开放沿用服务端日期规则；团队一键暂停表单和轮询已移除。
 
 `annual-plan.ts` 负责年度规划的半月编辑、备注预览、Inspector、版本恢复和年度复制。通过页面的 JSON 数据初始化，监听 `astro:page-load` 支持客户端导航；同一页面只绑定一次事件。

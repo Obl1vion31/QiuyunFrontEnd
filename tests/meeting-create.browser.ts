@@ -50,8 +50,8 @@ try{
   let writes=0;
   await page.route(endpoint,async(route:any)=>{writes++;await new Promise(resolve=>setTimeout(resolve,800));await route.continue();});
   await dialog.getByRole('button',{name:'创建空白模板',exact:true}).click();
-  await dialog.getByRole('button',{name:'正在创建…',exact:true}).waitFor();
-  assert.equal(await dialog.getByRole('button',{name:'正在创建…',exact:true}).isEnabled(),false);
+  await dialog.getByRole('button',{name:'创建中…',exact:true}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'创建中…',exact:true}).isEnabled(),false);
   await dialog.locator('[name=name]').press('Enter');
   await page.waitForURL('**/business/meeting-review?meeting=*',{timeout:15000});
   await page.locator('[data-report-v4]').waitFor();await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(450);

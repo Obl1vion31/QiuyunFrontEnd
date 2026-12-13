@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {businessConfirm} from './business-dialog';
 import {getInspector} from './business-inspector';
@@ -40,14 +41,14 @@ function initialize(){
    const range=data.get('scope')==='version'?'本版本全部阶段':`${from} 起（包含当天）及之后`;
    if(!await businessConfirm(`V${form.dataset.versionNumber} · ${range}\n原记录：${oldPeriods||form.closest('[data-note-identity]')!.querySelector('[data-current-note-id]')!.textContent}\n新 ID：${value}\n\n此范围内原有的后续 ID 切换将被替换，其他版本保持。`,{title:'确认笔记 ID 更正',confirmLabel:'确认更正',cancelLabel:'继续编辑'})){busy=false;button.disabled=false;return;}
    if(!form.isConnected){busy=false;button.disabled=false;return;}message.textContent='';
-   data.set('platformNoteId',value);data.set('requestKey',requestKey);data.set('confirmed','true');
+   data.set('platformNoteId',value);data.set('requestKey',requestKey);data.set('confirmed','true');const write=beginWrite(button,'更正');
    try{
     const response=await fetch(form.action,{method:'POST',body:data,headers:{Accept:'application/json'}}),result=await response.json();
     if(!response.ok){message.textContent=result.message??'更正失败，输入已保留。';if(result.code==='NOTE_ID_CHANGED'){await preview();requestKey=randomRequestKey();}return;}
-    saved=true;changes.capture();if(!pane.querySelector('form[data-dirty=true]'))getInspector(pane).setClean();
+    write.saved('已更正');saved=true;changes.capture();if(!pane.querySelector('form[data-dirty=true]'))getInspector(pane).setClean();
     try{await refresh();}catch{message.textContent='已保存，展示更新失败。请重新读取。';button.textContent='重新读取';for(const control of form.querySelectorAll<HTMLInputElement|HTMLButtonElement>('input:not([type=hidden]),[data-note-cancel]'))control.disabled=true;}
    }catch{message.textContent=saveResultUnknownMessage;}
-   finally{busy=false;button.disabled=false;}
+   finally{write.finish();busy=false;button.disabled=false;}
   });
  });
 }

@@ -1,3 +1,4 @@
+import { beginSubmission, beginWrite, showReceipt } from '../scripts/business-write';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type {
@@ -884,6 +885,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
   const confirmRow = async (row: PerformanceRow, button: HTMLButtonElement) => {
     if (!canEdit || !base.basis || !performanceResultToConfirm(row) || lock.current) return;
     lock.current = true;
+    const write = beginWrite(button, '确认');
     setBusy(row.id);
     setConfirmationError(null);
     const focusDetails = () => {
@@ -894,6 +896,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     try {
       const next = await requestWorkspace({...base, basis: base.basis, action: 'confirm_row', rowId: row.id});
       focusDetails();
+      showReceipt('已确认');
       setWorkspace(next);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -910,14 +913,15 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       }
       setConfirmationError({rowId: row.id, message: error instanceof Error ? error.message : '确认失败，请重试。'});
     } finally {
+      write?.finish();
       lock.current = false;
       setBusy('');
     }
   };
 
-  const review = async (action: 'preview' | 'save') => {
+  const review = async (action: 'preview' | 'save', write?:ReturnType<typeof beginWrite>) => {
     const form = reviewForm.current;
-    if (!row || !form || !editingRow || lock.current || !form.reportValidity()) return;
+    if (!row || !form || !editingRow || lock.current || !form.reportValidity()) {write?.finish();return;}
     lock.current = true;
     const generation = controller.current?.generation;
     const stillOpen = () => generation === controller.current?.generation && controller.current?.selected === row.id;
@@ -957,12 +961,14 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         setNotice(message);
       }
     } finally {
+      write?.finish();
       lock.current = false;
       setBusy('');
     }
   };
 
-  const changeStatus = async (action: 'finalize' | 'reopen') => {
+  const changeStatus = async (action: 'finalize' | 'reopen', button: HTMLButtonElement) => {
+    let write:ReturnType<typeof beginWrite>|undefined;
     if (historical || lock.current) return;
     lock.current = true;
     try {
@@ -973,6 +979,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         { title: action === 'finalize' ? '确认本月结果' : '更正本月', confirmLabel: action === 'finalize' ? '确认本月' : '开始更正', cancelLabel: '取消' },
       );
       if (!accepted) return;
+      write=beginWrite(button,action==='finalize'?'确认':'更正');
       setBusy(action);
       const next = await requestWorkspace({ ...base, action, ...(action === 'finalize' ? { decisions: workspace.decisions } : {}) });
       setWorkspace(next);
@@ -982,6 +989,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       setNoticeError(true);
       setNotice(error instanceof Error ? error.message : '操作失败，请重试。');
     } finally {
+      write?.finish();
       lock.current = false;
       setBusy('');
     }
@@ -991,6 +999,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
     event.preventDefault();
     if (!canEdit || lock.current) return;
     lock.current = true;
+    const write=beginSubmission(event);
     setBusy('agreement');
     setAgreementMessage('');
     setAgreementError(false);
@@ -1009,6 +1018,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
       setAgreementError(true);
       setAgreementMessage(error instanceof Error ? error.message : '保存失败，请核对后重试。');
     } finally {
+      write?.finish();
       lock.current = false;
       setBusy('');
     }
@@ -1045,9 +1055,9 @@ export default function BusinessPerformance({ initial, initialView, children }: 
         </div>
         {workspace.result && workspace.canReview && !historical && workspace.staff && <div className="business-filter performance-actions">
           {workspace.status === 'confirmed'
-            ? <button type="button" className="business-action-secondary" disabled={!!busy} onClick={() => void changeStatus('reopen')}>更正本月</button>
+            ? <button type="button" className="business-action-secondary" disabled={!!busy} onClick={e => void changeStatus('reopen', e.currentTarget)}>更正本月</button>
             : <button type="button" className="business-action-primary" data-performance-finalize disabled={!workspace.canFinalize || !!busy}
-              onClick={() => void changeStatus('finalize')}>{busy === 'finalize' ? '正在确认…' : '确认本月结果'}</button>}
+              onClick={e => void changeStatus('finalize', e.currentTarget)}>{busy === 'finalize' ? '正在确认…' : '确认本月结果'}</button>}
         </div>}
         {workspace.result && canEdit && !workspace.canFinalize && <p className="performance-month-note">本月结束后可以确认。</p>}
       </header>
@@ -1145,7 +1155,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
             settled: workspace.settledBudgetAmounts?.[observation.id] ?? 0, agreementApplies: workspace.agreementApplies} : undefined} />}
         {row && editingRow && <form key={row.id} ref={reviewForm} className="business-form performance-form" id="performance-review" onSubmit={event => {
           event.preventDefault();
-          void review('save');
+          void review('save',beginSubmission(event));
         }} onChange={event => {
           if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) {
             if (['group', 'metric', 'excludedSourceIds'].includes(event.target.name)) {

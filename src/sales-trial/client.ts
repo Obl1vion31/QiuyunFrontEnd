@@ -1,3 +1,4 @@
+import { beginWrite } from '../scripts/business-write';
 import { navigate } from 'astro:transitions/client';
 import { businessConfirm, bindBusinessBackdrop, closeBusinessDialog } from '../scripts/business-dialog';
 import { setBusinessFormSurface } from '../scripts/business-form-surface';
@@ -59,7 +60,7 @@ function start(config: Config) {
     spot.toggleAttribute('data-error', error);
     spot.textContent = message;
     spot.hidden = false;
-    receiptTimer = setTimeout(() => { spot.hidden = true; }, error ? 6500 : 3400);
+    receiptTimer = setTimeout(() => { spot.hidden = true; }, error ? 6500 : 2400);
   }
   function showDetail(html: string) {
     if (!pane) return;
@@ -142,6 +143,7 @@ function start(config: Config) {
     if (!row || deleting.has(row.id)) return;
 
     deleting.add(row.id);
+    let write: ReturnType<typeof beginWrite> | undefined;
     try {
       const confirmed = await businessConfirm(
         '删除后，该客户将从销售台账、来源核对和销售统计中移除。删除不可恢复。',
@@ -149,9 +151,8 @@ function start(config: Config) {
       );
       if (!confirmed || signal.aborted) return;
 
+      write = beginWrite(button, '删除');
       button.disabled = true;
-      button.textContent = '删除中';
-      button.setAttribute('aria-busy', 'true');
       const position = list?.rows.findIndex(item => item.id === row.id) ?? -1;
       let saved: { workspace: Workspace; outcome: ReturnType<typeof deleteLead> };
       try {
@@ -175,11 +176,10 @@ function start(config: Config) {
       const focus = neighbor ? recordTrigger(neighbor.id) : document.querySelector<HTMLElement>('[data-sales-sheet="create"]');
       focus?.focus({ preventScroll: true });
     } finally {
+      write?.finish();
       deleting.delete(row.id);
       if (button.isConnected) {
         button.disabled = false;
-        button.textContent = '删除';
-        button.removeAttribute('aria-busy');
       }
     }
   }
@@ -452,17 +452,20 @@ function start(config: Config) {
       if (kind === 'source') postSearch?.abort();
       if (kind === 'deal') payload.set('outcome', revoking ? 'no' : 'yes');
       form.dataset.saving = 'true';
-      const submit = form.querySelector<HTMLButtonElement>('.save-button')!;
-      const label = submit.textContent;
-      submit.disabled = true;
-      submit.textContent = '保存中…';
+      const submit = (event as SubmitEvent).submitter as HTMLButtonElement ?? form.querySelector<HTMLButtonElement>('.save-button')!;
+      const write = beginWrite(submit, revoking ? '撤销' : kind === 'merge' ? '合并' : '保存');
+      const buttons = [...form.querySelectorAll<HTMLButtonElement>('button:enabled')];
+      buttons.forEach(button => button.disabled = true);
+      const resultMessage = revoking ? '成交已撤销。' : sheetLabels[kind];
       try {
         const saved = await storage.write(workspace => saveLead(workspace, kind, payload, source));
         if (signal.aborted) return;
+        write.saved(revoking ? '已撤销' : '已保存');
+        if (signature(form) !== submitted) { error.textContent = '已保存，还有新修改待保存。'; return; }
         document.documentElement.dataset.unsaved = 'false';
         await closeBusinessDialog(dialog);
-        try { await refreshWorkspace(); } catch { receipt(sheetLabels[kind] + '，列表暂未刷新。可重新加载页面。'); return; }
-        receipt(sheetLabels[kind]);
+        try { await refreshWorkspace(); } catch { receipt(resultMessage + '，列表暂未刷新。可重新加载页面。'); return; }
+        receipt(resultMessage);
         if (kind === 'create') recordTrigger(saved)?.focus({ preventScroll: true });
         else if (inspector?.selected === saved) inspector.refresh();
         else if (kind === 'follow' || kind === 'deal') {
@@ -480,8 +483,8 @@ function start(config: Config) {
           form.querySelector<HTMLDetailsElement>('[data-source-extra]')!.open = true;
         }
       } finally {
-        submit.disabled = false;
-        submit.textContent = label;
+        write.finish();
+        buttons.forEach(button => button.disabled = false);
         delete form.dataset.saving;
       }
     });

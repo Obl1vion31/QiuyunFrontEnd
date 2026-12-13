@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import type {PromotionBudget} from '../db/promotion-budget';
 import {promotionDecisionBudget,promotionBudgetStartsOn} from '../db/promotion-budget-rules';
 import {nextDateKey,previousDateKey,shanghaiDateKey} from '../db/promotion-rules.mjs';
@@ -107,6 +108,7 @@ function initializeBudgetEditors() {
       const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       const payload={...Object.fromEntries(new FormData(form)),scheduleId:form.dataset.schedule,revision:Number(form.dataset.revision)};
       form.dataset.saving='true';
+      const write=beginWrite(submit,'确认');
       submit.disabled=true;
       try {
         const response=await fetch('/api/promotion-budget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -139,7 +141,7 @@ function initializeBudgetEditors() {
         document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));
         output.textContent='预算已确认。';
       } catch { output.textContent=saveResultUnknownMessage; }
-      finally { delete form.dataset.saving;submit.disabled=false; }
+      finally { write.finish();delete form.dataset.saving;submit.disabled=false; }
     });
   });
 }

@@ -43,15 +43,33 @@ try{
  await detail(waiting.schedule.id);await p.locator('[data-inspector-publication]').click();await p.locator('#schedule-panel[data-view=publication]').waitFor();
  await fillBusinessDateTime(p,'actualPublishAt','2026-11-10T10:00');await p.locator('#publicationUrl').fill('https://www.xiaohongshu.com/explore/0123456789abcdef01234567');await p.locator('#publicationProjectDocUrl').fill('https://example.test/documents/new');
  await p.waitForFunction(()=>document.querySelector('#publication-form')?.getAttribute('data-publication-ready')==='true');
- await shot('publication-1440');const navBefore=navigations;assert.equal((await save('#publication-form','/api/operations-content/'+waiting.schedule.id+'/publication')).status(),200);
- await p.waitForFunction(()=>document.querySelector('#schedule-panel[data-view=detail] .schedule-workflow-panel')?.getAttribute('data-ready')==='true');await p.locator('.schedule-save-result').getByText('已保存',{exact:true}).waitFor();
+ await shot('publication-1440');const navBefore=navigations;const publicationUrl='**/api/operations-content/'+waiting.schedule.id+'/publication';
+ const publish=p.locator('#publication-form [type=submit]');
+ const bounds=await publish.boundingBox();
+ let publicationWrites=0;
+ await p.route(publicationUrl,async(route:any)=>{
+  if(route.request().method()!=='PATCH')return route.continue();
+  publicationWrites++;
+  await new Promise(resolve=>setTimeout(resolve,3300));
+  await route.continue();
+ });
+ await publish.click();
+ assert.equal(await publish.getAttribute('aria-label'),'保存中…');
+ assert(await publish.isDisabled());
+ assert.deepEqual(await publish.boundingBox(),bounds);
+ await p.locator('#publication-form').evaluate((form:HTMLFormElement)=>form.requestSubmit());
+ await p.getByText('仍在保存，请稍候',{exact:true}).waitFor();
+ await p.locator('#schedule-panel[data-view=detail]').waitFor();
+ assert.equal(publicationWrites,1,'保存期间 Enter 不重复写入');
+ await p.unroute(publicationUrl);
+ await p.waitForFunction(()=>document.querySelector('#schedule-panel[data-view=detail] .schedule-workflow-panel')?.getAttribute('data-ready')==='true');await p.locator('.schedule-save-result').getByText('发布登记已保存',{exact:true}).waitFor();
  assert.equal(navigations,navBefore);assert(await p.locator('[data-inspector-revise]').isVisible());assert.equal(await p.locator('[data-arrangement-form] [name=reason]').inputValue(),'整月说明草稿：保留，不提交核对');assert(await oldDraft.evaluate((e:any)=>e.isConnected));
  await shot('publication-saved-1440');checks.push('真实未来发布保存回详情、出现改帖；无页面导航、整月草稿DOM和输入保留');
  await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('已修改 · 函数图像与推理完整讲义');
  assert.equal((await save('#schedule-form','/api/operations-content/'+waiting.schedule.id)).status(),200);await p.locator('#schedule-panel[data-view=detail]').waitFor();await p.getByRole('heading',{name:'已修改 · 函数图像与推理完整讲义',exact:true}).waitFor();assert.equal(navigations,navBefore);
  await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('断网仍保留的内容');
  await p.route('**/api/operations-content/'+waiting.schedule.id,(r:any)=>r.request().method()==='PATCH'?r.abort('internetdisconnected'):r.continue());
- await p.locator('#schedule-form [type=submit]').click();await p.locator('#schedule-form .form-message').filter({hasText:'无法连接'}).waitFor();assert.equal(await p.locator('#contentName').inputValue(),'断网仍保留的内容');await shot('failure-preserved-1440');await p.unroute('**/api/operations-content/'+waiting.schedule.id);
+ await p.locator('#schedule-form [type=submit]').click();await p.locator('#schedule-form .form-message').filter({hasText:'先核对最新记录'}).waitFor();assert.equal(await p.locator('#contentName').inputValue(),'断网仍保留的内容');await shot('failure-preserved-1440');await p.unroute('**/api/operations-content/'+waiting.schedule.id);
  await p.locator('#schedule-form [data-close]').filter({hasText:'取消'}).click();await respondToBusinessConfirm(p,false);assert.equal(await p.locator('#contentName').inputValue(),'断网仍保留的内容');
  await p.locator('#schedule-form [data-close]').filter({hasText:'取消'}).click();await respondToBusinessConfirm(p,true);await p.locator('#schedule-panel[data-view=detail]').waitFor();
  checks.push('真实修改后局部回显；断网保留输入；取消未保存确认可继续填写');
@@ -64,11 +82,11 @@ try{
  let failRead=true;await p.route('**/business/operations-schedule?**',(r:any)=>failRead&&r.request().resourceType()==='fetch'?r.fulfill({status:503,body:'test read failed'}):r.continue());
  assert.equal((await save('#schedule-form','/api/operations-content/'+sent.schedule.id)).status(),200);
  await p.locator('.schedule-save-result').filter({hasText:'已保存，展示更新失败'}).waitFor();assert(await p.locator('#schedule-form [type=submit]').isDisabled());await shot('saved-read-failure-1440');
- written=mutations;failRead=false;await p.getByRole('button',{name:'重试读取',exact:true}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();await p.getByRole('heading',{name:'保存成功后读取失败的测试标题',exact:true}).waitFor();assert.equal(mutations,written,'重读不重复提交');failRead=true;await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('读取失败关闭后仍可核对新选择');
+ written=mutations;failRead=false;await p.getByRole('button',{name:'重新读取',exact:true}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();await p.getByRole('heading',{name:'保存成功后读取失败的测试标题',exact:true}).waitFor();assert.equal(mutations,written,'重读不重复提交');failRead=true;await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('读取失败关闭后仍可核对新选择');
  assert.equal((await save('#schedule-form','/api/operations-content/'+sent.schedule.id)).status(),200);
  await p.locator('.schedule-save-result').filter({hasText:'已保存，展示更新失败'}).waitFor();
  await p.locator('#schedule-form header button').last().click();await p.locator('#schedule-panel').waitFor({state:'hidden'});
- await detail(waiting.schedule.id);written=mutations;failRead=false;await p.getByRole('button',{name:'重试读取',exact:true}).click();
+ await detail(waiting.schedule.id);written=mutations;failRead=false;await p.getByRole('button',{name:'重新读取',exact:true}).click();
  await p.locator('.schedule-save-result').getByText('已保存',{exact:true}).waitFor();assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),waiting.schedule.id,'重读不会回到先前帖子');
  await p.unroute('**/business/operations-schedule?**');
  await p.locator('[data-close-inspector]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});await detail(sent.schedule.id);
@@ -88,7 +106,7 @@ try{
  checks.push('1600ms慢读取只显示局部反馈，已知详情保持；权限刷新不显示不适用的复盘控件');
  const video=p.video();await c.close();c=null;await copyFile(await video.path(),dir+'/video/admin-1440.webm');
  for(const role of ['admin','employee'])for(const width of [1920,1440,1024]){
-  const cc=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN'});await login(cc,role==='admin'?admin:employee);p=await cc.newPage();p.on('pageerror',(e:any)=>errors.push(e.message));await p.goto(baseURL+'/business/operations-schedule?month=2026-11');await settleBusinessUI(p);await detail(sent.schedule.id);await p.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});await p.waitForLoadState('networkidle');const headings=await p.locator('.schedule-detail-section>h3').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>{const s=getComputedStyle(n);return[s.fontSize,s.lineHeight,s.fontWeight,s.color].join('|')}));assert(headings.length>=3);assert.equal(new Set(headings).size,1,'同级区块标题一致');
+  const cc=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN'});await login(cc,role==='admin'?admin:employee);p=await cc.newPage();p.on('pageerror',(e:any)=>errors.push(e.message));await p.goto(baseURL+'/business/operations-schedule?month=2026-11');await settleBusinessUI(p);await detail(sent.schedule.id);await p.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});await p.waitForLoadState('networkidle');const headings=await p.locator('.schedule-detail-section>h3,.schedule-detail-section>.schedule-section-heading>h3').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>{const s=getComputedStyle(n);return[s.fontSize,s.lineHeight,s.fontWeight,s.color].join('|')}));assert.equal(await p.locator('[data-review-plan-panel]>h3').textContent(),'复盘计划');assert.equal(await p.locator('.inspector-version>.schedule-section-heading>h3').textContent(),'版本与改帖');assert(headings.length>=2);assert.equal(new Set(headings).size,1,'同级区块标题一致');
  await shot(role+'-detail-'+width);await p.locator('[data-inspector-edit]').click();await p.locator('#schedule-panel[data-view=form]').waitFor();await shot(role+'-edit-'+width);await p.locator('#schedule-form [data-close]').filter({hasText:'取消'}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();
  for(const [action,view,formId]of [['publication','publication','#publication-form'],['revise','form','#schedule-form']]){
   await p.locator('[data-inspector-'+action+']').click();await p.locator('#schedule-panel[data-view='+view+']').waitFor();await shot(role+'-'+action+'-'+width);

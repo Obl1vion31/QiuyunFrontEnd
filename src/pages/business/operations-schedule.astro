@@ -388,7 +388,9 @@ const clientCategories=subjectCategories;
                 <BusinessResourceLinks dynamic name="当前帖子"/>
                 <section class="non-plan-panel schedule-detail-section" data-review-plan-panel hidden aria-label="复盘计划">
                   <h3>复盘计划</h3><p data-review-plan-summary></p>
-                  <details data-business-operation="schedule.edit"><summary>管理复盘方式</summary><form class="business-form" data-review-plan-form><input type="hidden" name="action" value="reviewPlan"/><BusinessNonPromotionPlanFields prefix="inspector-review"/><output role="status"></output><button type="submit" class="business-action-primary">保存复盘计划</button></form></details>
+                  <details data-business-operation="schedule.edit"><summary>管理复盘方式</summary><form class="business-form" data-review-plan-form><input type="hidden" name="action" value="reviewPlan"/><BusinessNonPromotionPlanFields prefix="inspector-review"/>
+                    <label hidden={arrangementState.stage!=='confirmed'} data-review-plan-reason>本次调整原因<textarea name="changeReason" maxlength="2000" rows="2" required={arrangementState.stage==='confirmed'}></textarea></label>
+                    <output role="status"></output><button type="submit" class="business-action-primary">保存复盘计划</button></form></details>
                   <BusinessReviewDateAdd hidden/>
                   <div class="non-plan-nodes" data-review-node-list></div>
                 </section>

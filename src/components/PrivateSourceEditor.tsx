@@ -1,3 +1,4 @@
+import { beginSubmission, showReceipt } from '../scripts/business-write';
 import {readableOperationError} from '../db/business-messages';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -126,18 +127,19 @@ export default function PrivateSourceEditor({data,onSaved,summaryOnly=false}:{da
  }
  async function save(event:React.FormEvent){
   event.preventDefault();if(saving.current||refreshPending&&!dirty.current)return;
+  const write=beginSubmission(event);
   saving.current=true;setBusy(true);setMessage('');const sentEpoch=epoch.current;let accepted=false;
   try{
    const response=await fetch('/api/monthly-private-data',{method:'PATCH',headers:{'Content-Type':'application/json','X-Business-Feedback':'local'},body:JSON.stringify({month:activeMonth,expectedRevision:revision.current,data:draft})});
    accepted=response.ok;const result=await response.json();if(!response.ok)throw new Error(result.message);
    revision.current=result.revision;
    if(epoch.current===sentEpoch){dirty.current=false;document.documentElement.dataset.unsaved='false';}
-   const refreshed=await onSaved();
+   write?.saved();const refreshed=await onSaved();
    if(!refreshed){setRefreshPending(true);setMessage('已保存，页面结果暂未更新。请点击“刷新结果”，无需再次保存。');}
-   else if(epoch.current===sentEpoch){setRefreshPending(false);await finish();}
+   else if(epoch.current===sentEpoch){setRefreshPending(false);await finish();showReceipt('私域数据已保存');}
    else setMessage('本次数据已保存，还有新修改待保存。');
   }catch(error){setMessage((accepted||error instanceof TypeError||error instanceof SyntaxError?'暂未收到保存结果。请保留输入，先核对最新记录，再决定是否重新提交。':readableOperationError(error))+' 输入已保留。');}
-  finally{saving.current=false;setBusy(false);}
+  finally{write?.finish();saving.current=false;setBusy(false);}
  }
  async function retryRefresh(){
   if(saving.current)return;saving.current=true;setBusy(true);

@@ -7,6 +7,7 @@ import BusinessNavigationLoading from './BusinessNavigationLoading.astro';
 import BusinessPostLookup from './BusinessPostLookup.astro';
 import '../styles/business-tokens.css';
 import '../styles/business-forms.css';
+import '../styles/business-write.css';
 import '../styles/liquid-glass.css';
 import '../styles/business-typography.css';
 import '../styles/business-changes.css';
@@ -54,8 +55,8 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
   <BusinessNavigationLoading />
   {!salesView && <BusinessPostLookup/>}
   <div class="business-operation-feedback" data-operation-feedback role="status" aria-live="polite" aria-hidden="true">
-    <span class="business-operation-feedback__spinner" aria-hidden="true"></span>
-    <span data-operation-label>正在处理…</span>
+    <span aria-hidden="true">✓</span>
+    <span data-operation-label></span>
   </div>
   <div class="business-session-notice" data-session-notice role="alert" hidden><span data-session-message></span><a href="/login" target="_blank" rel="noopener" data-session-login hidden>重新登录 ↗</a><button type="button" data-session-dismiss aria-label="关闭提示">×</button></div>
   <dialog class="business-form-dialog business-confirm" data-business-confirm aria-labelledby="business-confirm-title" aria-describedby="business-confirm-message">
@@ -64,49 +65,14 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
     <footer class="dialog-actions"><button type="button" data-confirm-cancel autofocus>继续编辑</button><button type="button" class="primary" data-confirm-accept>放弃修改</button></footer>
   </dialog>
 </div>
-<script>import '../scripts/business-validation';import '../scripts/workspace-glass';import '../scripts/business-collaboration';import '../scripts/business-save-conflict';import '../scripts/business-dialog';import '../scripts/business-permissions';import '../scripts/business-read';import {businessDateTime} from '../scripts/business-date';window.businessDateTime=businessDateTime;</script>
+<script>import {bindWriteFeedback} from '../scripts/business-write';bindWriteFeedback();import '../scripts/business-validation';import '../scripts/workspace-glass';import '../scripts/business-collaboration';import '../scripts/business-save-conflict';import '../scripts/business-dialog';import '../scripts/business-permissions';import '../scripts/business-read';import {businessDateTime} from '../scripts/business-date';window.businessDateTime=businessDateTime;</script>
 
 <script is:inline>
   (() => {
     if (window.__businessOperationFeedbackReady) return;
     window.__businessOperationFeedbackReady = true;
     const nativeFetch = window.fetch.bind(window);
-    const tasks = new Map();
-    const triggers = new WeakMap();
-    let timer = 0;
-    let receiptTimer = 0;
-    let recentTrigger = null;
-    let recentTriggerAt = 0;
-    const remember = node => {
-      recentTrigger = node instanceof Element ? node.closest('button, input[type="submit"], input[type="button"], [role="button"], a') : null;
-      recentTriggerAt = performance.now();
-    };
-    document.addEventListener('pointerdown', event => remember(event.target), true);
-    document.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') remember(event.target); }, true);
-    document.addEventListener('submit', event => remember(event.submitter || event.target?.querySelector?.('[type="submit"]')), true);
     document.addEventListener('click', event => { if (event.target.closest?.('[data-session-dismiss]')) document.querySelector('[data-session-notice]').hidden = true; });
-    const defaultLabel = method => method === 'DELETE' ? '正在删除…' : ['GET', 'HEAD'].includes(method) ? '正在加载…' : '正在保存…';
-    const update = () => {
-      clearTimeout(receiptTimer);
-      const spinner=document.querySelector('.business-operation-feedback__spinner');if(spinner)spinner.hidden=false;
-      const feedback = document.querySelector('[data-operation-feedback]');
-      if (feedback && tasks.size) feedback.querySelector('[data-operation-label]').textContent = [...tasks.values()].at(-1);
-      document.querySelector('.business-console-workspace')?.setAttribute('aria-busy', tasks.size ? 'true' : 'false');
-      if (!tasks.size) {
-        clearTimeout(timer); timer = 0;
-        feedback?.setAttribute('aria-hidden', 'true');
-      } else if (!timer) {
-        timer = setTimeout(() => { if (tasks.size) document.querySelector('[data-operation-feedback]')?.setAttribute('aria-hidden', 'false'); }, 200);
-      }
-    };
-    // 原行移入待开放队列后仍提供结果反馈，复用现有通知外壳，不改变表格高度。
-    document.addEventListener('business:operation-receipt', event => {
-      if(tasks.size)return;
-      const feedback=document.querySelector('[data-operation-feedback]');if(!feedback)return;
-      clearTimeout(receiptTimer);feedback.querySelector('[data-operation-label]').textContent=event.detail.message;
-      feedback.querySelector('.business-operation-feedback__spinner').hidden=true;feedback.setAttribute('aria-hidden','false');
-      receiptTimer=setTimeout(()=>{if(!tasks.size)feedback.setAttribute('aria-hidden','true');},2400);
-    });
     const showError = (message, login = false) => {
       const notice = document.querySelector('[data-session-notice]');
       if (!notice) return;
@@ -115,48 +81,15 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
       notice.hidden = false;
     };
     window.fetch = async (...args) => {
-      const [input, init] = args;
+      const [input] = args;
       const target = new URL(input instanceof Request ? input.url : String(input), location.href);
       if (target.origin !== location.origin || !target.pathname.startsWith('/api/')||target.pathname.startsWith('/api/collaboration/')) return nativeFetch(...args);
-      const method = String(init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
-      const write = !['GET', 'HEAD'].includes(method);
-      // 读取由具体容器提供延迟反馈，永不改写最近点击的卡片或链接。
-      // React草稿保存由本区反馈，不能把最近拖拽／点选的卡片当作提交按钮改写。
-      const localFeedback = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('X-Business-Feedback') === 'local';
-      const trigger = write && !localFeedback && performance.now() - recentTriggerAt < 1200 ? recentTrigger : null;
-      recentTrigger = null; recentTriggerAt = 0;
-      const id = Symbol('business-operation');
-      const label = trigger?.dataset?.loadingLabel || trigger?.closest?.('form')?.dataset?.loadingLabel || defaultLabel(method);
-      if(write&&!localFeedback)tasks.set(id, label);
-      if (trigger && !trigger.matches('a')) {
-        const state = triggers.get(trigger) || { count: 0, wasDisabled: trigger.disabled, markup: trigger.innerHTML, changedLabel: !trigger.textContent.includes('正在') };
-        state.count += 1; triggers.set(trigger, state);
-        trigger.disabled = true; trigger.setAttribute('aria-busy', 'true');
-        if (state.changedLabel && trigger.matches('button')) trigger.textContent = label;
+      const response = await nativeFetch(...args);
+      if (response.status === 401 || response.status === 403) {
+        const result = await response.clone().json().catch(() => ({}));
+        showError(result.message || (response.status === 401 ? '登录已过期，请重新登录后重试。' : '请核对操作权限。'), response.status === 401);
       }
-      if(write)update();
-      try {
-        const response = await nativeFetch(...args);
-        if (response.status === 401 || response.status === 403) {
-          const result = await response.clone().json().catch(() => ({}));
-          showError(result.message || (response.status === 401 ? '登录已过期，请重新登录后重试。' : '这次操作未获允许，请从工作台重新打开该功能并核对操作权限。'), response.status === 401);
-        }
-        return response;
-      } catch (error) {
-        if(write&&!localFeedback)showError("暂未收到保存结果。请保留当前输入，先核对最新记录，再决定是否重新提交。");
-        throw error;
-      } finally {
-        tasks.delete(id);
-        if (trigger && triggers.has(trigger)) {
-          const state = triggers.get(trigger); state.count -= 1;
-          if (!state.count) {
-            trigger.disabled = state.wasDisabled; trigger.removeAttribute('aria-busy');
-            if (state.changedLabel && trigger.textContent === label) trigger.innerHTML = state.markup;
-            triggers.delete(trigger);
-          }
-        }
-        if(write)update();
-      }
+      return response;
     };
   })();
 </script>
@@ -175,14 +108,11 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
   @media(max-width:900px){:root{--console-content-x:10px;--console-content-top:12px;--console-toolbar-height:62px}.business-console-content{padding-bottom:28px}}
   .business-console-frame[data-user-role="employee"] [data-admin-only]{display:none!important}
   .business-console-frame [data-business-operation][hidden]{display:none!important}
-  .business-operation-feedback{position:fixed;z-index:1200;right:20px;bottom:20px;display:flex;align-items:center;gap:9px;min-height:40px;padding:0 14px;border:1px solid rgba(23,33,28,.14);border-radius:10px;background:rgba(247,248,245,.96);box-shadow:0 10px 28px rgba(23,33,28,.14);color:var(--console-ink);font-size:13px;font-weight:500;opacity:1;transform:translateY(0);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
+  .business-operation-feedback{position:fixed;z-index:1200;right:20px;bottom:20px;display:flex;align-items:center;gap:9px;min-height:40px;padding:0 14px;border:1px solid rgba(23,33,28,.14);border-radius:10px;background:#edf9f3;box-shadow:0 8px 24px rgba(23,70,53,.12);color:#15583e;font-size:13px;font-weight:500;opacity:1;transform:translateY(0);transition:opacity .16s ease,transform .16s ease;pointer-events:none}
   .business-operation-feedback[aria-hidden="true"]{opacity:0;transform:translateY(6px)}
-  .business-operation-feedback__spinner[hidden]{display:none}.business-operation-feedback__spinner{width:15px;height:15px;border:2px solid var(--console-blue-soft);border-top-color:var(--console-blue);border-radius:50%;animation:business-operation-spin .72s linear infinite}
   .business-console-frame button[aria-busy="true"]{cursor:wait;opacity:.72}
-  @keyframes business-operation-spin{to{transform:rotate(360deg)}}
   @media(prefers-reduced-motion:reduce){
     .business-operation-feedback{transition:none}
-    .business-operation-feedback__spinner{animation:none;border-color:var(--console-blue);background:var(--console-blue-soft)}
   }
   @media(max-width:900px){.business-console-workspace{padding-bottom:66px}}
   @media(max-width:900px){.business-operation-feedback{right:12px;bottom:78px}}

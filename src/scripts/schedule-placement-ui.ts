@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
 import {businessDateTime} from './business-date';
 import {mayOperate} from './business-permissions';
@@ -18,7 +19,7 @@ export function initializePlacement(hooks:Hooks){
  const body=view.querySelector<HTMLElement>('[data-placement-fields]')!;
  const feedback=document.createElement('div');feedback.className='schedule-placement-feedback';
  const status=document.createElement('output');status.className='schedule-placement-status';status.setAttribute('role','status');feedback.append(status);document.querySelector('.calendar')?.before(feedback);
- const readRetry=document.createElement('button');readRetry.type='button';readRetry.className='business-action-secondary';readRetry.textContent='重试读取';readRetry.hidden=true;feedback.append(readRetry);
+ const readRetry=document.createElement('button');readRetry.type='button';readRetry.className='business-action-secondary';readRetry.textContent='重新读取';readRetry.hidden=true;feedback.append(readRetry);
  let statusTimer:ReturnType<typeof setTimeout>|undefined;
  const announce=(text:string,persistent=false)=>{clearTimeout(statusTimer);status.textContent=text;if(text&&!persistent)statusTimer=setTimeout(()=>{if(readRetry.hidden)status.textContent='';},4000);};
  hooks.signal.addEventListener('abort',()=>clearTimeout(statusTimer),{once:true});
@@ -83,7 +84,7 @@ export function initializePlacement(hooks:Hooks){
   if(await hooks.saved(saved.id,saved.month)){
    pendingRead=undefined;readRetry.hidden=true;announce('排期已更新。');
    if(view.closest('dialog')?.open&&!view.hidden&&record?.id===saved.id){if(fromDetail)await hooks.cancel();else await hooks.close();}
-  }else{announce('已保存，展示更新失败；重试只读取最新展示。',true);readRetry.hidden=false;message.textContent=status.textContent;recheck.textContent='重试读取';recheck.hidden=false;}
+  }else{announce('已保存，展示更新失败；重试只读取最新展示。',true);readRetry.hidden=false;message.textContent=status.textContent;recheck.textContent='重新读取';recheck.hidden=false;}
  }
  async function save(fast=false){
   if(!record||!current||busy||written)return;
@@ -96,7 +97,8 @@ export function initializePlacement(hooks:Hooks){
   const payload={action:target?'swap':'move',day:current.day,...(target?{targetScheduleId:target.id,targetPlanRevision:target.planRevision}:{}),expectedPlanRevision:current.source.planRevision,fingerprint:current.fingerprint,requestKey,reason:control('reason').value,
    ...(!fast&&chosen!==nextDefault?{time:control('placementNextTime').value}:{}),
    ...(target&&back!==local(current.source.at)?{returnTime:control('placementReturnTime').value}:{})};
-  busy=true;body.inert=true;submit.disabled=true;message.textContent='正在保存调整…';
+  const write=fast?null:beginWrite(submit,target?'对换':'移动');
+  busy=true;body.inert=true;submit.disabled=true;message.textContent='';
   try{
    const response=await fetch('/api/operations-content/'+record.id+'/placement',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),result=await response.json();
    if(!response.ok){
@@ -106,10 +108,10 @@ export function initializePlacement(hooks:Hooks){
     if(result.code==='SCHEDULE_REASON_REQUIRED'){view.querySelector<HTMLElement>('[data-placement-reason]')!.hidden=false;control('reason').required=true;control('reason').focus();}
     return;
    }
-   written=true;tracker.capture();announce(target?'两篇排期已对换。':'排期已移到 '+current.day+'。');
+   write?.saved(target?'已对换':'已移动');written=true;tracker.capture();announce(target?'两篇排期已对换。':'排期已移到 '+current.day+'。');
    pendingRead={id:record.id,month:current.day.slice(0,7)};await finishRead();
   }catch{if(fast){const preservedKey=requestKey;busy=false;body.inert=false;await open(record,current.day,false,current);requestKey=preservedKey;busy=true;}message.textContent=saveResultUnknownMessage;}
-  finally{busy=false;body.inert=written;if(recheck.hidden&&!written)submit.disabled=false;}
+  finally{write?.finish();busy=false;body.inert=written;if(recheck.hidden&&!written)submit.disabled=false;}
  }
  async function drop(row:RecordRow,day:string,node:HTMLElement){
   if(busy||day===row.plannedPublishAt.slice(0,10)||!await hooks.canLeave())return;

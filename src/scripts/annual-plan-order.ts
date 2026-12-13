@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {businessConfirm} from './business-dialog';
 
 type Row={id:string;sectionKey:string;sortOrder:number};
@@ -136,15 +137,16 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   message(text);
   group!.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=false;
  }
- function saveOrder(){
+ function saveOrder(source=lastHandle){
   if(!group||saving||!dirty)return;
   const section=group;
   const sectionKey=section.dataset.section!;
   const orderedIds=order();
   section.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=true;
+  const write=source?beginWrite(source):undefined;
   message('正在保存顺序…');
   saving=submit().finally(()=>{
-   saving=null;
+   write?.finish();saving=null;
    if(signal.aborted)return;
    controls();
    if(document.activeElement===document.body)lastHandle?.focus({preventScroll:true});
@@ -214,7 +216,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  document.addEventListener('click',event=>{
   const target=(event.target as Element).closest<HTMLButtonElement>('[data-order-recovery] button');
   if(!target||!group?.contains(target)||saving||gesture)return;
-  if(target.hasAttribute('data-retry-order'))saveOrder();
+  if(target.hasAttribute('data-retry-order'))saveOrder(target as HTMLButtonElement);
   else{
    message('');
    end(true);

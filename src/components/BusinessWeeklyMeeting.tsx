@@ -1,3 +1,4 @@
+import { beginWrite } from '../scripts/business-write';
 import {nativeValidationMessage} from '../db/validation-messages';
 import {saveResultUnknownMessage,operationUnavailableMessage,readableOperationError} from '../db/business-messages';
 import {checkpointLabel} from '../db/non-promotion-nodes';
@@ -57,7 +58,8 @@ export default function BusinessWeeklyMeeting({meeting,draftVersionId,draft:init
   });
  }
  function fail(message:string,target?:MeetingFinalizationTarget){setMessage(message);setFailure(true);setProblem(target);if(target)focusProblem(target);}
- const save=async(action='save',back=false,background=false):Promise<boolean>=>{
+ const save=async(action='save',back=false,background=false,button?:HTMLButtonElement):Promise<boolean>=>{
+  let write:ReturnType<typeof beginWrite>|undefined;
   if(writing.current)return false;
   setFailure(false);setProblem(undefined);
   if(range.from!==material.periodStart||range.to!==material.periodEnd){fail('区间已调整，请先刷新数据。',{kind:'material'});return false;}
@@ -72,17 +74,21 @@ export default function BusinessWeeklyMeeting({meeting,draftVersionId,draft:init
   try{
    if(action!=='save'&&typeof window.businessConfirm!=='function')throw new Error('确认框暂不可用，输入已保留，请保存草稿后重新进入。');
    if(action!=='save'&&!await window.businessConfirm(action==='finalize_pre'?'将冻结本版会前材料，拟议安排暂不生效。':'将冻结本版内容，并按原生效日期处理安排和事项。',{title:action==='finalize_pre'?'会前定稿 V0':`会后定稿 V${meeting.currentVersionNumber+1}`,confirmLabel:action==='finalize_pre'?'确认会前定稿':'确认会后定稿',cancelLabel:'继续编辑'}))return false;
-   const savingDraft=live.current,savingKey=contentKey(savingDraft);if(background)setBackgroundSaving(true);else setBusy(true);setMessage(action==='save'?'正在保存草稿…':'正在定稿…');
+   const savingDraft=live.current,savingKey=contentKey(savingDraft);if(background)setBackgroundSaving(true);else {if(button)write=beginWrite(button,action==='save'?'保存':'定稿');setBusy(true);}setMessage('');
    const res=await fetch(`/api/meeting-reviews/${meeting.id}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-Business-Feedback':'local'},body:JSON.stringify({action:action==='save'?'save_version_draft':'finalize_version_draft',stage:action==='save'?undefined:action==='finalize_pre'?'pre':'post',draftVersionId,draft:{...savingDraft,workflowVersion:7,materialSnapshot:undefined,materialFingerprint:material.fingerprint,issues:savingDraft.issues.filter(hasMeetingIssueContent)},expectedUpdatedAt:stamp.current,periodStart:material.periodStart,periodEnd:material.periodEnd})});
    const body=await res.text();let json:{message?:string;updatedAt?:string;versionNumber?:number}|undefined;try{json=JSON.parse(body)}catch{}
    if(!res.ok)throw new Error(json?.message||(res.status===401?'登录已失效，请重新登录后再保存。':operationUnavailableMessage('保存会议内容')));
    if(!json?.updatedAt||action!=='save'&&!Number.isInteger(json.versionNumber))throw new Error('保存结果未能确认，输入已保留；请先返回例会总览核对。');
    stamp.current=json.updatedAt;savedKey.current=savingKey;savedDraft.current=savingDraft;document.documentElement.dataset.unsaved=String(contentKey(live.current)!==savingKey);if(contentKey(live.current)!==savingKey)setSaveTick(v=>v+1);setMessage(action==='save'?'V0 草稿已保存':`已定稿 V${json.versionNumber}，正在打开…`);
-   if(action!=='save')location.assign(`?meeting=${meeting.id}&version=${json.versionNumber}`);else if(back)location.assign('/business/meeting-review');return true;
+   if(action!=='save'||back){
+    if(contentKey(live.current)!==savingKey){setMessage('已保存，还有新修改待保存。');return true;}
+    const href=back?'/business/meeting-review':`?meeting=${meeting.id}&version=${json.versionNumber}`;
+    write?.navigate(action==='save'?'草稿已保存':action==='finalize_pre'?'会前已定稿':'会后已定稿',href);location.assign(href);
+   }return true;
   }catch(e){
    const message=readableOperationError(e,saveResultUnknownMessage);
    fail(message,message.startsWith('来源数据已变化')?{kind:'material'}:undefined);return false;
-  }finally{writing.current=false;setBusy(false);setBackgroundSaving(false)}
+  }finally{write?.finish();writing.current=false;setBusy(false);setBackgroundSaving(false)}
  };
 
  function promotionInput(key:string,field:string,value:string){const d=live.current;changed({...d,promotionInputs:{...d.promotionInputs,[key]:{...d.promotionInputs[key],clickRate:d.promotionInputs[key]?.clickRate??null,recordedThrough:d.promotionInputs[key]?.recordedThrough??'',currentSituation:d.promotionInputs[key]?.currentSituation??'',activeAction:d.promotionInputs[key]?.activeAction??'',confirmed:false,...(field==='confirmed'?{}:{[field]:field==='clickRate'?(value===''?null:Number(value)):value})}}});}
@@ -121,5 +127,5 @@ export default function BusinessWeeklyMeeting({meeting,draftVersionId,draft:init
  {entered&&<> <WeeklyMeetingPresentation snapshot={{schemaVersion:4,versionNumber:meeting.currentVersionNumber,meeting,finalizationStage:'pre',draft,generated:{...(material.scheduleComparison?{scheduleComparison:material.scheduleComparison}:{}),summary:material.summary,...(material.reportMetrics?{reportMetrics:material.reportMetrics}:{}),...(draft.monthlyPlanReference?{monthlyPlanExecution:material.monthlyPlans?.find(p=>p.id===draft.monthlyPlanReference!.id)}:{}),...(material.monthly?{monthly:material.monthly}:{}),promotions:[],nonPromotions:[]}}} fullEditing={editing} versionDraft planEditing={editing} onChange={changed} onPlanConfirm={async next=>{changed(next);return save('save',false,true);}} effectiveOn={effectiveOn} promotionSection={<>
 {!monthly&&!picking&&<section id="weekly-promotion" aria-label="推广帖阶段复盘"><header className="weekly-section-heading"><h2>推广帖阶段复盘</h2><button type="button" className="business-action-secondary" onClick={()=>{setEntered(false);setPicking(true)}}>调整候选</button></header><PromotionCards postReferences={postReferences} rows={material.promotions.filter(p=>draft.promotionSelections?.includes(p.key))} inputs={draft.promotionInputs} query={query} onInput={promotionInput} decisions={draft.promotionDecisions} onDecision={(id,value)=>changed({...live.current,promotionDecisions:{...live.current.promotionDecisions,[id]:value}})} effectiveOn={effectiveOn} onConfirm={promotionConfirmed}/>{!draft.promotionSelections?.length&&<p className="weekly-empty">本次未纳入推广帖</p>}</section>}</>} nonPromotionSection={<>{!monthly&&!picking&&<NonPromotionSections id="weekly-non" categoryOrder={material.nonPromotionCategoryOrder} postReferences={postReferences} noteIds={noteIds} rows={material.nonPromotions.filter(p=>selectedNon.includes(p.key))} context={material.nonPromotionContext} excluded={material.excludedNonPromotions??[]} readonly/>}</>}/></>}
 
- </fieldset>{editing&&<footer className="weekly-report-actions"><output role={failure?'alert':'status'} aria-live={failure?'assertive':'polite'} data-error={failure||undefined}>{message}</output>{failure&&problem&&<button type="button" className="business-action-secondary" onClick={()=>focusProblem(problem)}>前往处理</button>}<button type="button" className="business-action-secondary" disabled={busy||backgroundSaving||!hasChanges} onClick={()=>void save('save',true)}>{busy?'保存中…':'保存草稿'}</button>{draft.finalizationStage!=='post'&&<button type="button" className="business-action-secondary" disabled={busy||backgroundSaving||!!gaps.length||!entered} onClick={()=>void save('finalize_pre')}>会前定稿 V{meeting.status==='completed'?meeting.currentVersionNumber+1:0}</button>}{meeting.status==='completed'&&<button type="button" className="business-action-primary" disabled={busy||backgroundSaving||!!gaps.length||!entered} onClick={()=>void save('finalize_post')}>会后定稿 V{meeting.currentVersionNumber+1}</button>}</footer>}</form>
+ </fieldset>{editing&&<footer className="weekly-report-actions"><output role={failure?'alert':'status'} aria-live={failure?'assertive':'polite'} data-error={failure||undefined}>{message}</output>{failure&&problem&&<button type="button" className="business-action-secondary" onClick={()=>focusProblem(problem)}>前往处理</button>}<button type="button" className="business-action-secondary" disabled={busy||backgroundSaving||!hasChanges} onClick={e=>void save('save',true,false,e.currentTarget)}>保存草稿</button>{draft.finalizationStage!=='post'&&<button type="button" className="business-action-secondary" disabled={busy||backgroundSaving||!!gaps.length||!entered} onClick={e=>void save('finalize_pre',false,false,e.currentTarget)}>会前定稿 V{meeting.status==='completed'?meeting.currentVersionNumber+1:0}</button>}{meeting.status==='completed'&&<button type="button" className="business-action-primary" disabled={busy||backgroundSaving||!!gaps.length||!entered} onClick={e=>void save('finalize_post',false,false,e.currentTarget)}>会后定稿 V{meeting.currentVersionNumber+1}</button>}</footer>}</form>
 }
