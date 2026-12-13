@@ -1,3 +1,4 @@
+import { beginSubmission } from '../scripts/business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -46,7 +47,10 @@ export default function BusinessContentConfiguration({initial}:{initial:Catalog}
   const rows=current.config[editing.view],value={...editing.value,name:editing.value.name.trim()};
   if(editing.view==='types'&&editing.fresh&&!isPromotionType((value as ContentTypeConfig).defaultOperationType))(value as ContentTypeConfig).purposeId=null;
   const next={...current.config,[editing.view]:editing.fresh?[...rows,value]:rows.map(row=>row.id===value.id?value:row)} as ContentConfiguration;
-  if(await persist(next)){dirty.current=false;document.documentElement.dataset.unsaved='false';await close();}
+  const write=beginSubmission(e);
+  try{
+   if(await persist(next)){write?.saved();dirty.current=false;document.documentElement.dataset.unsaved='false';await close();}
+  }finally{write?.finish();}
  }
  async function reorder(kind:keyof typeof groups,ids:string[]) {
   const arranged=ids.map(id=>groups[kind].find(r=>r.id===id)!);

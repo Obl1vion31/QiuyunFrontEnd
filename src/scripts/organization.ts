@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import { closeBusinessDialog } from './business-dialog';
 import { setBusinessFormSurface } from './business-form-surface';
@@ -141,7 +142,8 @@ function initializeOrganization() {
   form?.addEventListener('input', () => { changed(); message!.textContent = ''; }, { signal });
   form?.addEventListener('submit', async event => {
     event.preventDefault(); if (busy || !changed()) return;
-    busy = true; save!.disabled = true; save!.textContent = '正在保存…'; message!.textContent = '';
+    const write = beginWrite(save!);
+    busy = true; save!.disabled = true; message!.textContent = '';
     const payload = data();
     form.querySelectorAll<HTMLButtonElement>('[data-org-close]').forEach(button => button.disabled = true);
     roleFields!.disabled = true; memberFields!.disabled = true;
@@ -149,14 +151,15 @@ function initializeOrganization() {
       const response = await fetch('/api/organization', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Business-Feedback': 'local' }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || '保存失败，请重试。');
-      workspace = result.workspace; update();
+      const savedKind = target?.kind;
+      workspace = result.workspace; update();write.saved();
       busy = false; await close(true);
-      document.dispatchEvent(new CustomEvent('business:operation-receipt', { detail: { message: target?.kind === 'member' ? '人员任职已保存' : '岗位职责已保存' } }));
+      document.dispatchEvent(new CustomEvent('business:operation-receipt', { detail: { message: savedKind === 'member' ? '人员任职已保存' : '岗位职责已保存' } }));
     } catch (error) { message!.textContent = readableOperationError(error,saveResultUnknownMessage); }
     finally {
       busy = false; roleFields!.disabled = target?.kind !== 'position'; memberFields!.disabled = target?.kind !== 'member';
       form.querySelectorAll<HTMLButtonElement>('[data-org-close]').forEach(button => button.disabled = false);
-      save!.textContent = '保存'; changed();
+      write.finish(); changed();
     }
   }, { signal });
   document.addEventListener('business:navigation-discard', () => { document.documentElement.dataset.unsaved = 'false'; if (editor?.open) void close(true); }, { signal });

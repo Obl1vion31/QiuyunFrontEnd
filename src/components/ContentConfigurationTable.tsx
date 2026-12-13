@@ -1,3 +1,4 @@
+import { beginWrite } from '../scripts/business-write';
 import {useId,useLayoutEffect,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import type {ContentTypeConfig,PromotionPurpose} from '../db/content-config-values';
@@ -106,8 +107,11 @@ export default function ContentConfigurationTable({rows,kind,purposes,disabled,o
  async function commit(s:Pick<Session,'id'|'original'|'order'>){
   focusId.current=s.id;movedId.current=s.id;
   if(s.order.every((id,i)=>id===s.original[i])){setOrder(null);onActiveChange(false);setAnnouncement('顺序未改变。');return;}
+  const button=root.current?.querySelector<HTMLButtonElement>(failed?'[data-sort-retry]':`[data-sort-handle="${CSS.escape(s.id)}"]`);
+  const write=button?beginWrite(button):undefined;
   setSaving(true);
-  const ok=await onReorder(s.order);setSaving(false);
+  let ok=false;
+  try{ok=await onReorder(s.order);}finally{write?.finish();setSaving(false);}
   if(ok){setOrder(null);setFailed(false);onActiveChange(false);setAnnouncement('顺序已保存。');}
   else {focusId.current=null;retryFocus.current=true;setFailed(true);setAnnouncement('顺序尚未保存，可重试或恢复原顺序。');}
  }

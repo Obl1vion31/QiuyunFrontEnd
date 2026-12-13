@@ -1,3 +1,4 @@
+import { beginWrite, readAgain } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {delayFields,delayMeta,type DelayDay} from './schedule-delay';
 import {createRecordDisclosure} from './business-record-disclosure';
@@ -49,7 +50,10 @@ function bindForm(form: HTMLFormElement, endpoint: string, onSaved: () => void, 
   form.addEventListener('input', () => { form.dataset.dirty = 'true'; document.documentElement.dataset.unsaved = 'true'; });
   form.addEventListener('submit', async event => {
     event.preventDefault(); if (!form.reportValidity()) return;
-    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!; button.disabled = true; form.inert=true; output.textContent = '正在保存…';
+    const button = event.submitter as HTMLButtonElement ?? form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    const write=beginWrite(button,button.value==='approve'?'通过':button.value==='reject'?'驳回':'保存');
+    button.disabled = true; form.inert=true; output.textContent = '';
+    let saved=false;
     try {
       const response = await fetch(endpoint, { method, body: new FormData(form), headers: { Accept: 'application/json' } });
       const result = await response.json();
@@ -70,13 +74,13 @@ function bindForm(form: HTMLFormElement, endpoint: string, onSaved: () => void, 
       if(response.status===202){
         if(otherDrafts){output.textContent=result.message??'已提交管理员审核。';document.dispatchEvent(new Event('business:workflow-updated'));}
         else if(pane?.hasAttribute('data-inspector-contained'))document.dispatchEvent(new CustomEvent('business:schedule-execution-saved',{detail:{id:pane.dataset.selectedId,pending:true}}));
-        else location.reload();
+        else {write.navigate('已提交审核');location.reload();}
         return;
       }
-      document.dispatchEvent(new Event('business:workflow-updated')); onSaved();
+      saved=true;write.saved();document.dispatchEvent(new Event('business:workflow-updated')); await onSaved();
       if(pane?.hasAttribute('data-inspector-contained')&&otherDrafts)document.dispatchEvent(new CustomEvent('business:schedule-execution-saved',{detail:{id:pane.dataset.selectedId,preserveInputs:true}}));
-    } catch { output.textContent = saveResultUnknownMessage; }
-    finally { button.disabled = false; form.inert=false; }
+    } catch { if(saved)readAgain(output,async()=>{await onSaved()});else output.textContent = saveResultUnknownMessage; }
+    finally { write.finish();button.disabled = saved; form.inert=false; }
   });
 }
 function submitButton(form: HTMLElement, text: string) { const button = element('button', text); button.type = 'submit'; button.className = 'business-action-primary'; form.append(button); }

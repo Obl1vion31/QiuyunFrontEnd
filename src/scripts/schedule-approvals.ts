@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {getInspector} from './business-inspector';
 const decisionLabels = {approved:'已通过',rejected:'已驳回',obsolete:'已失效'};
@@ -19,13 +20,15 @@ document.addEventListener('submit',async event=>{
  if(action==='reject'&&!reason){output.textContent='请填写驳回说明。';input.setAttribute('aria-invalid','true');input.focus();return;}
  input.removeAttribute('aria-invalid');
  const buttons=[...form.querySelectorAll<HTMLButtonElement>('button')];
- buttons.forEach(button=>button.disabled=true);input.readOnly=true;output.textContent='正在审核…';
+ const write=beginWrite((event as SubmitEvent).submitter as HTMLButtonElement,action==='approve'?'通过':'驳回');
+ buttons.forEach(button=>button.disabled=true);input.readOnly=true;output.textContent='';
  try{const legacy=form.dataset.scheduleApproval!.includes('/change-requests/');const response=await fetch(form.dataset.scheduleApproval!,{method:'PATCH',headers:legacy?{}:{'Content-Type':'application/json'},body:legacy?new URLSearchParams({action,reason}):JSON.stringify({action,reason})});const result=await response.json();
   if(!response.ok&&result.status!=='obsolete'){output.textContent=result.message??'审核失败，请刷新后核对。';return;}
   const state:keyof typeof decisionLabels = result.status==='obsolete'?'obsolete'
    : result.status==='approved'||result.status==='rejected'?result.status
    : action==='approve'?'approved':'rejected';
   output.textContent=state==='obsolete'&&result.message?`${decisionLabels[state]}：${result.message}`:decisionLabels[state];
+  write.finish();
   form.querySelector('.business-action-group')?.setAttribute('hidden','');
   const pane=form.closest<HTMLElement>('[data-inspector]');if(pane)getInspector(pane).setClean();
   const note=input.closest<HTMLElement>('[data-approval-review-note]');if(note)note.hidden=true;
@@ -48,6 +51,6 @@ document.addEventListener('submit',async event=>{
    document.querySelectorAll('[data-approval-queue-count],[data-approval-nav-count]').forEach(count=>{count.textContent=remaining;});
   }
   document.dispatchEvent(new CustomEvent('business:workflow-updated'));document.dispatchEvent(new CustomEvent('business:schedule-approval-decided',{detail:{id:form.dataset.scheduleId}}));
- }catch{output.textContent=saveResultUnknownMessage;}finally{buttons.forEach(button=>button.disabled=false);input.readOnly=false;}
+ }catch{output.textContent=saveResultUnknownMessage;}finally{write.finish();buttons.forEach(button=>button.disabled=false);input.readOnly=false;}
 },true);
 document.addEventListener('astro:page-load',initialize);

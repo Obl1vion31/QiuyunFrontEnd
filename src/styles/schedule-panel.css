@@ -58,3 +58,5 @@ html[data-schedule-panel-open] [data-glass-surface="schedule"] :is(.business-too
 .schedule-placement-status{display:block;color:var(--console-blue);font:500 14px/22px var(--console-font)}
 .schedule-placement-status:empty{display:none}
 @media(prefers-reduced-transparency:reduce){#schedule-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#f8fbfc}#schedule-panel::backdrop{backdrop-filter:none}}
+
+#schedule-panel .schedule-save-result.is-saved{color:#126443}

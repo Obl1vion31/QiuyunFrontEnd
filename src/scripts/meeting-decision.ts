@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {refreshPromotionSchedule} from './promotion-timeline';
 import {businessConfirm} from './business-dialog';
@@ -35,7 +36,7 @@ function sync(draft:ArrangementDraft){
  for(const field of draft.form.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>('input,select,textarea'))field.disabled=draft.busy||draft.saved;
  draft.form.dataset.expectedTarget=draft.expected;syncPromotionBudgetChoice(draft.form,draft.busy||draft.saved);
  const submit=draft.form.querySelector<HTMLButtonElement>('[data-save-meeting-change]')!;
- submit.disabled=draft.busy||draft.saved;submit.textContent=draft.saved?'已修改':draft.busy?'正在保存…':'保存修改';
+ submit.disabled=draft.busy||draft.saved;submit.textContent=draft.saved?'已修改':'保存修改';
  draft.form.querySelector<HTMLButtonElement>('[data-meeting-again]')!.hidden=!draft.saved;
  for(const button of draft.form.querySelectorAll<HTMLButtonElement>('[data-meeting-close],[data-meeting-again]'))button.disabled=draft.busy;
  unsaved();
@@ -95,15 +96,15 @@ async function open(trigger:HTMLButtonElement){
    if(!select.value){out.textContent='请选择新安排。';select.focus({preventScroll:true});position(draft);return;}
    const amounts=new FormData(form);
    const testBudget=amounts.get('testBudget')??undefined;
-   draft.busy=true;sync(draft);out.textContent='正在保存…';
+   const write=beginWrite(form.querySelector<HTMLButtonElement>('[data-save-meeting-change]')!);draft.busy=true;sync(draft);out.textContent='';
    try{
     const response=await fetch('/api/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,expectedTargetStatus:draft.expected,expectedVersionNumber:draft.version,targetStatus:draft.target,reason:draft.reason.trim(),testBudget,requestKey:draft.requestKey})});
     let result:{message?:string};try{result=await response.json();}catch{throw new Error(saveResultUnknownMessage);}
     if(!response.ok)throw new Error(result.message??'保存失败，输入已保留。');
-    draft.saved=true;sync(draft);out.textContent='安排已修改';form.querySelector('footer [data-meeting-close]')!.textContent='关闭';
+    write.saved();draft.saved=true;sync(draft);out.textContent='安排已修改';form.querySelector('footer [data-meeting-close]')!.textContent='关闭';
     try{await refresh(draft);}catch{retry.hidden=false;out.textContent='已保存，列表更新失败，请重试读取。';}
    }catch(error){out.textContent=readableOperationError(error,saveResultUnknownMessage);}
-   finally{draft.busy=false;sync(draft);position(draft);}
+   finally{write.finish();draft.busy=false;sync(draft);position(draft);}
   });
   form.addEventListener('keydown',event=>{if(event.key!=='Tab')return;event.stopPropagation();const nodes=[...form.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')].filter(node=>node.getClientRects().length);if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0]?.focus();}});
  }finally{opening=false;}

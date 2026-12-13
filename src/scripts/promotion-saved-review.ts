@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {businessConfirm} from './business-dialog';
 import {refreshPromotionSchedule,randomRequestKey} from './promotion-timeline';
@@ -79,19 +80,20 @@ function initialize(){
    event.preventDefault();if(busy||saved||!form.reportValidity()||!await preparePromotionEditor('saved-next'))return;
    if(form.dataset.dirty!=='true'&&form.dataset.juguangPending!=='true'){form.dataset.editing='false';render();again.focus();return;}
    const current=promotionBudgetSubmission(form,values(form)),nextChanged=current.reviewDecision!==baseline.reviewDecision;
+   let write:ReturnType<typeof beginWrite>|undefined;
    busy=true;awaitingReason=nextChanged;render();output.textContent='';
    try{
     if(nextChanged){const select=form.elements.namedItem('reviewDecision') as HTMLSelectElement,before=promotionNextOptions(day.value).find(o=>o.value===baseline.reviewDecision)?.label??baseline.reviewDecision;const answer=await askReason(submit,nextDateKey(current.metricDate),before,select.selectedOptions[0]?.textContent??current.reviewDecision,reasonDraft,text=>reasonDraft=text);if(answer===null)return;reason.value=answer;}
-    awaitingReason=false;render();const payload={...current,reason:reason.value};Object.assign(payload,{requestKey,fingerprint:form.dataset.fingerprint??'',changeDayStatus:'true',dailyWorkspace:'true'});
+    awaitingReason=false;write=beginWrite(submit);render();const payload={...current,reason:reason.value};Object.assign(payload,{requestKey,fingerprint:form.dataset.fingerprint??'',changeDayStatus:'true',dailyWorkspace:'true'});
     const send=()=>{const data=new FormData();for(const [name,value]of Object.entries(payload))data.set(name,value);return fetch('/api/promotion-daily/'+form.dataset.savedReview,{method:'PATCH',headers:{Accept:'application/json'},body:data});};
     let response=await send(),result=await response.json();
     if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认每日复盘更正',confirmLabel:'确认更正'})){output.textContent='已取消更正，输入已保留。';return;}Object.assign(payload,{confirmDayContext:'true',contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}
     if(!response.ok){stale=result.code==='STALE_WRITE';output.textContent=result.message??'保存失败，输入已保留，请重试。';return;}
-    saved=true;form.dataset.editing='false';form.dataset.dirty='false';busy=false;render();unsaved();
+    write.saved();saved=true;form.dataset.editing='false';form.dataset.dirty='false';busy=false;render();unsaved();
     try{await refreshPromotionSchedule(form.dataset.scheduleId!);document.querySelector<HTMLFormElement>(`[data-saved-review="${CSS.escape(form.dataset.savedReview!)}"]`)?.querySelector<HTMLButtonElement>('[data-continue-review]')?.focus({preventScroll:true});}
     catch{output.textContent='已保存，结果读取失败。';again.disabled=true;const retry=document.createElement('button');retry.type='button';retry.className='business-action-secondary';retry.textContent='重新读取';output.append(retry);retry.addEventListener('click',async()=>{retry.disabled=true;try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{retry.disabled=false;}});}
    }catch{output.textContent=saveResultUnknownMessage;}
-   finally{busy=false;awaitingReason=false;if(form.isConnected){render();if(saved)again.disabled=true;}}
+   finally{write?.finish();busy=false;awaitingReason=false;if(form.isConnected){render();if(saved)again.disabled=true;}}
   });render();
  }
 }

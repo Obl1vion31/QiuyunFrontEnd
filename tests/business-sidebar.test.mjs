@@ -34,16 +34,14 @@ test('控制台壳层集中装配侧栏并提供统一视觉变量', async () =>
   assert.match(source, /\.business-console-workspace\{width:100%;min-width:0/);
 });
 
-test('控制台壳层为所有异步业务交互提供统一加载反馈', async () => {
+test('控制台壳层接收操作结果，手动写入由实际提交按钮反馈', async () => {
   const frame = await readFile(new URL('../src/components/BusinessConsoleFrame.astro', import.meta.url), 'utf8');
   assert.match(frame, /data-operation-feedback/);
   assert.match(frame, /role="status" aria-live="polite"/);
-  assert.match(frame, /正在加载…/);
-  assert.match(frame, /正在保存…/);
-  assert.match(frame, /正在删除…/);
-  assert.match(frame, /window\.fetch = async/);
-  assert.match(frame, /setAttribute\('aria-busy', 'true'\)/);
-  assert.match(frame, /trigger\.disabled = true/);
+  const write = await readFile(new URL('../src/scripts/business-write.ts', import.meta.url), 'utf8');
+  assert.match(frame, /bindWriteFeedback/);
+  assert.doesNotMatch(frame, /recentTrigger/);
+  assert.match(write, /setAttribute\('aria-busy', 'true'\)/);
   assert.match(frame, /prefers-reduced-motion:reduce/);
 
   for (const page of pages) {
@@ -128,7 +126,7 @@ test('非推广复盘使用首轮二轮名称并允许选填结论', async () =>
   assert.match(validation, /conclusion: optionalText/);
 });
 
-test('共享侧栏提供稳定的 Quiet Operations 几何与视觉基准', async () => {
+test('共享侧栏提供稳定的工作台几何与深色基准', async () => {
   const source = await readFile(new URL('../src/components/BusinessConsoleSidebar.astro', import.meta.url), 'utf8');
   for (const declaration of [
     'grid-template-columns:232px minmax(0,1fr)!important',
@@ -137,7 +135,7 @@ test('共享侧栏提供稳定的 Quiet Operations 几何与视觉基准', async
     'font-size:16px;line-height:1.2',
     'width:232px',
     'height:100vh',
-    'background:#e7ece8',
+    'background:#132d46',
     'min-height:42px',
     'border-radius:10px',
     'height:66px',
@@ -147,7 +145,7 @@ test('共享侧栏提供稳定的 Quiet Operations 几何与视觉基准', async
 
 test('共享侧栏使用持久化路由和语义图标', async () => {
   const source = await readFile(new URL('../src/components/BusinessConsoleSidebar.astro', import.meta.url), 'utf8');
-  assert.match(source, /transition:persist="business-console-sidebar"/);
+  assert.ok(source.includes("transition:persist={salesView ? 'sales-trial-sidebar' : 'business-console-sidebar'}"));
   assert.match(source, /<ClientRouter fallback="swap"/);
   assert.match(source, /计划与执行/);
   assert.match(source, /复盘与沉淀/);

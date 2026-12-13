@@ -172,7 +172,7 @@ try {
   try {
     const saving = receive('save');
     await panel.getByRole('button', {name: '保存扣款决定'}).click();
-    await panel.getByRole('button', {name: /^正在保存/}).waitFor();
+    await panel.getByRole('button', {name: /^保存中/}).waitFor();
     const radios = panel.locator('input[name=budgetDecision]:disabled');
     assert.equal(await radios.count(), 2);
     assert.deepEqual(await radios.evaluateAll((inputs: HTMLInputElement[]) =>

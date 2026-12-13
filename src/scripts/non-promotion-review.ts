@@ -1,3 +1,4 @@
+import { beginWrite, nextReceipt } from './business-write';
 import {formatReadDuration} from '../db/review-statistics';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {checkpointLabel} from '../db/non-promotion-nodes';
@@ -270,12 +271,21 @@ if(savedIdentities.has(form)){
     const payload=new FormData(form),writingFields=form.matches('[data-review-form]')?form.querySelector<HTMLFieldSetElement>('fieldset'):null,wasDisabled=writingFields?.disabled??false;
      if(writingFields)writingFields.disabled=true;
      pendingActions?.setAttribute('aria-busy','true');
-     button.disabled = true; output.setAttribute('role','status');output.textContent = '正在保存…';
+     const checkpoint=form.matches('[data-checkpoint-form]');
+     const restore=checkpoint&&button.textContent?.includes('恢复');
+     const write=beginWrite(button,checkpoint?(restore?'恢复':'提交'):'保存');
+     let written=false;
+     button.disabled=true;
+     output.setAttribute('role','status');
+     output.textContent='';
     try {
       const endpoint = form.matches('[data-id-correction]') ? form.action : form.matches('[data-checkpoint-form]') ? '/api/non-promotion-checkpoints' : '/api/non-promotion-reviews';
       const response = await fetch(endpoint, { method:'POST',body:payload,headers:{Accept:'application/json'} });
       const result = await response.json();
       if (!response.ok) {if(writingFields)writingFields.disabled=wasDisabled;output.setAttribute('role','alert');output.textContent=result.message||'暂时无法保存，请保留输入后重试。';if(result.fields)for(const[name,messages]of Object.entries(result.fields)){const field=form.elements.namedItem(name);if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement){field.setCustomValidity(String((messages as string[])[0]??''));field.reportValidity();break;}}return;}
+      written=true;
+      write.saved(response.status===202?'已提交':checkpoint?(restore?'已恢复':'已提交'):'已保存');
+      if(response.status===202){nextReceipt('已提交审核');location.reload();return;}
       if(form.matches('[data-review-form],[data-checkpoint-form]'))document.dispatchEvent(new Event('business:workflow-updated'));
       if(writingFields)writingFields.disabled=wasDisabled;formChanges.get(form)?.capture();if(writingFields)writingFields.disabled=true;form.dataset.dirty='false';
       if(!inspector.querySelector('form[data-dirty=true]'))controller.setClean();
@@ -295,9 +305,15 @@ if(savedIdentities.has(form)){
         savedIdentities.add(form);button.textContent='重新读取';
         for(const input of form.querySelectorAll<HTMLInputElement|HTMLButtonElement>('input:not([type=hidden]),[data-note-cancel]'))input.disabled=true;
         await refreshIdentity(form);
-      } else await navigate(form.dataset.successHref || location.href);
-    } catch (error) { output.setAttribute('role','alert');output.textContent = savedReviews.has(form)?'复盘已保存，详情读取失败。请点击重新读取，无需再次保存。':error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
+      } else {
+        const href=form.dataset.successHref || location.href;
+        const receipt=checkpoint?(restore?'已恢复为待复盘':'已标记本次不复盘'):'复盘已保存';
+        nextReceipt(response.status===202?'已提交审核':receipt,href);
+        await navigate(href);
+      }
+    } catch (error) { output.setAttribute('role','alert');output.textContent = written?'已保存，详情读取失败。请重新读取，无需再次保存。':error instanceof Error && error.message.startsWith('保存已成功') ? error.message : saveResultUnknownMessage; }
     finally {
+      write.finish();
       pendingActions?.removeAttribute('aria-busy');
       if(writingFields)writingFields.disabled=wasDisabled;
       button.disabled=form.dataset.editLock==='blocked';

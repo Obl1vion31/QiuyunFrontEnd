@@ -1,3 +1,4 @@
+import { beginWrite, showReceipt } from '../scripts/business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
 import MonthlyPlanSummary,{MonthlyPlanChipEvidence} from './MonthlyPlanSummary';
 import WeeklyCardDetails from './WeeklyCardDetails';
@@ -57,7 +58,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  const apply=(next:MonthlyPlanDraft,b:Batch,content:PlanContent):MonthlyPlanDraft=>b.id?{...next,additions:next.additions.map(row=>row.id===b.id?{...row,content}:row)}:{...next,content};
  const updateContent=(b:Batch,content:PlanContent,nextStep:Step=b.step)=>update({...apply(current(),b,content),editorSteps:{...draft.editorSteps,[b.key]:nextStep}});
  const closePoolDetails=()=>host.current?.querySelectorAll<HTMLElement>('.monthly-plan-pool [data-popover-panel]:popover-open').forEach(panel=>panel.hidePopover());
- async function confirmStep(next:Step){
+ async function confirmStep(next:Step,button:HTMLButtonElement){
+  const write=beginWrite(button,next==='weeks'?'保存':'确认');
   const targets=active.filter(b=>next==='weeks'?b.step==='quantity':b.step==='weeks');
   closePoolDetails();
   let value=current();const oldSteps=Object.fromEntries(targets.map(b=>[b.key,b.step]));
@@ -66,10 +68,10 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   setHolding(oldSteps);setBusy(true);setMessage('');
   try{
    if(!onConfirm||!await onConfirm(value)){onChange({...value,editorSteps:{...value.editorSteps,...oldSteps}});setMessage('安排尚未确认，输入及分配已保留。请核对保存反馈后重试。');return;}
-   setHolding({});
+   setHolding({});showReceipt(next==='weeks'?'数量安排已保存':'分周安排已确认');
    requestAnimationFrame(()=>{if(next==='confirmed'){host.current?.querySelector<HTMLElement>('.monthly-plan-step-actions button')?.focus({preventScroll:true});return;}const scroll=host.current?.querySelector<HTMLElement>('.monthly-pool-scroll');if(scroll)scroll.scrollTop=0;host.current?.querySelector<HTMLElement>('.monthly-plan-pool [data-plan-source][draggable=true] [data-popover-trigger]')?.focus({preventScroll:true});});
   }catch(e){onChange({...value,editorSteps:{...value.editorSteps,...oldSteps}});setMessage(readableOperationError(e,saveResultUnknownMessage));}
-  finally{setBusy(false);}
+  finally{write.finish();setBusy(false);}
  }
  function quantity(b:Batch,g:PlanGroup,value:string){
   if(!b.canQuantity||busy)return;
@@ -234,7 +236,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
      <div className="monthly-temporary"><strong>新增月计划</strong>{draft.content.groups.some(g=>g.annualPlanId)&&<label>来源<select aria-label="来源" value={annualSource} onChange={e=>setAnnualSource(e.target.value)}><option value="">年度规划外内容</option>{draft.content.groups.filter(g=>g.annualPlanId).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}{!annualSource&&<><label>内容名称<input aria-label="内容名称" value={temporary.name} onChange={e=>setTemporary({...temporary,name:e.target.value})}/></label><label>学科<select aria-label="学科" value={temporary.subjectId} onChange={e=>setTemporary({...temporary,subjectId:e.target.value,categoryId:''})}>{taxonomy.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>帖子分类<select aria-label="帖子分类" value={temporary.categoryId} onChange={e=>setTemporary({...temporary,categoryId:e.target.value})}><option value="">请选择</option>{taxonomy.subjectCategories.filter(c=>c.subjectId===temporary.subjectId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></>}<label>原因<textarea aria-label="原因" value={temporary.reason} onChange={e=>setTemporary({...temporary,reason:e.target.value})}/></label><button type="button" disabled={busy} onClick={e=>addGroup(e.currentTarget)}>添加内容</button></div>
     </WeeklyCardDetails></div>
    </aside></div></div>
-   <div className="monthly-plan-step-actions">{step==='quantity'?<button type="button" className="business-action-primary" disabled={busy} onClick={()=>void confirmStep('weeks')}>{busy?'正在保存…':'保存数量安排'}</button>:step==='weeks'?<button type="button" className="business-action-primary" disabled={busy} onClick={()=>void confirmStep('confirmed')}>{busy?'正在保存…':remaining?'暂时确认安排':'确认安排'}</button>:active.some(b=>b.content.items.length>0)&&<button type="button" disabled={busy} onClick={()=>void resetWeeks()}>重新排期</button>}</div>
+   <div className="monthly-plan-step-actions">{step==='quantity'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('weeks',e.currentTarget)}>{busy?'正在保存…':'保存数量安排'}</button>:step==='weeks'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('confirmed',e.currentTarget)}>{busy?'正在保存…':remaining?'暂时确认安排':'确认安排'}</button>:active.some(b=>b.content.items.length>0)&&<button type="button" disabled={busy} onClick={()=>void resetWeeks()}>重新排期</button>}</div>
   </div>}
   {message&&<p role="alert" className="monthly-plan-alert">{message}</p>}
  </section>;

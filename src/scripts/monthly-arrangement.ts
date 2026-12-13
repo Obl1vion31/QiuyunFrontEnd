@@ -1,3 +1,4 @@
+import { beginWrite } from './business-write';
 import {sealedMeetingConfirmation,readableOperationError} from '../db/business-messages';
 import {businessConfirm} from './business-dialog';
 import {businessDate,businessDateTime} from './business-date';
@@ -32,12 +33,19 @@ function initialize(){
   if(action==='return'&&!(form.elements.namedItem('reason') as HTMLInputElement).value.trim()){const output=form.querySelector<HTMLOutputElement>('[data-arrangement-message]')!;output.textContent='请填写退回修改的原因。';output.dataset.error='true';(form.elements.namedItem('reason') as HTMLInputElement).focus();return;}
   const message=action==='submit'?'提交管理员核对，定稿前仍可继续编辑本月排期。':action==='confirm'?sealedMeetingConfirmation:'退回后，员工可以继续修改首轮排期，完成后需重新提交核对。';
   if(action!=='draft'&&!await businessConfirm(message,{title:action==='confirm'?'定稿并封存':action==='submit'?'提交首轮排期核对':'退回修改',confirmLabel:action==='confirm'?'定稿并封存':action==='submit'?'提交核对':'退回修改',cancelLabel:'继续核对'}))return;
-  const output=form.querySelector<HTMLOutputElement>('[data-arrangement-message]')!;const buttons=[...form.querySelectorAll<HTMLButtonElement>('button')];form.dataset.busy='true';buttons.forEach(b=>b.disabled=true);delete output.dataset.error;output.textContent='正在保存…';const reason=(form.elements.namedItem('reason') as HTMLInputElement).value;
+  const output=form.querySelector<HTMLOutputElement>('[data-arrangement-message]')!;const buttons=[...form.querySelectorAll<HTMLButtonElement>('button')];const write=beginWrite(event.submitter as HTMLButtonElement,action==='draft'?'保存':action==='return'?'退回':action==='confirm'?'封存':'提交');
+  const note=form.elements.namedItem('reason') as HTMLTextAreaElement;
+  if(action!=='draft')note.readOnly=true;
+  form.dataset.busy='true';buttons.forEach(b=>b.disabled=true);delete output.dataset.error;output.textContent='';const reason=(form.elements.namedItem('reason') as HTMLInputElement).value;
   try{
    const response=await fetch('/api/monthly-plans/'+form.dataset.planId+'/arrangement',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,fingerprint:form.dataset.fingerprint,requestId:crypto.randomUUID(),reason})}),result=await response.json();
    if(!response.ok){if(result.code==='ARRANGEMENT_CHANGED')form.querySelector<HTMLButtonElement>('[data-arrangement-refresh]')!.hidden=false;throw new Error(result.message||'保存失败，请重试。');}
-   if(action==='draft'){output.textContent='草稿已保存，可以继续排期。';if((form.elements.namedItem('reason') as HTMLInputElement).value===reason){form.dataset.dirty='false';document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));}}else{document.documentElement.dataset.unsaved='false';location.reload();}
-  }catch(error){output.textContent=readableOperationError(error);output.dataset.error='true';}finally{delete form.dataset.busy;buttons.forEach(b=>b.disabled=false);}
+   if(action==='draft'){output.textContent='草稿已保存，可以继续排期。';if((form.elements.namedItem('reason') as HTMLInputElement).value===reason){form.dataset.dirty='false';document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));}else output.textContent='草稿已保存，还有新修改待保存。';}else{
+     document.documentElement.dataset.unsaved='false';
+     write.navigate(action==='confirm'?'月排期已定稿并封存':action==='return'?'排期已退回':'已提交管理员核对');
+     location.reload();
+   }
+  }catch(error){output.textContent=readableOperationError(error);output.dataset.error='true';}finally{write.finish();if(action!=='draft')note.readOnly=false;delete form.dataset.busy;buttons.forEach(b=>b.disabled=false);}
  });
  function bindCalendar(){
  const pool=document.querySelector<HTMLElement>('[data-monthly-plan-pool]');

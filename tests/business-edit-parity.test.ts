@@ -60,9 +60,10 @@ test('新增用途参与真实消耗与人数校验；往月重算不移动人�
  assert.deepEqual((stored.data as any).promotion,octoberData.promotion);
  const input={...structuredClone(octoberData),promotion:[...octoberData.promotion,{subjectId:'tmua',demand:purposeId,added:2,consulted:1,converted:0}]};
  await savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:0,data:input}),staff.username);
- await savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:0,data:input}),admin.username);
+ await assert.rejects(savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:0,data:input}),admin.username),/这份月度人数已更新/);
+ await savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:1,data:input}),admin.username);
  input.promotion.at(-1)!.demand='unrecognized';
- await assert.rejects(savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:1,data:input}),staff.username),/用途/);
+ await assert.rejects(savePrivate(db,privateInput.parse({month:'2026-10',expectedRevision:2,data:input}),staff.username),/推广大类已变化/);
  const old=(await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,frozen.version.id)))[0];
  assert.deepEqual(old.snapshot,frozen.snapshot);
 });
@@ -80,7 +81,7 @@ test('双方封存文字修订直接追加有效版本，不改变计划、封�
   assert.deepEqual((created.snapshot as any).generated,(original.snapshot as any).generated);
   assert.deepEqual((created.snapshot as any).draft.monthlyPlan,(original.snapshot as any).draft.monthlyPlan);
   const noChange=await reviseSealedMeetingText(db,meeting.id,{...payload,sourceVersionId:source,expectedUpdatedAt:stamp},actor.username);assert.equal(noChange.unchanged,true);
-  await assert.rejects(reviseSealedMeetingText(db,meeting.id,{...payload,sourceVersionId:source,expectedUpdatedAt:stamp,issues:[]},actor.username),/Unrecognized key/);
+  await assert.rejects(reviseSealedMeetingText(db,meeting.id,{...payload,sourceVersionId:source,expectedUpdatedAt:stamp,issues:[]},actor.username),{status:422,message:'请检查填写内容后重试。'});
   await assert.rejects(reviseSealedMeetingText(db,meeting.id,payload,actor.username),/已有新的修订/);
  }
  const [unchangedPlan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,plan.id));assert.deepEqual(unchangedPlan,plan);

@@ -304,6 +304,7 @@ const historyHref = (overrides: Record<string, string>) => {
     <script>
       import {saveResultUnknownMessage} from '../../db/business-messages';
       import { getInspector } from '../../scripts/business-inspector';
+      import {beginWrite} from '../../scripts/business-write';
       import {businessConfirm} from '../../scripts/business-dialog';
       import {promotionHistoryImpactMessage} from '../../scripts/promotion-history-impact';
       const cleanInspector = (form:HTMLFormElement) => { const pane=form.closest<HTMLElement>('[data-inspector]'); if(pane)getInspector(pane).setClean(); };
@@ -332,8 +333,8 @@ const historyHref = (overrides: Record<string, string>) => {
             if (decision?.disabled) data.set('reviewDecision', decision.value);
             const metricId = String(data.get('metricId'));
             const focusBeforeSave=document.activeElement as HTMLElement|null;let cancelled=false;
-            submit.disabled = true;form.dataset.juguangSaving='true';form.dispatchEvent(new CustomEvent('business:juguang-render'));
-            message.textContent = '正在保存修改…';
+            const write=beginWrite(submit);submit.disabled = true;form.dataset.juguangSaving='true';form.dispatchEvent(new CustomEvent('business:juguang-render'));
+            message.textContent = '';form.inert=true;
             try {
               let response = await fetch(`/api/promotion-daily/${metricId}`, { method: 'PATCH', body: data, headers: { Accept: 'application/json' } });
               let result = await response.json();
@@ -343,12 +344,12 @@ const historyHref = (overrides: Record<string, string>) => {
                 response=await fetch(`/api/promotion-daily/${metricId}`,{method:'PATCH',body:data,headers:{Accept:'application/json'}});
                 result=await response.json();
               }
-              if (response.ok) { cleanInspector(form); return window.location.reload(); }
+              if (response.ok) { cleanInspector(form); write.navigate(response.status===202?'已提交审核':'推广复盘已保存');return window.location.reload(); }
               message.textContent = result.message ?? '保存失败，请重试。';
             } catch {
               message.textContent = saveResultUnknownMessage;
             } finally {
-              submit.disabled = false;form.dataset.juguangSaving='false';form.dispatchEvent(new CustomEvent('business:juguang-render'));
+              write.finish();form.inert=false;submit.disabled = false;form.dataset.juguangSaving='false';form.dispatchEvent(new CustomEvent('business:juguang-render'));
               if(cancelled&&focusBeforeSave?.isConnected)focusBeforeSave.focus({preventScroll:true});
             }
           });

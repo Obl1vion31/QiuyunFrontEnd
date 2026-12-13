@@ -41,18 +41,22 @@ const visibleRanges = ranges.filter(r => campaigns.some(c => c.id === r.campaign
 </section>
 <script>
   import { getInspector } from '../scripts/business-inspector';
+  import { beginWrite } from '../scripts/business-write';
   import { businessConfirm } from '../scripts/business-dialog';
   const setup = () => document.querySelectorAll<HTMLFormElement>('[data-wait-range-form]:not([data-ready])').forEach(form => {
     form.dataset.ready = 'true';
     const requestKey = form.dataset.requestKey ?? crypto.randomUUID();
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      const button = event.submitter as HTMLButtonElement ?? form.querySelector<HTMLButtonElement>('button[type=submit],button:not([type])')!;
+      const write = beginWrite(button);
+      button.disabled = true;
       const out = form.querySelector('output')!;
       const values = Object.fromEntries(new FormData(form));
       const payload = { ...values, campaignId: form.dataset.campaignId ?? values.campaignId, requestKey, expectedRevision: form.dataset.revision ? Number(form.dataset.revision) : undefined, nextDecision: values.nextDecision || null, nextEffectiveOn: values.nextDecision ? values.nextEffectiveOn : null, confirmCascade: false };
       const send = () => fetch(`/api/promotion-wait-ranges${form.dataset.rangeId ? `/${form.dataset.rangeId}` : ''}`, { method: form.dataset.rangeId ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       try {
-        out.textContent = '正在保存…';
+        out.textContent = '';
         let response = await send(); let result = await response.json();
         if (result.confirmationRequired) {
           if(!await businessConfirm(`更改区间会将 ${result.impact.from} 至 ${result.impact.through} 的 ${result.impact.dailyMetrics} 条日度记录重新归入对应状态，保留已填写的消耗和人数。`,{title:'更改待定区间',confirmLabel:'确认更改',cancelLabel:'继续编辑'})){out.textContent='';return;}
@@ -60,8 +64,8 @@ const visibleRanges = ranges.filter(r => campaigns.some(c => c.id === r.campaign
         }
         if (!response.ok) { out.textContent = result.message ?? '请确认影响后再保存。'; return; }
         const pane=form.closest<HTMLElement>('[data-inspector]'); if(pane)getInspector(pane).setClean();
-        document.documentElement.dataset.unsaved = 'false'; location.reload();
-      } catch { out.textContent = "暂未收到保存结果。请保留当前输入，先核对最新记录，再决定是否重新提交。"; }
+        document.documentElement.dataset.unsaved = 'false'; write.navigate(response.status===202?'已提交审核':'待定区间已保存'); location.reload();
+      } catch { out.textContent = "暂未收到保存结果。请保留当前输入，先核对最新记录，再决定是否重新提交。"; } finally {write.finish(); button.disabled=false;}
     });
   });
   setup(); document.addEventListener('astro:page-load', setup); document.addEventListener('business:inspector-render', setup);

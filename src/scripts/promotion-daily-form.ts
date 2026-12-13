@@ -1,3 +1,4 @@
+import { beginWrite, readAgain } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
 import {guardInitialArrangementSubmission} from './promotion-initial-arrangement';
@@ -77,19 +78,19 @@ export async function openStateBubble(owner:HTMLFormElement){
   event.preventDefault();if(current.busy||current.saved||!form.reportValidity())return;
   const amounts=new FormData(form);
   const testBudget=amounts.get('testBudget')??undefined;
-  current.busy=true;updateBubble(current);message.textContent='正在保存…';
+  const write=beginWrite(form.querySelector<HTMLButtonElement>('[type=submit]')!);current.busy=true;updateBubble(current);message.textContent='';
   const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
   const send=()=>fetch('/api/promotion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   try{let response=await send(),result=await response.json();if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认当日安排',confirmLabel:'确认修改当天'})){message.textContent='';return;}Object.assign(payload,{confirmDayContext:true,contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}if(result.confirmationRequired&&await businessConfirm(promotionHistoryImpactMessage(result.impact),{title:'确认历史影响',confirmLabel:'确认更正'})){payload.confirmImpact=true;response=await send();result=await response.json();}
    if(!response.ok){message.textContent=result.message??'保存失败，输入已保留。';return;}
-   current.saved=true;message.textContent='变更已保存';form.dataset.dirty='false';updateBubble(current);
+   write.saved();current.saved=true;message.textContent='变更已保存';form.dataset.dirty='false';updateBubble(current);
    // 仅采用本次成功写入返回的版本；后续 GET 不能替旧输入提升保存凭据。
    if(result.fingerprint&&!result.repeated)current.owner.dataset.fingerprint=result.fingerprint;
    // 指标草稿留在原节点；状态与合法的次日选项由新服务端片段同步。
    const owner=current.owner;
    await refreshPromotionSchedule(String(payload.scheduleId));current.owner=(owner.isConnected?owner:document.querySelector<HTMLFormElement>(`#daily-table [data-metric-form][data-pending-record="${CSS.escape(key)}"]`))??owner;
    current.trigger=current.owner.querySelector<HTMLButtonElement>('[data-toggle-day-state]')??trigger;current.trigger.setAttribute('aria-expanded','true');positionBubble(current);
-  }catch{message.textContent=current.saved?'状态已保存，列表更新失败，可关闭后重试刷新。':saveResultUnknownMessage;}finally{current.busy=false;updateBubble(current);}
+  }catch{if(current.saved)readAgain(message,()=>refreshPromotionSchedule(String(payload.scheduleId)));else message.textContent=saveResultUnknownMessage;}finally{write.finish();current.busy=false;updateBubble(current);}
  });updateBubble(current);trigger.setAttribute('aria-expanded','true');positionBubble(current);select.focus({preventScroll:true});
 }
 async function dismissStateBubble(state:StateDraft){
@@ -104,15 +105,16 @@ window.addEventListener('scroll',()=>{for(const state of stateDrafts.values())if
 document.addEventListener('astro:before-swap',()=>{for(const state of stateDrafts.values())state.form.remove();stateDrafts.clear();});
 function initialize(){
  const drafts=documents.get(document)??new Map<string,Draft>();documents.set(document,drafts);
- const refreshBatch=()=>{const button=document.querySelector<HTMLButtonElement>('[data-save-all]');if(!button)return;const forms=[...document.querySelectorAll<HTMLFormElement>('#daily-table [data-review-container="ready"] [data-metric-form]')],busy=forms.some(form=>drafts.get(formKey(form))?.busy);button.disabled=!forms.length||busy;button.textContent=busy?'正在保存…':`一键保存 (${forms.length})`;};
+ const refreshBatch=()=>{const button=document.querySelector<HTMLButtonElement>('[data-save-all]');if(!button)return;const forms=[...document.querySelectorAll<HTMLFormElement>('#daily-table [data-review-container="ready"] [data-metric-form]')],busy=forms.some(form=>drafts.get(formKey(form))?.busy);button.disabled=!forms.length||busy||forms.some(form=>drafts.get(formKey(form))?.success);button.textContent=`一键保存 (${forms.length})`;};
  const render=(form:HTMLFormElement,draft:Draft)=>{
   for(const field of fields(form))if(field.name in draft.values&&field.value!==draft.values[field.name])field.value=draft.values[field.name];
   const complete=metricNames.every(name=>draft.values[name]!==''&&draft.values[name]!=null&&Number.isFinite(Number(draft.values[name])));
   form.querySelector<HTMLOutputElement>('[data-open-cost]')!.textContent=complete?cost(Number(draft.values.spend),Number(draft.values.actualOpenCount)):'—';
   form.querySelector<HTMLOutputElement>('[data-lead-cost]')!.textContent=complete?cost(Number(draft.values.spend),Number(draft.values.actualLeadCount)):'—';
-  const button=form.querySelector<HTMLButtonElement>('[type=submit]')!;button.disabled=draft.busy||button.hasAttribute('data-lock-disabled');button.textContent=draft.success?'已完成':draft.busy?'正在保存…':'完成复盘';button.toggleAttribute('data-success',!!draft.success);
-  form.querySelector<HTMLElement>('[data-form-message]')!.textContent=draft.message;
-  for(const field of fields(form))if(field.type!=='hidden')field.disabled=draft.busy||field.hasAttribute('data-lock-disabled');for(const trigger of form.querySelectorAll<HTMLButtonElement>('[data-note-id-trigger]'))trigger.disabled=draft.busy||trigger.hasAttribute('data-lock-disabled');const stateTrigger=form.querySelector<HTMLButtonElement>('[data-toggle-day-state]');if(stateTrigger)stateTrigger.disabled=draft.busy||stateTrigger.hasAttribute('data-lock-disabled')||!statusOptions(form).length;
+  const button=form.querySelector<HTMLButtonElement>('[type=submit]')!;button.disabled=draft.busy||!!draft.success||button.hasAttribute('data-lock-disabled');button.textContent=draft.success?'已完成':'完成复盘';button.toggleAttribute('data-success',!!draft.success);
+  const output=form.querySelector<HTMLElement>('[data-form-message]')!;
+  if(!output.querySelector('button'))output.textContent=draft.message;
+  for(const field of fields(form))if(field.type!=='hidden')field.disabled=draft.busy||!!draft.success||field.hasAttribute('data-lock-disabled');for(const trigger of form.querySelectorAll<HTMLButtonElement>('[data-note-id-trigger]'))trigger.disabled=draft.busy||trigger.hasAttribute('data-lock-disabled');const stateTrigger=form.querySelector<HTMLButtonElement>('[data-toggle-day-state]');if(stateTrigger)stateTrigger.disabled=draft.busy||stateTrigger.hasAttribute('data-lock-disabled')||!statusOptions(form).length;
   syncPromotionBudgetChoice(form,draft.busy);
   const note=draft.values.platformNoteId??'',stored=!!form.dataset.noteId;
   const reference=form.querySelector<HTMLElement>('[data-reference-note-id]');if(reference)reference.textContent=note||'未填写';
@@ -147,7 +149,7 @@ function initialize(){
    sync(state);
   });
   form.addEventListener('submit',async event=>{
-   event.preventDefault();if(state.busy||!guardInitialArrangementSubmission()||!await guardMeetingDecisionSubmission([form]))return;
+   event.preventDefault();if(state.busy||state.success||!guardInitialArrangementSubmission()||!await guardMeetingDecisionSubmission([form]))return;
    const pending=stateDrafts.get(key);if(pending&&!pending.saved&&(pending.target||pending.reason)){state.message='请先保存或取消当日状态变更。';sync(state);pending.form.hidden=false;positionBubble(pending);return;}
    const note=form.querySelector<HTMLInputElement>('[data-note-id-required]');
    if(note&&!/^[0-9a-fA-F]{24}$/.test(note.value.trim())){
@@ -155,18 +157,28 @@ function initialize(){
    }
    if(!form.reportValidity())return;
    const submitted=promotionBudgetSubmission(form,state.values);
-   state.busy=true;state.message='正在保存…';sync(state);
+   const write=beginWrite(form.querySelector<HTMLButtonElement>('[type=submit]')!);
+   state.busy=true;state.message='';sync(state);
    try{
     const data=new FormData();for(const [name,value]of Object.entries(submitted))data.set(name,value);data.set('requestKey',state.requestKey);data.set('fingerprint',form.dataset.fingerprint??'');
     const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}});
     const result=await response.json();if(!response.ok){state.message=result.message??'保存失败，请重试。';return;}
-    state.dirty=false;state.success=true;state.message='复盘已完成';sync(state);
+    write.saved('已完成');state.dirty=false;state.success=true;state.message='复盘已完成';sync(state);
     // 成功态短暂留在操作位置，随后只合并相关活动的队列。
     await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
-    try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{document.dispatchEvent(new Event('business:workflow-updated'));state.message='保存已成功，列表更新失败，请刷新页面查看。';return;}
+    try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{
+      document.dispatchEvent(new Event('business:workflow-updated'));
+      state.message='已保存，列表更新失败。';
+      sync(state);
+      readAgain(form.querySelector<HTMLElement>('[data-form-message]')!,async()=>{
+       await refreshPromotionSchedule(form.dataset.scheduleId!);
+       drafts.delete(key);pending?.form.remove();stateDrafts.delete(key);setUnsaved();refreshBatch();
+      });
+      return;
+    }
     drafts.delete(key);pending?.form.remove();stateDrafts.delete(key);
     setUnsaved();
-   }catch{state.message=saveResultUnknownMessage;}finally{state.busy=false;sync(state);refreshBatch();}
+   }catch{state.message=saveResultUnknownMessage;}finally{write.finish();state.busy=false;sync(state);refreshBatch();}
   });
  };
  document.querySelectorAll<HTMLFormElement>('[data-metric-form]').forEach(bind);
@@ -174,7 +186,7 @@ function initialize(){
  const batch=document.querySelector<HTMLButtonElement>('[data-save-all]');
  if(batch&&!batch.dataset.batchReady){batch.dataset.batchReady='true';batch.addEventListener('click',async()=>{
   const forms=[...document.querySelectorAll<HTMLFormElement>('#daily-table [data-review-container="ready"] [data-metric-form]')];
-  if(!forms.length||forms.some(form=>drafts.get(formKey(form))?.busy))return;
+  if(!forms.length||forms.some(form=>drafts.get(formKey(form))?.busy||drafts.get(formKey(form))?.success))return;
   let invalid=false;
   if(!guardInitialArrangementSubmission()||!await guardMeetingDecisionSubmission(forms))return;
   for(const form of forms){const draft=drafts.get(formKey(form))!;const state=stateDrafts.get(formKey(form));
@@ -185,20 +197,31 @@ function initialize(){
   }
   if(invalid)return;
   const rows=forms.map(form=>({...promotionBudgetSubmission(form,drafts.get(formKey(form))!.values),requestKey:drafts.get(formKey(form))!.requestKey,fingerprint:form.dataset.fingerprint}));
-  batch.disabled=true;batch.textContent='正在保存…';for(const form of forms){const draft=drafts.get(formKey(form))!;draft.busy=true;draft.message='正在整批保存…';sync(draft);}
+  const refreshSavedRows=async()=>{
+    const host=document.querySelector<HTMLElement>('[data-promotion-pending-body]')!;
+    const fresh=await readBusiness(host,async task=>{const res=await fetch(location.href,{cache:'no-store',signal:task.signal});if(!res.ok)throw new Error('列表更新失败');return new DOMParser().parseFromString(await res.text(),'text/html');});
+    if(!fresh)throw new Error('读取已中断');
+    for(const id of new Set(forms.map(form=>form.dataset.scheduleId!)))await refreshPromotionSchedule(id,fresh);
+    for(const form of forms){const key=formKey(form);drafts.delete(key);stateDrafts.get(key)?.form.remove();stateDrafts.delete(key);}
+    setUnsaved();refreshBatch();
+   };
+   const write=beginWrite(batch,'保存',forms.length);
+   batch.disabled=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.busy=true;draft.message='';sync(draft);}
   let saved=false;
   try{const response=await fetch('/api/promotion-daily/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});const result=await response.json();
    if(!response.ok){for(const form of forms){const draft=drafts.get(formKey(form))!;draft.message=result.key&&result.key!==formKey(form)?'整批未保存，输入已保留。':result.message??'整批未保存，输入已保留。';sync(draft);}const invalid=forms.find(form=>formKey(form)===result.key)??forms[0];invalid.scrollIntoView({block:'nearest'});if(String(result.message).includes('ID'))openNoteId(invalid,result.message);else invalid.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});return;}
    saved=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.dirty=false;draft.success=true;draft.message='复盘已完成';sync(draft);}
-   batch.textContent='全部已保存';
+   write.saved();
    await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
-   const host=document.querySelector<HTMLElement>('[data-promotion-pending-body]')!;
-   const fresh=await readBusiness(host,async task=>{const res=await fetch(location.href,{cache:'no-store',signal:task.signal});if(!res.ok)throw new Error('列表更新失败');return new DOMParser().parseFromString(await res.text(),'text/html');});
-   if(fresh)for(const id of new Set(forms.map(form=>form.dataset.scheduleId!)))await refreshPromotionSchedule(id,fresh);
-   for(const form of forms){const key=formKey(form);drafts.delete(key);stateDrafts.get(key)?.form.remove();stateDrafts.delete(key);}
-   setUnsaved();
-  }catch{if(saved)document.dispatchEvent(new Event('business:workflow-updated'));for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.message=saved?'保存已成功，列表更新失败，请刷新查看。':saveResultUnknownMessage;sync(draft);}}}
-  finally{for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.busy=false;sync(draft);}}refreshBatch();}
+   await refreshSavedRows();
+  }catch{
+   if(saved){
+    document.dispatchEvent(new Event('business:workflow-updated'));
+    const current=forms.find(form=>form.isConnected);
+    if(current)readAgain(current.querySelector<HTMLElement>('[data-form-message]')!,refreshSavedRows);
+   }else for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.message=saveResultUnknownMessage;sync(draft);}}
+  }
+  finally{write.finish();for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.busy=false;sync(draft);}}refreshBatch();}
  });}
  refreshBatch();
 
