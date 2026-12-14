@@ -1,0 +1,35 @@
+[Unit]
+Description=Qiuyun encrypted database backup
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=3h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=qiuyun-backup
+UMask=0077
+StateDirectory=qiuyun-cos-backup
+StateDirectoryMode=0700
+WorkingDirectory=/opt/qiuyun-cos-backup
+LoadCredential=database:/etc/qiuyun-cos-backup/database
+LoadCredential=upload:/etc/qiuyun-cos-backup/upload
+LoadCredential=recipient:/etc/qiuyun-cos-backup/recipient
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/qiuyun-cos-backup/sdk
+ExecStart=/usr/bin/python3 /opt/qiuyun-cos-backup/qiuyun_cos_backup.py --apply
+TimeoutStartSec=55min
+Restart=on-failure
+RestartSec=10min
+LimitCORE=0
+MemoryMax=1G
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
