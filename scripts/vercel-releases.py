@@ -441,6 +441,95 @@ def cleanup(api, root, store, key, limit):
     return {'deleted': len(deleted), 'remaining': len(after['rows']), 'candidatesRemaining': len(after['candidates']), 'report': str(log)}
 
 
+def local_files(folder):
+    """只接受归档工具生成的文件。保留清单外的资料并停止本轮清理。"""
+    if folder.resolve() != folder or not folder.is_dir():
+        raise RuntimeError('本机归档路径异常或缺失。')
+    entries = list(folder.iterdir())
+    if any(p.is_symlink() or not p.is_file() for p in entries):
+        raise RuntimeError('本机归档含链接或额外目录。')
+    return {p.name: (p.stat().st_ino, p.stat().st_size, p.stat().st_mtime_ns) for p in entries}
+
+
+def check_local_archive(folder, *, restore):
+    files = local_files(folder)
+    sources = {name for name in files if re.fullmatch(r'source-[0-9a-f]{40}\.tar\.gz', name)}
+    required = {'environment-keys.json', 'RESTORE.md', 'runtime.tar.gz', 'schema.sql', 'migration-journal.csv'} | sources
+    expected = required | {'manifest.json', 'SHA256SUMS'}
+    if restore and 'KEEP' in files:
+        expected.add('KEEP')
+    if not sources or set(files) != expected:
+        raise RuntimeError('本机归档缺少必要文件或含额外资料。')
+    manifest = json.loads((folder / 'manifest.json').read_text())
+    if (manifest['project'] != 'qiuyun' or manifest['projectId'] != PROJECTS['qiuyun'][0]
+            or manifest['deploymentId'] != folder.name or set(manifest['artifacts']) != required):
+        raise RuntimeError('本机归档与湫云项目或部署不符。')
+    sums = {**manifest['artifacts'], 'manifest.json': digest(folder / 'manifest.json')}
+    if (folder / 'SHA256SUMS').read_text() != ''.join(f'{sums[k]}  {k}\n' for k in sorted(sums)):
+        raise RuntimeError('本机归档清单校验失败。')
+    if restore:
+        verify_archive(folder)
+    elif any(digest(folder / name) != value for name, value in manifest['artifacts'].items()):
+        raise RuntimeError('旧包文件已改变，停止清理。')
+    return files, manifest
+
+
+def prune_local(api, store, state, apply=False):
+    """只清理湫云本机已退役的正式包，不调用云端删除接口。"""
+    base = store / 'qiuyun'
+    history_path = store / 'observed-production-qiuyun.json'
+    if (state['project'] != 'qiuyun' or state['inFlight'] or base.resolve() != base
+            or history_path.resolve() != history_path):
+        raise RuntimeError('项目、路径或发布状态不符合本机清理条件。')
+    history = json.loads(history_path.read_text())
+    if not isinstance(history, list) or not all(re.fullmatch(r'dpl_[A-Za-z0-9]+', k) for k in history):
+        raise RuntimeError('正式版本历史有误。')
+    order = list(dict.fromkeys(reversed(history)))
+    keep = order[:3]
+    live = next(a.get('deploymentId') or (a.get('deployment') or {}).get('id')
+                for a in state['aliases'] if a['alias'] == PROJECTS['qiuyun'][1])
+    if len(keep) != 3 or live != keep[0] or not any(
+            r['uid'] == live and r.get('state', r.get('readyState')) == 'READY' for r in state['rows']):
+        raise RuntimeError('正式域名与历史不符或不足三版，暂留本机旧包。')
+    protected = set(state['protected']) | {r['uid'] for r in state['rows']}
+
+    def candidates():
+        return [k for k in order[3:] if k not in protected
+                and (base / k).exists() and not (base / k / 'KEEP').exists()]
+
+    old = candidates()
+    report = {'keep': keep, 'candidates': old, 'deleted': []}
+    if not old:
+        return report
+    snapshots = {}
+    previous = None
+    for k in keep + old:
+        snapshots[k], manifest = check_local_archive(base / k, restore=k in keep)
+        if k in keep:
+            version = (manifest['databaseBaselineId'], manifest['nodeVersion'], manifest['runtimeConfigs'])
+            if not all(version) or (previous and version != previous):
+                raise RuntimeError('数据库结构或启动配置有变化，先隔离试开备用版，保留旧包。')
+            previous = version
+    if not apply:
+        return report
+    health('qiuyun')
+    current = inventory(api, 'qiuyun')
+    if (current['inFlight'] or signature(state) != signature(current)
+            or {r['uid'] for r in current['rows']} != {r['uid'] for r in state['rows']}
+            or history != json.loads(history_path.read_text()) or old != candidates()
+            or any(local_files(base / k) != snapshot for k, snapshot in snapshots.items())):
+        raise RuntimeError('发布或本机归档已变化，停止清理。')
+    for k in old:
+        folder = base / k
+        if local_files(folder) != snapshots[k]:
+            raise RuntimeError('待清理目录已变化。')
+        for name in snapshots[k]:
+            (folder / name).unlink()
+        folder.rmdir()
+        report['deleted'].append(k)
+    return report
+
+
 def activate(api, key, identifier, state):
     if key == 'qiuyun':
         commands = [[api.exe, 'promote', identifier, '--yes', '--scope', 'opgobl1v-5358']]
@@ -469,7 +558,7 @@ def set_policy(api, key):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['inspect', 'archive', 'verify', 'cleanup', 'policy', 'publish'])
+    parser.add_argument('command', choices=['inspect', 'archive', 'verify', 'cleanup', 'prune-local', 'policy', 'publish'])
     parser.add_argument('--project', required=True, choices=PROJECTS)
     parser.add_argument('--deployment')
     parser.add_argument('--cache')
@@ -493,6 +582,9 @@ def main():
         return
     api = Vercel(root)
     state = inventory(api, args.project)
+    if args.command == 'prune-local' and not args.apply:
+        print(json.dumps(prune_local(api, store, state)))
+        return
     if args.command == 'inspect' or not args.apply:
         print(json.dumps(summary(state), ensure_ascii=False))
         return
@@ -528,6 +620,10 @@ def main():
                     print(json.dumps(result), flush=True)
                     if not result['candidatesRemaining']:
                         break
+                if args.project == 'qiuyun':
+                    print(json.dumps(prune_local(api, store, inventory(api, 'qiuyun'), apply=True)))
+        elif args.command == 'prune-local':
+            print(json.dumps(prune_local(api, store, state, apply=True)))
         elif args.command == 'cleanup':
             print(json.dumps(cleanup(api, root, store, args.project, args.limit)))
         elif args.command == 'policy':

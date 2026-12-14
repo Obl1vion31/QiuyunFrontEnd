@@ -6,7 +6,7 @@ GitHub 保存源码历史。本机保留当前正式版和最近两份已经上�
 
 Vercel 保留最近三个成功 Production 版本、最近三个部署，以及域名绑定、当前目标、回滚目标和本机最近观察到的两个正式版本。实际保留数量可能超过三个。旧预览地址随部署删除失效。业务数据与密钥另行备份。
 
-统一工具为 `scripts/vercel-releases.py`（Python 3，Linux／WSL，无新增 Python 依赖）。两个仓库的工具和专用测试保持相同实现。先激活既有 Node 环境；CLI 不在 PATH 时用 `VERCEL_CLI` 指向现有可执行文件，不另行全局安装。工具核对当前仓库和项目，只操作指定项目；所有动作默认预检，写入使用显式 `--apply`。
+统一工具为 `scripts/vercel-releases.py`（Python 3，Linux／WSL，无新增 Python 依赖）。本机旧包清理仅适用于湫云。先激活既有 Node 环境；CLI 不在 PATH 时用 `VERCEL_CLI` 指向现有可执行文件，不另行全局安装。工具核对当前仓库和项目，只操作指定项目；所有动作默认预检，写入使用显式 `--apply`。
 
 ```bash
 python3 scripts/vercel-releases.py inspect --project qiuyun
@@ -14,6 +14,7 @@ python3 scripts/vercel-releases.py archive --project qiuyun --deployment dpl_ID 
 python3 scripts/vercel-releases.py verify --project qiuyun --deployment dpl_ID
 python3 scripts/vercel-releases.py publish --project qiuyun --deployment dpl_ID --apply
 python3 scripts/vercel-releases.py cleanup --project qiuyun --limit 20 --apply
+python3 scripts/vercel-releases.py prune-local --project qiuyun
 python3 scripts/vercel-releases.py policy --project qiuyun --apply
 ```
 
@@ -21,9 +22,11 @@ python3 scripts/vercel-releases.py policy --project qiuyun --apply
 
 归档按项目和部署 ID 区分，包含压缩的原始运行目录、源码快照、依赖锁、运行时、文件摘要和配置键的 ID／更新时间。部署元数据与包内 SOURCE_COMMIT 不同时保留两个源码快照，不声称 Git 提交等同于当时可能有未提交内容的构建。已有包校验通过后复用；损坏、下载失败、空间不足或配置缺失均停止发布与清理，不覆盖旧包。SHA256SUMS 支持独立校验；恢复时仍须核对数据库版本和另存的密钥。
 
-清理先核对所有正在使用的域名均有完整本机归档，再检查正式服务；每次最多二十个，每个删除前重新核对发布清单和域名。发布变化、构建进行中、接口错误或检查失败即停止，不自动修改域名或回滚。每批私有日志保留具体删除 ID 和前后检查结果。七天自动保留策略仅为补充，平台例外仍可能保留更多部署。
+云端清理 `cleanup` 先核对所有正在使用的域名均有完整本机归档，再检查正式服务；每次最多二十个，每个删除前重新核对发布清单和域名。发布变化、构建进行中、接口错误或检查失败即停止，不自动修改域名或回滚。每批私有日志保留具体删除 ID 和前后检查结果。七天自动保留策略仅为补充，平台例外仍可能保留更多部署。
 
-新版本上线并核对通过后，检查现用包和两份备用包是否完整。数据库结构或启动条件改变时，用隔离数据库试开备用包。确认备用包可用后，按清单删除被替换的本机旧包。用户明确指定的历史版本按指示保留。云盘由用户处理；电脑／WSL 损坏的风险仍存在，但不作为删除无用旧部署的前置条件。秘密单独私有保存，不进入 Git、公开日志或归档元数据；本次不追溯下载所有更早的运行包。
+湫云 `publish` 完成域名切换、服务复核及云端清理后，再按正式域名的切换记录检查本机。独立运行 `prune-local` 只列清单，加 `--apply` 才删除本机文件。工具保留最近三个不同的正式版本，跳过仍在 Vercel 上的部署和未记为正式版的目录。需要额外保留时，在对应归档目录放一个空文件 `KEEP`。工具只处理网站包，业务备份与密钥另行保存。
+
+三个保留包须通过文件和包内校验。正式域名、部署清单、本机文件变动或服务异常时停止。数据库结构或启动配置不一致时先留旧包，在隔离库试开备用版，确认兼容后再单独处理。若发布完成后本机清理停止，先核对正式域名，排除原因后单独重跑预检，避免重复发布。
 
 归档位于 Git 公共目录所属工作区的 `.tools/backups/vercel-releases/qiuyun/`，不随临时 worktree 删除。正式发布需通过私有会话显式提供 `RELEASE_DATABASE_URL`，仅执行强制只读的结构／迁移记录导出；或设置 `RELEASE_DATABASE_BASELINE` 指向已核对的 schema.sql、migration-journal.csv 所在目录。不能使用开发库连接，不导出业务行。相同结构与迁移记录在本机共享基线，包内仍包含可独立使用的文件。Vercel 中不能读取原值的密钥继续单独管理，不把下载配置键当成完整密钥备份。
 

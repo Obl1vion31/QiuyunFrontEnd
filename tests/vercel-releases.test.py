@@ -159,6 +159,84 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             r.intern_baseline(self.store, stage)
 
+    def local_archives(self):
+        source = self.store / 'formward/dpl_sample'
+        # 用现有工具生成真实的压缩包，仅替换测试项目标识及结构文件。
+        with patch.dict(r.os.environ, {'RELEASE_DATABASE_BASELINE': ''}):
+            manifest = r.archive(self.api, self.root, self.store, 'formward', 'dpl_sample')
+        root = self.store / 'qiuyun'
+        ids = ['dpl_' + str(i) for i in range(6)]
+        for k in ids:
+            folder = r.shutil.copytree(source, root / k)
+            for name in ('schema.sql', 'migration-journal.csv'):
+                (folder / name).write_text('fixture')
+                manifest['artifacts'][name] = r.digest(folder / name)
+            r.private_json(folder / 'manifest.json', manifest | {
+                'deploymentId': k, 'project': 'qiuyun', 'projectId': r.PROJECTS['qiuyun'][0],
+                'databaseBaselineId': 'baseline', 'nodeVersion': '22.x', 'runtimeConfigs': [{'runtime': 'nodejs22.x'}]})
+            (folder / 'SHA256SUMS').write_text(''.join(
+                f'{r.digest(p)}  {p.name}\n' for p in sorted(folder.iterdir()) if p.name != 'SHA256SUMS'))
+        r.private_json(self.store / 'observed-production-qiuyun.json', ids[:5] + [ids[3], ids[4]])
+        return root, {'project': 'qiuyun', 'rows': [row(ids[4], 4)], 'inFlight': [],
+                      'protected': {ids[4]: ['live']}, 'aliases': [
+                          {'alias': r.PROJECTS['qiuyun'][1], 'deploymentId': ids[4]}]}
+
+    def test_local_pruning_keeps_three_distinct_live_versions_pins_and_unknown_folders(self):
+        base, state = self.local_archives()
+        (base / 'dpl_0/KEEP').touch()
+        (base / 'dpl_2/KEEP').touch()
+        preview = r.prune_local(self.api, self.store, state)
+        self.assertEqual(preview['candidates'], ['dpl_1'])
+        self.assertTrue((base / 'dpl_1').exists())
+        with patch.object(r, 'inventory', return_value=state), patch.object(r, 'health', return_value=[]):
+            result = r.prune_local(self.api, self.store, state, apply=True)
+            self.assertEqual(result['deleted'], ['dpl_1'])
+            self.assertEqual(r.prune_local(self.api, self.store, state, apply=True)['deleted'], [])
+        self.assertEqual({p.name for p in base.iterdir()}, {'dpl_0', 'dpl_2', 'dpl_3', 'dpl_4', 'dpl_5'})
+        self.assertEqual(self.api.mutations, [])
+
+    def test_local_pruning_rechecks_online_state_and_protects_unrelated_files(self):
+        base, state = self.local_archives()
+        changed = state | {'inFlight': ['dpl_build']}
+        with patch.object(r, 'inventory', return_value=changed), patch.object(r, 'health', return_value=[]):
+            with self.assertRaises(RuntimeError):
+                r.prune_local(self.api, self.store, state, apply=True)
+        with self.assertRaises(RuntimeError):
+            r.prune_local(self.api, self.store, changed, apply=True)
+        extra = base / 'dpl_1/notes'
+        extra.symlink_to(self.root / 'package.json')
+        with self.assertRaises(RuntimeError):
+            r.prune_local(self.api, self.store, state, apply=True)
+        extra.unlink()
+        extra.write_text('keep')
+        with self.assertRaises(RuntimeError):
+            r.prune_local(self.api, self.store, state, apply=True)
+        self.assertEqual(extra.read_text(), 'keep')
+        self.assertEqual(len(list(base.iterdir())), 6)
+
+    def test_local_pruning_keeps_cloud_versions_and_stops_on_changed_baseline(self):
+        base, state = self.local_archives()
+        state['rows'].append(row('dpl_0', 0))
+        self.assertEqual(r.prune_local(self.api, self.store, state)['candidates'], ['dpl_1'])
+        folder = base / 'dpl_3'
+        manifest = json.loads((folder / 'manifest.json').read_text())
+        r.private_json(folder / 'manifest.json', manifest | {'databaseBaselineId': 'earlier'})
+        (folder / 'SHA256SUMS').write_text(''.join(
+            f'{r.digest(p)}  {p.name}\n' for p in sorted(folder.iterdir()) if p.name != 'SHA256SUMS'))
+        with self.assertRaisesRegex(RuntimeError, '数据库结构'):
+            r.prune_local(self.api, self.store, state, apply=True)
+        self.assertEqual(len(list(base.iterdir())), 6)
+
+    def test_bad_backup_or_failed_service_check_blocks_local_deletion(self):
+        base, state = self.local_archives()
+        with patch.object(r, 'health', side_effect=RuntimeError('offline')), self.assertRaises(RuntimeError):
+            r.prune_local(self.api, self.store, state, apply=True)
+        (base / 'dpl_2/runtime.tar.gz').write_bytes(b'corrupt')
+        with self.assertRaises(RuntimeError):
+            r.prune_local(self.api, self.store, state, apply=True)
+        self.assertEqual(len(list(base.iterdir())), 6)
+        self.assertEqual(self.api.mutations, [])
+
     def test_default_cleanup_command_never_mutates(self):
         import contextlib
         import io
