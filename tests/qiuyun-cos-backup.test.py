@@ -2,6 +2,7 @@
 import datetime as dt
 import hashlib
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -156,6 +157,22 @@ class Backups(unittest.TestCase):
         with self.assertRaises(ValueError):
             backup.download(self.storage, BUCKET, "../outside", self.work / "file")
         self.assertFalse(self.storage.deleted)
+
+    def test_timed_out_export_leaves_previous_backup_untouched(self):
+        dump = self.work / "pg_dump"
+        dump.write_text("#!/bin/sh\nhead -c 3000 /dev/zero\nexec sleep 5\n")
+        dump.chmod(0o700)
+        encrypt = self.work / "age"
+        encrypt.write_text("#!/bin/sh\nexec cat\n")
+        encrypt.chmod(0o700)
+        archive = self.work / "incomplete"
+        original = set(self.work.iterdir())
+        with patch.object(backup, "EXPORT_TIMEOUT_SECONDS", 0.25):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                backup.capture({"PATH": str(self.work) + ":/usr/bin"}, encrypt,
+                               "age1" + "x" * 58, archive)
+        self.assertEqual(set(self.work.iterdir()), original)
+        self.assertEqual(self.file.read_bytes(), BODY)
 
     def test_failed_dump_cannot_publish_partial_ciphertext(self):
         cmd = self.work / "pg_dump"

@@ -14,6 +14,7 @@ import tempfile
 from zoneinfo import ZoneInfo
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+EXPORT_TIMEOUT_SECONDS = 2 * 60 * 60
 PREFIX = "production/v1/"
 OBJECT = re.compile(r"production/v1/(\d{8}T\d{12}Z)-([a-f0-9]{64})\.dump\.age")
 ROOT = Path("/var/lib/qiuyun-cos-backup")
@@ -39,7 +40,8 @@ def capture(env, age, recipient, output, snapshot=None):
             try:
                 with tmp.open("xb") as stream:
                     sealed = subprocess.run([str(age), "-r", recipient], stdin=dump.stdout,
-                                            stdout=stream, stderr=subprocess.DEVNULL, timeout=3000)
+                                            stdout=stream, stderr=subprocess.DEVNULL,
+                                            timeout=EXPORT_TIMEOUT_SECONDS)
                     stream.flush()
                     os.fsync(stream.fileno())
             finally:
