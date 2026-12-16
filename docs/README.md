@@ -6,7 +6,6 @@
 | --- | --- |
 | 本轮改动需要哪些检查、如何避免重复 | [检查选择与命令去重](../tests/README.md#本轮如何选择检查)、[发布触发条件](deployment.md) |
 | 最新交付、验证和接手顺序 | [最新交接](../handoff.md) |
-| 查看历史界面截图 | [视觉验收图库](../verified/README.md) |
 | 已确认的产品、业务、权限和技术边界 | [DECISIONS](DECISIONS.md) |
 | 页面视觉、中文阅读与交互规则 | [DESIGN](DESIGN.md) |
 | 当前、下一步与暂缓事项 | [ROADMAP](ROADMAP.md) |

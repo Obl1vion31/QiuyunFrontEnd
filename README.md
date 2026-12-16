@@ -40,7 +40,6 @@
 - [公网工作台](https://qiuyun-frontend.vercel.app/business/operations-schedule)
 - [最新交接](handoff.md)：最近交付、验证范围和接手顺序。
 - [文档导航](docs/README.md)：业务规则、代码、数据库和发布说明。
-- [视觉验收图库](verified/README.md)：查看历史留存的界面截图。
 
 ## 本地启动
 
@@ -54,6 +53,12 @@ pnpm dev
 本机开发使用上海服务器的独立 `qiuyun_dev`，通过仅监听本机的 SSH 通道连接；`pnpm dev` 会先检查目标及通道，再启动网站。正式网站继续使用 Vercel 中的 Neon 配置，两边数据不自动同步。
 
 开发账号、维护账号及登录密钥保存在 Git 公共目录下被忽略的 `.tools/private/`；根目录与开发工作树的 `.env` 只提供开发应用账号。测试账号与样例位于开发库，样例排期月份为 `2026-10`，当前月份继续遵守正常月会门禁。配置、初始化和故障处理见[数据库指南](docs/database-guide.md)。历史迁移包含特定业务批次校验，不能直接在空库重放。
+
+### 在两台电脑之间切换
+
+- 离开前保存文件，把需要接续的代码、依赖锁文件和交接说明提交到工作分支，推送并核对远端提交。未完成的工作无需合入正式主线。未提交或未推送的改动不会随 GitHub 同步。
+- 新电脑首次使用时安装上面指定的工具，单独配置开发凭据、本机 SSH 密钥及通道，核对开发库身份。日常切换时先保护本机未提交的工作，获取同一个分支。依赖变化后运行 `pnpm install --frozen-lockfile`，再运行 `pnpm dev`。正式运行包、密码、私有原件和编辑器状态不靠 Git 同步。
+- GitHub 保存主线历史。本机可仅取近期提交，历史图片和录屏无需随源码下载。需要查看旧版时可在 GitHub 查看，或按需加深本机历史。切换时避免两台电脑同时修改同一工作分支。
 
 ## 技术与命令
 
@@ -91,7 +96,6 @@ Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。
 | `public/` | 网站实际使用的公开图片与脚本 |
 | `data/` | 本机私有原始表格和核对素材 |
 | `docs/` | 当前有效的规则、专题说明与历史归档 |
-| `verified/` | 历史视觉截图与查看索引，不进入网站部署 |
 | `.tools/` | 被忽略的本机工具、原始测试产物和私有备份 |
 
 全站使用用户确认的湫云纯图形图标；[SVG 矢量源](public/images/brand/qiuyun-mark.svg)与[透明 PNG](public/images/brand/qiuyun-mark.png)公开下载，首页、登录与工作台共用站点图标引用，网页品牌区通过静态`QiuyunMark`复用原图。

@@ -4,6 +4,8 @@ node_modules/
 dist/
 .astro/
 .tools/
+# 不提交历史验收图库，临时验收材料放在已忽略的 .tools 内。
+/verified/
 .vercel/
 .env
 .env.*

@@ -55,7 +55,7 @@
 - 每次前端界面交付，在受影响页面的常用桌面视口验证一次真实入口和一次硬刷新。两次均从首次绘制查看到稳定，核对主要文字、实际字形与字重、位置和布局，并检查背景有无闪变。录屏、连续取帧或等价证据应覆盖首次绘制。纯后端和不参与页面构建的说明按各自范围验证。
 - 共享字体加载、公共壳层、导航交接、首屏数据或初始渲染变化时，按影响补首屏矩阵，覆盖相关直接进入、硬刷新、站内导航、冷／暖缓存和慢请求。初始化、保存或反馈有变化时，补对应慢请求场景。
 - 失败补测失败项及关联风险；输入未变且无未解决问题时不重跑全套。规则、接口和浏览器的不同断言不能仅因名称相近就省略，也不能跳过断言后声称完整通过。
-- 仅归档必要稳定图、改变过程的短录屏和摘要；原始日志、逐帧DOM／几何与重复采样留在`.tools/test-artifacts/`，定位时定点读取，不每轮全部提交或重录。实际视觉审查、权限、未保存保护与数据安全按受影响范围保留。
+- 验收记录保留必要的文字结论。截图、录屏、测试 PDF、日志与缓存仅用于本轮检查，按[验收清理规则](../AGENTS.md#7-验证与收尾)处理，不提交到 GitHub。实际视觉审查、权限、未保存保护与数据安全按受影响范围核对。
 
 聚光接入管理另外运行 `tests/juguang-management.integration.ts` 与 `tests/juguang-management.browser.ts`，使用 `NODE_ENV=test`、显式本机 `TEST_POSTGRES_URL` 和实际 Vercel 包。`tests/juguang-server.fixture.mjs` 仅在隔离测试库中注入上游官方协议响应／网络故障，本站页面、路由、权限、加密及数据库均为正式实现；不把协议夹具记为真实平台授权。`JUGUANG_APP_ENTRY` 指定实际运行入口（默认工作树 `.tools/serve-vercel.mjs`），浏览器另使用已有 `PLAYWRIGHT_MODULE` 和 `JUGUANG_EVIDENCE_DIR`。正式平台读取另行核验，不向平台发送虚构凭据。
 
@@ -97,7 +97,7 @@
 
 `tests/schedule-revision-gate.integration.ts`在实际包与隔离PostgreSQL覆盖发布、有效版本、取消后连续派生、历史编号保持、取消来源拒绝、真实并发及权限；`SCHEDULE_GATE_ENTRY`和`SCHEDULE_GATE_DIR`指定实际包入口与原始结果。`tests/revision-cancel-guide.browser.ts`共用一个隔离库，对照两角色同一来源的恢复入口与V2预览、真实创建、首次发布后的局部资格和关闭权限，并验证全站说明目录顺序、角色裁剪、键盘／锚点历史。`REVISION_CANCEL_ENTRY`和`REVISION_CANCEL_DIR`指定入口与证据，1440关键状态、1024及有限390按本次影响检查；仅说明变化时可用`REVISION_CANCEL_SCOPE=guide`复用未改变的改帖验证，不自动重跑旧说明五档或首屏专项。
 
-`pnpm test:organization`使用真实隔离PostgreSQL验证实际迁移、既有账号／认证／字典保持、初始兼任、稳定用户ID、同源与角色、严格字段与资料链接、重复同值及并发审计；随后以双角色运行真实浏览器，覆盖三档桌面岗位与流程双向联动、团队成员、职责抽屉与任职弹窗、指定账号访问和额外管理员拒绝、跨页慢样式侧栏逐帧检查、未保存取消、失败保留与重试、资料往返、权限不变、前后退及减少动态。首屏从绘制开始记录慢字体与暖刷新，核对实际MiSans、导航及正文位置；390／320px只核查明显溢出和关闭可达。`ORG_ENTRY`可指定正式运行包，`ORG_DIR`指定证据目录；`ORG_KEEP_SERVER=1`仅为隔离预览保留进程，截图和录像实际查看后再归档。
+`pnpm test:organization`使用真实隔离PostgreSQL验证实际迁移、既有账号／认证／字典保持、初始兼任、稳定用户ID、同源与角色、严格字段与资料链接、重复同值及并发审计；随后以双角色运行真实浏览器，覆盖三档桌面岗位与流程双向联动、团队成员、职责抽屉与任职弹窗、指定账号访问和额外管理员拒绝、跨页慢样式侧栏逐帧检查、未保存取消、失败保留与重试、资料往返、权限不变、前后退及减少动态。首屏从绘制开始记录慢字体与暖刷新，核对实际MiSans、导航及正文位置；390／320px只核查明显溢出和关闭可达。`ORG_ENTRY`可指定正式运行包，`ORG_DIR`指定证据目录；`ORG_KEEP_SERVER=1`仅为隔离预览保留进程，截图和录像实际查看后按验收规则清理。
 
 `schedule-placement.integration.ts`使用真实隔离PostgreSQL验证空日移动、对换至过去时间、旧改期申请批准、请求幂等、同键不同内容拒绝、并发抢占、整批回滚、跨Week／月份门禁、账号禁用、管理员封存及8号调整不改写1—7号截止对照。`schedule-placement.browser.ts`验证双角色三档真实拖拽、键盘替代、未修改关闭、改回原值、慢回填、失败保留、单层Sheet及周会默认区间，并采集真实截图和录像；`PLACEMENT_ENTRY`支持实际发布包，`PLACEMENT_DIR`指定证据目录。
 
@@ -105,15 +105,15 @@
 
 `pnpm test:meeting-print` 使用本机隔离PostgreSQL和真实PDF接口，覆盖双方生成／下载／归档缓存、当前来源口径月会、空态周会、三档桌面及390px明显溢出、MiSans与原生浏览器竖版打印，核对打印后恢复折叠及冻结JSON不变。`MEETING_PRINT_ENTRY`可指定正式运行包适配器，`MEETING_PRINT_DIR`指定证据目录。非空周会、Week 5、宽数值及长文字另用同一冻结样本对照原版与候选，并将所有PDF逐页渲染查看。
 
-`pnpm test:navigation` 使用实际Astro路由与8篇隔离样本，覆盖管理员／员工、1920／1440／1024px的快速／800ms／2500ms切页，以及七模块公共细线、保留原页、键盘、取消返回、连续导航、前后退、草稿取消与失败回退。快速按HTML及样式的实际就绪时间判断，不能把网络控制延迟当作完整就绪时间。另验减少动态效果和390px明显遮挡／溢出；截图与原速录像保存到 `NAVIGATION_EVIDENCE_DIR`，实际查看后归档。`NAVIGATION_ENTRY`可指定正式Vercel运行包的本机适配入口，保持同一夹具和用例。
+`pnpm test:navigation` 使用实际Astro路由与8篇隔离样本，覆盖管理员／员工、1920／1440／1024px的快速／800ms／2500ms切页，以及七模块公共细线、保留原页、键盘、取消返回、连续导航、前后退、草稿取消与失败回退。快速按HTML及样式的实际就绪时间判断，不能把网络控制延迟当作完整就绪时间。另验减少动态效果和390px明显遮挡／溢出；截图与原速录像保存到 `NAVIGATION_EVIDENCE_DIR`，实际查看后按验收规则清理。`NAVIGATION_ENTRY`可指定正式Vercel运行包的本机适配入口，保持同一夹具和用例。
 
 连续切页另逐帧断言细线不中断。已有完整验收结果时，`NAVIGATION_ONLY_RAPID=1`可只补跑该段并更新原结果；该模式不能代替首次完整运行。
 
 `private-sources-compat.integration.ts` 使用真实PG及 `PRIVATE_BASELINE_SOURCE` 指定的正式旧源码，验证兼容读取、旧写入拒绝、新JSON往返、原月未变及并发。正式0049触发器同时安装到共享PG／PGlite夹具；发布包验收可通过 `startPostgresFixture({entry})` 指定实际打包服务入口，数据仍只在临时库。
 
-`pnpm test:private-sources` 使用本机 `TEST_POSTGRES_URL` 创建独立临时 PostgreSQL，运行正式构建组件、API和PDF渲染器；完成后清理临时库，不读取生产环境。`PRIVATE_SOURCE_EVIDENCE_DIR` 指定产物，`PRIVATE_SOURCE_KEEP_SERVER=1` 可保留本地预览进程供查看。覆盖来源增删改、零／缺值、旧口径拒绝写入、失败重试、慢保存新输入、角色、月会实时／冻结对照与三档桌面；159人自然来源不混入推广成本。前置缺费专项对照尚无消耗记录与真实登记0元，表格、汇总及只读录入均保持区别。首屏与操作分别录制，最终图须查看后才归档。纯规则见 `private-sources.test.ts`，当前封存主流程 `scheduling-review.integration.ts` 使用同一新格式。
+`pnpm test:private-sources` 使用本机 `TEST_POSTGRES_URL` 创建独立临时 PostgreSQL，运行正式构建组件、API和PDF渲染器；完成后清理临时库，不读取生产环境。`PRIVATE_SOURCE_EVIDENCE_DIR` 指定产物，`PRIVATE_SOURCE_KEEP_SERVER=1` 可保留本地预览进程供查看。覆盖来源增删改、零／缺值、旧口径拒绝写入、失败重试、慢保存新输入、角色、月会实时／冻结对照与三档桌面；159人自然来源不混入推广成本。前置缺费专项对照尚无消耗记录与真实登记0元，表格、汇总及只读录入均保持区别。首屏与操作分别录制，最终图须查看后按验收规则清理。纯规则见 `private-sources.test.ts`，当前封存主流程 `scheduling-review.integration.ts` 使用同一新格式。
 
-`private-costs-repair.browser.ts`从旧口径真实打开录入器，复现仅课程实际推广、排期含讲义及已存全空占位，验证独立完整性、真实0记录、无私域上月的平台比较、保存成功后503读取与只读重试、慢刷新新输入、切月竞争、默认折叠和冻结六个月趋势。`COST_REPAIR_DIR`指定证据目录；`COST_REPAIR_ENTRY`可指定实际Vercel运行包适配入口，同一隔离夹具执行。专项另验证0／1／2／6有效月、真实0和断线、平台多月而私域单月、月会来源与结果同一外壳、桌面每行三项、总消耗及五项成本走势贴近数据并填满右侧及56px图高，无轴线／默认月份；两月裁剪范围及无数据提示；历史仅六项结果及人数，无趋势、环比或来源表；来源两组全关／分别开／全开再关闭的实际行高、文字到分割线及展开表格间距。桌面1920／1440／1024与有限390px，截图及PDF必须实际查看后归档。
+`private-costs-repair.browser.ts`从旧口径真实打开录入器，复现仅课程实际推广、排期含讲义及已存全空占位，验证独立完整性、真实0记录、无私域上月的平台比较、保存成功后503读取与只读重试、慢刷新新输入、切月竞争、默认折叠和冻结六个月趋势。`COST_REPAIR_DIR`指定证据目录；`COST_REPAIR_ENTRY`可指定实际Vercel运行包适配入口，同一隔离夹具执行。专项另验证0／1／2／6有效月、真实0和断线、平台多月而私域单月、月会来源与结果同一外壳、桌面每行三项、总消耗及五项成本走势贴近数据并填满右侧及56px图高，无轴线／默认月份；两月裁剪范围及无数据提示；历史仅六项结果及人数，无趋势、环比或来源表；来源两组全关／分别开／全开再关闭的实际行高、文字到分割线及展开表格间距。桌面1920／1440／1024与有限390px，截图及PDF必须实际查看后按验收规则清理。
 
 `pnpm test:meeting-transfer` 使用本机隔离 PostgreSQL，将同一批含多版冻结材料、决定继承／撤销／更正及上海月界的样本交给正式基线与当前实现。指定已独立安装和构建的基线工作树 `MEETING_BASELINE_SOURCE`；`MEETING_TRANSFER_DIR` 指定产物目录。逐项核对决定、上下文、时间线、周／月材料、旧版材料、接口完整 JSON 和实际页面正文，并在 TCP 层计量数据库返回字节与查询次数；覆盖深层帖子引用、非字符串误匹配、草稿、失效版及缺缓存材料的V4旧草稿阶段选择器。比较不连接共享 Neon，样本变化不能当作正式月流量比例。
 
@@ -159,7 +159,7 @@ HTTP回归直接调用正式入口，使用本机隔离PostgreSQL。普通内容
 
 `pnpm test:reviews` 在构建后使用隔离账号验收待定区间、次日计划、阶段快照版本、服务端例会引用、私有图片和桌面／390／320px 跨页布局。`promotion-intervals-snapshots.test.ts` 覆盖时间边界、手动恢复、历史影响确认、节假日交叠、任意时间段聚合、成本、缺失与快照不变；`review-intervals-migration.test.ts` 从上一结构验证追加迁移与旧会议保留。
 
-`node --import tsx tests/meeting-arrangement.browser.ts` 在构建后用隔离 PGlite 验证居中表头与例会状态上标、仅例会次日安排采用状态／修改两行、普通下拉分支保留、表头来源链接、原位更正及资料读取不打断原行草稿；覆盖 1920／1440／1024／390／320px、最长复测文案、指标宽度、字体、边缘避让、Esc／焦点、未保存取消与切换、批量互锁、断网重试、冲突及减少动态效果。截图与录像默认保存在 `.tools/test-artifacts/meeting-arrangement/`，用 `ARRANGEMENT_EVIDENCE_DIR` 可另设目录，实际查看后再归档。
+`node --import tsx tests/meeting-arrangement.browser.ts` 在构建后用隔离 PGlite 验证居中表头与例会状态上标、仅例会次日安排采用状态／修改两行、普通下拉分支保留、表头来源链接、原位更正及资料读取不打断原行草稿；覆盖 1920／1440／1024／390／320px、最长复测文案、指标宽度、字体、边缘避让、Esc／焦点、未保存取消与切换、批量互锁、断网重试、冲突及减少动态效果。截图与录像默认保存在 `.tools/test-artifacts/meeting-arrangement/`，用 `ARRANGEMENT_EVIDENCE_DIR` 可另设目录，实际查看后按验收规则清理。
 
 ## 界面一致性验收
 
@@ -201,7 +201,7 @@ Inspector 验收检查左侧列表节点持续存在、无文档请求、滚动�
 
 `pnpm test:pending`、`test:cards`、`test:overview` 共用 `test:review-workbench` 的第八版正式组件验收；首次推广安排、历史区间与更正继续由 `test:timeline`、`test:reviews` 检查。
 
-`pnpm test:review-workbench`（`review-v8.browser.ts`）在 1920／1440／1280／1024／736／390／320px 使用正式路由与隔离业务事实，覆盖五篇测试空态、多条直接录入、混合状态、只读成本、大金额、状态气泡、暂停／待定默认零与真实跑量、缺 ID 轻量气泡原子提交、淘汰残留按版本／日期选择及重复拒绝。服务端与浏览器同步跨上海午夜，验证顺序开放、数量、节点／输入／焦点保留；同时检查非推广六列表头与原始明细节点、真实 MiSans 字形、100／450／800ms 读取反馈、导航进度、自然入场录像、关键帧及减少动态效果。产物在 `.tools/test-artifacts/review-v8/`，实际查看后再归档 verified，不能以生成截图代替审查。
+`pnpm test:review-workbench`（`review-v8.browser.ts`）在 1920／1440／1280／1024／736／390／320px 使用正式路由与隔离业务事实，覆盖五篇测试空态、多条直接录入、混合状态、只读成本、大金额、状态气泡、暂停／待定默认零与真实跑量、缺 ID 轻量气泡原子提交、淘汰残留按版本／日期选择及重复拒绝。服务端与浏览器同步跨上海午夜，验证顺序开放、数量、节点／输入／焦点保留；同时检查非推广六列表头与原始明细节点、真实 MiSans 字形、100／450／800ms 读取反馈、导航进度、自然入场录像、关键帧及减少动态效果。产物在 `.tools/test-artifacts/review-v8/`，逐项查看后按验收规则清理。
 
 `pnpm test:motion`使用隔离库在1440／1280／390／320px逐帧检查排期详情、发布、编辑与改帖的面板几何、遮罩、日历和滚动锁；另验快速重开、嵌套确认和减少动态效果。退出期间不提前隐藏，动画结束再关闭，终帧误差不超过1px。记录在`.tools/test-artifacts/panel-motion-regression.json`；共享控制器变化按不同接入补相关消费者，局部内容修改不追加全部跨页套件。
 
@@ -241,7 +241,7 @@ Inspector 验收检查左侧列表节点持续存在、无文档请求、滚动�
 
 `pnpm test:data-ui`是数据表与操作区的条件态专项，包含首次安排及`data-interface.browser.ts`，用隔离PGlite覆盖长状态／数字、非空数据、权限、附件操作与保存错误。仅在本次影响这些条件态时选择；与`test:ui`已有覆盖去重，不固定成对执行。产物仍须实际查看，不能只记录命令通过。
 
-`pnpm test:meeting-ledger` 使用隔离PGlite验证紧凑会议列表，覆盖1920／1440／1024／390／320px单条、多条、长名称、草稿、会前／会后、修订草稿与旧定稿PDF并存、历史失效版和附件。比较公共正文边界、标题／记录起点、动作及手机重排；验证菜单键盘／焦点、删除取消／真实删除、员工权限、真实PDF失败重试和附件上传。实际字体须为MiSans。五档截图及1440／390px冷启动、刷新与操作录像在 `.tools/test-artifacts/meeting-list/`；实际查看后归档，不以全列居中或固定行高替代阅读层级验收。
+`pnpm test:meeting-ledger` 使用隔离PGlite验证紧凑会议列表，覆盖1920／1440／1024／390／320px单条、多条、长名称、草稿、会前／会后、修订草稿与旧定稿PDF并存、历史失效版和附件。比较公共正文边界、标题／记录起点、动作及手机重排；验证菜单键盘／焦点、删除取消／真实删除、员工权限、真实PDF失败重试和附件上传。实际字体须为MiSans。五档截图及1440／390px冷启动、刷新与操作录像在 `.tools/test-artifacts/meeting-list/`；实际查看后按验收规则清理，不以全列居中或固定行高替代阅读层级验收。
 
 公共工具与阅读表验收：`test:collaboration-lookup` 当前运行工作台助手回归，`test:meeting-ledger` 核对公共边界、名称入口与时间信息，`test:non-promotion` 保留Inspector、键盘及未保存保护。多人保存按新的冲突专项验收，不再等待占用姓名或有效租约。
 
@@ -271,7 +271,7 @@ Inspector 验收检查左侧列表节点持续存在、无文档请求、滚动�
 
 运营类型专项：`pnpm test:operation-types`使用真实HTTP、隔离库和浏览器，覆盖四类建帖、草案／发布校验、直接放量正常结束、淘汰不衔接、结束撤销、原帖累计、待安排气泡、原位新增与审批。五档分别记录四类建帖、结束前／后、待安排、浮层、录入及发布摘要，另验失败重试与手机追加。`tests/operation-types.postgres.ts`使用本机真实PostgreSQL从0043执行0044并核对旧事实与真实并发，不连接共享库。检查帮助文案的实际颜色、父级容器布局和新增记录是否进入排序集合，不能只看保存接口成功。
 
-非推广结果专项：`node --import tsx tests/non-promotion-results.browser.ts`使用隔离PGlite，覆盖三方式、双轮阅读均值和独立有效分母、共享即时标准样本、旧版本排除、分类／平铺节点保持、真实保存失败重试、方式旧链接及日期追加。五档分别检查分类及展开、即时、持续及断点趋势、后续安排与Inspector；手机触屏、员工减少动态效果另验。`RESULTS_EVIDENCE_DIR`可指定产物目录，截图与完整过程需实际查看后归档。`non-promotion-groups.test.ts`及`non-promotion-trend.test.ts`约束缺失、零、独立分母和真实时间间距。
+非推广结果专项：`node --import tsx tests/non-promotion-results.browser.ts`使用隔离PGlite，覆盖三方式、双轮阅读均值和独立有效分母、共享即时标准样本、旧版本排除、分类／平铺节点保持、真实保存失败重试、方式旧链接及日期追加。五档分别检查分类及展开、即时、持续及断点趋势、后续安排与Inspector；手机触屏、员工减少动态效果另验。`RESULTS_EVIDENCE_DIR`可指定产物目录，截图与完整过程需实际查看后按验收规则清理。`non-promotion-groups.test.ts`及`non-promotion-trend.test.ts`约束缺失、零、独立分母和真实时间间距。
 
 `node --import tsx tests/non-promotion-results-motion.browser.ts`录制桌面／手机首次进入、真实方式切换、分类展开和持续趋势，验证360ms首次可见动画与重复展开不重播；支持`RESULTS_MOTION_DIR`指定目录。
 
@@ -284,7 +284,7 @@ scheduling-review.integration.ts 覆盖预排期前禁止新增／跨月、遗�
 
 promotion-save-repair.integration.ts 覆盖两角色历史表单旧凭据缺失、最后成功值、暂停／待定双向保留非零指标，以及后续人工／过去和未来例会决定的真实影响预览、归档、幂等和旧快照不变。
 
-scheduling-review.browser.ts 从原表单真实新建／拖动、503保留、整月提交、员工实发、管理员取消／确认封存、补录数据可见、历史表单保存与历史影响确认。桌面1920／1440／1024分别记录，390／320只核对明显遮挡、溢出和入口。原始图／录像位于 .tools/test-artifacts/scheduling-review，最终图须实际审查后归档 verified。
+scheduling-review.browser.ts 从原表单真实新建／拖动、503保留、整月提交、员工实发、管理员取消／确认封存、补录数据可见、历史表单保存与历史影响确认。桌面1920／1440／1024分别记录，390／320只核对明显遮挡、溢出和入口。原始图／录像位于 .tools/test-artifacts/scheduling-review，最终图须实际审查后按验收规则清理。
 
 旧 monthly-workflow／monthly-plan-links 浏览器文件中的自动锁名额、定稿前自由建帖、勾选关联及单按钮强制刷新属于已替换流程。保留代码作兼容参考，不沿用其通过结论。
 
@@ -364,7 +364,7 @@ React 18流式编码使用pnpm的react-dom@18.3.1补丁回移官方PR26228，版
 
 business-edit-parity.integration.ts使用同一隔离PostgreSQL验证预排期确认后的双方普通编辑、配置默认值与人工覆盖、旧维护接口退役及排期授权不误拦非推广跳过／恢复。trend-consumers.browser.ts检查共享趋势在周会中的三档桌面、双方角色与真实圆点几何；可用PARITY_ENTRY指定实际运行包，证据保存到.tools/test-artifacts/trend-consumers。
 
-content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营类型分组、非推广无用途字段、新建空用途与历史映射保留；真实鼠标排序的占位和让位、自动滚动、保存次数，键盘保存／取消、网络重试、修订冲突和载入确认。覆盖1920／1440／1024桌面、实际自托管字体、硬刷新／站内导航、减少动态效果和空分组；390／320仅明显溢出检查。CONFIG_DRAG_ENTRY可指定实际Vercel包，CONFIG_DRAG_DIR指定原始证据；截图和录像实际审查后归档。
+content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营类型分组、非推广无用途字段、新建空用途与历史映射保留；真实鼠标排序的占位和让位、自动滚动、保存次数，键盘保存／取消、网络重试、修订冲突和载入确认。覆盖1920／1440／1024桌面、实际自托管字体、硬刷新／站内导航、减少动态效果和空分组；390／320仅明显溢出检查。CONFIG_DRAG_ENTRY可指定实际Vercel包，CONFIG_DRAG_DIR指定原始证据；截图和录像实际审查后按验收规则清理。
 
 
 ## Vercel 发布归档工具
