@@ -1,6 +1,7 @@
 """验证备份失败时旧文件完好，清理权限只属于独立的维护端。"""
 import datetime as dt
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -157,6 +158,40 @@ class Backups(unittest.TestCase):
         with self.assertRaises(ValueError):
             backup.download(self.storage, BUCKET, "../outside", self.work / "file")
         self.assertFalse(self.storage.deleted)
+
+    def test_backup_checks_direct_endpoint_and_records_only_rehearsal(self):
+        cred = self.work / "credentials"
+        cred.mkdir()
+        (cred / "upload").write_text(json.dumps({"Bucket": BUCKET}))
+        (cred / "recipient").write_text("age1" + "x" * 58)
+
+        def connect(host):
+            (cred / "database").write_text(json.dumps(dict(
+                host=host, user="qiuyun_cos_backup", database="sample", password="")))
+
+        def export(env, age, recipient, out):
+            self.assertEqual(env["PGHOST"], address)
+            self.assertEqual(env["PGSSLMODE"], "verify-full")
+            self.assertEqual(env["PGOPTIONS"], "-c default_transaction_read_only=on")
+            out.write_bytes(BODY)
+            return hashlib.sha256(BODY).hexdigest()
+
+        domain = "us-east-1.aws.neon.tech"
+        with patch.object(backup, "cos_client", return_value=self.storage), \
+                patch.object(backup, "capture", side_effect=export):
+            for prefix in ("ep-sample.", "ep-sample.c-9."):
+                address = prefix + domain
+                connect(address)
+                result = backup.backup(cred, self.work, acceptance=True)
+                self.assertTrue(result["rehearsal"])
+                receipt_path = self.work / "receipts" / ("acceptance-" + result["date"] + ".json")
+                self.assertEqual(json.loads(receipt_path.read_text()), result)
+                self.assertFalse((receipt_path.parent / (result["date"] + ".json")).exists())
+            for address in ("ep-sample-pooler.c-9." + domain, "ep-sample.c-test." + domain,
+                            "ep-sample." + domain + ".invalid", "ep-sample.us-west-2.aws.neon.tech"):
+                connect(address)
+                with self.assertRaisesRegex(ValueError, "unexpected-source"):
+                    backup.backup(cred, self.work, acceptance=True)
 
     def test_timed_out_export_leaves_previous_backup_untouched(self):
         dump = self.work / "pg_dump"

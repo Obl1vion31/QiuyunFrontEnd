@@ -104,7 +104,7 @@ def save_status(path, values):
 
 def backup(cred, root, *, acceptance=False):
     pg = json.loads((cred / "database").read_text())
-    if (not re.fullmatch(r"[a-z0-9-]+\.us-east-1\.aws\.neon\.tech", pg["host"])
+    if (not re.fullmatch(r"[a-z0-9-]+\.(?:c-[0-9]+\.)?us-east-1\.aws\.neon\.tech", pg["host"])
             or "-pooler." in pg["host"] or pg["database"] in {"qiuyun_dev", "postgres"}
             or pg["user"] != "qiuyun_cos_backup"):
         raise ValueError("unexpected-source")
