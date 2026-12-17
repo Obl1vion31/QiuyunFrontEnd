@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 已保存的人工覆盖原因收进共享气泡；编辑、取消和保存沿用真实表单。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -11,11 +12,11 @@ import * as s from '../src/db/schema';
 
 process.env.NODE_ENV='test';process.env.XHS_JUGUANG_APP_ID='42';process.env.XHS_JUGUANG_APP_SECRET='fictional-app-secret';process.env.BETTER_AUTH_SECRET='fictional-browser-secret-at-least-32-characters';process.env.JUGUANG_PGLITE_TEST='1';
 const dir=process.env.OVERRIDE_HELP_DIR??'.tools/test-artifacts/juguang-override-help';await mkdir(dir,{recursive:true});
-const scenario=process.cwd()+'/'+dir+'/scenario.json',clock=process.cwd()+'/'+dir+'/clock.txt';process.env.JUGUANG_SCENARIO_FILE=scenario;
+const scenario=resolvePath(dir, 'scenario.json'),clock=resolvePath(dir, 'clock.txt');process.env.JUGUANG_SCENARIO_FILE=scenario;
 const reports={11:['a','b','c'].map(key=>({time:'2026-11-20',note_id:key.repeat(24),fee:key==='b'?'800':'0',impression:'100',click:key==='b'?'10':'0',initiative_message:key==='b'?'2':'0',msg_leads_num:key==='b'?'1':'0'}))};
 await writeFile(scenario,JSON.stringify({reports,delay:650}));await writeFile(scenario+'.calls','');await writeFile(clock,'2026-11-21T10:00:00+08:00');
 const f=await startFixture({clockFile:clock,entry:'tests/juguang-server.fixture.mjs'}),db=f.db as unknown as Database;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage']});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'}),page=await context.newPage();page.setDefaultTimeout(12000);
 const errors:string[]=[],checks:string[]=[];page.on('pageerror',(error:Error)=>errors.push(error.message));
 async function seed(key:string){

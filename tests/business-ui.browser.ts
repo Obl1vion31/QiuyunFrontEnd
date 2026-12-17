@@ -36,7 +36,7 @@ try {
   const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(login.status,200);
   const cookie=login.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
   assert.equal((await fetch(baseURL+'/api/non-promotion-reviews')).status,401);
-  const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+  const playwright=await import('./playwright.mjs');
   browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
   const errors:string[]=[];const contentGeometry:unknown[]=[];await mkdir('.tools/test-artifacts/workspace-width/screenshots',{recursive:true});
   for(const width of [2560,1920,1440,1280,1024,390,320]) {

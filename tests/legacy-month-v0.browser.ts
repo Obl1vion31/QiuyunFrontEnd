@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -9,7 +10,7 @@ import {fillBusinessDateTime} from './business-datetime.helper';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.LEGACY_V0_DIR??'.tools/test-artifacts/legacy-month-v0';await mkdir(dir+'/screenshots',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.LEGACY_V0_ENTRY}),{db,baseURL}=f;
 let browser:any;const checks:string[]=[],errors:string[]=[];
 try{
@@ -31,7 +32,7 @@ try{
  const child=await revise(posts[2],boss,{changeReason:'历史已发派生新版'});assert.equal(child.status,201,await child.clone().text());assert.equal((await child.json()).version,1);
  assert.equal((await revise(posts[2],boss,{changeReason:'不能从旧版重复派生'})).status,409);
  checks.push('历史月份只读兼容V0，不补造计划/确认/版本；11月原流程及12月门禁保持；V0调整原因、未发布与旧版本限制保持');
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  for(const [index,account]of [admin,employee].entries()){
   const role=index?'employee':'admin',context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'}),page=await context.newPage();page.on('pageerror',(error:Error)=>errors.push(error.message));await page.clock.setFixedTime(new Date('2026-11-09T12:00:00+08:00'));
   await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:account});

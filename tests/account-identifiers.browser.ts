@@ -31,7 +31,7 @@ try{
  assert.deepEqual(await db.select().from(authUser),before);
  await db.transaction(async tx=>{await tx.execute(sql`DROP TRIGGER auth_user_login_identifier_guard ON auth_user`);await tx.execute(sql`DROP INDEX auth_user_name_key`);await tx.execute(sql`DROP INDEX auth_user_login_identifier_username_key`);for(const statement of migration.split('--> statement-breakpoint'))await tx.execute(sql.raw(statement));});
  assert.deepEqual(await db.select().from(authUser),before);checks.push('实际迁移冲突原子失败，无冲突迁移保持身份数据');
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});
  await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  const page=await context.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));
  const shot=async(name:string)=>{await settleBusinessUI(page);await page.screenshot({path:folder+'/'+name+'.png'});};

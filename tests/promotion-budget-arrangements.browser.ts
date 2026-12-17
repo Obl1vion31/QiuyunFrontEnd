@@ -16,7 +16,7 @@ const now = new Date(today + 'T12:00:00+08:00');
 await writeFile(clockFile, now.toISOString());
 const fixture = await startPostgresFixture({clockFile, entry:process.env.PERFORMANCE_SERVER_ENTRY, accounts:[admin,employee]});
 const {db,baseURL} = fixture;
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE!);
+const {chromium} = await import('./playwright.mjs');
 const browser = await chromium.launch({headless:true, executablePath:process.env.PERFORMANCE_CHROMIUM});
 const worker = await browser.newContext({viewport:{width:1920,height:1000},reducedMotion:'reduce',locale:'zh-CN',timezoneId:'Asia/Shanghai'});
 const page = await worker.newPage();

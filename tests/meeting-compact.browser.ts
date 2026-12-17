@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {versionDraftPayload} from './meeting-write.helper';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 /** 紧凑卡片、真实非零日期、点击率复核、排序和事项；全部业务写入在隔离 PGlite。 */
@@ -10,7 +11,7 @@ import {respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 import {readWeeklyDraftStates,type WeeklyMaterial} from '../src/db/meeting-weekly-material';
 const folder=process.env.MEETING_COMPACT_DIR||'.tools/test-artifacts/meeting-compact';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-27T18:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-27T18:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let browser:any,page:any;const checks:string[]=[],errors:string[]=[],geometry:any[]=[];
 try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);const cookie=login.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
@@ -37,7 +38,7 @@ try{
  const n14=await seed('14号发布：最早待处理','2026-10-14'),n15=await seed('15号发布：已有首轮','2026-10-15',false,true),n16=await seed('16号发布：待填写首轮','2026-10-16'),n17=await seed('17号发布：已有首轮','2026-10-17',false,true);
  const prior=await create('2026-09-01','2026-09-30','monthly');const[carried]=await db.insert(s.operationsReviewActionItem).values({problem:'上期遗留：继续核对素材',status:'pending',createdMeetingId:prior}).returning();
  const id=await create();await db.update(s.operationsReviewMeeting).set({name:'2026.10.18—10.24 周度业务复盘'}).where(eq(s.operationsReviewMeeting.id,id));
- const pw=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(v=>({name:v.slice(0,v.indexOf('=')),value:v.slice(v.indexOf('=')+1),url:baseURL})));
  page=await context.newPage();await page.clock.install({time:new Date(await readFile(clockFile,'utf8'))});page.setDefaultTimeout(15000);page.on('pageerror',(e:Error)=>errors.push(e.message));
  const nav=async(path:string)=>{await page.evaluate(()=>document.documentElement.dataset.unsaved='false').catch(()=>{});await page.goto(baseURL+path);await page.locator('.business-toolbar').waitFor();await page.evaluate(()=>document.fonts.ready);};

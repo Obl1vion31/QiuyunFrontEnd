@@ -11,7 +11,7 @@ const sample="{window.__startMonthlyFrames=function(){window.__monthlyFrames=[];
 try{
  const plan=await seedLinkPlan(db),post=await seedLinkPost(db,'首屏已有计划标记的讲义');
  await db.insert(s.operationsMonthlyPlanAssignment).values({planId:plan.plan.id,itemId:plan.items[0].id,scheduleId:post.schedule.id,firstSubmittedAt:new Date('2026-11-01T02:00Z'),history:[{phase:'applied',at:'2026-11-01T02:00Z',actor:'fixture',scheduleId:post.schedule.id,reason:''}]});
- const playwright=await import(process.env.PLAYWRIGHT_MODULE!);browser=await playwright.chromium.launch({headless:true,args:['--no-sandbox']});
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true,args:['--no-sandbox']});
  context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir,size:{width:1440,height:1000}}});
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);
  await context.addCookies(login.headers.getSetCookie().map(cookie=>{const pair=cookie.split(';')[0],pos=pair.indexOf('=');return {name:pair.slice(0,pos),value:pair.slice(pos+1),url:baseURL};}));

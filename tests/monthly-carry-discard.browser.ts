@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -12,7 +13,7 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.CARRY_DISCARD_DIR??'.tools/test-artifacts/monthly-carry-discard';
 await mkdir(dir,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';
+const clockFile=resolvePath(dir, 'clock.txt');
 await writeFile(clockFile,'2026-12-06T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'});
 const {db,baseURL}=fixture;
@@ -35,7 +36,7 @@ try{
  }
  const scheduleIds=content.items.map(item=>item.scheduleId!);
  const originalDates=await db.select().from(s.operationsContentSchedule).where(inArray(s.operationsContentSchedule.id,scheduleIds));
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);
+ const {chromium}=await import('./playwright.mjs');
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
  assert.equal((await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin})).status(),200);

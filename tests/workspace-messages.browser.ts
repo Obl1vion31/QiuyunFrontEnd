@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 实际目标包：提示语义、角色指引、网络结果未知和PDF状态；只写隔离数据库。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -12,11 +13,11 @@ import * as s from '../src/db/schema';
 process.env.XHS_JUGUANG_APP_ID='42';process.env.XHS_JUGUANG_APP_SECRET='fictional-app-secret';process.env.BETTER_AUTH_SECRET='fictional-browser-secret-at-least-32-characters';
 const dir=process.env.WORKSPACE_MESSAGES_DIR??'.tools/test-artifacts/workspace-messages';
 for(const name of ['screenshots','pdf','video'])await mkdir(dir+'/'+name,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-20T22:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-20T22:00:00+08:00');
 const f=await startFixture({clockFile,entry:'.tools/serve-vercel.mjs'}),baseURL=f.baseURL;
 const db=f.db as unknown as Database;
 console.log('隔离服务已启动');
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--renderer-process-limit=1']});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--renderer-process-limit=1']});
 console.log('浏览器已启动');
 const checks:string[]=[],errors:string[]=[],copyClips:Array<{name:string;start:number;duration:number}>=[];let page:any;
 async function row(id:string){return (await db.select().from(s.operationsReviewMeeting).where(eq(s.operationsReviewMeeting.id,id)))[0];}

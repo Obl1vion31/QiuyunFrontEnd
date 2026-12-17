@@ -3,7 +3,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {startFixture,admin,employee} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 const folder='.tools/test-artifacts/usage-guide';await mkdir(folder+'/screenshots',{recursive:true});await mkdir(folder+'/video',{recursive:true});
-const fixture=await startFixture({entry:process.env.USAGE_GUIDE_ENTRY}),{baseURL}=fixture;const {chromium}=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);const browser=await chromium.launch({headless:true});let debugPage:any;const checks:string[]=[],screens:string[]=[],fonts:any[]=[],errors:string[]=[];
+const fixture=await startFixture({entry:process.env.USAGE_GUIDE_ENTRY}),{baseURL}=fixture;const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});let debugPage:any;const checks:string[]=[],screens:string[]=[],fonts:any[]=[],errors:string[]=[];
 const path='/business/settings?view=guide';
 async function cookieFor(user:any){const res=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(user)});assert.equal(res.status,200);return res.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}
 async function request(url:string,cookie?:string,method='GET'){return fetch(baseURL+url,{method,redirect:'manual',headers:{...(cookie?{Cookie:cookie}:{}),Origin:baseURL}});}

@@ -92,7 +92,7 @@ try {
   await request('/api/promotion-daily','POST',employeeCookie,{campaignId:campaign.id,metricDate:promotionDate,dailyStatus:'active',stageTypeSnapshot:'testing',spend:'20',platformOpenCount:'2',actualOpenCount:'1',platformLeadCount:'1',actualLeadCount:'1',reviewDecision:'test_continue'},201);
   console.log('通过：HTTP 改期权限与并发审批、伪造应发防绕过、实发原子理由、临时分类、跳过节点及同类基准。');
 
-  const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+  const playwright=await import('./playwright.mjs');
   const launched=await playwright.chromium.launch({headless:true});browser=launched;await mkdir('.tools/test-artifacts',{recursive:true});
   const errors:string[]=[];
   async function contextFor(cookie:string,width=1440) {

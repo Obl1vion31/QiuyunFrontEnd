@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 真实11月4/5/6日事实今天都更新过，主表仍只保留6日；不改原行。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,11 +11,11 @@ import {settleBusinessUI} from './business-confirm.helper';
 import {promotionSnapshot,timelineFingerprint} from '../src/db/promotion-timeline';
 import * as s from '../src/db/schema';
 const dir=process.env.PROMOTION_LATEST_DIR??'.tools/test-artifacts/promotion-latest',baseline=process.env.PROMOTION_LATEST_BASELINE==='1';
-await mkdir(dir+'/screenshots',{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
+await mkdir(dir+'/screenshots',{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.PROMOTION_LATEST_ENTRY}),{db,baseURL}=fixture;
 let browser:any;const contexts:any[]=[],errors:string[]=[],checks:string[]=[];
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  async function seed(name:string,days:string[],ended=false){
   const post=await seedLinkPost(db,name,days[0]+'T10:00',{subjectId:'interview',categoryId:'promotional-handout'});
   await db.update(s.operationsContent).set({platformNoteId:randomUUID().replaceAll('-','').slice(0,24)}).where(eq(s.operationsContent.id,post.content.id));

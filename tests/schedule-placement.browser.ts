@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -10,9 +11,9 @@ import {respondToBusinessConfirm,settleBusinessUI} from './business-confirm.help
 import * as s from '../src/db/schema';
 const dir=process.env.PLACEMENT_DIR??'.tools/test-artifacts/placement/browser';
 for(const sub of ['screenshots','video','guide'])await mkdir(dir+'/'+sub,{recursive:true});
-const clock=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clock,'2026-11-08T12:00:00+08:00');
+const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-08T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:process.env.PLACEMENT_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any,page:any;const errors:string[]=[],checks:string[]=[],videos:Record<string,string>={};
+const {chromium}=await import('./playwright.mjs');let browser:any,page:any;const errors:string[]=[],checks:string[]=[],videos:Record<string,string>={};
 const schedule=(id:string)=>db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,id)).then(r=>r[0]);
 async function shot(p:any,name:string){await settleBusinessUI(p);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await p.screenshot({path:dir+'/screenshots/'+name+'.png'});}
 async function alignGuide(p:any,target:any){

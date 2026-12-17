@@ -14,7 +14,7 @@ Neon 分支在创建后独立演进，网页录入、结构迁移和代码部署
 
 ## 新环境接入
 
-1. 使用 Node 22、pnpm 9.15.9 安装依赖。
+1. 按[本地启动](../README.md#本地启动)核对工具并安装依赖。新电脑接入现有开发库只需执行第 1、2、5 项。
 2. 准备私有开发配置，`.env.example` 只提供变量格式。`APP_ENV=development`，`DATABASE_URL` 只允许本机 15432、`qiuyun_dev` 和开发应用账号；认证密钥与正式环境独立。
 3. 首次建立空开发库时，用批准的纯结构基线执行 `pnpm dev:initialize`；它保留约束、函数、触发器和原始迁移记录，再加入基础配置与标明开发样例的数据。基线来自 `public`、`drizzle`，不复制 `neon_auth`、真实业务行、员工凭据、会话或会议。基础配置只取当前值，清除修改人和历史。
 4. 以后有新迁移才按测试选择核对迁移并执行 `pnpm db:migrate`；不要把历史迁移当作空库初始化脚本。
@@ -24,7 +24,7 @@ Neon 分支在创建后独立演进，网页录入、结构迁移和代码部署
 
 ### 私有配置与通道
 
-工作树共用 Git 公共目录旁的 `.tools/private/`，目录权限 0700、文件 0600；不提交、不部署。应用只加载 `development.env`，维护脚本只加载 `development-maintenance.env`，不把维护密码注入网站进程。`development-tunnel.json` 指定已有 SSH 密钥与已验证主机指纹，`development-accounts.json` 保存本机测试登录信息。
+工作树共用 Git 公共目录旁的 `.tools/private/`，在 Linux、WSL 和 macOS 使用目录权限 0700、文件权限 0600，在原生 Windows 限制为当前用户可访问；不提交、不部署。应用只加载 `development.env`，维护脚本只加载 `development-maintenance.env`，不把维护密码注入网站进程。`development-tunnel.json` 指定已有 SSH 密钥与已验证主机指纹，`development-accounts.json` 保存本机测试登录信息。
 
 | 私有文件 | 保存内容 | 使用位置 |
 | --- | --- | --- |
@@ -37,7 +37,9 @@ Neon 分支在创建后独立演进，网页录入、结构迁移和代码部署
 
 `development-baseline/schema.sql` 与 `snapshot.json` 保存纯结构、校验值、源码版本、原始迁移记录及基础配置白名单，可用于同版本空开发库重建。服务器另存一份于 `/var/backups/qiuyun-dev/baseline/`，仅服务器管理员可读；本机与服务器各自保管，不进入 Git。初始化拒绝结构不符或迁移记录不同的库；再次运行样例初始化保留已经编辑的开发内容。样例排期位于 `2026-10`，不绕过当前月份预排期流程，不生成运营指标或会议记录。
 
-通道断开时本机读写失败，不回退 Neon。停止当前开发进程后重新执行 `pnpm dev` 会检查并重建通道；本机 Linux 重启留下的失效控制文件会先清理，不动其他项目的通道。SSH 登录失效或 15432 被其他服务占用时停止，先核对目标，不改数据库公网监听。可用 `ssh -S .tools/qiuyun-dev-ssh.sock -O check ubuntu@43.142.148.58` 查看本仓库通道；该路径相对 Git 公共根目录。
+每台电脑单独授权 SSH 登录，先通过可信渠道核对主机指纹。`development-tunnel.json` 中 `host` 和 `user` 指定目标，`identityFile` 和 `knownHostsFile` 支持本机绝对路径或相对于该配置文件的路径。路径不要写成依赖终端展开的 `~`。不在仓库中记录实际地址、密钥内容或个人目录。
+
+`pnpm dev` 先通过本机 15432 检查实际库名和账号。Linux、WSL 和 macOS 在通道尚未建立时尝试后台 SSH 转发。原生 Windows 或后台连接不可用时，先在独立终端运行 `pnpm dev:tunnel` 并保持打开，再在另一终端启动开发命令。结束时按 Ctrl+C 关闭前台通道。通道断开不会改连 Neon。若连接失败，检查 SSH 授权、指纹和本机端口占用，不改数据库公网监听。
 
 旧正式连接只保留在显式命名的私有参考／备份文件中，不被开发启动读取。正式维护须另外提供运行时配置，例如 `APP_ENV=production node --env-file=.tools/private/production-maintenance.env --import tsx scripts/migrate.ts --production`；该文件需按授权单独准备，本轮没有创建或执行正式维护入口。
 

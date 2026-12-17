@@ -13,7 +13,7 @@ const before=process.env.HISTORY_OVERLAY_BEFORE==='1',dir=process.env.HISTORY_OV
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
 const clockFile=resolve(dir,'clock.txt');await writeFile(clockFile,'2026-11-11T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.HISTORY_OVERLAY_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const checks:string[]=[],errors:string[]=[],geometry:unknown[]=[];
 type Scenario={name:string;url:string;layout:string;row:string;nextRow:string;expand?:string};
 async function login(context:any,actor:typeof admin|typeof employee){await context.addInitScript({content:'window.__name = value => value;'});const response=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(response.status(),200);}

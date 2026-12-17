@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 淘汰当日默认零：正式组件、真实接口及隔离 PostgreSQL。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,9 +11,9 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 
 const dir=process.env.DISCARDED_ZERO_DIR??'.tools/test-artifacts/discarded-zero';await mkdir(dir,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-12T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-12T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.DISCARDED_ZERO_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const names=['spend','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'];const checks:string[]=[],errors:string[]=[];
 async function seed(name:string,discarded=true,alreadyPlanned=false){
  const post=await seedLinkPost(db,name,'2026-11-10T10:00',{subjectId:'interview',categoryId:'promotional-handout'});

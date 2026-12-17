@@ -17,7 +17,7 @@ try{
  const [schedule]=await db.insert(s.operationsContentSchedule).values({contentVersionId:version.id,isPromoted:true,promotionStatus:'scaling',plannedPublishAt:published,actualPublishAt:published,completionStatus:'on_time',publicationUrl:'https://www.xiaohongshu.com/explore/'+content.platformNoteId}).returning();
  const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:date,dailyReviewEnabledOn:date,initialStage:'scaling',currentStage:'scaling',currentStatus:'scaling'}).returning();
  await db.insert(s.operationsPromotionStage).values({campaignId:campaign.id,stageType:'scaling',startedOn:date});
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||resolve('.tools/tooling/node_modules/playwright/index.mjs'));browser=await chromium.launch({headless:process.env.COLLABORATION_HEADED!=='1',args:['--no-sandbox']});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:process.env.COLLABORATION_HEADED!=='1',args:['--no-sandbox']});
  const actors:any[]=[];
  for(const [role,username,password]of [['admin','test_admin','fictional-admin-password'],['employee','test_employee','fictional-employee-password']]){
   const context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}}),page=await context.newPage();

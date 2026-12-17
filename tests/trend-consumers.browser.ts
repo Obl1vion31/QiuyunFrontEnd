@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {startPostgresFixture} from './postgres.fixture';
@@ -7,9 +8,9 @@ import {readWeeklyMaterial} from '../src/db/meeting-weekly-material';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir='.tools/test-artifacts/trend-consumers';await mkdir(dir+'/screenshots',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.PARITY_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any;const images:string[]=[],errors:string[]=[];
+const {chromium}=await import('./playwright.mjs');let browser:any;const images:string[]=[],errors:string[]=[];
 try {
  await seedPrivateSources(db);
  const draft={schemaVersion:4 as const,workflowVersion:7 as const,coreConclusion:'核对本期推广与历史有效记录。',nextAction:'按既有推广流程补充下一期数据。',promotionInputs:{},issues:[],nonPromotionSelections:[]};

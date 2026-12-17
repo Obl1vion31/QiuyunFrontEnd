@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {businessFetch as fetch} from './business-request.helper';
 /** 正式非推广表格与共享 Inspector；仅使用隔离 PGlite 和虚构资料。 */
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import * as s from '../src/db/schema';
 
 const folder = process.env.NON_PROMOTION_ARTIFACT_DIR || '.tools/test-artifacts/non-promotion-inspector';
 await mkdir(folder, { recursive:true });
-const clockFile = new URL('../' + folder + '/clock.txt', import.meta.url).pathname;
+const clockFile = resolvePath(folder, 'clock.txt');
 await writeFile(clockFile, '2026-10-23T12:00:00+08:00');
 const fixture = await startFixture({ clockFile }), { db, baseURL } = fixture;
 let browser:any;
@@ -58,7 +59,7 @@ try {
   assert.equal(fact.row.actualPublishAt,first.schedule.actualPublishAt!.toISOString());
   checks.push('认证 GET 与 SSR 共用应发、实发和发布链接；无需新接口');
 
-  const pw = await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+  const pw = await import('./playwright.mjs');
   browser = await pw.chromium.launch({headless:true});
   const context = await browser.newContext({viewport:{width:1440,height:1100},recordVideo:{dir:folder+'/video',size:{width:1440,height:1100}}});
   await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 /** 定稿失败必须可见、可定位、可重试；业务写入只使用隔离 PGlite。 */
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import {startFixture,employee} from './auth.fixture';
 import {respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.MEETING_FINALIZATION_DIR||'.tools/test-artifacts/meeting-finalization';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-25T18:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-25T18:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let browser:any,page:any;const checks:string[]=[],errors:string[]=[];
 try{
  const [content]=await db.insert(s.operationsContent).values({platformNoteId:'f'.repeat(24)}).returning();
@@ -22,7 +23,7 @@ try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);const cookie=login.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
  const form=new FormData();for(const[k,v]of Object.entries({meetingType:'weekly',meetingAt:'2026-10-25T18:00',periodStart:'2026-10-17',periodEnd:'2026-10-23'}))form.set(k,v);
  const create=await fetch(baseURL+'/api/meeting-reviews',{method:'POST',headers:{Cookie:cookie,Origin:baseURL},body:form});assert.equal(create.status,201);const{id}=await create.json();
- const pw=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  page=await context.newPage();await page.clock.install({time:new Date(await readFile(clockFile,'utf8'))});page.setDefaultTimeout(15000);page.on('pageerror',(e:Error)=>errors.push(e.message));
  let writes=0;page.on('request',(r:any)=>{if(r.method()==='PATCH'&&r.url().endsWith('/api/meeting-reviews/'+id))writes++});

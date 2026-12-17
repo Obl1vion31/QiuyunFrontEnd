@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -9,9 +10,9 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.MEETING_PRINT_DIR??'.tools/test-artifacts/portrait/browser';
 for(const name of ['screenshots','pdf'])await mkdir(dir+'/'+name,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.MEETING_PRINT_ENTRY});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 let browser:any;const errors:string[]=[],checks:string[]=[],fontEvidence:any[]=[];
 try{
  await seedPrivateSources(f.db);

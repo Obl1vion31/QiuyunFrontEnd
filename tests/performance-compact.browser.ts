@@ -14,7 +14,7 @@ await mkdir(evidence,{recursive:true});
 const clockFile=resolve(evidence,'clock.txt');await writeFile(clockFile,'2026-12-07T04:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.PERFORMANCE_SERVER_ENTRY??'tests/vercel-server.fixture.mjs',accounts:[admin,employee]});
 const {db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 const browser=await chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});
 const checks:string[]=[],shots:string[]=[],errors:string[]=[];
 const stamp=(value:string)=>new Date(value+':00+08:00');

@@ -15,7 +15,7 @@ const before=process.env.POINTER_BEFORE==='1',dir=process.env.POINTER_DIR??'.too
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
 const clockFile=resolve(dir,'clock.txt');await writeFile(clockFile,'2026-11-16T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const contexts:any[]=[],checks:string[]=[],errors:string[]=[];let page:any,video:any;let clipStart=0,clipEnd=0,recordStarted=0;
 async function login(actor:any,record=false){
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',...(record?{recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}}:{})});

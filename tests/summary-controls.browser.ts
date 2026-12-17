@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 统计卡内容组与真实计数回显；只写隔离PGlite，故障注入只控制延迟和网络。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import {settleBusinessUI,openPostLookup} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.SUMMARY_EVIDENCE_DIR||'.tools/test-artifacts/summary-controls';
 await mkdir(folder+'/screenshots',{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(folder, 'clock.txt');
 await writeFile(clockFile,'2026-10-30T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;
 const measurements:any[]=[],checks:string[]=[],errors:string[]=[],videos:string[]=[];
@@ -43,7 +44,7 @@ try{
  for(let i=0;i<12;i++)await db.update(s.operationsContentSchedule).set({plannedPublishAt:new Date('2026-10-29T09:00:00+08:00'),actualPublishAt:new Date('2026-10-29T09:00:00+08:00'),completionStatus:'on_time'}).where(eq(s.operationsContentSchedule.id,posts[i].id));
  const campaigns=await db.insert(s.operationsPromotionCampaign).values(posts.slice(0,12).map((p,i)=>({scheduleId:p.id,startedOn:'2026-10-29',dailyReviewEnabledOn:'2026-10-29',initialStage:i===11?'scaling':'testing',currentStage:i===11?'scaling':'testing',currentStatus:i===11?'scaling':'testing'}))).returning();
  await db.insert(s.operationsPromotionStage).values(campaigns.map(c=>({campaignId:c.id,stageType:c.currentStage!,startedOn:'2026-10-29'})));
- const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  const context=await browser.newContext({locale:'zh-CN',reducedMotion:'reduce'});let login=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin});assert.equal(login.status(),200);let page=await context.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));page.setDefaultTimeout(15000);
  for(const width of widths){
   await page.setViewportSize({width,height:width<500?780:1000});

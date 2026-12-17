@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {versionDraftPayload} from './meeting-write.helper';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -7,7 +8,7 @@ import {startFixture,employee} from './auth.fixture';
 import {respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.MEETING_NON_EVIDENCE_DIR||'.tools/test-artifacts/meeting-non';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../.tools/test-artifacts/meeting-non-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-24T18:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-24T18:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let browser:any;
 const checks:string[]=[],errors:string[]=[];
 try{
@@ -25,7 +26,7 @@ try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);const cookie=login.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
  const form=new FormData();for(const [k,v]of Object.entries({meetingType:'weekly',periodStart:'2026-10-17',periodEnd:'2026-10-22',meetingAt:'2026-10-24T23:00'}))form.set(k,v);
  const created=await fetch(baseURL+'/api/meeting-reviews',{method:'POST',headers:{Origin:baseURL,Cookie:cookie},body:form});assert.equal(created.status,201);const {id}=await created.json();
- const playwright=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await playwright.chromium.launch({headless:true});
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});
  await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  await context.route('https://example.test/**',(route:any)=>route.fulfill({contentType:'text/html',body:'<h1>隔离项目文档</h1>'}));

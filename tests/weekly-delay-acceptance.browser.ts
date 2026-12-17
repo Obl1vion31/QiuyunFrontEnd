@@ -21,7 +21,7 @@ await Promise.all([mkdir(final,{recursive:true}),mkdir(processDir,{recursive:tru
 const clockFile=resolve(processDir,'clock.txt'),now='2026-12-07T04:00:00+08:00';await writeFile(clockFile,now);
 const fixture=await startPostgresFixture({clockFile,entry:process.env.WEEKLY_DELAY_ENTRY??'tests/vercel-server.fixture.mjs',accounts:[admin,employee]});
 const {db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 const browser=await chromium.launch({headless:true,executablePath:process.env.WEEKLY_DELAY_CHROMIUM});
 const checks:string[]=[],shots:string[]=[],errors:string[]=[];let lastPage:any;
 const stamp=(value:string)=>new Date(value+':00+08:00');

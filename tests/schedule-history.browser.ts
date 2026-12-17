@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -12,12 +13,12 @@ import type {PlanContent} from '../src/db/monthly-plan-types';
 import * as s from '../src/db/schema';
 const dir=process.env.SCHEDULE_HISTORY_DIR??'.tools/test-artifacts/schedule-history';
 for(const child of ['screenshots','video','pdf'])await mkdir(dir+'/'+child,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULE_HISTORY_ENTRY}),{db,baseURL}=f;
 let browser:any,context:any,staff:any;const checks:string[]=[],images:string[]=[],errors:string[]=[];
 const mark=(message:string)=>{checks.push(message);console.log('PASS '+message);};
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
  context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}});
  staff=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
  async function login(c:any,who:any){assert.equal((await c.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:who})).status(),200);return (await c.cookies()).map((v:any)=>v.name+'='+v.value).join('; ');}

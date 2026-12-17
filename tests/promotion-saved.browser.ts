@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 已保存每日工作区：真实接口、正式组件、本机隔离PostgreSQL。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,12 +11,12 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import {promotionSnapshot,timelineFingerprint} from '../src/db/promotion-timeline';
 import * as s from '../src/db/schema';
 const dir=process.env.PROMOTION_SAVED_DIR??'.tools/test-artifacts/promotion-saved';for(const folder of ['screenshots','video'])await mkdir(dir+'/'+folder,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-10-07T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-10-07T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.PROMOTION_SAVED_ENTRY}),{db,baseURL}=fixture;
 let browser:any;const contexts:any[]=[],checks:string[]=[],errors:string[]=[];
 const mark=(text:string)=>{checks.push(text);console.log('PASS '+text);};
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
  const boss=await browser.newContext({viewport:{width:1920,height:1000},locale:'zh-CN',recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}}),staff=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});contexts.push(boss,staff);
  async function login(c:any,user:any){assert.equal((await c.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:user})).status(),200);return (await c.cookies()).map((v:any)=>v.name+'='+v.value).join('; ');}
  const bossCookie=await login(boss,admin),staffCookie=await login(staff,employee);

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 每日首次安排与数据区块操作的正式组件验收，仅使用隔离PGlite。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import * as s from '../src/db/schema';
 import {respondToBusinessConfirm} from './business-confirm.helper';
 const dir=process.env.INITIAL_EVIDENCE_DIR||'.tools/test-artifacts/initial-arrangement';
 await mkdir(dir,{recursive:true});
-const clockFile=new URL('../'+dir+'/clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(dir, 'clock.txt');
 await writeFile(clockFile,'2026-10-28T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.INITIAL_RUNTIME_ENTRY}),{db,baseURL}=fixture;
 let browser:any,context:any,page:any;const errors:string[]=[],geometry:unknown[]=[];
@@ -29,7 +30,7 @@ async function shot(name:string){await settle();await page.screenshot({path:`${d
 async function save(form:any){const response=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-timeline')&&r.request().method()==='POST');await form.locator('[type=submit]').click();const r=await response;assert.equal(r.status(),200,await r.text());await page.waitForTimeout(350);}
 try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(login.status,200);
- const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}});
  await context.addInitScript(()=>{(window as any).__name=(v:unknown)=>v;});
  await context.addCookies(login.headers.getSetCookie().map(c=>{const pair=c.split(';')[0],i=pair.indexOf('=');return {name:pair.slice(0,i),value:pair.slice(i+1),url:baseURL};}));

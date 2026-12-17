@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -7,9 +8,9 @@ import {admin,employee} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir='.tools/test-artifacts/inspector-promotion-actions';await mkdir(dir,{recursive:true});
-const clock=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clock,'2026-11-11T12:00:00+08:00');
+const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-11T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:'.tools/serve-vercel.mjs'});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 try{
  for(const [role,actor]of [['admin',admin],['employee',employee]] as const){
   const post=await seedLinkPost(f.db,'面试课讲义 · 待确认首次推广 '+role,'2026-10-29T10:00');

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -10,9 +11,9 @@ import * as s from '../src/db/schema';
 // Frozen presentation sample: no scheduling, metrics or finalization rules are being changed.
 const dir=process.env.TREND_POPOVER_DIR??'.tools/test-artifacts/trend-point-details';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-17T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-17T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.TREND_POPOVER_ENTRY});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 let browser:any;const errors:string[]=[],checks:string[]=[],geometry:any[]=[];
 try{
  const weeks=[

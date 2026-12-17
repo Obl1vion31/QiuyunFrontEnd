@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 八种状态与前后安排重叠：通过正式接口保存，全部使用隔离数据库。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -8,7 +9,7 @@ import {admin,employee} from './auth.fixture';
 import {seedStateOverlap,overlapStates,closingOverlapStates,overlapSources,type OverlapState} from './promotion-state-overlap.fixture';
 import {promotionSnapshot,timelineFingerprint} from '../src/db/promotion-timeline';
 import * as s from '../src/db/schema';
-const dir=process.env.OVERLAP_DIR??'.tools/test-artifacts/promotion-overlap';await mkdir(dir,{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-12T12:00:00+08:00');
+const dir=process.env.OVERLAP_DIR??'.tools/test-artifacts/promotion-overlap';await mkdir(dir,{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-12T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.OVERLAP_ENTRY}),{db,baseURL}=f;const results:Array<Record<string,unknown>>=[],failures:Array<Record<string,unknown>>=[],rejections:Array<Record<string,unknown>>=[];
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 try{

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {and,eq,gte,lte} from 'drizzle-orm';
@@ -10,9 +11,9 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.COST_REPAIR_DIR??'.tools/test-artifacts/private-costs-repair';
 for(const sub of ['screenshots','video','pdf'])await mkdir(`${dir}/${sub}`,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.COST_REPAIR_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);
+const {chromium}=await import('./playwright.mjs');
 let browser:any,context:any,page:any;const checks:string[]=[],images:any[]=[],errors:string[]=[];
 const mark=(label:string)=>{checks.push(label);console.log('PASS '+label);};
 const layouts:any[]=[];

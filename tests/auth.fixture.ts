@@ -20,7 +20,7 @@ export async function startFixture(options:{clockFile?:string;entry?:string}={})
   const address = probe.address(); assert.ok(address && typeof address === 'object');
   const port = address.port; await new Promise<void>(resolve => probe.close(() => resolve()));
   const baseURL = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, [...(options.clockFile?['--import',new URL('./clock.fixture.mjs',import.meta.url).pathname]:[]),options.entry??'dist/server/entry.mjs'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ...(options.clockFile?{FIXTURE_CLOCK_FILE:options.clockFile}:{}), NODE_ENV: 'test', DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres?max=1`, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: 'fictional-browser-secret-at-least-32-characters' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [...(options.clockFile?['--import',new URL('./clock.fixture.mjs',import.meta.url).href]:[]),options.entry??'dist/server/entry.mjs'], { env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), ...(options.clockFile?{FIXTURE_CLOCK_FILE:options.clockFile}:{}), NODE_ENV: 'test', DATABASE_URL: `postgresql://postgres:postgres@${socket.getServerConn()}/postgres?max=1`, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: 'fictional-browser-secret-at-least-32-characters' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let logs = ''; child.stdout.on('data', chunk => { logs += chunk; }); child.stderr.on('data', chunk => { logs += chunk; });
   const stop = async () => {
     if (child.exitCode === null && !child.signalCode) { child.kill('SIGTERM'); const timer = setTimeout(() => child.kill('SIGKILL'), 5000); await once(child, 'exit'); clearTimeout(timer); }

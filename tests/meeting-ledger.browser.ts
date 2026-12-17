@@ -22,7 +22,7 @@ async function seed(name:string,stage='post',pdfStatus:string|null='ready',manua
 }
 try{
  const primary=await seed('2026.10.16—10.24 周度业务复盘');
- const {chromium}=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+ const {chromium}=await import('./playwright.mjs');
  browser=await chromium.launch({headless:true});context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
  assert.equal((await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin})).status(),200);
  const page=await context.newPage();await page.addInitScript(()=>{(window as any).__name=(v:unknown)=>v;});page.setDefaultTimeout(20000);page.on('pageerror',(e:Error)=>errors.push(e.message));

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
@@ -12,7 +13,7 @@ import {withDatabase} from '../src/db/client';
 import * as s from '../src/db/schema';
 
 const dir=process.env.LINK_ID_DIR??'.tools/test-artifacts/publication-note-links';await mkdir(dir,{recursive:true});
-const scenario=process.cwd()+'/'+dir+'/scenario.json',clockFile=process.cwd()+'/'+dir+'/clock.txt';
+const scenario=resolvePath(dir, 'scenario.json'),clockFile=resolvePath(dir, 'clock.txt');
 await writeFile(clockFile,'2026-11-19T12:00:00+08:00');
 Object.assign(process.env,{NODE_ENV:'test',XHS_JUGUANG_APP_ID:'42',XHS_JUGUANG_APP_SECRET:'fictional-secret',BETTER_AUTH_SECRET:'fictional-browser-secret-at-least-32-characters',JUGUANG_SCENARIO_FILE:scenario});
 const id=(n:string)=>n.repeat(24),url=(n:string)=>'https://www.xiaohongshu.com/explore/'+id(n);

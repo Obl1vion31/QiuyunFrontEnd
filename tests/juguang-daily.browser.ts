@@ -14,7 +14,7 @@ const directory=await mkdtemp(join(tmpdir(),'juguang-daily-browser-')),scenario=
 process.env.JUGUANG_SCENARIO_FILE=scenario;await writeFile(scenario,JSON.stringify({reports:pilotReports,delay:700}));await writeFile(scenario+'.calls','');await writeFile(clock,'2026-11-16T04:00:00Z');
 const evidence=process.env.JUGUANG_EVIDENCE_DIR??'.tools/test-artifacts/juguang-daily-pilot/browser';await mkdir(evidence,{recursive:true});
 const f=await startPostgresFixture({entry:'tests/juguang-server.fixture.mjs',clockFile:clock}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright'),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 const context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:evidence+'/video',size:{width:1440,height:1000}}}),page=await context.newPage(),checks:string[]=[],videoStarted=Date.now();
 async function mode(value:unknown){await writeFile(scenario,JSON.stringify(value));}
 async function settle(){await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(650);}

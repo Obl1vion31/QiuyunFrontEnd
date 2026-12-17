@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -10,11 +11,11 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.WORKSPACE_PENDING_DIR??'.tools/test-artifacts/workspace-pending';
 await mkdir(dir,{recursive:true});
-const clock=process.cwd()+'/'+dir+'/clock.txt';
+const clock=resolvePath(dir, 'clock.txt');
 await writeFile(clock,'2026-11-18T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:process.env.WORKSPACE_PENDING_ENTRY});
 const {db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);
+const {chromium}=await import('./playwright.mjs');
 const errors:string[]=[];
 let browser:any;
 try {

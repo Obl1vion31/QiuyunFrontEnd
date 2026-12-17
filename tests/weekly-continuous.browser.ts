@@ -1,8 +1,9 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';import {eq} from 'drizzle-orm';
 import {effectiveBusinessPermissions,updateAccountPermissions} from '../src/auth/business-permissions';
 import {startFixture,admin,employee} from './auth.fixture';import {businessFetch} from './business-request.helper';import {settleBusinessUI} from './business-confirm.helper';import {weeklyReviewDates} from '../src/db/continuous-schedule';import * as s from '../src/db/schema';
-const dir='.tools/test-artifacts/weekly-continuous';await mkdir(dir+'/screenshots',{recursive:true});const clockFile=new URL('../'+dir+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-24T12:00:00+08:00');const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='',serial=100;const checks:string[]=[];
+const dir='.tools/test-artifacts/weekly-continuous';await mkdir(dir+'/screenshots',{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-24T12:00:00+08:00');const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='',serial=100;const checks:string[]=[];
 async function login(actor:any){const res=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(res.status,200);return res.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 async function api(path:string,values?:any,status=200,method='POST',json=false){const form=new FormData();for(const [k,v]of Object.entries(values??{}))form.set(k,String(v??''));const res=await businessFetch(baseURL+path,{method:values?method:'GET',headers:{Cookie:cookie,Origin:baseURL,Accept:'application/json',...json?{'Content-Type':'application/json'}:{}},body:values?(json?JSON.stringify(values):form):undefined});const data=await res.json();assert.equal(res.status,status,JSON.stringify({path,data}));return data;}
 async function legacyCreate(type='non_promotion_standard',role='content_preview',category='first-analysis-series'){return api('/api/operations-content',{contentName:'隔离内容职能 '+(++serial),subjectId:'tmua',categoryId:category,contentRole:role,plannedPublishAt:'2026-11-01T10:00',promotionStatus:'none',projectDocUrl:'https://example.test/doc',operationType:type,...type==='non_promotion_instant'?{reviewDueOn:'2026-11-02',reviewDay7:'on'}:{}},201);}
@@ -14,7 +15,7 @@ async function revision(post:any,planned='2026-11-10T10:00'){const [schedule]=aw
 async function timeline(post:any,date:string,extra:any){const row=(await api('/api/promotion-timeline?schedule='+post.id))[0];return api('/api/promotion-timeline',{scheduleId:post.id,reviewDate:date,fingerprint:row.fingerprint,reason:'隔离推广周期',...extra},200,'POST',true);}
 async function add(post:any,date:string,status=200){return api('/api/non-promotion-checkpoints',{action:'add',scheduleId:post.id,dueOn:date,scope:'schedule'},status);}
 
-const {chromium}=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 try{
  assert.deepEqual(weeklyReviewDates('2026-11-06','2026-11-24'),['2026-11-12','2026-11-19','2026-11-24']);assert.deepEqual(weeklyReviewDates('2026-11-06','2026-11-12'),['2026-11-12']);assert.deepEqual(weeklyReviewDates('2026-11-06','2026-11-08'),['2026-11-08']);assert.deepEqual(weeklyReviewDates('2026-12-27','2027-01-10'),['2027-01-02','2027-01-09','2027-01-10']);assert.deepEqual(weeklyReviewDates('2026-11-06','2026-11-05'),[]);
  cookie=await login(admin);

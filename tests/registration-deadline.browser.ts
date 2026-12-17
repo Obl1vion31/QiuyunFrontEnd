@@ -29,7 +29,7 @@ try{
  const history=await seed('虚构历史四小时按新口径延期',-40,true,8);
  const hw=await (await call(`/api/operations-content/${history.id}/workflow`)).json();assert.equal(hw.days.length,1);
  const notes=await (await call('/api/business-notifications')).json();assert.ok(notes.missingRegistrationIds.includes(race.id));assert.ok(!notes.missingReasonIds.includes(race.id));
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+ const playwright=await import('./playwright.mjs');
  browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});const errors:string[]=[];
  for(const width of [1440,390,320]){
   const long=await seed(`虚构长详情 ${width}`,-100);

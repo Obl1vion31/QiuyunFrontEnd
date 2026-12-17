@@ -21,7 +21,7 @@ try{
  const one=await seed('虚构交互按时帖',1),two=await seed('虚构交互未登记帖',null);
  const reasonDraft=await seed('虚构审核原因草稿帖',null);await db.update(s.operationsContentSchedule).set({plannedPublishAt:new Date(Date.now()-50*3600000)}).where(eq(s.operationsContentSchedule.id,reasonDraft.id));
  const [staff]=await db.select().from(s.authUser).where(eq(s.authUser.username,employee.username));
- const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
  const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
  await context.addCookies(staffCookie.split('; ').map(pair=>({name:pair.slice(0,pair.indexOf('=')),value:pair.slice(pair.indexOf('=')+1),url:baseURL})));
  const page=await context.newPage(),errors:string[]=[];page.on('pageerror',(error:Error)=>errors.push(error.message));page.on('dialog',(dialog:any)=>{errors.push('出现原生确认框：'+dialog.type());dialog.dismiss();});

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
-const pw = await import(process.env.PLAYWRIGHT_MODULE || new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+const pw = await import('./playwright.mjs');
 const browser = await pw.chromium.launch({ headless: true });
 try {
   const page = await browser.newPage();

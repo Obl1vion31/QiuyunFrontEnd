@@ -149,7 +149,7 @@ try{
  const cross=await fetch(baseURL+'/api/monthly-private-data',{method:'PATCH',headers:{Origin:'https://example.test',Cookie:actors.admin.cookie,'Content-Type':'application/json'},body:JSON.stringify(privateInput)});assert.equal(cross.status,403);
  mark('月度人数、账号修改保留版本检查，登录与跨站保护正常');
 
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||'../.tools/tooling/node_modules/playwright/index.mjs');
+ const playwright=await import('./playwright.mjs');
  browser=await playwright.chromium.launch({headless:process.env.OPTIMISTIC_HEADED!=='1',args:['--no-sandbox','--disable-dev-shm-usage']});
  const ui=await seed('隔离样本：两人同时填写非推广复盘',{published:true});
  const admin=await browserActor(actors.admin,true),employee=await browserActor(actors.employee,true);

@@ -19,7 +19,7 @@ try{
  }
  const login=await fetch(fixture.baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:fixture.baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(login.status,200);
  const cookies=login.headers.getSetCookie().map(value=>{const pair=value.split(';')[0],index=pair.indexOf('=');return {name:pair.slice(0,index),value:pair.slice(index+1),url:fixture.baseURL};});
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  const checks=[];
  for(const width of [1440,1024,390,320]){
   const context=await browser.newContext({viewport:{width,height:900},...(width===1440?{recordVideo:{dir:folder+'/video',size:{width:1440,height:900}}}:{reducedMotion:'reduce'})});await context.addCookies(cookies);

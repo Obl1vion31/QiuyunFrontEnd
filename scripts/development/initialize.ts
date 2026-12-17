@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import postgres from 'postgres';
 import {readMigrationFiles} from 'drizzle-orm/migrator';
 import {loadDevelopmentEnvironment,privateDevelopmentDirectory} from './environment';
-import {ensureDevelopmentTunnel} from './tunnel';
+import {ensureDevelopmentTunnel,sshLoginOptions,tunnelConfiguration} from './tunnel';
 import {developmentCatalog} from './catalog';
 try {
  const url=loadDevelopmentEnvironment('maintenance');await ensureDevelopmentTunnel(url);
@@ -21,10 +21,10 @@ try {
  try{
   const [{count}]=await client`select count(*)::int as count from pg_tables where schemaname in ('public','drizzle')`;
   if(count===0){
-   const tunnel=JSON.parse(await readFile(resolve(privateDevelopmentDirectory(),'development-tunnel.json'),'utf8'));
+   const tunnel=tunnelConfiguration();
    // 整个DDL在服务器本地同一事务执行，避免每条语句跨网络往返；所有对象归开发维护账号。
    const command='sudo -n -u postgres psql -X -v ON_ERROR_STOP=1 --single-transaction --dbname=qiuyun_dev -c "SET ROLE qiuyun_dev_migrator;" '+(/^CREATE SCHEMA public;/m.test(ddl)?'-c "DROP SCHEMA public;" ':'')+'-f -';
-   execFileSync('ssh',['-i',tunnel.identityFile,'-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+tunnel.knownHostsFile,'-o','ConnectTimeout=8',tunnel.user+'@'+tunnel.host,command],{input:ddl,stdio:['pipe','ignore','pipe'],timeout:90000});
+   execFileSync('ssh',[...sshLoginOptions(tunnel),tunnel.user+'@'+tunnel.host,command],{input:ddl,stdio:['pipe','ignore','pipe'],timeout:90000});
   }
   assert.deepEqual(JSON.parse(JSON.stringify(await developmentCatalog(client))),snapshot.catalog,'源库与开发库结构不一致，已停止初始化。');
   await client.begin(async tx=>{

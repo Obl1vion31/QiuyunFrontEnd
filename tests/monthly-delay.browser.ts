@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 延期卡片与归因分布：正式SSR/API、真实筛选和隔离数据库。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -7,10 +8,10 @@ import * as s from '../src/db/schema';
 
 const folder=process.env.MONTHLY_DELAY_EVIDENCE_DIR||'.tools/test-artifacts/monthly-delay/evidence';
 await mkdir(folder+'/screenshots',{recursive:true});await mkdir(folder+'/motion',{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(folder, 'clock.txt');
 await writeFile(clockFile,'2026-10-30T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 const browser=await chromium.launch({headless:true}),checks:any[]=[];
 const url=baseURL+'/business/monthly-operations?month=2026-10&subject=tmua';
 const stamp=(date:string)=>new Date(date+'T10:00:00+08:00');

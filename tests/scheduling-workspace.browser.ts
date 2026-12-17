@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -11,7 +12,7 @@ import {monthWeeks,type PlanContent} from '../src/db/monthly-plan-types';
 import * as s from '../src/db/schema';
 const dir=process.env.SCHEDULE_WORKSPACE_DIR??'.tools/test-artifacts/scheduling-workspace';
 for(const folder of ['screenshots','video','pdf'])await mkdir(dir+'/'+folder,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULE_WORKSPACE_ENTRY}),{db,baseURL}=f;
 let browser:any,bossContext:any,staffContext:any,page:any,bossCookie='';const checks:string[]=[],images:any[]=[],errors:string[]=[];
 const mark=(name:string)=>{checks.push(name);console.log('PASS '+name);};
@@ -22,7 +23,7 @@ async function shot(name:string,target=page,fullPage=false){await target.mouse.m
 async function planCount(target=page){return target.locator('[data-monthly-plan-editor] [data-plan-count]').evaluateAll((nodes:HTMLElement[])=>nodes.reduce((n,e)=>n+Number(e.dataset.planCount),0));}
 async function closeForm(){await page.locator('#schedule-dialog [data-close]').first().click();if(await page.locator('[data-business-confirm][open]').count())await respondToBusinessConfirm(page,true);await page.locator('#schedule-form').waitFor({state:'hidden'});}
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
  bossContext=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});staffContext=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}});bossCookie=await login(bossContext,admin);const staffCookie=await login(staffContext,employee);
  const carry=await seedLinkPost(db,'隔离遗留：面试准备与表达案例','2026-10-28T10:00');const existing=await seedLinkPost(db,'隔离指定：综合备考材料','2026-11-24T10:00');
  const content:PlanContent={groups:[],items:[]};

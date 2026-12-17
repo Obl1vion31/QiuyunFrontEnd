@@ -129,7 +129,7 @@ try{
   await compare('monthly-material',()=>oldMonthly.readMonthlyMeeting(db,current),()=>readMonthlyMeeting(db,current));
   const probe=createServer();await new Promise<void>(r=>probe.listen(0,'127.0.0.1',r));const port=(probe.address() as {port:number}).port;await new Promise<void>(r=>probe.close(()=>r()));
   const oldURL='http://127.0.0.1:'+port;
-  baselineProcess=spawn(process.execPath,['--import',resolve('tests/clock.fixture.mjs'),resolve(baselineSource,'dist/server/entry.mjs')],{cwd:baselineSource,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),NODE_ENV:'test',DATABASE_URL:fixture.url,BETTER_AUTH_URL:oldURL,BETTER_AUTH_SECRET:'fictional-browser-secret-at-least-32-characters',FIXTURE_CLOCK_FILE:clockFile},stdio:['ignore','pipe','pipe']});
+  baselineProcess=spawn(process.execPath,['--import',new URL('./clock.fixture.mjs',import.meta.url).href,resolve(baselineSource,'dist/server/entry.mjs')],{cwd:baselineSource,env:{...process.env,HOST:'127.0.0.1',PORT:String(port),NODE_ENV:'test',DATABASE_URL:fixture.url,BETTER_AUTH_URL:oldURL,BETTER_AUTH_SECRET:'fictional-browser-secret-at-least-32-characters',FIXTURE_CLOCK_FILE:clockFile},stdio:['ignore','pipe','pipe']});
   baselineProcess.stdout!.on('data',b=>baselineLogs+=b);baselineProcess.stderr!.on('data',b=>baselineLogs+=b);
   for(let i=0;i<100;i++){try{if((await fetch(oldURL+'/api/auth/get-session')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));if(i===99)throw Error(baselineLogs);}
   const login=async(url:string,username='test_admin',password='fictional-admin-password')=>{const response=await fetch(url+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:url,'Content-Type':'application/json'},body:JSON.stringify({username,password})});assert.equal(response.status,200);return response.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');};
@@ -145,7 +145,7 @@ try{
     assert.ok(candidate.measurement.databaseToAppBytes<original.measurement.databaseToAppBytes/2,path+' 至少减少一半无关传输');
   }
   await writeFile(dir+'/profiles.json',JSON.stringify({measurements,checks},null,2));
-  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
+  const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:dir+'/videos',size:{width:1440,height:1000}}});
   await context.addInitScript('window.__name=(fn)=>fn');await context.addCookies(cookie.split('; ').map(c=>{const at=c.indexOf('=');return {name:c.slice(0,at),value:c.slice(at+1),url:baseURL};}));
   const oldBrowserContext=await browser.newContext({viewport:{width:1440,height:1000}});

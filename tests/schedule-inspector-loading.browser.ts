@@ -18,7 +18,7 @@ try{
  }
  const first=await seed('面试课加载验收③',24,true),second=await seed('面试课另一篇验收',25),pending=await seed('有真实待处理事项的验收帖',-30);
  const workflows=new Map();for(const post of [first,second,pending]){const r=await fetch(baseURL+`/api/operations-content/${post.id}/workflow`,{headers:{Cookie:cookie}});assert.equal(r.status,200);workflows.set(post.id,await r.json());}
- const pw=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  for(const width of baseline?[1440]:[1920,1440,1280,1024,390,320]){
   const context=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN',recordVideo:width===1440?{dir:folder+'/video',size:{width:1440,height:1000}}:undefined});
   await context.addCookies(cookie.split('; ').map(v=>({name:v.slice(0,v.indexOf('=')),value:v.slice(v.indexOf('=')+1),url:baseURL})));

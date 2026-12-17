@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {versionDraftPayload} from './meeting-write.helper';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 /** 定稿阅读结构、标题资料与冻结边界；仅使用隔离数据库。 */
@@ -10,7 +11,7 @@ import {addDays} from '../src/db/stage-review-rules.mjs';
 import * as s from '../src/db/schema';
 const folder=process.env.MEETING_PRESENTATION_DIR||'.tools/test-artifacts/meeting-presentation';
 await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(folder, 'clock.txt');
 await writeFile(clockFile,'2026-10-24T18:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;
 let browser:any;const checks:string[]=[],errors:string[]=[],geometry:any[]=[];
@@ -44,7 +45,7 @@ try{
  const longObservation='观察：核心开口稳定，需结合实际留资继续判断。\n完整记录长条件、图像与反例的阅读表现，不因展示截断原始结论。';
  const draft={...record.draftSnapshot,workflowVersion:6,candidatesConfirmed:true,materialFingerprint:material.fingerprint,promotionSelections:selected.map((r:any)=>r.key),nonPromotionSelections:[],promotionInputs:Object.fromEntries(selected.map((r:any,i:number)=>[r.key,{clickRate:i?7.25:0,recordedThrough:'2026-10-22',currentSituation:i===1?longObservation:'开口成本稳定，继续核对留资质量。',activeAction:'保留主内容，补充关键条件的表达。',confirmed:true}])),promotionDecisions:{[selected[0].campaignId]:'test_paused'},situation:'结合实际开口与留资核对投放效果，不用点击率替代最终结果。',strategy:'补充图像与反例，持续跟进有效咨询。',coreConclusion:'本期先稳定有效开口，再核对留资质量。\n已完成内容保留，下一轮集中验证关键条件的表达。',nextAction:'核对下一轮素材；按会后确定的安排执行。',issues:[{problem:'确认后续素材中的关键条件',conclusion:'整理反例与图像对照后复查',status:'pending'}]};
  await api('/api/meeting-reviews/'+id,{action:'save',draft,expectedUpdatedAt:record.updatedAt.toISOString()});
- const pw=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});
  await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  await context.route('https://example.test/**',(r:any)=>r.fulfill({contentType:'text/html',body:'<h1>隔离项目资料</h1>'}));

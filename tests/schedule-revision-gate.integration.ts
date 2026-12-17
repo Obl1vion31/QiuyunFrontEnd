@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {withDatabase} from '../src/db/client';
 import {decideProposal} from '../src/db/business-approvals';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import {seedLinkPost} from './monthly-plan-links.fixture';
 import {businessFetch} from './business-request.helper';
 import {admin,employee} from './auth.fixture';
 import * as s from '../src/db/schema';
-const dir=process.env.SCHEDULE_GATE_DIR??'.tools/test-artifacts/revision-gate';await mkdir(dir,{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const dir=process.env.SCHEDULE_GATE_DIR??'.tools/test-artifacts/revision-gate';await mkdir(dir,{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULE_GATE_ENTRY}),{db,baseURL}=f,checks:string[]=[];
 const login=async(actor:any)=>{const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');};
 try{

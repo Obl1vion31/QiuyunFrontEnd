@@ -7,7 +7,7 @@ import { businessDate, businessDateTime } from '../src/scripts/business-date';
 import * as schema from '../src/db/schema';
 import { admin, employee, startFixture } from './auth.fixture';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE!);
+const { chromium } = await import('./playwright.mjs');
 const output = resolve(process.env.SALES_TRIAL_DIR ?? '.tools/test-artifacts/sales-trial');
 const shots = resolve(output, 'screenshots');
 await mkdir(shots, { recursive: true });

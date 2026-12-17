@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -8,7 +9,7 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 const dir=process.env.MONTHLY_LINK_EVIDENCE_DIR||'.tools/test-artifacts/monthly-plan-linking';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/videos',{recursive:true});
-const clockFile=new URL('../'+dir+'/browser-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'browser-clock.txt');await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile}),{db,baseURL}=fixture;
 let browser:any,page:any,context:any,bossContext:any;const checks:string[]=[],images:string[]=[],errors:string[]=[],requests:Array<{url:string;method:string}>=[];
 const mark=(text:string)=>{checks.push(text);console.log('PASS '+text);};
@@ -29,7 +30,7 @@ try{
  const long=await seedLinkPost(db,'TMUA 超长讲义标题：不等式、函数图像、逻辑推理与多章节综合训练完整阅读入口验证','2026-11-19T10:00');
  await seedLinkPost(db,'月底讲义内容','2026-11-29T10:00');
  const december=await seedLinkPlan(db,{month:'2026-12',final:false});
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||'../.tools/tooling/node_modules/playwright/index.mjs');browser=await playwright.chromium.launch({headless:true,args:['--no-sandbox']});
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true,args:['--no-sandbox']});
  context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:dir+'/videos',size:{width:1440,height:1000}}});
  await context.addInitScript("{const NativeDate=Date;class FixedDate extends NativeDate{constructor(...args){super(...(args.length?args:[new NativeDate('2026-11-05T12:00:00+08:00').getTime()]));}static now(){return new NativeDate('2026-11-05T12:00:00+08:00').getTime();}}window.Date=FixedDate;}");
  page=await context.newPage();page.on('pageerror',(e:any)=>errors.push(e.message));page.on('request',(r:any)=>requests.push({url:r.url(),method:r.method()}));

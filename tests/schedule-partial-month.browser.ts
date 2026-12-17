@@ -10,7 +10,7 @@ import type {ScheduleBaseline} from '../src/db/schedule-baseline';
 const dir=process.env.PARTIAL_MONTH_DIR??'.tools/test-artifacts/schedule-partial-month';
 await mkdir(dir,{recursive:true});
 const clock=resolve(dir,'clock.txt');await writeFile(clock,'2026-12-03T20:00:00+08:00');
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
+const {chromium}=await import('./playwright.mjs');
 const f=await startFixture({clockFile:clock,entry:process.env.PARTIAL_MONTH_ENTRY}),{db,baseURL:base}=f;
 let browser:any,context:any,staff:any,page:any;const errors:string[]=[],checks:string[]=[];
 try{

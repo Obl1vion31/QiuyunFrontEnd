@@ -7,7 +7,7 @@ const dir = process.env.ORG_DIR ?? '.tools/test-artifacts/organization';
 await mkdir(dir + '/screenshots', { recursive: true }); await mkdir(dir + '/video', { recursive: true });
 const fixture = await startPostgresFixture({ accounts: organizationAccounts, overviewUsers: organizationAccounts.slice(0, 2).map(user => user.username), entry: process.env.ORG_ENTRY });
 await seedOrganization(fixture.db);
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE!);
+const { chromium } = await import('./playwright.mjs');
 const browser = await chromium.launch({ headless: true });
 const checks: string[] = [], errors: string[] = [], videos: string[] = [];
 const paintChecks: unknown[] = [];

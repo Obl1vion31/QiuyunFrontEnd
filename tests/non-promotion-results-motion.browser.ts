@@ -1,12 +1,13 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {startFixture,admin} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.RESULTS_MOTION_DIR||'.tools/test-artifacts/nonpromotion-results/motion';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;
-const {chromium}=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 try{
  let number=0;
  for(const mode of ['standard','instant','continuous'] as const){

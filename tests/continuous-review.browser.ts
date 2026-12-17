@@ -13,7 +13,7 @@ import {seedLinkPost} from './monthly-plan-links.fixture';
 import * as s from '../src/db/schema';
 const dir=process.env.CONTINUOUS_REVIEW_DIR!;await mkdir(dir,{recursive:true});const clockFile=dir+'/clock.txt';await writeFile(clockFile,'2026-12-06T20:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!),browser=await chromium.launch({headless:true});const checks:string[]=[],errors:string[]=[];
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});const checks:string[]=[],errors:string[]=[];
 const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});let cookie='';
 async function api(path:string,values?:Record<string,any>,status=200,method='POST',json=false){
  let body:BodyInit|undefined;if(values){const data=await versionDraftPayload(db,path,values);if(json)body=JSON.stringify(data);else{const form=new FormData();for(const[k,v]of Object.entries(data))form.set(k,String(v??''));body=form;}}

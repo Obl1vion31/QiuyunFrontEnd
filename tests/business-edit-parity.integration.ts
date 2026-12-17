@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {eq} from 'drizzle-orm';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -9,7 +10,7 @@ import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import * as s from '../src/db/schema';
 
 const dir='.tools/test-artifacts/business-edit-parity';await mkdir(dir,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/integration-clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'integration-clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.PARITY_ENTRY}),{db,baseURL}=f;
 const checks:string[]=[];
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}

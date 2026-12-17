@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -9,9 +10,9 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.PRIVATE_SOURCE_EVIDENCE_DIR??'.tools/test-artifacts/private-sources';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/videos',{recursive:true});await mkdir(dir+'/pdf',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.PRIVATE_SOURCE_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'/home/obl1vion/projects/qiuyunFrontend/.tools/tooling/node_modules/playwright/index.mjs');
+const {chromium}=await import('./playwright.mjs');
 let browser:any,context:any,page:any,cookie='';const checks:string[]=[],images:any[]=[],errors:string[]=[],chapters:any[]=[];let started=0;
 const mark=(name:string)=>{checks.push(name);console.log('PASS '+name);};
 async function login(actor:{username:string;password:string}=admin){const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(response.status,200);return response.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 五组真实详情；使用实际发布包、隔离 PostgreSQL 和原保存接口。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -12,9 +13,9 @@ import {noteIdOn} from '../src/db/note-identity-rules';
 import * as s from '../src/db/schema';
 const dir=process.env.INSPECTOR_ORG_DIR??'.tools/test-artifacts/inspector-organization';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-11T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-11T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.INSPECTOR_ORG_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const checks:string[]=[],errors:string[]=[],shots:string[]=[],clips:Array<{name:string;from:number;to:number}>=[];
 async function shot(page:any,name:string){
  await settleBusinessUI(page);await page.mouse.move(0,0);await page.screenshot({path:dir+'/screenshots/'+name+'.png'});

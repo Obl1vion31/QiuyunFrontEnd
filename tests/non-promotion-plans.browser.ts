@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -7,9 +8,9 @@ import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 const folder=process.env.NON_PLAN_EVIDENCE_DIR||'.tools/test-artifacts/nonpromotion-plans/evidence';await mkdir(folder+'/screenshots',{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;
-const {chromium}=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 let cookie='',number=0;const errors:string[]=[],checks:string[]=[];
 const date=(day:string)=>new Date(day+'T10:00:00+08:00');
 async function seed(name:string,actual:string|null='2026-11-02',source?:any,promoted=false){

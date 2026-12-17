@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -9,7 +10,7 @@ import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 
 const dir=process.env.REVISION_CANCEL_DIR??'.tools/test-artifacts/revision-cancel-guide',guideOnly=process.env.REVISION_CANCEL_SCOPE==='guide',cancelOnly=process.env.REVISION_CANCEL_SCOPE==='cancel';await mkdir(dir+'/screenshots',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.REVISION_CANCEL_ENTRY}),{db,baseURL}=f;
 let browser:any;const checks:string[]=[],errors:string[]=[],screens:string[]=[];
 const shot=async(page:any,name:string)=>{await settleBusinessUI(page);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await page.screenshot({path:dir+'/screenshots/'+name+'.png'});screens.push(name);};
@@ -27,7 +28,7 @@ try{
  for(const account of [admin,employee]){const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(account)});assert.equal(response.status,200);cookieStrings[account.role]=response.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');cookies[account.role]=response.headers.getSetCookie().map(value=>{const pair=value.split(';')[0],split=pair.indexOf('=');return {name:pair.slice(0,split),value:pair.slice(split+1),url:baseURL};});}
  const form=new FormData();for(const [key,value]of Object.entries({sourceScheduleId:post.schedule.id,contentName:'取消新版后继续改帖',revisionSummary:'最初改帖安排',subjectId:'tmua',categoryId:'promotional-handout',plannedPublishAt:'2026-11-14T10:00',promotionStatus:'none',changeReason:'历史版本后续安排'}))form.set(key,value);
  const first=await fetch(baseURL+'/api/operations-content/versions/'+post.version.id+'/revisions',{method:'POST',headers:{Origin:baseURL,Cookie:cookieStrings.admin},body:form});assert.equal(first.status,201,await first.clone().text());const cancelled=await first.json();assert.equal(cancelled.version,1);
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  const pages:Record<string,any>={},contexts:Record<string,any>={};
  const sourceURL=baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id;
  for(const role of ['admin','employee']){

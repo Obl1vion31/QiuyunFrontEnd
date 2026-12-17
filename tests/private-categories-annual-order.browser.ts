@@ -13,7 +13,7 @@ import * as s from '../src/db/schema';
 const dir=process.env.CATEGORY_ORDER_DIR!;assert(dir);await mkdir(dir+'/final',{recursive:true});await mkdir(dir+'/process',{recursive:true});
 const clockFile=dir+'/clock.txt';await writeFile(clockFile,'2026-12-06T15:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any,page:any,cookie='',staffCookie='';const checks:string[]=[],errors:string[]=[];
+const {chromium}=await import('./playwright.mjs');let browser:any,page:any,cookie='',staffCookie='';const checks:string[]=[],errors:string[]=[];
 const mark=(name:string)=>{checks.push(name);console.log('PASS '+name);};
 async function login(actor:typeof admin|typeof employee){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}
 async function api(path:string,body?:unknown,status=200,method='PATCH',auth=cookie){const r=await fetch(baseURL+path,{method:body===undefined?'GET':method,headers:{Origin:baseURL,Cookie:auth,...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});const result=await r.json();assert.equal(r.status,status,JSON.stringify({path,result}));return result;}

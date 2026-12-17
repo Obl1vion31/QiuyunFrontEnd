@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -8,12 +9,12 @@ import {admin,employee} from './auth.fixture';
 import {respondToBusinessConfirm,settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.SCHEDULE_REVIEW_DIR??'.tools/test-artifacts/scheduling-review/browser';await mkdir(dir+'/screenshots',{recursive:true});
-const clockFile=new URL('../'+dir+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULE_REVIEW_ENTRY??process.env.SCHEDULING_REVIEW_ENTRY}),{db,baseURL}=f;let browser:any,staffContext:any,bossContext:any,page:any;const errors:string[]=[],checks:string[]=[],images:string[]=[];
 async function shot(name:string,target=page){await settleBusinessUI(target);await target.mouse.move(0,0);await target.screenshot({path:dir+'/screenshots/'+name+'.png'});images.push(name+'.png');assert(await target.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' 页面溢出');}
 async function login(context:any,actor:any){const r=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(r.status(),200);return (await context.cookies()).map((c:any)=>c.name+'='+c.value).join('; ');}
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true,args:['--no-sandbox']});
  staffContext=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}});bossContext=await browser.newContext({viewport:{width:1440,height:1000}});
  await login(staffContext,employee);const bossCookie=await login(bossContext,admin);page=await staffContext.newPage();const boss=await bossContext.newPage();for(const p of [page,boss])p.on('pageerror',(e:any)=>errors.push(e.message));
  await page.goto(baseURL+'/business/operations-schedule?month=2026-12');await shot('closed-1440');assert(await page.locator('[data-open-new]').isDisabled());

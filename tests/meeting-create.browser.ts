@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {startFixture,employee} from './auth.fixture';
@@ -5,11 +6,11 @@ import * as s from '../src/db/schema';
 
 const folder=process.env.MEETING_CREATE_EVIDENCE_DIR||'.tools/test-artifacts/meeting-create';
 await mkdir(folder,{recursive:true});
-const clockFile=new URL('../.tools/test-artifacts/meeting-create-clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(folder, 'clock.txt');
 await writeFile(clockFile,'2026-10-24T00:30:00+08:00');
 const fixture=await startFixture({clockFile});let browser:any;
 try{
-  const playwright=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+  const playwright=await import('./playwright.mjs');
   browser=await playwright.chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
   const login=await context.request.post(fixture.baseURL+'/api/auth/sign-in/username',{headers:{Origin:fixture.baseURL},data:employee});assert.equal(login.status(),200);

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -9,7 +10,7 @@ import {seedLinkPost} from './monthly-plan-links.fixture';
 import {readScheduleComparison} from '../src/db/schedule-baseline';
 import * as s from '../src/db/schema';
 const dir=process.env.PLACEMENT_DIR??'.tools/test-artifacts/placement/api';await mkdir(dir,{recursive:true});
-const clock=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clock,'2026-11-08T12:00:00+08:00');
+const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-08T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:process.env.PLACEMENT_ENTRY}),{db,baseURL}=f,checks:string[]=[];
 async function login(actor:any){const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(response.status,200);return response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 let boss='',staff='';

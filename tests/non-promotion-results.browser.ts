@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -7,9 +8,9 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 const folder=process.env.RESULTS_EVIDENCE_DIR||'.tools/test-artifacts/nonpromotion-results';
 await mkdir(folder+'/screenshots',{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.RESULTS_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 let number=0;const errors:string[]=[],checks:string[]=[];
 async function login(actor:typeof admin|typeof employee){const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(response.status,200);return response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 const cookie=await login(admin);

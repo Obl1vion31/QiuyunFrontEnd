@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {prepareMonthlyArrangement} from './monthly-arrangement.fixture';
 import {randomUUID} from 'node:crypto';
 import {respondToBusinessConfirm} from './business-confirm.helper';
@@ -11,7 +12,7 @@ import {scheduleWriteVersion} from '../src/db/schedule-write-version';
 import {startFixture,admin,employee} from './auth.fixture';
 import * as schema from '../src/db/schema';
 await mkdir('.tools/test-artifacts/nonpromotion-plans',{recursive:true});
-const clockFile=new URL('../.tools/test-artifacts/nonpromotion-plans/publication-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-15T12:00:00+08:00');const fixture=await startFixture({clockFile,entry:process.env.PUBLICATION_SERVER_ENTRY}),{db,baseURL}=fixture;let browser:any,lastPage:any;
+const clockFile=resolvePath('.tools/test-artifacts/nonpromotion-plans', 'publication-clock.txt');await writeFile(clockFile,'2026-11-15T12:00:00+08:00');const fixture=await startFixture({clockFile,entry:process.env.PUBLICATION_SERVER_ENTRY}),{db,baseURL}=fixture;let browser:any,lastPage:any;
 const time=(date:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date).replace(' ','T');
 const now=new Date('2026-11-15T12:00:00+08:00'),future=time(new Date(now.getTime()+3*3600000)),month=time(now).slice(0,7);
 const link='https://xhslink.cn/o/4KuczULK8Ja',share=`2026TMUA超完整超全解析来啦！！🤩 所有时区的考试全... ${link} 快戳【小红书】瞧瞧这篇笔记！`;
@@ -53,7 +54,7 @@ try{
  const notices=await call('/api/business-notifications','GET',staff);assert.equal(notices.reservationApprovals,0);assert.equal(notices.publicationDue,0);
  assert.equal((await fetch(baseURL+endpoint+'/publication',{method:'PATCH',headers:{Origin:baseURL}})).status,401);
  assert.equal((await fetch(baseURL+endpoint+'/publication',{method:'PATCH',headers:{Cookie:staff,Origin:'https://foreign.example.test'}})).status,403);
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
  const errors:string[]=[];
  async function pageFor(cookie:string,width:number){const context=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN',reducedMotion:'reduce'});await context.addCookies(cookie.split('; ').map(pair=>({name:pair.slice(0,pair.indexOf('=')),value:pair.slice(pair.indexOf('=')+1),url:baseURL})));const page=await context.newPage();lastPage=page;await page.clock.setFixedTime(now);page.on('pageerror',(error:Error)=>errors.push(error.message));return {context,page};}
  for(const width of [1440,390,320]){

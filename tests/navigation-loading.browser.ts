@@ -1,12 +1,13 @@
+import { resolve as resolvePath } from 'node:path';
 /** Actual Astro navigation and isolated data; delays are injected only at the document response. */
 import assert from 'node:assert/strict';
 import {copyFile,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {startFixture,admin,employee} from './auth.fixture';
 import * as schema from '../src/db/schema';
-const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const pw=await import('./playwright.mjs');
 const dir=process.env.NAVIGATION_EVIDENCE_DIR||'.tools/test-artifacts/navigation-loading';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.NAVIGATION_ENTRY});
 const browser=await pw.chromium.launch({headless:true});
 const source='/business/operations-schedule?month=2026-10',target='/business/non-promotion-review';

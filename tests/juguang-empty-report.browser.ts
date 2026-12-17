@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 空报表默认零与手填零；实际运行包、隔离数据库和上游协议故障注入。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -11,12 +12,12 @@ import * as s from '../src/db/schema';
 
 process.env.NODE_ENV='test';process.env.XHS_JUGUANG_APP_ID='42';process.env.XHS_JUGUANG_APP_SECRET='fictional-app-secret';process.env.BETTER_AUTH_SECRET='fictional-browser-secret-at-least-32-characters';process.env.JUGUANG_PGLITE_TEST='1';
 const dir=process.env.EMPTY_REPORT_DIR??'.tools/test-artifacts/juguang-empty-report';await mkdir(dir,{recursive:true});
-const scenario=process.cwd()+'/'+dir+'/scenario.json',clock=process.cwd()+'/'+dir+'/clock.txt';
+const scenario=resolvePath(dir, 'scenario.json'),clock=resolvePath(dir, 'clock.txt');
 process.env.JUGUANG_SCENARIO_FILE=scenario;
 const reports={11:[{time:'2026-11-20',note_id:'cccccccccccccccccccccccc',fee:'0',impression:'0',click:'0',initiative_message:'0',msg_leads_num:'0'}]};
 await writeFile(scenario,JSON.stringify({reports,hold:true}));await writeFile(scenario+'.calls','');await writeFile(clock,'2026-11-27T10:00:00+08:00');
 const f=await startFixture({clockFile:clock,entry:'tests/juguang-server.fixture.mjs'}),db=f.db as unknown as Database;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage']});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage']});
 const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}});
 type Case={key:string;campaign:typeof s.operationsPromotionCampaign.$inferSelect;stage:'testing'|'scaling';date:string};
 let page:any;const checks:string[]=[],pageErrors:string[]=[];

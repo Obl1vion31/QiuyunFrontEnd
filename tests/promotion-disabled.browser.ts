@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 已保存每日复盘的真实禁用、继续编辑及共享表单外观；仅隔离PostgreSQL。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,11 +11,11 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 const dir=process.env.PROMOTION_DISABLED_DIR??'.tools/test-artifacts/promotion-disabled',baseline=process.env.PROMOTION_DISABLED_BASELINE==='1';
 for(const folder of ['screenshots','video'])await mkdir(dir+'/'+folder,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-07T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile,entry:process.env.PROMOTION_DISABLED_ENTRY}),{db,baseURL}=fixture;
 let browser:any;const contexts:any[]=[],errors:string[]=[],checks:string[]=[];
 try{
- const pw=await import(process.env.PLAYWRIGHT_MODULE!);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  async function seed(name:string,stage='testing',zero=false,initial=false){
   const post=await seedLinkPost(db,name,'2026-11-05T10:00',{subjectId:'interview',categoryId:'promotional-handout'});
   await db.update(s.operationsContent).set({platformNoteId:randomUUID().replaceAll('-','').slice(0,24)}).where(eq(s.operationsContent.id,post.content.id));

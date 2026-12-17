@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 隔离 PostgreSQL 的实际收发字节及真实页面请求；不连接共享 Neon。 */
 import assert from 'node:assert/strict';
 import {createServer,connect,type Socket} from 'node:net';
@@ -15,7 +16,7 @@ let received=0,sent=0;const sockets=new Set<Socket>();
 const proxy=createServer(client=>{const upstream=connect(Number(target.port)||5432,target.hostname);client.setNoDelay(true);upstream.setNoDelay(true);sockets.add(client);sockets.add(upstream);client.on('data',b=>sent+=b.length);upstream.on('data',b=>received+=b.length);client.pipe(upstream);upstream.pipe(client);client.on('error',()=>upstream.destroy());upstream.on('error',()=>client.destroy());client.on('close',()=>{sockets.delete(client);upstream.destroy();});upstream.on('close',()=>{sockets.delete(upstream);client.destroy();});});
 await new Promise<void>(r=>proxy.listen(0,'127.0.0.1',r));
 const forwarded=new URL(originalURL);forwarded.hostname='127.0.0.1';forwarded.port=String((proxy.address() as {port:number}).port);process.env.TEST_POSTGRES_URL=forwarded.href;
-const clockFile=new URL('../'+dir+'/clock.txt',import.meta.url).pathname,now=new Date('2026-11-05T12:00:00+08:00');await writeFile(clockFile,now.toISOString());
+const clockFile=resolvePath(dir, 'clock.txt'),now=new Date('2026-11-05T12:00:00+08:00');await writeFile(clockFile,now.toISOString());
 const fixture=await startPostgresFixture({clockFile,entry:process.env.NETWORK_ENTRY}),{db,baseURL}=fixture;let browser:any;
 const expectedOverdue:string[]=[],expectedMissing:string[]=[],expectedApproval:string[]=[],errors:string[]=[];
 const hours=(n:number)=>new Date(now.getTime()+n*3600000);
@@ -43,7 +44,7 @@ try{
  const transfer=[];for(let i=0;i<3;i++){const before={received,sent};result=await get();transfer.push({databaseToAppBytes:received-before.received,appToDatabaseBytes:sent-before.sent});}
  const employeeResult=await get(employee);assert.equal(employeeResult.overdue,result.overdue);assert.equal(employeeResult.missingReasons,result.missingReasons);
  if(!baseline&&process.env.NETWORK_BASELINE_RESULT){const previous=JSON.parse(await readFile(process.env.NETWORK_BASELINE_RESULT,'utf8'));const normalize=(data:Record<string,unknown>)=>Object.fromEntries(Object.entries(data).filter(([key])=>!['serverTime','missingReasons','missingReasonIds'].includes(key)).map(([key,value])=>[key,Array.isArray(value)?[...value].sort():value]));assert.deepEqual(normalize(result),normalize(previous.notifications),'与正式基线的在用提醒字段一致');assert.ok(transfer[1].databaseToAppBytes<previous.transfer[1].databaseToAppBytes/2,'提醒读取不重新传输历史正文');}
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:dir+'/videos',size:{width:1440,height:1000}}});
  await context.addInitScript('window.__name=(fn)=>fn');
  await context.addCookies(admin.split('; ').map(c=>{const at=c.indexOf('=');return {name:c.slice(0,at),value:c.slice(at+1),url:baseURL};}));

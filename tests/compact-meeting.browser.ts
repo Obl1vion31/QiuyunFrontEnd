@@ -12,7 +12,7 @@ import * as s from '../src/db/schema';
 const dir=resolve(process.env.COMPACT_MEETING_DIR??'.tools/test-artifacts/compact-meeting');await mkdir(dir,{recursive:true});
 const clockFile=dir+'/clock.txt';await writeFile(clockFile,'2026-12-09T18:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.COMPACT_MEETING_ENTRY??'tests/vercel-server.fixture.mjs'});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 let browser:any;const checks:string[]=[],errors:string[]=[],geometry:any[]=[];
 const draft=(issues:s.WeeklyMeetingDraft['issues']=[]):s.WeeklyMeetingDraft=>({schemaVersion:4,workflowVersion:6,coreConclusion:'按实际数据核对结果，保留没有记录与真实零值的区别。',nextAction:'跟进资料准备，按已确认的节点继续执行。',promotionInputs:{},promotionSelections:[],nonPromotionSelections:[],issues});
 try{

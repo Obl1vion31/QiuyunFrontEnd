@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -8,7 +9,7 @@ import {seedLinkPlan,seedLinkPost} from './monthly-plan-links.fixture';
 import {scheduleWriteVersion} from '../src/db/schedule-write-version';
 import * as s from '../src/db/schema';
 const folder='.tools/test-artifacts/monthly-plan-linking';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/integration-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
+const clockFile=resolvePath(folder, 'integration-clock.txt');await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
 const fixture=await startPostgresFixture({clockFile}),{db,baseURL}=fixture,checks:string[]=[];
 const mark=(text:string)=>{checks.push(text);console.log('PASS '+text);};
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}

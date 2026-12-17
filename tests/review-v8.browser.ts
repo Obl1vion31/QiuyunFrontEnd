@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 第八版正式组件验收。所有业务事实只写入 auth.fixture 的隔离 PGlite。 */
 import assert from 'node:assert/strict';
 import {copyFile,mkdir, writeFile} from 'node:fs/promises';
@@ -11,7 +12,7 @@ import {promotionSnapshot,timelineFingerprint} from '../src/db/promotion-timelin
 const folder=process.env.REVIEW_V8_OUTPUT||'.tools/test-artifacts/review-v8';
 await mkdir(folder,{recursive:true});
 const today='2026-10-21', yesterday=previousDateKey(today), before=previousDateKey(yesterday), older=previousDateKey(before);
-const clockFile=new URL('../'+folder+'/server-clock.txt',import.meta.url).pathname;
+const clockFile=resolvePath(folder, 'server-clock.txt');
 await writeFile(clockFile,today+'T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.REVIEW_V8_ENTRY});
 let browser:any, page:any, context:any;
@@ -97,7 +98,7 @@ try{
   }
  }
  const login=await fetch(fixture.baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:fixture.baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(login.status,200);
- const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+ const pw=await import('./playwright.mjs');
  browser=await pw.chromium.launch({headless:true});
  context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});
  await context.addInitScript(()=>{(window as any).__name=(value:unknown)=>value;});

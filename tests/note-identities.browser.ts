@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -12,12 +13,12 @@ import {settleBusinessUI} from './business-confirm.helper';
 import {fillBusinessDateTime} from './business-datetime.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.LINK_ID_DIR??'.tools/test-artifacts/publication-note-links/browser';await mkdir(dir+'/screenshots',{recursive:true});
-const scenario=process.cwd()+'/'+dir+'/scenario.json',clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-19T12:00:00+08:00');
+const scenario=resolvePath(dir, 'scenario.json'),clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-19T12:00:00+08:00');
 Object.assign(process.env,{NODE_ENV:'test',XHS_JUGUANG_APP_ID:'42',XHS_JUGUANG_APP_SECRET:'fictional-secret',BETTER_AUTH_SECRET:'fictional-browser-secret-at-least-32-characters',JUGUANG_SCENARIO_FILE:scenario});
 const id=(n:string)=>n.repeat(24),link=(n:string)=>'https://www.xiaohongshu.com/explore/'+id(n),reports:any={11:[],22:[],33:[]};
 const mode=(extra:any={})=>writeFile(scenario,JSON.stringify({reports,shortTarget:link('e'),...extra}));await mode();
 const f=await startPostgresFixture({clockFile,entry:'tests/publication-note-server.fixture.mjs'}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any;const checks:string[]=[],errors:string[]=[];let lastPage:any;
+const {chromium}=await import('./playwright.mjs');let browser:any;const checks:string[]=[],errors:string[]=[];let lastPage:any;
 async function seed(name:string,date:string,note:string|null=null,withLink=false){const p=await seedLinkPost(db,name,date+'T10:00');await db.update(s.operationsContent).set({operationType:'promotion_only',platformNoteId:note?id(note):null}).where(eq(s.operationsContent.id,p.content.id));await db.update(s.operationsContentVersion).set({projectDocUrl:'https://example.test/doc'}).where(eq(s.operationsContentVersion.id,p.version.id));await db.update(s.operationsContentSchedule).set({isPromoted:true,promotionStatus:note?'testing':'pending',...(note?{actualPublishAt:new Date(date+'T02:00Z'),publicationUrl:withLink?link(note):null,completionStatus:'on_time'}:{})}).where(eq(s.operationsContentSchedule.id,p.schedule.id));if(note&&withLink){await claimNoteId(db,p.content.id,id(note));await db.insert(s.operationsVersionNoteId).values({versionId:p.version.id,contentId:p.content.id,effectiveOn:null,platformNoteId:id(note),publicationUrl:link(note),mode:'initial'});}return p;}
 async function campaign(p:any,date:string,ended=false){const[c]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:p.schedule.id,startedOn:date,dailyReviewEnabledOn:date,initialStage:'testing',currentStage:ended?null:'testing',currentStatus:ended?'ended':'testing',endedOn:ended?date:null}).returning();await db.insert(s.operationsPromotionStage).values({campaignId:c.id,stageType:'testing',startedOn:date,endedOn:ended?date:null});if(ended)await db.update(s.operationsContentSchedule).set({promotionStatus:'ended'}).where(eq(s.operationsContentSchedule.id,p.schedule.id));return c;}
 async function shot(page:any,name:string){await settleBusinessUI(page);if(await page.locator('#publication-title').isVisible())await page.locator('#publication-title').click();await page.mouse.move(0,0);await page.screenshot({path:dir+'/screenshots/'+name+'.png'});}

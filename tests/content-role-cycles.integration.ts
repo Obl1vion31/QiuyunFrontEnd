@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -6,7 +7,7 @@ import {businessFetch} from './business-request.helper';
 import {effectiveBusinessPermissions,updateAccountPermissions} from '../src/auth/business-permissions';
 import {readWeeklyMaterial} from '../src/db/meeting-weekly-material';
 import * as s from '../src/db/schema';
-const dir='.tools/test-artifacts/content-role-cycles';await mkdir(dir,{recursive:true});const clockFile=new URL('../'+dir+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
+const dir='.tools/test-artifacts/content-role-cycles';await mkdir(dir,{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-24T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='',serial=0;const checks:string[]=[];
 async function login(actor:any){const res=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(res.status,200);return res.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 async function api(path:string,values?:any,status=200,method='POST',json=false){const form=new FormData();for(const [k,v]of Object.entries(values??{}))form.set(k,String(v??''));const res=await businessFetch(baseURL+path,{method:values?method:'GET',headers:{Cookie:cookie,Origin:baseURL,Accept:'application/json',...json?{'Content-Type':'application/json'}:{}},body:values?(json?JSON.stringify(values):form):undefined});const data=await res.json();assert.equal(res.status,status,JSON.stringify({path,data}));return data;}

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {assertBusinessContent} from './business-content.helper';
 /** 月度看板真实读模型、双角色和响应式验收；写入只发生在隔离PGlite。 */
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import {startFixture,admin,employee} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.MONTHLY_EVIDENCE_DIR||'.tools/test-artifacts/monthly-operations';await mkdir(folder+'/screenshots',{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-30T12:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-30T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let browser:any;
 const checks:string[]=[],errors:string[]=[],measurements:any[]=[],videos:string[]=[];
 const stamp=(date:string)=>new Date(date.includes('T')?date:date+'T10:00:00+08:00');
@@ -34,7 +35,7 @@ try{
  const fc=await campaign(failed,'2026-09-29','test_discarded','2026-10-02'),rc=await campaign(revised,'2026-10-05','testing'),sc=await campaign(scaling,'2026-10-01','formal_discarded','2026-10-02'),zc=await campaign(zero,'2026-10-29','testing');
  const metric=(c:any,date:string,spend:string,extra:any={})=>({campaignId:c.id,metricDate:date,dailyStatus:'active',stageTypeSnapshot:'testing',actualStatusSnapshot:'testing',spend,platformOpenCount:4,actualOpenCount:2,platformLeadCount:2,actualLeadCount:1,reviewDecision:'test_continue',sourceStageStartedOn:c.startedOn,...extra});
  await db.insert(s.operationsPromotionDailyMetric).values([metric(fc,'2026-09-29','50'),metric(fc,'2026-10-01','100'),metric(fc,'2026-10-02','20',{reviewDecision:'test_discarded'}),metric(fc,'2026-10-04','5',{recordKind:'test_residual',reviewDecision:'test_discarded',actualStatusSnapshot:'test_discarded'}),metric(rc,'2026-10-05','200'),metric(sc,'2026-10-01','80',{reviewDecision:'start_scaling'}),metric(sc,'2026-10-02','12345678.90',{stageTypeSnapshot:'scaling',actualStatusSnapshot:'scaling',reviewDecision:'formal_discarded',sourceStageStartedOn:'2026-10-02'}),metric(zc,'2026-10-29','0',{platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0})]);
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  const anonymous=await browser.newContext();assert.equal((await anonymous.request.get(baseURL+'/api/monthly-operations')).status(),401);await anonymous.close();
  const context=await browser.newContext({locale:'zh-CN',reducedMotion:'reduce'});assert.equal((await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin})).status(),200);
  let api=await context.request.get(baseURL+'/api/monthly-operations?month=2026-10');assert.equal(api.status(),200,await api.text());const expected=await api.json();assert.equal(expected.spend.spend,12346083.9);assert.equal(expected.spend.wasted,125);assert.equal(expected.wastedRows.length,1);assert.equal(expected.wastedRows[0].totalSpend,175);assert.equal(expected.publication.operational,1);assert.equal(expected.publication.movedOut,1);assert.equal(expected.publication.changedPending,1);assert.equal(expected.publication.severe,2);assert.equal(expected.scheduleRows.find((r:any)=>r.id===late.id).mixed,true);assert.equal((await context.request.get(baseURL+'/api/monthly-operations?month=2026-13')).status(),422);

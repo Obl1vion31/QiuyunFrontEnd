@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -11,9 +12,9 @@ import * as s from '../src/db/schema';
 const before=process.env.INSPECTOR_SCROLL_BEFORE==='1';
 const dir=process.env.INSPECTOR_SCROLL_DIR??'.tools/test-artifacts/inspector-scroll-stability';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-18T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-18T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.INSPECTOR_SCROLL_ENTRY});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any;
+const {chromium}=await import('./playwright.mjs');let browser:any;
 const checks:string[]=[],records:any[]=[],errors:string[]=[];
 const readGeometry=()=>{
  const box=(selector:string)=>{const node=document.querySelector(selector),r=node?.getBoundingClientRect();return r?{x:r.x,y:r.y,width:r.width,height:r.height}:null;};

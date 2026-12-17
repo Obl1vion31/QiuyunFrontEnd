@@ -22,7 +22,7 @@ try{
  const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:search.schedule.id,startedOn:'2026-09-20',dailyReviewEnabledOn:'2026-09-20',initialStage:'scaling',currentStage:'scaling',currentStatus:'scaling'}).returning();
  await db.insert(s.operationsPromotionStage).values({campaignId:campaign.id,stageType:'scaling',startedOn:'2026-09-20'});
  for(let i=0;i<37;i++){const date=new Date(Date.UTC(2026,8,20+i)).toISOString().slice(0,10);await db.insert(s.operationsPromotionDailyMetric).values({campaignId:campaign.id,metricDate:date,dailyStatus:'active',actualStatusSnapshot:'scaling',stageTypeSnapshot:'scaling',recordKind:'regular',sourceStageStartedOn:'2026-09-20',spend:'120.12',platformOpenCount:12,actualOpenCount:8,platformLeadCount:6,actualLeadCount:3,reviewDecision:'scaling_continue'});}
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||resolve('.tools/tooling/node_modules/playwright/index.mjs'));browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const actors:any={};
  for(const [key,username,password]of [['admin','test_admin','fictional-admin-password'],['employee','test_employee','fictional-employee-password'],['other','test_other','fictional-other-password']]){
   const startedAt=Date.now(),context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:process.env.COLLABORATION_VIDEO==='0'?undefined:{dir:dir+'/video',size:{width:1440,height:1000}}}),page=await context.newPage();page.on('pageerror',(e:any)=>errors.push(key+' '+page.url()+' '+e.message));

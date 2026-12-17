@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {effectiveBusinessPermissions,updateAccountPermissions} from '../src/auth/business-permissions';
 import {randomUUID} from 'node:crypto';
@@ -9,7 +10,7 @@ import {admin,employee} from './auth.fixture';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import * as s from '../src/db/schema';
 const out='.tools/test-artifacts/scheduling-review';await mkdir(out,{recursive:true});
-const clockFile=new URL('../'+out+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
+const clockFile=resolvePath(out, 'clock.txt');await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULING_REVIEW_ENTRY}),{db,baseURL}=f;const checks:string[]=[];
 const mark=(text:string)=>{checks.push(text);console.log('PASS '+text);};
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}

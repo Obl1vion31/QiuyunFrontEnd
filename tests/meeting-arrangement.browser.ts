@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -6,7 +7,7 @@ import {startFixture,employee} from './auth.fixture';
 import {respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.ARRANGEMENT_EVIDENCE_DIR||'.tools/test-artifacts/meeting-arrangement';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../.tools/test-artifacts/arrangement-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-24T10:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-24T10:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.ARRANGEMENT_SERVER_ENTRY}),{db,baseURL}=fixture;let browser:any;const errors:string[]=[],checks:string[]=[],geometry:any[]=[];
 try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);const cookie=login.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
@@ -22,7 +23,7 @@ try{
   posts.push({schedule,campaign});if(i<5)decisions.push({id:`${meeting.id}:${campaign.id}:2026-10-24`,campaignId:campaign.id,scheduleId:schedule.id,effectiveOn:'2026-10-24',targetStatus:['test_discarded','scaling','test_paused','test_pending','testing'][i],...(i===4?{action:'restart_testing'}:{}),stageType:'testing',meetingId:meeting.id,versionNumber:2,label:'隔离验收例会'});
  }
  await db.insert(s.operationsReviewMeetingVersion).values({meetingId:meeting.id,versionNumber:2,changeSummary:'隔离验收',finalizedByLabel:employee.username,createdAt:new Date('2026-10-23T19:00:00+08:00'),snapshot:{schemaVersion:4,finalizationStage:'post',decisionEffectiveOn:'2026-10-24',generated:{meetingDecisions:decisions}}});
- const playwright=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await playwright.chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));await context.addInitScript(()=>{(window as any).__name=(value:unknown)=>value;});await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:baseURL});const page=await context.newPage();page.setDefaultTimeout(18000);page.on('pageerror',(e:Error)=>errors.push(e.message));
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));await context.addInitScript(()=>{(window as any).__name=(value:unknown)=>value;});await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:baseURL});const page=await context.newPage();page.setDefaultTimeout(18000);page.on('pageerror',(e:Error)=>errors.push(e.message));
  const legacy=await fetch(baseURL+'/business/daily-promotion-review?view=daily&campaign=review%3Aremoved',{headers:{cookie},redirect:'manual'});assert.equal(legacy.status,302);assert.equal(legacy.headers.get('location'),'/business/daily-promotion-review?view=daily');
  await page.goto(baseURL+'/business/operations-schedule');
  await page.locator('a[href="/business/daily-promotion-review"]').first().click();await page.waitForURL(baseURL+'/business/daily-promotion-review');await page.waitForLoadState('networkidle');await page.evaluate(()=>document.fonts.ready);

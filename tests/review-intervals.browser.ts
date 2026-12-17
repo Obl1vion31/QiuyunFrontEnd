@@ -46,7 +46,7 @@ try {
  // 显式构造旧 v3 草稿以验证兼容编辑；新建会议的 v4 路径由 meeting-weekly.browser 覆盖。
  await db.update(schema.operationsReviewMeeting).set({draftSnapshot:draft as any}).where(eq(schema.operationsReviewMeeting.id,meeting.id));
  await call(`/api/meeting-reviews/${meeting.id}`,'PATCH',{action:'save',draft});
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});const errors:string[]=[];
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});const errors:string[]=[];
  for(const width of [1440,390,320]){
   const context=await browser.newContext({viewport:{width,height:1000},...(width<900?{isMobile:true,hasTouch:true}:{})});await context.addCookies(employeeCookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));const page=await context.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));
   await page.goto(baseURL+'/business/daily-promotion-review');await page.getByRole('heading',{name:'每日复盘',exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

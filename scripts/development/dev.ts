@@ -21,7 +21,7 @@ try {
   });
   await ensureDevelopmentTunnel(url);
   console.log('开发连接已确认：上海 qiuyun_dev；仅使用开发账号。');
-  const child = spawn(process.execPath, built?['dist/server/entry.mjs']:['node_modules/astro/astro.js', 'dev', ...args,...(!explicitPort?['--port',String(port)]:[])], { stdio: 'inherit', env: { ...process.env, ...(built?{HOST:'127.0.0.1',PORT:String(port),NODE_ENV:'production'}:{}), ASTRO_TELEMETRY_DISABLED: '1' } });
+  const child = spawn(process.execPath, built?['dist/server/entry.mjs']:['scripts/development/astro.mjs', 'dev', ...args,...(!explicitPort?['--port',String(port)]:[])], { stdio: 'inherit', env: { ...process.env, ...(built?{HOST:'127.0.0.1',PORT:String(port),NODE_ENV:'production'}:{}), ASTRO_TELEMETRY_DISABLED: '1' } });
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => child.kill(signal));
   child.on('exit', code => { process.exitCode = code ?? 1; });
 } catch (error) { console.error(error instanceof Error ? error.message : '开发环境启动失败。'); process.exitCode = 1; }

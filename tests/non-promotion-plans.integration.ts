@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 正式HTTP、审核重放与协作身份；全部数据位于隔离PGlite。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -6,7 +7,7 @@ import {startFixture,admin,employee} from './auth.fixture';
 import {businessFetch} from './business-request.helper';
 import {effectiveBusinessPermissions,updateAccountPermissions} from '../src/auth/business-permissions';
 import * as s from '../src/db/schema';
-const folder='.tools/test-artifacts/nonpromotion-plans';await mkdir(folder,{recursive:true});const clockFile=new URL('../'+folder+'/edge-clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-03T12:00:00+08:00');
+const folder='.tools/test-artifacts/nonpromotion-plans';await mkdir(folder,{recursive:true});const clockFile=resolvePath(folder, 'edge-clock.txt');await writeFile(clockFile,'2026-11-03T12:00:00+08:00');
 const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='';const checks:string[]=[];
 async function login(actor:any){const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(response.status,200);return response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 async function api(path:string,values?:Record<string,unknown>,status=200,method='POST',json=false){const form=new FormData();for(const [k,v]of Object.entries(values??{}))form.set(k,String(v));const response=await businessFetch(baseURL+path,{method:values?method:'GET',headers:{Cookie:cookie,Origin:baseURL,...json?{'Content-Type':'application/json'}:{}},body:values?(json?JSON.stringify(values):form):undefined});const body=await response.json();assert.equal(response.status,status,JSON.stringify({path,body}));return body;}

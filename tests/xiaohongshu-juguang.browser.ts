@@ -6,7 +6,7 @@ import { startPostgresFixture } from './postgres.fixture';
 process.env.XHS_JUGUANG_APP_ID = '42';
 process.env.XHS_JUGUANG_APP_SECRET = 'fictional-isolated-app-secret';
 const fixture = await startPostgresFixture({ entry: process.env.JUGUANG_ENTRY });
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+const { chromium } = await import('./playwright.mjs');
 const browser = await chromium.launch({ headless: true });
 const directory = process.env.JUGUANG_EVIDENCE_DIR || '.tools/test-artifacts/juguang-authorization';
 await mkdir(directory, { recursive: true });

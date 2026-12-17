@@ -15,7 +15,7 @@ const reports={11:[...pilotReports[11].slice(0,2).map(r=>({...r,time:'2026-11-16
 process.env.JUGUANG_SCENARIO_FILE=scenario;await writeFile(scenario,JSON.stringify({reports,delay:550}));await writeFile(scenario+'.calls','');await writeFile(clock,'2026-11-17T04:00:00Z');
 const evidence='.tools/test-artifacts/juguang-rollout/browser-range';await mkdir(evidence,{recursive:true});
 const f=await startPostgresFixture({entry:'tests/juguang-server.fixture.mjs',clockFile:clock}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright'),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 const context=await browser.newContext({viewport:{width:1920,height:1000},recordVideo:{dir:evidence+'/video',size:{width:1920,height:1000}}}),page=await context.newPage(),checks:string[]=[];
 const reads:any[]=[];page.on('response',async(response:any)=>{if(response.url().includes('/api/promotion-daily/juguang-preview?'))reads.push({url:response.url(),status:response.status(),body:await response.json().catch(()=>null)});});
 async function login(actor:any){const r=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(r.status(),200);return(await(await context.request.get(baseURL+'/api/auth/get-session')).json()).user.id;}

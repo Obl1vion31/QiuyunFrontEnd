@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {businessFetch as fetch} from './business-request.helper';
 import {versionDraftPayload} from './meeting-write.helper';
 /** 最新会前直接讨论、冻结均值与PDF版本归档；所有写入仅在隔离库。 */
@@ -11,7 +12,7 @@ import {respondToBusinessConfirm} from './business-confirm.helper';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import * as s from '../src/db/schema';
 const folder=process.env.MEETING_DISCUSSION_DIR||'.tools/test-artifacts/meeting-discussion';await mkdir(folder,{recursive:true});
-const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-10-25T18:00:00+08:00');
+const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-10-25T18:00:00+08:00');
 const fixture=await (process.env.TEST_POSTGRES_URL?startPostgresFixture({clockFile}):startFixture({clockFile})),{db,baseURL}=fixture;let browser:any;const checks:string[]=[],errors:string[]=[];
 try{
  const login=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(employee)});assert.equal(login.status,200);const cookie=login.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
@@ -41,7 +42,7 @@ try{
  let[pre]=await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.meetingId,id));const original=JSON.stringify(pre.snapshot);
  const frozen:any=pre.snapshot;assert.equal(frozen.generated.nonPromotions[0].rateComparison.n,9);assert.equal(frozen.generated.promotions[0].rateComparison.n,3,'本期同类确认值及一个去重后的历史样本');
 
- const pw=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(v=>({name:v.slice(0,v.indexOf('=')),value:v.slice(v.indexOf('=')+1),url:baseURL})));
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}});await context.addCookies(cookie.split('; ').map(v=>({name:v.slice(0,v.indexOf('=')),value:v.slice(v.indexOf('=')+1),url:baseURL})));
  const page=await context.newPage();await page.clock.install({time:new Date('2026-10-25T18:00:00+08:00')});page.setDefaultTimeout(20000);page.on('pageerror',(e:Error)=>errors.push(e.message));
  const nav=async(path:string)=>{await page.evaluate(()=>document.documentElement.dataset.unsaved='false').catch(()=>{});await page.goto(baseURL+path);await page.waitForLoadState('networkidle');await page.evaluate(()=>document.fonts.ready);};
  await nav('/business/meeting-review?meeting='+id);

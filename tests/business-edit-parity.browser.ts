@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -13,9 +14,9 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.PARITY_DIR??'.tools/test-artifacts/business-edit-parity';
 for(const sub of ['screenshots','video','pdf'])await mkdir(dir+'/'+sub,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.PARITY_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);
+const {chromium}=await import('./playwright.mjs');
 let browser:any,debug:any;const checks:string[]=[],images:string[]=[],geometry:any[]=[],errors:string[]=[];
 const mark=(text:string)=>{checks.push(text);console.log('PASS '+text);};
 async function login(context:any,actor:any){const r=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(r.status(),200,await r.text());}

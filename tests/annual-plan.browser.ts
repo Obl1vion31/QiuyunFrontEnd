@@ -60,7 +60,7 @@ try {
   assert.equal((await db.select().from(plans).where(eq(plans.id,renamed.id)))[0].categoryId,'non-promotional-handout');assert.deepEqual((await db.select().from(versions).where(and(eq(versions.planId,renamed.id),eq(versions.versionNumber,1))))[0].snapshot,oldCategorySnapshot);
   console.log('通过：真实 HTTP 新建、自由备注、半月校验、旧历史恢复、冲突、角色保护、年度复制与并发防覆盖。');
 
-  const playwright = await import(process.env.PLAYWRIGHT_MODULE || new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+  const playwright = await import('./playwright.mjs');
   browser = await playwright.chromium.launch({ headless: true }); await mkdir('.tools/test-artifacts', { recursive: true });
   const errors: string[] = []; const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addCookies(cookie.split('; ').map(pair => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: baseURL })));

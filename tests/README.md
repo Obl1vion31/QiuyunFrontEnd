@@ -131,7 +131,16 @@ HTTP回归直接调用正式入口，使用本机隔离PostgreSQL。普通内容
 
 登录与认证改动可选`pnpm test:browser`，年度规划改动可选`pnpm test:annual-plan`，不因其中一项变化同时运行两者。需要构建的专项共用一次有效构建。浏览器使用`auth.fixture.ts`自带的PGlite、虚构账号与独立端口，不连接`.env`中的共享Neon数据库。
 
-浏览器工具通过 `PLAYWRIGHT_MODULE` 指定；默认读取项目内被忽略的 `.tools/tooling/node_modules/playwright/index.mjs`。Chromium 可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定下载位置。截图与录屏按 [协作约定](../AGENTS.md) 暂存和清理，不放入网站公开资源。
+### 跨平台测试工具
+
+从仓库根目录运行 `pnpm test`，由 Node 展开测试文件匹配规则。浏览器专项使用独立的本机 Playwright 和 Chromium，不随 Git 或其他电脑的依赖目录复制。首次安装可在项目根目录执行以下命令，已有工具时复用。
+
+```sh
+npm install --prefix .tools/tooling --no-save --package-lock=false playwright@1.64.0
+node .tools/tooling/node_modules/playwright/cli.js install chromium
+```
+
+`tests/playwright.mjs` 优先读取 `PLAYWRIGHT_MODULE`，可传本机绝对路径、相对当前工作目录的路径或文件 URL。未指定时查找项目内 `.tools/tooling/node_modules/playwright/index.mjs`，再尝试已安装的 `playwright` 包。自定义 `PLAYWRIGHT_BROWSERS_PATH` 时，安装和运行使用同一目录。验证目录可用绝对路径或相对于项目根目录的路径。截图与录屏按[协作约定](../AGENTS.md#7-验证与收尾)暂存和清理，不放入网站公开资源。
 
 首页测试用 `pnpm test:home` 启动构建后的 Node 服务，Vercel 运行包设置 `HOME_ENTRY=tests/vercel-server.fixture.mjs`，已启动的隔离服务可指定 `HOME_ORIGIN`。`pnpm test:organization` 覆盖主管首页按身份输出、键盘切换、品牌节点与位置不变、前后退和返回原站无整页请求、空白管理视图和跨角色直达权限。首页测试区分首帧、主动换站和减少动态效果，核对底色和内容过渡。检查三站入口、首屏底部编号与箭头对齐、阶段链接键盘跳转、工作流交接、协作场景、九图轮播、暂停、键盘、减少动态效果和缺图提示，检查脚本接管前后标题位置、品牌图形、桌面首屏与页面级溢出。设置 `HOME_EVIDENCE_DIR` 指定本轮项目内的临时截图目录。
 

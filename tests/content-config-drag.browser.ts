@@ -11,7 +11,7 @@ import * as s from '../src/db/schema';
 const dir=process.env.CONFIG_DRAG_DIR??'.tools/test-artifacts/content-config-drag';
 for(const sub of ['screenshots','video'])await mkdir(dir+'/'+sub,{recursive:true});
 const fixture=await startPostgresFixture({entry:process.env.CONFIG_DRAG_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);
+const {chromium}=await import('./playwright.mjs');
 let browser:any,page:any;const images:string[]=[],checks:string[]=[],errors:string[]=[],geometry:any[]=[];
 function mark(label:string){checks.push(label);console.log('PASS '+label);}
 async function api(context:any,data?:any){const response=data?await context.request.patch(baseURL+'/api/business-settings/content-config',{headers:{Origin:baseURL},data}):await context.request.get(baseURL+'/api/business-settings/content-config');assert.equal(response.status(),200,await response.text());return response.json();}

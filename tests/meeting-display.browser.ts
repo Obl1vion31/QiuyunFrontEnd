@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {assertBusinessContent} from './business-content.helper';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -7,9 +8,9 @@ import {businessFetch} from './business-request.helper';
 import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.MEETING_DISPLAY_DIR??'.tools/test-artifacts/meeting-report';await mkdir(dir+'/screenshots',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-03T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-03T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.MEETING_DISPLAY_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 let browser:any,cookie='',sequence=0;const chapters:any[]=[];let videoStart=0;const checks:string[]=[],errors:string[]=[];
 const day=(date:string)=>new Date(date+'T10:00:00+08:00');
 const plus=(date:string,n:number)=>new Date(Date.parse(date+'T00:00:00Z')+n*864e5).toISOString().slice(0,10);

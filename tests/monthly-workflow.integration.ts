@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -7,7 +8,7 @@ import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import {scheduleWriteVersion} from '../src/db/schedule-write-version';
 import {effectiveBusinessPermissions,updateAccountPermissions} from '../src/auth/business-permissions';
 import * as s from '../src/db/schema';
-const folder='.tools/test-artifacts/monthly-workflow';await mkdir(folder,{recursive:true});const clockFile=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clockFile,'2026-11-03T12:00:00+08:00');const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='';const checks:string[]=[];
+const folder='.tools/test-artifacts/monthly-workflow';await mkdir(folder,{recursive:true});const clockFile=resolvePath(folder, 'clock.txt');await writeFile(clockFile,'2026-11-03T12:00:00+08:00');const fixture=await startFixture({clockFile}),{db,baseURL}=fixture;let cookie='';const checks:string[]=[];
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');}
 async function api(path:string,body?:any,status=200,method='POST',json=true){const form=new FormData();if(body&&!json)for(const [k,v]of Object.entries(body))form.set(k,String(v));const r=await businessFetch(baseURL+path,{method:body?method:'GET',headers:{Cookie:cookie,Origin:baseURL,Accept:'application/json',...(body&&json?{'Content-Type':'application/json'}:{})},body:body?json?JSON.stringify(body):form:undefined});const value=await r.json();assert.equal(r.status,status,JSON.stringify({path,value}));return value;}
 const postFields=(name:string,date='2026-11-10T10:00')=>({contentName:name,subjectId:'tmua',categoryId:'promotional-handout',plannedPublishAt:date,promotionStatus:'none',projectDocUrl:'',operationType:'non_promotion_standard'});

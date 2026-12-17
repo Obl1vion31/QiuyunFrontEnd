@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {businessFetch as fetch} from './business-request.helper';
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
@@ -9,7 +10,7 @@ import { startFixture, admin, employee } from './auth.fixture';
 import { operationsContentSchedule, operationsContentVersion, operationsPromotionCampaign, operationsPromotionDailyMetric } from '../src/db/schema';
 
 const evidenceDir=process.env.AUTH_EVIDENCE_DIR||'.tools/test-artifacts';
-await mkdir(evidenceDir,{recursive:true});const clockFile=process.cwd()+'/'+evidenceDir+'/auth-clock.txt';await writeFile(clockFile,'2026-10-06T12:00:00+08:00');
+await mkdir(evidenceDir,{recursive:true});const clockFile=resolvePath(evidenceDir, 'auth-clock.txt');await writeFile(clockFile,'2026-10-06T12:00:00+08:00');
 const fixture = await startFixture({clockFile});
 const { baseURL, db } = fixture;
 let browser: { close: () => Promise<void> } | undefined;
@@ -57,7 +58,7 @@ try {
   await status(await request('/api/operations-content', 'POST', form(fields), employeeCookie, 'https://untrusted.example'), 403);
   console.log('通过：真实 HTTP 登录、未预排期拒绝及真实确认后员工写入、管理权限、旧历史字段和破坏性确认防绕过。');
 
-  const playwright = await import(process.env.PLAYWRIGHT_MODULE || new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+  const playwright = await import('./playwright.mjs');
   const launched = await playwright.chromium.launch({ headless: true }); browser = launched;
   await mkdir(evidenceDir, { recursive: true });
   const errors: string[] = [];

@@ -17,7 +17,7 @@ try{
  await db.update(s.operationsContentSchedule).set({isPromoted:true,promotionStatus:'testing',actualPublishAt:new Date('2026-10-01T02:00Z')}).where(eq(s.operationsContentSchedule.id,post.schedule.id));
  const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:post.schedule.id,startedOn:'2026-10-01',initialStage:'testing',currentStage:'testing',currentStatus:'testing'}).returning();
  const [fact]=await db.insert(s.operationsPromotionDailyMetric).values({campaignId:campaign.id,metricDate:'2026-10-01',stageTypeSnapshot:'testing',spend:'11',platformOpenCount:0,actualOpenCount:2,platformLeadCount:0,actualLeadCount:1,reviewDecision:'test_continue'}).returning();
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});await context.addInitScript({content:'window.__name=value=>value;'});
  const login=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin});assert.equal(login.status(),200);page=await context.newPage();
  await page.goto(baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id);await page.locator('#schedule-panel[open][data-view=detail]').waitFor();await page.locator('[data-inspector-publication]').click();await page.locator('#publication-form[data-publication-ready=true]').waitFor({state:'attached'});

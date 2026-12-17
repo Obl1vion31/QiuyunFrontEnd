@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {and,eq} from 'drizzle-orm';
@@ -7,10 +8,10 @@ import {admin} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.PRIVATE_SOURCE_EVIDENCE_DIR??'.tools/test-artifacts/private-sources-final';await mkdir(dir+'/screenshots',{recursive:true});
-const clock=process.cwd()+'/'+dir+'/edge-clock.txt';await writeFile(clock,'2026-11-06T12:00:00+08:00');
+const clock=resolvePath(dir, 'edge-clock.txt');await writeFile(clock,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:process.env.PRIVATE_SOURCE_ENTRY}),{db,baseURL}=f;let browser:any;const checks:string[]=[],images:any[]=[];
 try{
- await seedPrivateSources(db);const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true,args:['--no-sandbox']});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});assert.equal((await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin})).status(),200);
+ await seedPrivateSources(db);const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true,args:['--no-sandbox']});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});assert.equal((await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin})).status(),200);
  const page=await context.newPage(),month='2025-01',data={schemaVersion:2,promotion:[{subjectId:'tmua',demand:'course',added:2,consulted:1,converted:1}],nonPromotion:[],note:''};
  assert.equal((await context.request.patch(baseURL+'/api/monthly-private-data',{headers:{Origin:baseURL},data:{month,expectedRevision:-1,data}})).status(),200);
  async function read(selectedMonth=month){return (await context.request.get(baseURL+'/api/monthly-operations?month='+selectedMonth)).json();}

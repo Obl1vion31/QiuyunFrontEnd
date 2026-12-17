@@ -23,7 +23,7 @@ try{
  }
  const response=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(response.status,200);
  const cookies=response.headers.getSetCookie().map(value=>{const pair=value.split(';')[0],i=pair.indexOf('=');return {name:pair.slice(0,i),value:pair.slice(i+1),url:baseURL};});
- const playwright=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await playwright.chromium.launch({headless:true});
+ const playwright=await import('./playwright.mjs');browser=await playwright.chromium.launch({headless:true});
  for(const width of [1920,1440,1024,390,320]){
   const context=await browser.newContext({viewport:{width,height:width<500?780:1000},...(width<500?{isMobile:true,hasTouch:true}:{}),...(width===1440||width===390?{recordVideo:{dir:folder+'/video',size:{width:Math.min(width,1440),height:width<500?780:1000}}}:{})});await context.addCookies(cookies);const page=await context.newPage();page.on('pageerror',(error:Error)=>errors.push(error.message));page.on('request',(request:any)=>{if(new URL(request.url()).pathname.startsWith('/api/collaboration/'))collaborationRequests.push(request.method()+' '+request.url());});
   for(const path of ['daily-promotion-review','operations-schedule']){

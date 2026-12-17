@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -7,9 +8,9 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 
 const dir=process.env.TREND_DIR??'.tools/test-artifacts/weekly-trend/after',baseline=process.env.TREND_BASELINE==='1';
-await mkdir(dir,{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
+await mkdir(dir,{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-09T12:00:00+08:00');
 const fixture=await startFixture({clockFile,entry:process.env.TREND_ENTRY}),{db,baseURL}=fixture;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);
+const {chromium}=await import('./playwright.mjs');
 let browser:any;const checks:string[]=[],errors:string[]=[];
 async function ready(page:any){
  await page.waitForFunction(()=>!document.querySelector('astro-island[ssr]'));

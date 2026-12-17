@@ -5,10 +5,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-const { chromium } = await import(
-  process.env.PLAYWRIGHT_MODULE ||
-    new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href
-);
+const { chromium } = await import('./playwright.mjs');
 const evidence = process.env.HOME_EVIDENCE_DIR;
 let server;
 async function startHome() {

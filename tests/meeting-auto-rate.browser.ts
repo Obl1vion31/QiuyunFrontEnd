@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -8,8 +9,8 @@ import {versionDraftPayload} from './meeting-write.helper';
 import {respondToBusinessConfirm} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const folder=process.env.MEETING_AUTO_RATE_DIR??'.tools/test-artifacts/meeting-auto-rate';await mkdir(folder,{recursive:true});
-const clock=new URL('../'+folder+'/clock.txt',import.meta.url).pathname;await writeFile(clock,'2026-10-25T10:00:00Z');
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');process.env.MEETING_CHROMIUM_PATH=chromium.executablePath();
+const clock=resolvePath(folder, 'clock.txt');await writeFile(clock,'2026-10-25T10:00:00Z');
+const {chromium}=await import('./playwright.mjs');process.env.MEETING_CHROMIUM_PATH=chromium.executablePath();
 const f=await startPostgresFixture({entry:'.tools/serve-vercel.mjs',clockFile:clock}),{db,baseURL:base}=f;
 const browser=await chromium.launch({headless:true}),context=await browser.newContext({viewport:{width:1440,height:1000},recordVideo:{dir:folder+'/video',size:{width:1440,height:1000}}}),page=await context.newPage(),checks:string[]=[],errors:string[]=[];
 let cookie='',meetingId='';

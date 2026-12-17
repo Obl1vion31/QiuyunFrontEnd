@@ -9,7 +9,7 @@ process.env.NODE_ENV='test';process.env.XHS_JUGUANG_APP_ID='42';process.env.XHS_
 const scenario=join(await mkdtemp(join(tmpdir(),'juguang-renewal-ui-')),'scenario.json');process.env.JUGUANG_SCENARIO_FILE=scenario;await writeFile(scenario,'{}');
 const directory=process.env.JUGUANG_EVIDENCE_DIR||'.tools/test-artifacts/juguang-renewal-ui';await mkdir(directory,{recursive:true});
 const fixture=await startPostgresFixture({entry:'tests/juguang-server.fixture.mjs'});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 try{
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  await context.request.post(fixture.baseURL+'/api/auth/sign-in/username',{headers:{Origin:fixture.baseURL},data:admin});

@@ -6,7 +6,7 @@ import {seedContinuousReview} from './continuous-review.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 const dir=process.env.CONTINUOUS_REVIEW_DIR!;await mkdir(dir,{recursive:true});const clockFile=dir+'/clock.txt';await writeFile(clockFile,'2026-12-06T20:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:'tests/vercel-server.fixture.mjs'});
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 try{
  const seed=await seedContinuousReview(f.db,{recordLatest:true});const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});
  try{

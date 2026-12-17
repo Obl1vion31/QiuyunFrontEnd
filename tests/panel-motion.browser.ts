@@ -1,13 +1,14 @@
+import { resolve as resolvePath } from 'node:path';
 /** Real frame geometry; performance sampling is kept separate from these heavier reads. */
 import assert from 'node:assert/strict';import{mkdir,writeFile}from'node:fs/promises';import{eq}from'drizzle-orm';
 import{startFixture,admin}from'./auth.fixture';import{prepareMonthlyArrangement}from'./monthly-arrangement.fixture';import{seedLinkPost}from'./monthly-plan-links.fixture';import{settleBusinessUI}from'./business-confirm.helper';import * as s from '../src/db/schema';
-const dir='.tools/test-artifacts/panel-motion';await mkdir(dir,{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const dir='.tools/test-artifacts/panel-motion';await mkdir(dir,{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startFixture({clockFile});let browser:any;const facts:any[]=[],errors:string[]=[];
 try{
  const response=await fetch(f.baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:f.baseURL,'Content-Type':'application/json'},body:JSON.stringify(admin)});assert.equal(response.status,200);const cookies=response.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
  await prepareMonthlyArrangement(f.db as any,f.baseURL,cookies);const source=await seedLinkPost(f.db as any,'已发布 · 面板连续性核对','2026-11-05T10:00');
  await f.db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-05T02:00Z'),completionStatus:'on_time'}).where(eq(s.operationsContentSchedule.id,source.schedule.id));
- const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
  for(const width of[1920,1440,1024]){
   const c=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN'});await c.addCookies(cookies.split('; ').map(x=>({name:x.slice(0,x.indexOf('=')),value:x.slice(x.indexOf('=')+1),url:f.baseURL})));const p=await c.newPage();p.on('pageerror',(e:any)=>errors.push(e.message));
   await p.goto(f.baseURL+'/business/operations-schedule?month=2026-11');await settleBusinessUI(p);

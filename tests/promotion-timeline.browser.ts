@@ -32,7 +32,7 @@ try{
  const edit=new FormData();for(const [key,value] of Object.entries({contentName:'虚构排期审核帖',subjectId:'tmua',categoryId:'temporary',promotionStatus:'none',plannedPublishAt:rescheduledAt,expectedPlanRevision:'0',planChangeReason:'虚构业务改期',projectDocUrl:''}))edit.set(key,value);
  const submitted=await fetch(baseURL+`/api/operations-content/${approval.id}`,{method:'PATCH',headers:{Origin:baseURL,Cookie:staffCookie},body:edit});assert.equal(submitted.status,202,await submitted.text());
  const rejected=await seed('虚构驳回申请帖',{actual:false,promoted:false});edit.set('contentName','虚构驳回申请帖');assert.equal((await fetch(baseURL+`/api/operations-content/${rejected.id}`,{method:'PATCH',headers:{Origin:baseURL,Cookie:staffCookie},body:edit})).status,202);
- const pw=await import(process.env.PLAYWRIGHT_MODULE||new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});await mkdir('.tools/test-artifacts',{recursive:true});
  const errors:string[]=[];
  const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});await context.addCookies(staffCookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));const page=await context.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));
  await page.goto(baseURL+'/business/daily-promotion-review');

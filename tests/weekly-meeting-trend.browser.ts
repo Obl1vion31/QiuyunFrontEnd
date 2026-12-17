@@ -10,7 +10,7 @@ import {shiftReportDate} from '../src/db/meeting-report-metrics';
 const dir=process.env.WEEKLY_TREND_DIR??'.tools/test-artifacts/weekly-meeting-trend';await mkdir(dir,{recursive:true});
 const clock=resolve(dir,'clock.txt');await writeFile(clock,'2026-12-03T20:00:00+08:00');
 const f=await startFixture({clockFile:clock,entry:process.env.WEEKLY_TREND_ENTRY??'.tools/serve-vercel.mjs'}),{db,baseURL:base}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any,context:any,staff:any,page:any;
+const {chromium}=await import('./playwright.mjs');let browser:any,context:any,staff:any,page:any;
 const errors:string[]=[],checks:string[]=[];
 const draft={schemaVersion:4 as const,workflowVersion:7 as const,finalizationStage:'post' as const,candidatesConfirmed:true,coreConclusion:'隔离样例：按每次周会的实际区间比较。',nextAction:'按本场会议区间核对。',promotionInputs:{},promotionSelections:[],nonPromotionSelections:[],issues:[]};
 function report(from:string,through:string,spend:number){return {from,through,spend,posts:spend?4:0,actualOpenCost:spend?spend/10:null,actualLeadCost:spend?spend/5:null,actualOpenCount:10,actualLeadCount:5,platformOpenCount:10,platformLeadCount:5,recordedDays:1,scheduleIds:[],missing:[]};}

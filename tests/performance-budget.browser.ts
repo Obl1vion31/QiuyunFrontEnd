@@ -12,7 +12,7 @@ const evidence = resolve(process.env.PERFORMANCE_EVIDENCE_DIR ?? '.tools/test-ar
 await mkdir(evidence, {recursive: true});
 const clockFile = resolve(evidence, 'clock.txt');
 await writeFile(clockFile, '2026-12-10T10:00:00+08:00');
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE ?? new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+const {chromium} = await import('./playwright.mjs');
 const fixture = await startPostgresFixture({clockFile, entry: 'tests/vercel-server.fixture.mjs', accounts: [admin, employee]});
 const {db, baseURL} = fixture;
 const api = baseURL + '/api/performance';

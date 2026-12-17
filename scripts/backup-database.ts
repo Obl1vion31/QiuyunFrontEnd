@@ -3,13 +3,13 @@ import {loadMaintenanceEnvironment} from './development/environment';
 import {ensureDevelopmentTunnel} from './development/tunnel';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { createDatabase } from '../src/db/client';
 import { sql } from 'drizzle-orm';
 const target=loadMaintenanceEnvironment();
 if(process.env.APP_ENV==='development')await ensureDevelopmentTunnel(target);
 const path = resolve(process.argv[2] || `.tools/backups/database-${Date.now()}.json`);
-if (!path.startsWith(resolve('.tools/backups') + '/')) throw new Error('备份只允许保存到 .tools/backups/。');
+if (!path.startsWith(resolve('.tools/backups') + sep)) throw new Error('备份只允许保存到 .tools/backups/。');
 const database = createDatabase(target);
 try {
   const tables = await database.db.transaction(async tx => {

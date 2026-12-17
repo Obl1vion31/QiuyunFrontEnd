@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import {versionDraftPayload} from './meeting-write.helper';
 import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 /** 正式组件与真实写入接口；全部使用独立 PGlite 和虚构资料。 */
@@ -10,7 +11,7 @@ import * as s from '../src/db/schema';
 import { promotionSnapshot, timelineFingerprint } from '../src/db/promotion-timeline';
 const folder = '.tools/test-artifacts/meeting-weekly';
 await mkdir(folder, { recursive: true });
-const clockFile = new URL('../' + folder + '/clock.txt', import.meta.url).pathname;
+const clockFile = resolvePath(folder, 'clock.txt');
 await writeFile(clockFile, '2026-10-22T12:00:00+08:00');
 const fixture = await startFixture({ clockFile }), { db, baseURL } = fixture;
 let browser: any;
@@ -78,7 +79,7 @@ try {
     assert.equal(meeting.draftSnapshot.schemaVersion, 4);
     assert.deepEqual(meeting.draftSnapshot.promotionSelections, []);
     assert.deepEqual(meeting.draftSnapshot.nonPromotionSelections, []);
-    const playwright = await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+    const playwright = await import('./playwright.mjs');
     browser = await playwright.chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, recordVideo: { dir: folder + '/video', size: { width: 1440, height: 1000 } } });
     await context.addCookies(cookie.split('; ').map(c => ({ name: c.slice(0, c.indexOf('=')), value: c.slice(c.indexOf('=') + 1), url: baseURL })));

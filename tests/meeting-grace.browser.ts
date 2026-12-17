@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 实际目标包：凌晨定稿、05:00边界、精简字段及真实归档PDF；只写隔离数据库。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -9,11 +10,11 @@ import {discussionFromDraft} from '../src/db/meeting-discussion-values';
 import * as s from '../src/db/schema';
 const dir=process.env.MEETING_GRACE_DIR??'.tools/test-artifacts/meeting-grace';
 for(const name of ['screenshots','pdf','video'])await mkdir(dir+'/'+name,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-20T22:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-20T22:00:00+08:00');
 const f=await (process.env.MEETING_GRACE_PGLITE==='1'?startFixture({clockFile,entry:'.tools/serve-vercel.mjs'}):startPostgresFixture({clockFile,entry:'.tools/serve-vercel.mjs'})),baseURL=f.baseURL;
 const db=f.db as unknown as Awaited<ReturnType<typeof startPostgresFixture>>['db'];
 console.log('隔离服务已启动');
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--renderer-process-limit=1']});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-dev-shm-usage','--renderer-process-limit=1']});
 console.log('浏览器已启动');
 const checks:string[]=[],errors:string[]=[];let page:any;
 async function row(id:string){return (await db.select().from(s.operationsReviewMeeting).where(eq(s.operationsReviewMeeting.id,id)))[0];}

@@ -21,7 +21,7 @@ try{
  const saved=await fetch(`${baseURL}/api/operations-content/${schedule.id}/delay-reasons`,{method:'POST',headers:{Cookie:cookie,Origin:baseURL},body:input});assert.equal(saved.status,200,await saved.text());
  const workflow=await fetch(`${baseURL}/api/operations-content/${schedule.id}/workflow`,{headers:{Cookie:cookie}}).then(r=>r.json());
  assert.equal(workflow.days.length,1);assert.equal(workflow.days[0].planRevision,1);assert.equal(workflow.delayLabel,'较最新排期晚发布 1 天');assert.equal(workflow.history[0].reason,'需求未到');
- const pw=await import(new URL('../.tools/tooling/node_modules/playwright/index.mjs',import.meta.url).href);browser=await pw.chromium.launch({headless:true});
+ const pw=await import('./playwright.mjs');browser=await pw.chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',recordVideo:{dir:folder+'/delay-video',size:{width:1440,height:1000}}});
  await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  const page=await context.newPage(),errors:string[]=[];page.on('pageerror',(e:Error)=>errors.push(e.message));

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 实际运行包＋隔离PostgreSQL：收尾、结束后重复状态、旧页面写入及已有真实数据。 */
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -10,8 +11,8 @@ import {promotionSnapshot,timelineFingerprint} from '../src/db/promotion-timelin
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.ENDING_DIR??'.tools/test-artifacts/promotion-ending';await mkdir(dir,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt',before=process.env.ENDING_BEFORE==='1';
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const clockFile=resolvePath(dir, 'clock.txt'),before=process.env.ENDING_BEFORE==='1';
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const checks:string[]=[],errors:string[]=[],fields=['spend','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'];
 try{
  for(const[role,actor]of (before?[['employee',employee]]:[['admin',admin],['employee',employee]]) as Array<['admin'|'employee',typeof admin]>){

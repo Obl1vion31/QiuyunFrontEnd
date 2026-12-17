@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
 import {eq} from 'drizzle-orm';
@@ -10,9 +11,9 @@ import {fillBusinessDateTime} from './business-datetime.helper';
 import * as s from '../src/db/schema';
 const dir=process.env.SCHEDULE_PANEL_DIR??'.tools/test-artifacts/schedule-panel';
 await mkdir(dir+'/screenshots',{recursive:true});await mkdir(dir+'/video',{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-06T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.SCHEDULE_PANEL_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any,p:any,c:any;const errors:string[]=[],checks:string[]=[],images:string[]=[];
+const {chromium}=await import('./playwright.mjs');let browser:any,p:any,c:any;const errors:string[]=[],checks:string[]=[],images:string[]=[];
 async function login(context:any,actor:any){const r=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:actor});assert.equal(r.status(),200);return(await context.cookies()).map((v:any)=>v.name+'='+v.value).join('; ');}
 async function shot(name:string){await settleBusinessUI(p);await p.mouse.move(0,0);await p.screenshot({path:dir+'/screenshots/'+name+'.png'});images.push(name);}
 async function detail(id:string){await p.locator('[data-inspect-id="'+id+'"]').click();await p.locator('#schedule-panel[open][data-view=detail]').waitFor();await settleBusinessUI(p);}

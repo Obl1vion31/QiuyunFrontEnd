@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -9,9 +10,9 @@ import {syncContinuousCheckpoints} from '../src/db/continuous-schedule';
 import {lockPromotionWorkflow} from '../src/db/promotion-pauses';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
-const dir=process.env.CONTINUATION_DIR??'.tools/test-artifacts/promotion-continuation';await mkdir(dir+'/video',{recursive:true});const clockFile=process.cwd()+'/'+dir+'/clock.txt';
+const dir=process.env.CONTINUATION_DIR??'.tools/test-artifacts/promotion-continuation';await mkdir(dir+'/video',{recursive:true});const clockFile=resolvePath(dir, 'clock.txt');
 const before=process.env.CONTINUATION_BEFORE==='1',checks:string[]=[],errors:string[]=[];
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!),browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs'),browser=await chromium.launch({headless:true});
 try{
  for(const[role,actor]of (before?[['employee',employee]]:[['admin',admin],['employee',employee]]) as Array<[string,typeof admin]>){
   await writeFile(clockFile,'2026-11-20T12:00:00+08:00');const f=await startPostgresFixture({clockFile,entry:process.env.CONTINUATION_ENTRY}),{db,baseURL}=f;

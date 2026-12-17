@@ -21,7 +21,7 @@ const fixture = process.env.TEST_POSTGRES_URL
   ? await startPostgresFixture({ ...options, accounts: [admin, employee] })
   : await startFixture(options);
 const { db, baseURL } = fixture;
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? new URL('../.tools/tooling/node_modules/playwright/index.mjs', import.meta.url).href);
+const { chromium } = await import('./playwright.mjs');
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PERFORMANCE_CHROMIUM });
 const month = '2026-11';
 const web = '/business/performance?month=' + month;

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
@@ -10,9 +11,9 @@ import {settleBusinessUI,respondToBusinessConfirm} from './business-confirm.help
 import * as s from '../src/db/schema';
 const dir=process.env.MEETING_PERMISSION_DIR??'.tools/test-artifacts/weekly-permission/focused';
 for(const sub of ['screenshots','video'])await mkdir(dir+'/'+sub,{recursive:true});
-const clockFile=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
+const clockFile=resolvePath(dir, 'clock.txt');await writeFile(clockFile,'2026-11-05T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile,entry:process.env.MEETING_PERMISSION_ENTRY}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);let browser:any;const checks:string[]=[],errors:string[]=[];
+const {chromium}=await import('./playwright.mjs');let browser:any;const checks:string[]=[],errors:string[]=[];
 async function versions(id:string){return db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.meetingId,id)).orderBy(desc(s.operationsReviewMeetingVersion.versionNumber));}
 async function meeting(id:string){return (await db.select().from(s.operationsReviewMeeting).where(eq(s.operationsReviewMeeting.id,id)))[0];}
 async function call(context:any,path:string,data?:any,status=200,form=false){const response=data===undefined?await context.request.get(baseURL+path):await context.request.fetch(baseURL+path,{method:path==='/api/meeting-reviews'||path.endsWith('/arrangement')?'POST':'PATCH',headers:{Origin:baseURL},...(form?{form:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,String(v)]))}:{data})});const value=await response.json();assert.equal(response.status(),status,JSON.stringify({path,value}));return value;}

@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 /** 正式Vercel运行包 + 隔离PostgreSQL：共享业务历史、推广日详情及原编辑入口。 */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile,copyFile} from 'node:fs/promises';
@@ -13,9 +14,9 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.BUSINESS_HISTORY_DIR??'.tools/test-artifacts/business-history-inspector';
 for(const name of ['screenshots','video'])await mkdir(dir+'/'+name,{recursive:true});
-const clock=process.cwd()+'/'+dir+'/clock.txt';await writeFile(clock,'2026-11-16T12:00:00+08:00');
+const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-16T12:00:00+08:00');
 const f=await startPostgresFixture({clockFile:clock,entry:'.tools/serve-vercel.mjs',accounts:[{...admin,name:'Obl1vion Shi'},{...employee,name:'jennifer qiao'}]}),{db,baseURL}=f;
-const {chromium}=await import(process.env.PLAYWRIGHT_MODULE!);const browser=await chromium.launch({headless:true});
+const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const contexts:any[]=[],errors:string[]=[],checks:string[]=[],shots:string[]=[],releases:Array<()=>void>=[];
 let page:any;
 async function shot(name:string,p=page){await settleBusinessUI(p);await p.mouse.move(0,0);await p.screenshot({path:`${dir}/screenshots/${name}.png`});shots.push(name);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
