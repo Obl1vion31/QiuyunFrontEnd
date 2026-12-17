@@ -65,6 +65,13 @@
 - 换机后先检查本机是否有未提交的工作。确认可以安全同步后，切到同一分支，运行 `git pull --ff-only`。若两台电脑都有新提交，先核对差异。依赖、补丁或运行环境有变化时重新运行 `pnpm install --frozen-lockfile`，再按上表启动。
 - GitHub 保留完整主线历史，本机可只取近期提交。密码、编辑器状态和正式运行包另行管理。实际验证过的系统和限制见[最新交接](handoff.md)。
 
+### 密钥和换机恢复
+
+1. 新电脑登录同一区域的 Bitwarden 个人库，完成两步验证，确认能看到最新条目。按[最新交接](handoff.md)核对哪些凭据已迁入。每台电脑新建 SSH 密钥并单独授权，核对主机指纹。按[私有配置与通道](docs/database-guide.md#私有配置与通道)在本机准备开发配置，再按上表启动。日常开发不需要正式数据库密钥或备份解密私钥。
+2. 手机丢失、仍记得主密码时，在原 Windows 用户下取回单独加密的[两步验证恢复码](https://bitwarden.com/help/two-step-recovery-code/)。使用后重新设置两步验证并保存新码。换机前先确认新设备能登录。
+3. 如果无法使用原账号，使用本机独立保存的[密码保护加密 JSON](https://bitwarden.com/help/encrypted-export/) 和 iPhone「密码」里的导出密码恢复到自己控制的空库。只恢复到该次导出的状态。不要向现有库反复导入。每月及重要凭据变化后更新，保留最近三份已验证备份。
+4. 正式数据库的加密文件和密码库分开管理。取回正式 AGE 私钥后，按[正式库独立加密备份](docs/database-guide.md#正式库独立加密备份)在隔离环境验证。
+
 ## 技术与命令
 
 Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。首页由服务器按登录身份显示入口，业务页面和 API 动态运行；本机采用 Node adapter，公网采用 Vercel adapter。
