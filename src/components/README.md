@@ -74,7 +74,7 @@
 
 - `BusinessAssistantEntry.astro`：左栏账号上方和手机账号菜单的统一助手入口。
 - `BusinessPostLookup.astro`：助手右侧Sheet，首屏直接查帖、其余能力明确未开放；结果与详情共用正文滚动，只读、不取业务编辑锁。
-- `BusinessAccountManagement.astro`：设置内账号表与公共编辑弹窗；身份／角色只读，密码不回显。
+- `BusinessAccountManagement.astro`：总工作台账号表与公共编辑弹窗；身份／角色只读，密码不回显。
 - `BusinessWeeklyMeeting.tsx`：初始草稿先准备、补齐来源再展开原正文，非推广仅引用正式事实；`BusinessMeetingDiscussion.tsx` 的修订模式接同一会议编辑身份。
 
 `BusinessSheet` 是原生右侧抽屉外壳，提供固定头部与唯一正文滚动；编辑通过 `BusinessFormSheet` 保留表单规格，助手直接接入深蓝头部。
