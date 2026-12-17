@@ -162,14 +162,15 @@ try {
         await page.locator('.overview:visible').waitFor();
         assert.equal(documents, before, '三站与总工作台之间不重复请求文档');
         assert.equal(await page.locator('nav[aria-label="管理视图"]').count(), 0);
-        await page.locator('[data-login=overview] a').click();
+        assert.equal(await page.getByRole('link',{name:'进入管理视图'}).count(),1);
+        await page.locator('.explore').click();
         await page.waitForURL(overview + '/manage?from=' + site);
-        for (const label of ['经营报告', '产品管理','组织与人员']) {
+        for (const label of ['人员名册','账号管理','组织架构']) {
           await page.getByRole('link', { name: label }).click();
           await page.locator('nav [aria-current="page"]').filter({hasText: label}).waitFor();
           assert(await page.locator('main').isVisible());
         }
-        await page.getByRole('link', {name: '返回首页',exact:true}).click();
+        await page.locator('.business-sidebar__brand').click();
         await page.locator('.overview:visible').waitFor();
         const beforeReturn = documents;
         await page.locator('[data-tab='+site+']').click();

@@ -80,6 +80,7 @@
     root.dataset.site = next;
   }
   function route(animate = false) {
+    document.querySelector('#home-account:popover-open')?.hidePopover();
     if (overview && inOverview() && root.dataset.site !== 'overview' && expired()) {
       location.reload();
       return;
@@ -94,7 +95,7 @@
         if (link.dataset.tab === 'overview') link.setAttribute('aria-current','page');
         else link.removeAttribute('aria-current');
       });
-      $('[data-login=overview] .login').href = $('.explore').href = `/business/overview/manage?from=${site}`;
+      $('.explore').href = `/business/overview/manage?from=${site}`;
       selectSite('overview', animate);
       document.title = '总工作台 · 湫云';
       $('meta[name="theme-color"]').content = '#03162a';

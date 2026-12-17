@@ -126,3 +126,10 @@
   .org-branch,.org-workflow button{transition:none}
 }
 @media(prefers-reduced-transparency:reduce){.organization-panel{background:#f8fbfc;backdrop-filter:none}}
+
+/* 新媒体运营统筹两项执行岗位，左侧分支从对应上级连出。 */
+.org-tree .org-branch[data-reports-to]{margin-left:calc(4 * var(--rail))}
+.org-tree .org-branch[data-org-role=media]::before{bottom:calc(50% + 10px)}
+.org-tree .org-branch[data-org-role=media]::after{border-bottom-left-radius:10px}
+.org-tree .org-branch:not(:first-child){flex-wrap:wrap}
+.org-tree .org-branch:not(:first-child) .org-owners{min-width:0;flex:1}

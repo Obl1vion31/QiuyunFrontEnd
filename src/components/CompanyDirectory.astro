@@ -3,45 +3,52 @@ import BusinessAccountManagement from './BusinessAccountManagement.astro';
 import BusinessAccountRow from './BusinessAccountRow.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import BusinessFormDialog from './BusinessFormDialog.astro';
-import {departments,departmentKeys,departmentPositions,departmentsOf,jobNames,companyPositions,teacherGrades,accessLabels,currentAccess,accessForJobs,type Person} from '../data/company';
-interface Props {people:Person[];accounts:boolean}
-const {people,accounts}=Astro.props;
-const families=people.filter(p=>p.account && !p.confirmed);
+import ReportingTree from './ReportingTree.astro';
+import {departments, departmentKeys, reporting, departmentsOf, jobNames, companyPositions, teacherGrades, accessLabels, accessForJobs, type Person} from '../data/company';
+interface Props {people:Person[];accounts:boolean;from:string}
+const {people,accounts,from}=Astro.props;
+const rows=accounts?people.filter(p=>p.account):people;
+const eligible=people.filter(p=>p.active&&!p.account&&accessLabels(accessForJobs(p.jobs)).length>0);
+const roster='/business/overview/manage?from='+from+'&view=people';
 ---
-<section class="company-directory" data-directory>
+<section data-directory data-view={accounts?'accounts':'people'}>
  <script is:inline type="application/json" data-people set:html={JSON.stringify(people).replace(/</g,'\\u003c')}/>
+ {accounts && <p class="directory-note">要调整岗位，请前往<a href={roster}>人员名册 →</a></p>}
+ <div class="company-directory">
  <div class="company-filter">
-   <input data-search type="search" placeholder="搜索姓名或账号" aria-label="搜索姓名或账号"/>
+   <label class="directory-search">
+     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+     <input data-search type="search" placeholder="搜索姓名或登录名" aria-label="搜索姓名或登录名"/>
+   </label>
    <select aria-label="部门" data-department-filter><option value="">全部部门</option>{departmentKeys.map(key=><option value={key}>{departments[key]}</option>)}</select>
-   <select aria-label="岗位" data-job-filter><option value="">全部岗位</option><option value="executive">总管理员</option>{companyPositions.map(key=><option value={key}>{jobNames[key]}</option>)}</select>
+   {!accounts && <select aria-label="岗位" data-job-filter><option value="">全部岗位</option><option value="executive">总管理员</option>{companyPositions.map(key=><option value={key}>{jobNames[key]}</option>)}</select>}
    <select aria-label="状态" data-status-filter>
     <option value="">全部状态</option>
-    {accounts ? <><option value="review">待核对 ({families.length})</option><option value="enabled">已启用</option><option value="disabled">已停用</option><option value="none">未开户</option></>
-     : <><option value="active">在职</option><option value="left">已离职</option></>}
+    {accounts ? <><option value="enabled">已启用</option><option value="disabled">已停用</option></>
+     : <><option value="active">在职</option><option value="left">已离职</option><option value="none">未开户</option>{people.some(p=>!p.confirmed)&&<option value="review">待核对</option>}</>}
    </select>
-   <span data-count>{people.length} 人</span>
-   <button class="company-primary" data-new>新增人员</button>
+   <span data-count>{rows.length} 人</span>
  </div>
  <BusinessAccountManagement>
   <div class="company-table-wrap">
    <table class="company-table">
-    <thead><tr><th>姓名</th><th>{accounts?'登录账号':'所属部门'}</th><th>{accounts?'工作台权限':'担任岗位'}</th>
-     {!accounts && <th>教师等级</th>}<th>{accounts?'账号状态':'在职状态'}</th><th>操作</th></tr></thead>
+    <thead><tr><th>姓名</th>{accounts&&<th>登录名</th>}<th>所属部门</th>{!accounts&&<th>担任岗位</th>}<th>{accounts?'账号状态':'在职状态'}</th><th>操作</th></tr></thead>
     <tbody>
-    {people.map(p=>{
-      const access=p.account?currentAccess(p,p.account.role):accessForJobs(p.jobs);
-      const jobs=[...(p.executive?['总管理员']:[]),...p.jobs.map(k=>jobNames[k])];
+    {rows.map(p=>{
+      const jobs=[...(p.executive?['总管理员']:[]),...p.jobs.map(k=>k==='teacher'&&p.grade?p.grade:jobNames[k])];
       return <tr data-person={p.id} data-account-id={p.userId} data-account-username={p.account?.username} data-account-updated={p.account?.updatedAt}>
-       <th scope="row"><span data-account-name>{p.name}</span>{!p.confirmed && <small>待核对</small>}</th>
-       <td>{accounts?<span data-account-login>{p.account?.username??'—'}</span>: [ ...(p.executive?['公司']:[]),...departmentsOf(p.jobs).map(k=>departments[k])].join('、')||'待安排'}</td>
-       <td>{accounts ? p.account ? accessLabels(access).join('、')||'暂无业务权限':'—' : jobs.join('、')||'待安排'}</td>
-       {!accounts && <td>{p.grade??'—'}</td>}
-       <td data-account-status>{accounts ? p.account ? p.account.enabled?'已启用':'已停用':'未开户' : p.active?'在职':'已离职'}</td>
+       <th scope="row"><div class="person-name"><span aria-hidden="true" class="initials">{p.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}</span><span data-account-name>{p.name}</span></div>{!accounts&&!p.confirmed&&<small>待核对</small>}</th>
+       {accounts&&<td data-label="登录名"><span data-account-login>{p.account?.username}</span></td>}
+       <td data-label="所属部门">{[...(p.executive?['公司']:[]),...departmentsOf(p.jobs).map(k=>departments[k])].join('、')||'待安排'}</td>
+       {!accounts&&<td data-label="担任岗位"><div class="job-summary">{jobs.length?jobs.map(name=><span>{name}</span>):'待安排'}</div></td>}
+       <td data-label={accounts?'账号状态':'在职状态'}><span class="person-status" data-enabled={accounts?p.account?.enabled:p.active} data-account-status>{accounts?p.account?.enabled?'已启用':'已停用':p.active?'在职':'已离职'}</span></td>
        <td>
         <div class="company-actions">
-         <button type="button" class="company-link" data-edit-person>{!p.confirmed?'核对任职':accounts?'查看权限':'编辑'}</button>
-         {!p.account && p.active && accessLabels(access).length>0 && <button type="button" class="company-link" data-open-account>开户</button>}
-         {accounts && p.account && <BusinessAccountRow person={p}/>}
+         {accounts?<BusinessAccountRow person={p}/>:<>
+          <button type="button" class="company-link" data-profile>编辑资料</button>
+          <button type="button" class="company-link" data-edit-person>{p.confirmed?'调整任职':'核对任职'}</button>
+          {eligible.includes(p)&&<button type="button" class="company-link" data-open-account>开户</button>}
+         </>}
         </div>
         <output role="status"></output>
        </td>
@@ -49,43 +56,50 @@ const families=people.filter(p=>p.account && !p.confirmed);
     })}
     </tbody>
    </table>
-   <p class="company-no-results" hidden={people.length>0} data-empty>暂无符合条件的人员</p>
+   <p class="company-no-results" hidden={rows.length>0} data-empty>暂无符合条件的{accounts?'账号':'人员'}</p>
   </div>
  </BusinessAccountManagement>
- <BusinessFormSheet id="person-editor" labelledby="person-title">
+ </div>
+ {!accounts && <BusinessFormSheet id="person-editor" labelledby="person-title">
   <form class="business-form">
    <header class="dialog-head"><h2 id="person-title">新增人员</h2><button type="button" class="close-button" data-dismiss aria-label="关闭">×</button></header>
    <div class="sheet-body company-fields">
-    <div class="company-pair">
+    <div class="person-name" data-identity><span class="initials" aria-hidden="true"></span><strong></strong><span class="person-status"></span></div>
+    <div class="company-pair" data-profile-fields>
      <label>姓名<input name="name" maxlength="40" required autocomplete="off"/></label>
-     <label>在职状态<select name="status"><option value="active">在职</option><option value="left">已离职</option></select></label>
+     <label data-employment>在职状态<select name="status"><option value="active">在职</option><option value="left">已离职</option></select></label>
     </div>
-    <div class="company-inline"><h3>担任岗位</h3><strong data-executive hidden>总管理员</strong></div>
-    <div class="job-choices">
-     {departmentKeys.map(d=><fieldset><legend>{departments[d]}</legend>
-       {departmentPositions[d].map(job=><label><input type="checkbox" name="jobs" value={job}/>{jobNames[job]}</label>)}
-     </fieldset>)}
-    </div>
-    <label>教师等级<select name="grade"><option value="">未设置</option>{teacherGrades.map(grade=><option>{grade}</option>)}</select></label>
-    <label>备注<textarea name="notes" rows="2" maxlength="500"/></label>
-    <section class="company-effects" aria-live="polite">
-     <h3 data-rights-title>工作台权限</h3>
-     <p data-current></p><p data-projected></p>
-     <a class="company-link" href="/business/settings?view=permissions" data-permission-link hidden target="_blank" rel="noopener">查看特殊排期授权</a>
+    <label data-notes>备注<textarea name="notes" rows="4" maxlength="500"/></label>
+    <p class="change-summary" data-employment-notice aria-live="polite"></p>
+    <section data-assignments>
+     <h3>选择部门</h3>
+     <div class="job-tabs" role="group" aria-label="选择部门">
+      {departmentKeys.map(d=><button type="button" data-dept={d}>{departments[d]}<span></span></button>)}
+     </div>
+     <h3>选择岗位 <small>可多选</small></h3>
+     {departmentKeys.map(d=><div class="job-map" data-jobs-for={d} hidden><ReportingTree nodes={reporting[d]}/></div>)}
+     <label data-grade hidden>教师等级<select name="grade"><option value="">未设置</option>{teacherGrades.map(grade=><option>{grade}</option>)}</select></label>
+     <section class="company-effects" aria-live="polite">
+      <h3 data-count-jobs></h3><p data-projected></p>
+     </section>
+     <label data-continue hidden><input type="checkbox" name="continue"/>保存后继续开通账号</label>
     </section>
    </div>
    <footer class="dialog-actions"><output role="alert"/><button type="button" data-dismiss>取消</button><button class="save-button" type="submit">保存</button></footer>
   </form>
- </BusinessFormSheet>
+ </BusinessFormSheet>}
  <BusinessFormDialog id="open-account" labelledby="open-title" width={480}>
   <form class="business-form">
    <header class="dialog-head"><h2 id="open-title">开通账号</h2><button type="button" data-dismiss aria-label="关闭">×</button></header>
    <div class="form-dialog-body company-fields">
-    <p data-account-summary></p>
-    <label>登录账号<input name="username" autocomplete="off" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" placeholder="3–30 位字母、数字或下划线"/></label>
-    <label>初始密码<input type="password" name="password" required autocomplete="new-password" minlength="6" maxlength="128" placeholder="至少 6 位"/></label>
+    {eligible.length ? <>
+     <label>选择人员<select name="personId" required><option value="">请选择已有档案</option>{eligible.map(p=><option value={p.id}>{p.name} · {departmentsOf(p.jobs).map(key=>departments[key]).join('、')}</option>)}</select></label>
+     <p data-account-summary></p>
+     <label>登录名<input name="username" autocomplete="off" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" placeholder="3–30 位字母、数字或下划线"/></label>
+     <label>初始密码<input type="password" name="password" required autocomplete="new-password" minlength="6" maxlength="128" placeholder="至少 6 位"/></label>
+    </>:<p>暂无需要开户的在职人员。请先在<a href={roster}>人员名册</a>建档并安排需要登录的岗位。</p>}
    </div>
-   <footer class="dialog-actions"><output role="alert"/><button type="button" data-dismiss>取消</button><button type="submit" class="primary">开通账号</button></footer>
+   <footer class="dialog-actions"><output role="alert"/><button type="button" data-dismiss>{eligible.length?'取消':'关闭'}</button><button type="submit" class="primary" hidden={!eligible.length}>开通账号</button></footer>
   </form>
  </BusinessFormDialog>
 </section>

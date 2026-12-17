@@ -1,27 +1,87 @@
 import { companyForm } from './company-form';
-import { jobNames, type JobDetail } from '../data/company';
+import { isDepartment, jobNames, type JobDetail } from '../data/company';
 
-const chart = document.querySelector<HTMLElement>('[data-company-chart]');
-if (chart) {
+import { closeBusinessDialog } from './business-dialog';
+
+function initializeChart() {
+  const chart = document.querySelector<HTMLElement>('[data-company-chart]');
+  if (!chart || chart.dataset.ready) return;
+  chart.dataset.ready = 'true';
+  const detail = chart.querySelector<HTMLDialogElement>('#job-detail')!;
+  const url = new URL(location.href);
+  const modeButtons = document.querySelectorAll<HTMLButtonElement>('[data-chart-mode]');
+  const teamButtons = chart.querySelectorAll<HTMLButtonElement>('[data-group]');
+  const selected = url.searchParams.get('group') || '';
+  let group = chart.dataset.department || (isDepartment(selected) ? selected : 'all');
+  let career = !chart.dataset.department && url.searchParams.get('mode') === 'career';
+  const remember = () => {
+    if (chart.isConnected) history.replaceState(history.state, '', url);
+  };
+  const display = () => {
+    modeButtons.forEach((b) =>
+      b.setAttribute('aria-pressed', String(b.dataset.chartMode === (career ? 'career' : 'tree'))),
+    );
+    teamButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
+    chart.dataset.shown = group;
+    chart.querySelector<HTMLElement>('[data-tree]')!.hidden = career;
+    const paths = chart.querySelector<HTMLElement>('[data-careers]');
+    if (paths) paths.hidden = !career;
+    for (const team of chart.querySelectorAll<HTMLElement>('[data-team],[data-career]')) {
+      team.hidden =
+        group === 'all' ? team.dataset.career === 'content' : (team.dataset.team ?? team.dataset.career) !== group;
+    }
+    if (!chart.dataset.department) {
+      if (career) url.searchParams.set('mode', 'career');
+      else url.searchParams.delete('mode');
+      if (group !== 'all') url.searchParams.set('group', group);
+      else url.searchParams.delete('group');
+      remember();
+    }
+  };
+  modeButtons.forEach(
+    (b) =>
+      (b.onclick = () => {
+        career = b.dataset.chartMode === 'career';
+        display();
+      }),
+  );
+  teamButtons.forEach(
+    (b) =>
+      (b.onclick = () => {
+        group = b.dataset.group!;
+        display();
+      }),
+  );
+  chart.querySelector<HTMLButtonElement>('[data-show-tree]')?.addEventListener('click', () => {
+    career = false;
+    display();
+    modeButtons[0]?.focus();
+  });
+  display();
   for (const button of chart.querySelectorAll<HTMLButtonElement>('[data-job]')) {
+    const key = button.dataset.job!;
     button.onclick = () => {
-      const job = button.dataset.job!;
-      chart
-        .querySelectorAll<HTMLElement>('[data-job]')
-        .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
       chart
         .querySelectorAll<HTMLElement>('[data-detail]')
-        .forEach((panel) => (panel.hidden = panel.dataset.detail !== job));
-      const url = new URL(location.href);
-      url.searchParams.set('job', job);
-      history.replaceState(history.state, '', url);
-      if (matchMedia('(max-width: 850px)').matches)
-        chart.querySelector('.company-detail')?.scrollIntoView({ block: 'start' });
+        .forEach((panel) => (panel.hidden = panel.dataset.detail !== key));
+      url.searchParams.set('job', key);
+      remember();
+      detail.showModal();
+      detail.querySelector('.sheet-body')?.scrollTo(0, 0);
     };
+    if (!career && key === url.searchParams.get('job') && !button.closest('[hidden]')) button.click();
   }
+  detail.querySelector<HTMLButtonElement>('[data-close-job]')!.onclick = () => void closeBusinessDialog(detail);
+  detail.addEventListener('close', () => {
+    url.searchParams.delete('job');
+    remember();
+  });
   const source = chart.querySelector('[data-job-data]');
   if (source) setupEditor(chart, JSON.parse(source.textContent!));
 }
+initializeChart();
+document.addEventListener('astro:page-load', initializeChart);
+
 function setupEditor(root: HTMLElement, positions: JobDetail[]) {
   let current: JobDetail;
   const { form, open } = companyForm('job-editor', async () => {

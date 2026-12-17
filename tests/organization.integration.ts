@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts, seedOrganization } from './organization.fixture';
-import { authUser, authAccount, organizationPerson } from '../src/db/schema';
+import { authUser, authAccount, organizationPerson, operationsAccountPermission } from '../src/db/schema';
 import { readOrganization } from '../src/db/organization';
 const f = await startPostgresFixture({
   accounts: organizationAccounts,
@@ -60,6 +60,27 @@ try {
   assert.equal(existing.confirmed, false);
   assert.equal((await submit(employee, {})).status, 403);
   assert.equal((await submit(admin, {}, '/api/company', 'POST', 'https://unrelated.example')).status, 403);
+  await db
+    .insert(operationsAccountPermission)
+    .values({ userId: existing.userId!, operation: 'schedule.create', mode: 'disabled' });
+  const special = () =>
+    db.select().from(operationsAccountPermission).where(eq(operationsAccountPermission.userId, existing.userId!));
+  const grants = await special();
+  const confirm = {
+    kind: 'update',
+    id: existing.id,
+    revision: existing.revision,
+    active: existing.active,
+    name: existing.name,
+    jobs: existing.jobs,
+    grade: existing.grade,
+    notes: existing.notes,
+    confirmAccess: true,
+  };
+  assert.equal((await submit(admin, confirm)).status, 200);
+  assert.equal((await get(employee, '/organization')).status, 200);
+  assert.deepEqual(await special(), grants);
+  assert.equal((await submit(second, confirm)).status, 409);
   const create = {
     kind: 'create',
     id: randomUUID(),

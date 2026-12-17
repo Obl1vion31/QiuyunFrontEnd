@@ -1,36 +1,47 @@
 ---
-import CompanyShell from '../../../components/CompanyShell.astro';
+import BusinessConsoleFonts from '../../../components/BusinessConsoleFonts.astro';
+import BusinessConsoleFrame from '../../../components/BusinessConsoleFrame.astro';
+import BusinessConsoleToolbar from '../../../components/BusinessConsoleToolbar.astro';
+import SiteIcons from '../../../components/SiteIcons.astro';
 import CompanyChart from '../../../components/CompanyChart.astro';
 import CompanyDirectory from '../../../components/CompanyDirectory.astro';
 import { overviewPage } from '../../../auth/overview';
 import { readCompany } from '../../../db/company';
 import { getDb } from '../../../db/client';
+import '../../../styles/company.css';
 
 export const prerender=false;
 const access=overviewPage(Astro.locals.user,Astro.url);
 if (access instanceof Response) return access;
-const views = {organization:'组织架构',people:'人员名册',accounts:'账号与权限',products:'产品管理',reports:'经营报告'};
-const value=Astro.url.searchParams.get('view') ?? '';
-const view=Object.hasOwn(views,value) ? value as keyof typeof views : 'organization';
-const directory=view!=='products' && view!=='reports';
-const link=(v:string)=>`/business/overview/manage?from=${access.from}&view=${v}`;
-const company=directory ? await readCompany(getDb(),Astro.locals.user!) : null;
+const views={organization:'组织架构',people:'人员名册',accounts:'账号管理'};
+const value=Astro.url.searchParams.get('view')||'organization';
+if(!Object.hasOwn(views,value))return Astro.redirect('/business/overview/manage?from='+access.from);
+const view=value as keyof typeof views;
+const company=await readCompany(getDb(),Astro.locals.user!);
+const chart=view==='organization';
+const accounts=view==='accounts';
 ---
-<CompanyShell title={views[view]} site="总工作台" back={`/business/overview?from=${access.from}`}>
-  <nav slot="navigation" class="sectionSwitch" aria-label="管理视图">
-    <a href={link('organization')} aria-current={directory?'page':undefined}>组织与人员</a>
-    <a href={link('products')} aria-current={view==='products'?'page':undefined}>产品管理</a>
-    <a href={link('reports')} aria-current={view==='reports'?'page':undefined}>经营报告</a>
-  </nav>
-  {company ? <>
-    <div class="company-title">
-      <h1>组织与人员</h1>
-      <nav class="company-tabs" aria-label="组织与人员">
-        {(['organization','people','accounts'] as const).map(key=><a href={link(key)} aria-current={key===view?'page':undefined}>{views[key]}</a>)}
-      </nav>
-    </div>
-    {view==='organization'
-      ? <CompanyChart people={company.people} positions={company.positions} editable/>
-      : <CompanyDirectory people={company.people} accounts={view==='accounts'}/>}
-  </> : <section class="company-empty"><h1>{views[view]}</h1><p>筹备中</p></section>}
-</CompanyShell>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+ <meta name="robots" content="noindex,nofollow"/>
+ <title>{views[view]} · 总工作台</title>
+ <SiteIcons/><BusinessConsoleFonts/>
+</head>
+<body>
+ <BusinessConsoleFrame active="organization" company>
+  <BusinessConsoleToolbar title={views[view]} layout="title">
+   <div slot="end" class="company-toolbar">
+    {chart ? <div class="chart-switch" role="group" aria-label="架构视图">
+      <button type="button" data-chart-mode="tree" aria-pressed="true">组织关系</button>
+      <button type="button" data-chart-mode="career" aria-pressed="false">晋升路径</button>
+    </div> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}
+   </div>
+  </BusinessConsoleToolbar>
+  <main class="business-console-content company-console" aria-label={views[view]}>
+   {chart ? <CompanyChart people={company.people} positions={company.positions} editable/>
+    : <CompanyDirectory people={company.people} accounts={accounts} from={access.from}/>}
+  </main>
+ </BusinessConsoleFrame>
+</body></html>

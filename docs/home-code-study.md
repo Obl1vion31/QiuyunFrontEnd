@@ -4,7 +4,7 @@
 
 [三站首页](../src/pages/index.astro)与[总工作台首页](../src/pages/business/overview.astro)保留独立地址。两个入口复用 [WorkspaceHome](../src/components/WorkspaceHome.astro)，其中 [OverviewLanding](../src/components/OverviewLanding.astro) 只包含品牌画面与管理入口。普通点击在当前文档中切换，并同步地址、标题、主题色和键盘焦点。轮播离开时暂停，返回保留位置和手动暂停状态。管理视图、报表及业务数据不随首页预载。直达、刷新、另开标签页和管理视图仍由服务器核对身份。
 
-总工作台与管理视图共用账号校验。`from` 只接受 `content`、`sales`、`delivery`。管理视图默认为组织架构，`view=people` 进入人员名册，`view=accounts` 进入账号与权限。
+总工作台与管理视图共用账号校验。`from` 只接受 `content`、`sales`、`delivery`。管理视图默认为组织架构，`view=people` 进入人员名册，`view=accounts` 进入账号管理。总工作台首页右上角使用 `HomeAccount`，管理入口在底部。管理页复用业务工作台侧栏和左下角账号菜单。
 
 首页、玻璃云和标志的首帧小图由 [首屏样式](../src/pages/images/first-view.css.ts) 在构建时从现有素材生成。高清图独立加载，图像与控件提前保留尺寸。首屏不依赖脚本接管后再淡入或补齐正文。
 

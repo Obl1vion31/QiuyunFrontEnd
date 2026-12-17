@@ -17,7 +17,7 @@ const panelId = `business-account-${placement}`;
   </button>
   <div id={panelId} popover="auto" class="business-account__panel">
     <strong>{user.name||user.username}</strong><small>{label}</small>
-    {placement === 'toolbar' && !inSales && <>
+    {placement === 'toolbar' && !inSales && !Astro.url.pathname.startsWith('/business/overview') && <>
       <a class="business-account__monthly" href="/business/monthly-operations">月度运营 →</a>
       <a class="business-account__monthly" href="/business/performance" data-astro-prefetch="false">绩效与报酬 →</a>
       <BusinessAssistantEntry placement="menu" />

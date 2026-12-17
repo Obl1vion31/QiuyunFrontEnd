@@ -1,4 +1,5 @@
 ---
+import {reporting} from '../data/company';
 import OrgOwners from './OrgOwners.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import BusinessSectionHeader from './BusinessSectionHeader.astro';
@@ -12,19 +13,20 @@ const stages = [
   ['media', '审查与发布'], ['touchpoint', '承接咨询'],
 ] as const;
 const owners = (key: PositionKey) => workspace.members.filter(member => member.positions.includes(key));
+const reportsTo=(key:PositionKey)=>reporting.content[0].children?.find(row=>row.children?.some(child=>child.job===key))?.job;
 const details = [
   ['responsibilities', '核心职责'], ['collaboration', '协作关系'], ['deliverables', '主要交付物'],
 ] as const;
 ---
 <div class="organization-workspace" data-organization data-view={view}>
-  <script is:inline type="application/json" data-organization-data set:html={JSON.stringify(workspace).replace(/</g, '\u003c')} />
+  <script is:inline type="application/json" data-organization-data set:html={JSON.stringify(workspace).replace(/</g, '\\u003c')} />
   <section data-org-panel="roles" hidden={view !== 'roles'} aria-label="岗位与协作">
     <section class="organization-panel org-board" aria-labelledby="org-structure">
       <div class="org-chart">
         <h2 id="org-structure">团队架构</h2>
         <div class="org-tree">
           {positionKeys.map(key => (
-            <button type="button" class="org-branch" data-org-role={key} aria-controls="org-detail" aria-pressed={key === 'media'}>
+            <button type="button" class="org-branch" data-org-role={key} data-reports-to={reportsTo(key)} aria-controls="org-detail" aria-pressed={key === 'media'}>
               <strong>{positionNames[key]}</strong>
               <OrgOwners members={owners(key)} position={key} />
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>

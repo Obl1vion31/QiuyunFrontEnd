@@ -5,11 +5,11 @@ const {person}=Astro.props;
 const enabled=person.account!.enabled;
 const menu='account-'+person.id;
 ---
-<button type="button" popovertarget={menu} class="company-link" aria-label={`管理 ${person.name} 的账号`}>管理账号</button>
+<button type="button" popovertarget={menu} class="company-link" aria-label={`管理 ${person.name} 的账号`}>管理账号 <span aria-hidden="true">⌄</span></button>
 <div id={menu} class="company-account-actions" popover="auto">
   <strong>{person.name}</strong>
-  <button type="button" data-account-action="updateUsername">修改登录账号</button>
+  <button type="button" data-account-action="updateUsername">修改登录名</button>
   <button type="button" data-account-action="resetPassword">重置密码</button>
-  <button type="button" data-account-action="revokeSessions">撤销登录</button>
-  <button type="button" data-account-action="status" data-enabled={enabled} disabled={person.executive || !person.active}>{enabled?'停用':'恢复'}</button>
+  <button type="button" data-account-action="revokeSessions">退出所有设备</button>
+  <button type="button" data-account-action="status" data-enabled={enabled} disabled={person.executive || !person.active}>{enabled?'停用账号':'恢复账号'}</button>
 </div>

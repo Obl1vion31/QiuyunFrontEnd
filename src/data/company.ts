@@ -83,10 +83,11 @@ export function currentAccess(
   };
 }
 export function accessLabels(access: Access) {
-  if (access.company) return ['总管理员', '全部工作台'];
+  if (access.company) return ['全部工作台'];
+  const sites = { content: '前端工作台', sales: '销售工作台', delivery: '中端工作台' };
   const labels = departmentKeys.flatMap((key) => {
     if (!access[key]) return [];
-    return [access[key] === 'admin' ? jobNames[departmentPositions[key][0]] : departments[key] + '成员'];
+    return [sites[key] + (access[key] === 'admin' ? '（' + jobNames[departmentPositions[key][0]] + '）' : '')];
   });
   if (access.ledger) labels.push('销售旧台账');
   return labels;
@@ -99,3 +100,25 @@ export const departmentRoutes = {
 export function isDepartment(value: string): value is Department {
   return Object.hasOwn(departments, value);
 }
+
+// 汇报关系只决定岗位在图中的位置。管理员权限仍由任职单独授予。
+export type ReportingNode = { job: Job; children?: ReportingNode[] };
+export const reporting: Record<Department, ReportingNode[]> = {
+  content: [{ job: 'supervisor', children: [{ job: 'media', children: [{ job: 'design' }, { job: 'touchpoint' }] }] }],
+  sales: [{ job: 'salesAdmin', children: [{ job: 'firstSales' }] }, { job: 'secondSales' }],
+  delivery: [
+    {
+      job: 'mathLead',
+      children: [{ job: 'researchLead', children: [{ job: 'research' }] }, { job: 'teacher' }, { job: 'assistant' }],
+    },
+    { job: 'deliveryAdmin', children: [{ job: 'classAdvisor' }] },
+  ],
+};
+export const careerPaths = {
+  sales: [jobNames.firstSales, jobNames.secondSales],
+  delivery: {
+    start: [jobNames.assistant, teacherGrades[0]],
+    teaching: teacherGrades[1],
+    research: [jobNames.research, jobNames.researchLead, jobNames.mathLead],
+  },
+};

@@ -7,8 +7,8 @@ import QiuyunMark from './QiuyunMark';
 import type {SidebarCounts} from '../db/business-notifications';
 import { isStatView, salesHref, type View as SalesView } from '../sales-trial/model';
 type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization' | 'performance';
-interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView }
-const { active,notifications,salesView } = Astro.props;
+interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView; company?:boolean }
+const { active,notifications,salesView,company } = Astro.props;
 const settingsHref=Astro.locals.user?.role==='employee'?'/business/settings?view=guide':'/business/settings';
 const groups = [
   {
@@ -37,7 +37,13 @@ const iconPaths = {
   monthly: '<path d="M4 19V9M10 19V5M16 19v-7M22 19V3"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.86 2.86-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1v.1H9.55V21a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.88.34l-.06.06-2.86-2.86.06-.06A1.7 1.7 0 0 0 4.05 15a1.7 1.7 0 0 0-1.6-1H2.4V10h.05a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.34-1.88l-.06-.06L6.5 4.2l.06.06A1.7 1.7 0 0 0 8.45 4a1.7 1.7 0 0 0 1.1-1.6v-.1h4.05v.1A1.7 1.7 0 0 0 14.7 4a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.86 2.86-.06.06A1.7 1.7 0 0 0 19.1 8.4a1.7 1.7 0 0 0 1.6 1h.1v4.05h-.1a1.7 1.7 0 0 0-1.3 1.55Z"/>',
 };
-const title = salesView ? '销售工作台' : '内容发布控制台';
+const from = ['sales','delivery'].find(key=>key===Astro.url.searchParams.get('from')) ?? 'content';
+const companyLinks = [
+  ['organization','组织架构','M9 3h6v5H9zM12 8v5M5 17v-4h14v4M2 17h6v4H2zM16 17h6v4h-6z'],
+  ['people','人员名册','M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-4-4'],
+  ['accounts','账号管理','M12 2l8 3v7c0 5-4 8-8 10-4-2-8-5-8-10V5zM9 12l2 2 4-5'],
+] as const;
+const title = company?'总工作台':salesView ? '销售工作台' : '内容发布控制台';
 const salesModules = [
   { view: 'ledger', label: '销售台账', icon: 'review' },
   { view: 'queue', label: '核对来源', icon: 'schedule' },
@@ -45,13 +51,30 @@ const salesModules = [
 ] as const;
 ---
 <ClientRouter fallback="swap" />
-<aside class="business-sidebar" transition:persist={salesView ? 'sales-trial-sidebar' : 'business-console-sidebar'} data-business-console-sidebar data-account-role={Astro.locals.user?.role} data-sales-sidebar={salesView ? '' : undefined}>
-  <a class="business-sidebar__brand" href="/" data-astro-reload aria-label={`湫云 · ${title} · 返回首页`}>
+<aside class="business-sidebar" data-company-sidebar={company?'':undefined} transition:persist={company?'company-'+from:salesView ? 'sales-trial-sidebar' : 'business-console-sidebar'} data-business-console-sidebar data-account-role={Astro.locals.user?.role} data-sales-sidebar={salesView ? '' : undefined}>
+  <a class="business-sidebar__brand" href={company?`/business/overview?from=${from}`:"/"} data-astro-reload aria-label={`湫云 · ${title} · 返回首页`}>
     <QiuyunMark />
     <div class="business-sidebar__brand-copy"><span>QIUYUN</span><strong>{title}</strong></div>
   </a>
 
-  {salesView ? <>
+  {company ? <>
+    <nav class="business-sidebar__nav" aria-label="总工作台模块">
+      <section class="business-sidebar__group"><h2>组织与人员</h2><div>
+        {companyLinks.map(([key,label,path])=>{
+          const selected=key===(Astro.url.searchParams.get('view')||'organization');
+          const href=`/business/overview/manage?from=${from}&view=${key}`;
+          return <a href={href} data-company-nav={key} data-module-href={href} class:list={{active:selected}} aria-current={selected?'page':undefined} data-astro-prefetch="false">
+            <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>
+            <strong>{label}</strong>
+          </a>
+        })}
+      </div></section>
+      <div class="company-planned">{['产品管理','经营报告'].map((label,i)=><span class="business-sidebar__planned">
+        <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d={i?'M3 3v18h18M7 15l5-5 3 3 6-8':'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10'}/></svg>
+        <strong>{label}</strong><small>筹备中</small></span>)}</div>
+    </nav>
+    <div class="business-sidebar__foot"><div class="business-sidebar__account"><BusinessAccountMenu/></div></div>
+  </> : salesView ? <>
     <nav class="business-sidebar__nav" aria-label="销售工作台模块">
       <section class="business-sidebar__group">
         <h2>销售与复盘</h2>
@@ -141,6 +164,20 @@ const salesModules = [
       if (!sidebar.isConnected) lifecycle.abort();
     }, { signal });
 
+    if (sidebar.hasAttribute('data-company-sidebar')) {
+      const selectCompanyView = () => {
+        const view = new URL(location.href).searchParams.get('view') || 'organization';
+        for (const link of sidebar.querySelectorAll<HTMLAnchorElement>('[data-company-nav]')) {
+          const selected = link.dataset.companyNav === view;
+          link.classList.toggle('active',selected);
+          if(selected)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+        }
+        alignHighlight();
+      };
+      selectCompanyView();
+      document.addEventListener('astro:after-swap',selectCompanyView,{signal});
+      return;
+    }
     if (sidebar.hasAttribute('data-sales-sidebar')) {
       const links = sidebar.querySelectorAll<HTMLAnchorElement>('[data-sales-nav]');
       const selectSalesView = () => {

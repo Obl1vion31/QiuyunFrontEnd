@@ -16,6 +16,7 @@ import { AccessDenied, type OperationsUser } from '../auth/permissions';
 import { accountName } from '../auth/identifiers';
 import {
   accessForJobs,
+  currentAccess,
   companyPositions,
   departmentPositions,
   teacherGrades,
@@ -135,7 +136,10 @@ export async function saveCompany(db: Database, actor: OperationsUser, input: z.
     if (user) {
       const role =
         executive || (confirmed ? jobs.includes('supervisor') : user.role === 'admin') ? 'admin' : 'employee';
-      const permissionsChanged = changedJobs || confirmed !== old.confirmed || role !== user.role;
+      // 仅确认既有任职且实际访问范围未变时，保留该账号正在使用的会话。
+      const priorAccess = currentAccess({ ...old, executive }, user.role);
+      const nextAccess = currentAccess({ ...old, jobs, executive, confirmed }, role);
+      const permissionsChanged = changedJobs || role !== user.role || !isDeepStrictEqual(priorAccess, nextAccess);
       await tx
         .update(authUser)
         .set({ role, name, enabled: active && user.enabled, updatedAt: new Date() })

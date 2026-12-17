@@ -1,0 +1,24 @@
+---
+import {jobNames,type ReportingNode,type Job} from '../data/company';
+interface Props {
+  nodes:ReportingNode[];
+  owners?:(job:Job)=>string[];
+  parent?:Job;
+}
+const {nodes,owners,parent}=Astro.props;
+---
+<ul class="report-row" data-parent={parent}>
+ {nodes.map(({job,children})=>{
+   const names=owners?.(job)??[];
+   return <li class="report-branch" data-branch={job}>
+     {job==='classAdvisor'&&<small class="service-title">学生服务</small>}
+     {owners ? <button type="button" class="report-node" data-job={job} aria-haspopup="dialog" aria-controls="job-detail">
+       <strong>{jobNames[job]}</strong>
+       {names.length ? <span class="report-owners">
+         {names.slice(0,2).map(name=><span>{name}</span>)}{names.length>2&&<small>另 {names.length-2} 人</small>}
+       </span> : <span class="report-vacant">待安排</span>}
+     </button> : <label class="report-node"><input type="checkbox" name="jobs" value={job}/><strong>{jobNames[job]}</strong></label>}
+     {children && <Astro.self nodes={children} owners={owners} parent={job}/>}
+   </li>
+ })}
+</ul>

@@ -51,7 +51,7 @@ try{
  const shot=async(name:string)=>{await settleBusinessUI(page);await page.screenshot({path:folder+'/'+name+'.png'});};
  const manager=await newPerson('Alice Chen',['supervisor']),staff=await newPerson('陈晓 Employee');
  await page.goto(baseURL+'/business/overview/manage?view=accounts');
- const open=async(id:string)=>page.locator('[data-person="'+id+'"] [data-open-account]').click();
+ const open=async(id:string)=>{await page.locator('[data-new]').click();await page.locator('#open-account select').selectOption(id);};
  const createDialog=page.locator('#open-account');
  const fill=async(username:string)=>{
   await createDialog.locator('[name=username]').fill(username);
@@ -65,8 +65,8 @@ try{
  await page.setViewportSize({width:1440,height:1000});await open(staff.id);await fill('created_admin');
  await createDialog.locator('[type=submit]').click();await createDialog.locator('output').filter({hasText:'已被使用'}).waitFor();
  assert.equal(await createDialog.locator('[name=username]').inputValue(),'created_admin');await shot('create-conflict-1440');await fill('created_employee');await save('#open-account');
- const self=page.locator('[data-account-username=test_admin]');await self.locator('[data-edit-person]').click();await page.locator('#person-editor [name=name]').fill('OB');await save('#person-editor');assert.equal((await login(' ob ',admin.password)).status,200);
- await self.locator('[popovertarget]').click();const editor=page.locator('[data-account-editor]');
+ await page.goto(baseURL+'/business/overview/manage?view=people');const self=page.locator('[data-account-username=test_admin]');await self.locator('[data-profile]').click();await page.locator('#person-editor [name=name]').fill('OB');await save('#person-editor');assert.equal((await login(' ob ',admin.password)).status,200);
+ await page.goto(baseURL+'/business/overview/manage?view=accounts');await self.locator('[popovertarget]').click();const editor=page.locator('[data-account-editor]');
  const identityBefore=await (await context.request.get(baseURL+'/api/auth/get-session')).json();await self.locator('[data-account-action=updateUsername]').click();await editor.locator('input').fill('renamed_admin');
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:900});await shot('rename-account-'+width);}
  await editor.locator('[type=submit]').click();await editor.waitFor({state:'hidden'});const identityAfter=await (await context.request.get(baseURL+'/api/auth/get-session')).json();assert.equal(identityAfter.user.id,identityBefore.user.id);assert.equal(identityAfter.user.username,'renamed_admin');assert.equal(identityAfter.session.id,identityBefore.session.id);

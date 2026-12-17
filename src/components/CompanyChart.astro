@@ -1,5 +1,8 @@
 ---
-import {departments,departmentPositions,departmentKeys,jobNames,type Department,type Job,type JobDetail,type Grade} from '../data/company';
+import ReportingTree from './ReportingTree.astro';
+import CareerPaths from './CareerPaths.astro';
+import BusinessSheet from './BusinessSheet.astro';
+import {reporting,departments,departmentPositions,departmentKeys,jobNames,type Department,type Job,type JobDetail,type Grade} from '../data/company';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 interface Props {
  department?: Department;
@@ -11,30 +14,36 @@ const {department,people,positions,editable}=Astro.props;
 const groups=department?[department]:departmentKeys;
 const active=people.filter(p=>p.active!==false);
 const keys:Job[]=groups.flatMap(d=>[...departmentPositions[d]]);
-const query=Astro.url.searchParams.get('job');
-const selected=keys.find(k=>k===query) ?? keys[0];
+
 const owners=(job:Job)=>active.filter(p=>p.jobs.includes(job)).map(p=>job==='teacher' && p.grade ? p.name+' · '+p.grade : p.name);
 ---
-<section class:list={['company-chart',{'department-chart':department}]} data-company-chart data-department={department}>
- <div class="company-tree">
+<section class:list={['company-chart',{'department-chart':department}]} data-company-chart data-shown={department??'all'} data-department={department}>
+ {!department && <div class="chart-filter" role="group" aria-label="按部门筛选">
+    <button type="button" data-group="all" aria-pressed="true">全部部门</button>
+    {departmentKeys.map(d=><button type="button" data-group={d} aria-pressed="false">{departments[d]}</button>)}
+ </div>}
+ <div class="company-tree" data-tree>
   {!department && <div class="company-root">
     <strong>总管理员</strong>
-    <span>{active.filter(p=>p.executive).map(p=>p.name).join('　')||'待核对'}</span>
+    <span>{active.filter(p=>p.executive).map(p=>p.name).join('　')||'待安排'}</span>
   </div>}
   <div class="company-branches">
-   {groups.map(d=><section class="company-group">
+   {groups.map(d=><section class="company-group" data-team={d}>
     <h2>{department?'岗位与成员':departments[d]}</h2>
-    {departmentPositions[d].map(job=><button type="button" class="company-job" data-job={job} aria-pressed={job===selected}>
-      <strong>{jobNames[job]}</strong><span class:list={[{'vacant':!owners(job).length}]}>{owners(job).length ? owners(job).map(name=><span class="job-person">{name}</span>) : '待安排'}</span>
-    </button>)}
+    <ReportingTree nodes={reporting[d]} owners={owners}/>
    </section>)}
   </div>
  </div>
- <div class="company-detail">
+ {!department && <CareerPaths/>}
+ <BusinessSheet id="job-detail" labelledby="detail-title">
+  <header class="dialog-head"><h2 id="detail-title">岗位详情</h2><button type="button" class="sheet-close" aria-label="关闭" data-close-job>×</button></header>
+  <div class="sheet-body company-detail">
   {keys.map(job=>{
     const entry=positions.find(row=>row.key===job);
-    return <article data-detail={job} hidden={job!==selected}>
+    return <article data-detail={job} hidden>
       <header><h2>{jobNames[job]}</h2>{editable && entry && <button class="company-link" data-edit-job={job}>编辑职责</button>}</header>
+      <h3>任职人员</h3>
+      <p>{owners(job).join('、')||'待安排'}</p>
       {entry ? <>
         <h3>核心职责</h3><p>{entry.responsibilities}</p>
         <h3>主要交付</h3><p>{entry.deliverables}</p>
@@ -44,6 +53,7 @@ const owners=(job:Job)=>active.filter(p=>p.jobs.includes(job)).map(p=>job==='tea
     </article>;
   })}
  </div>
+ </BusinessSheet>
  {editable && <>
  <script is:inline type="application/json" data-job-data set:html={JSON.stringify(positions).replace(/</g,'\\u003c')}/>
  <BusinessFormSheet id="job-editor" labelledby="job-title">

@@ -1,0 +1,51 @@
+---
+const user=Astro.locals.user!;
+---
+<button type="button" class="home-user liquid-glass-control liquid-glass-dark" popovertarget="home-account" aria-label={`我的账号，${user.name || user.username}`}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>
+  <span>{user.name || user.username}</span>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+</button>
+<div id="home-account" popover="auto">
+  <strong>{user.name||user.username}</strong>
+  <span>总管理员</span>
+  <button type="button">退出登录</button>
+  <output role="alert"></output>
+</div>
+<script>
+  import { signOut } from '../auth/client';
+  const panel=document.querySelector<HTMLElement>('#home-account');
+  const trigger=document.querySelector<HTMLElement>('.home-user');
+  if(panel && trigger){
+    function place(){
+      const box=trigger!.getBoundingClientRect();
+      panel!.style.top=box.bottom+10+'px';
+      panel!.style.right=Math.max(10,innerWidth-box.right)+'px';
+    }
+    panel.ontoggle=place;
+    addEventListener('resize',()=>{if(panel.matches(':popover-open')) place()});
+    const quit=panel.querySelector('button')!;
+    quit.onclick=async()=>{
+      quit.disabled=true;quit.textContent='正在退出…';
+      try{
+        await signOut();
+        for(const key of Object.keys(sessionStorage)) if(key.startsWith('business-console:'))sessionStorage.removeItem(key);
+        location.replace('/login');
+      }catch{
+        panel.querySelector('output')!.textContent='退出未完成，请重试。';
+        quit.textContent='退出登录';quit.disabled=false;
+      }
+    };
+  }
+</script>
+<style>
+  .home-user{display:flex;align-items:center;gap:9px;padding:12px 17px;border:1px solid #d0f2ff57;border-radius:40px;background:#d4f5ff12;color:white;font-weight:550;line-height:1.45;font-family:inherit;font-size:14px;cursor:pointer;max-width:min(20vw,240px)}
+  .home-user span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.home-user svg{flex:none}
+  .home-user:hover,.home-user:has(+ :popover-open){background:#b1eeff25}
+  #home-account{inset:auto;position:fixed;margin:0;border-radius:16px;border:1px solid #9cdcee57;background:linear-gradient(140deg,#12344eeb,#06263aef);box-shadow:0 12px 38px #04172855;backdrop-filter:blur(20px);color:white;width:220px;padding:16px 18px 10px;font:14px/1.5 "MiSans VF",sans-serif;white-space:normal;overflow-wrap:anywhere}
+  #home-account:popover-open{display:grid;gap:4px}
+  #home-account span{color:#b2d8e1;font-size:13px}
+  #home-account button{background:transparent;border:0;border-top:1px solid #b6e3ec40;text-align:left;margin-top:8px;padding:12px 0 4px;font:inherit;color:inherit;cursor:pointer}
+  #home-account button:hover{color:#98f0e5}
+  @media(max-width:900px){.home-user{max-width:145px;font-size:13px;gap:6px;padding:9px 12px}}
+</style>

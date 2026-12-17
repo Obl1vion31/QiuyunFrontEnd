@@ -2,7 +2,10 @@ import { businessConfirm, closeBusinessDialog } from './business-dialog';
 import { beginWrite } from './business-write';
 import { readableOperationError, saveResultUnknownMessage } from '../db/business-messages';
 
-export function companyForm(id: string, submit: () => Promise<{ url: string; body: unknown } | undefined>) {
+export function companyForm(
+  id: string,
+  submit: () => Promise<{ url: string; body: unknown; afterSave?: () => void } | undefined>,
+) {
   const dialog = document.getElementById(id) as HTMLDialogElement;
   const form = dialog.querySelector('form')!;
   const output = form.querySelector('output')!;
@@ -53,6 +56,7 @@ export function companyForm(id: string, submit: () => Promise<{ url: string; bod
         form.dataset.dirty = 'false';
         write.saved();
         await closeBusinessDialog(dialog);
+        result.afterSave?.();
         location.reload();
       } finally {
         write.finish();
@@ -70,7 +74,12 @@ export function companyForm(id: string, submit: () => Promise<{ url: string; bod
       original = snapshot();
       output.textContent = '';
       dialog.showModal();
-      form.querySelector<HTMLElement>('input:not([type=hidden]),textarea')?.focus({ preventScroll: true });
+      form.querySelector('.sheet-body')?.scrollTo(0, 0);
+      form
+        .querySelector<HTMLElement>(
+          'input:not(:disabled):not([type=checkbox]),select:not(:disabled),[data-dept][aria-pressed=true],textarea',
+        )
+        ?.focus({ preventScroll: true });
     },
   };
 }

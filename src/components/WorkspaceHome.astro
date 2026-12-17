@@ -7,6 +7,7 @@ import QiuyunMark from './QiuyunMark';
 import {homeContent as home} from '../data/home';
 import {homeWorkspaces, contentWorkflow, departmentCovers, departmentEntries, teams, examples} from '../data/home-workspaces';
 import {departmentRoutes} from '../data/company';
+import HomeAccount from './HomeAccount.astro';
 import OverviewLanding from './OverviewLanding.astro';
 import overviewStyles from '../styles/overview.css?url';
 import type { HomeWorkspaceId } from '../data/home-workspaces';
@@ -59,7 +60,7 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
    <a class="login liquid-glass-control liquid-glass-dark" href={page.entries[0].href}>{Astro.locals.user ? {content:'进入内容工作台',sales:'进入销售工作台',delivery:'进入中端工作台'}[page.id] : '登录工作台'}<svg><use href="#ico-open"/></svg></a>
  </div>)}
  {showOverview && <div class="access" data-login="overview">
-  <a class="login liquid-glass-control liquid-glass-dark" href={`/business/overview/manage?from=${fromSite ?? 'content'}`}>进入管理视图<svg><use href="#ico-open"/></svg></a>
+  <HomeAccount/>
  </div>}
 </div></header>
 {showOverview && <OverviewLanding fromSite={fromSite}/>}
