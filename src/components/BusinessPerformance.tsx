@@ -1110,21 +1110,21 @@ export default function BusinessPerformance({ initial, initialView, children }: 
             <li>基础服务费 {wholeMoney.format(rules.baseAmount)} 元。达标推广 {wholeMoney.format(rules.promotionBase)} 元，达标非推广 {wholeMoney.format(rules.nonPromotionBase)} 元。实付按生效协议。</li>
             {rules.delayByPublication
               ? <><li>超过生效排期 2 小时后，延期按每连续 24 小时一档计，首档从超过截止时起算。每档 {wholeMoney.format(rules.perDelay)} 元。
-                  {rules.version >= 10 ? '默认按已登记的逐日归属试算。运营原因计入扣款，缺归属的天数先计 0 元，主管可以逐天调整。' : '由主管逐日核实，运营原因计入扣款。'}</li>
+                  {rules.version >= 10 ? '默认按已登记的逐日归属试算。运营原因计入扣款，缺归属的天数先计 0 元，前端管理员可以逐天调整。' : '由前端管理员逐日核实，运营原因计入扣款。'}</li>
                 <li>实发登记后整笔归实发月。实发月已封存才补登的，归补登月。未发或未登记的留在待交付。</li></>
               : <li>纯运营责任延期每篇 {wholeMoney.format(rules.perDelay)} 元。按首次成立月份计入，跨月持续只计一次。</li>}
             <li>同类基准取此前三个完整月，按学科、用途、阶段和观察天数核对。单篇无可比历史时不入平均，整类无可比对象时按 1.0 试算。</li>
             {rules.version >= 8 && <li>历史点击率用总阅读量除以总曝光量。3 秒阅读率按同口径阅读量加权。旧帖数据不全时跳过。</li>}
             {workspace.month === rules.trialReferenceMonth && !workspace.agreementApplies && <li>{rules.version >= 8
               ? '本月试算自动纳入同类、同常规复盘节点且观察天数最多差一天的有效历史。月初锁定后的补录单独标明。'
-              : '本月可核对同类、同节点且观察天数最多差一天的非推广历史。补登单独标明，主管选用并说明后才参与试算。'}</li>}
+              : '本月可核对同类、同节点且观察天数最多差一天的非推广历史。补登单独标明，前端管理员选用并说明后才参与试算。'}</li>}
             <li>推广用实际留资成本，达到约定有效留资人数才加档。普通帖和成功案例用点击率 40% 与 3 秒阅读率 60%，讲义帖先看 3 秒阅读率。</li>
             {rules.version >= 4 && <li>当日或次日安排首次开始测试时，填写实际测试预算。同一原帖恢复或重测沿用已登记的测试预算。持续复盘帖在发布登记时填写整帖总预算。{rules.version === 4 ? '单独的放量预算选填。' : '放量共用整帖预算。'}</li>}
             {rules.promotionBudgets && (rules.requiresBudgetEntry
               ? <li>开始测试时填写实际预算。纯推广帖参考 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元，推广后持续复盘帖参考 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元。持续复盘帖在发布登记时填写整帖总预算，参考 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。</li>
               : <li>纯推广帖测试预算 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元。推广后持续复盘帖测试预算 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元、整帖预算 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。系统自动应用。</li>)}
             <li>测试消耗最多可比已填预算高 20%。{rules.version >= 5 ? '已设整帖预算的帖子受整帖余额约束。' : '同时有整帖总额或独立放量额度时，受相应余额约束。'}</li>
-            {rules.version >= 9 && <li>超支按投放当天的额度核算。主管保存扣款决定和告知记录，有生效协议及条款才计入试算。终审计入后显示已执行。</li>}
+            {rules.version >= 9 && <li>超支按投放当天的额度核算。前端管理员保存扣款决定和告知记录，有生效协议及条款才计入试算。终审计入后显示已执行。</li>}
           </ul>
         </section>
         <div className="performance-fields">

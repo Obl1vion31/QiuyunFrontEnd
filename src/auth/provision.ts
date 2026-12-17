@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword } from 'better-auth/crypto';
 import { eq, sql } from 'drizzle-orm';
-import { authUser, authAccount, accountManagementAudit } from '../db/schema';
+import { authUser, authAccount, accountManagementAudit, organizationPerson } from '../db/schema';
 import type { Database } from '../db/client';
 import type { Role } from './permissions';
 import { accountIdentifier, accountName, accountPassword } from './identifiers';
@@ -24,6 +24,8 @@ export async function provisionAccount(db: Database, input: { username: string; 
   const id=randomUUID();
   const [account]=await tx.insert(authUser).values({id,username,displayUsername:username,name,email:`${id}@qiuyun.invalid`,role:input.role}).returning();
   await tx.insert(authAccount).values({id:randomUUID(),userId:id,accountId:id,providerId:'credential',password});
+  // 网页开户绑定已有档案；维护命令新建的账号等待总管理员核对任职。
+  if(!actorId)await tx.insert(organizationPerson).values({userId:id,name});
   if(actorId)await tx.insert(accountManagementAudit).values({actorId,targetId:id,action:'create'});
   return {id,created:true,account:{id,username,name,role:account.role,enabled:account.enabled,updatedAt:account.updatedAt.toISOString()}};
  });

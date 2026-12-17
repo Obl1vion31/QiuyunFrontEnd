@@ -4,12 +4,12 @@
 
 | 目录／文件 | 职责 |
 | --- | --- |
-| `pages/index.astro` | 按身份输出共用首页模板，主管可以在三站和总工作台首页间原地切换 |
+| `pages/index.astro` | 按身份输出共用首页模板，总管理员可以在三站和总工作台首页间原地切换 |
 | `scripts/home-workspaces.js`、`styles/home.css` | 三站首页、协作场景、作品轮播和键盘操作 |
 | `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |
 | `pages/business/overview.astro` | 总工作台首页和 `overview/manage.astro` 管理视图，入口与页面统一校验 |
-| `pages/organization.astro` | 组织岗位、协作资料与现有人员任职；管理员维护，员工只读 |
+| `pages/organization.astro` | 前端团队与岗位职责。销售、中端使用各自的 `organization.astro`，任职由总工作台统一维护 |
 | `pages/business/` | 年度规划、排期、推广、非推广、月度运营、例会和设置页面 |
 | `pages/api/` | 同源、登录与权限校验后的 HTTP 入口 |
 | `components/` | 共享控制台、工具栏、Inspector、指标与暂停控件 |
@@ -35,7 +35,7 @@
 
 例会准备使用既有 JSON 的 `workflowVersion=7`：按本次来源核对完整性，推广／非推广均回原入口补齐，正文只读引用非推广事实；会前／会后版本与安排由原控制器维护。`meeting-readiness.ts`、`promotion-review-required.ts` 统一完整性和日度应填口径。协作、查帖和账号管理分别由 Frame、共享控制器及受保护 API 接入；`BusinessAssistantEntry` 提供左栏／手机账号菜单中的助手入口，`BusinessPostLookup` 提供直接查帖的共享右侧面板，`non-promotion-table.css` 集中维护非推广列表的语义列与窄屏布局，不复制页面壳层。
 
-账号管理的行结构由 `BusinessAccountRow.astro` 共用；`account-management.ts` 处理新增、改名及改号，服务端复用 `auth/identifiers.ts` 边界与 `auth/provision.ts` 事务创建。标识解析在 Better Auth 之前完成，密码验证和会话仍由原认证服务负责。
+`CompanyDirectory.astro` 展示人员和账号，`company-directory.ts` 管理任职和开户，`account-management.ts` 处理已有账号的登录名、密码、启停和撤销登录。
 
 各工作台页的head共用 `BusinessConsoleFonts`；`styles/business-font-assets.ts` 为 `pages/fonts/business.css.ts` 与 `business.js.ts` 构建生成共享静态字体资源，常用原始切片在正文解析前同步准备，其余按需读取。Frame保留原字体栈，不以首帧速度切换字体。
 

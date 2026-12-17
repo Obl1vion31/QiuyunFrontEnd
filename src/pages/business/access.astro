@@ -1,0 +1,13 @@
+---
+import CompanyShell from '../../components/CompanyShell.astro';
+import { availableWorkspaces } from '../../auth/workspaces';
+export const prerender=false;
+const links=availableWorkspaces(Astro.locals.access!);
+---
+<CompanyShell title="可用工作台" site="湫云" back="/">
+  <div slot="navigation"></div>
+  <section class="company-empty"><h1>可用工作台</h1>
+    <p>{links.length?'当前账号尚未开通刚才选择的工作台。':'暂无可用工作台，请联系总管理员核对任职。'}</p>
+    <nav class="company-tabs">{links.map(item=><a href={item.href}>{item.label}</a>)}</nav>
+  </section>
+</CompanyShell>

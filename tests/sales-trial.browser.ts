@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -65,11 +66,12 @@ const link = (scope: any, name: string) => scope.getByRole('link', { name, exact
 const input = (scope: any, name: string) => scope.locator('[name="' + name + '"]');
 const openSalesFromHome = async (page: any) => {
   await link(page, '销售工作台').click();
-  await link(page, '进入销售台账').click();
+  await page.locator('[data-page=sales] .enter').click();
+  await link(page, '销售旧台账').click();
   await page.waitForURL('**/business/sales');
 };
 const openContentFromHome = async (page: any) => {
-  await link(page, '进入业务系统').click();
+  await page.locator('[data-page=content] .enter').click();
   await page.waitForURL('**/business/operations-schedule');
 };
 const monthlyFacts = (snapshot: unknown) => JSON.stringify(snapshot, (key, value) =>
@@ -140,6 +142,9 @@ const registration = async (page: any, name: string, wechatId = 'wx_' + randomUU
 
 try {
   await provisionAccount(fixture.db, other);
+  // 模拟迁移时已获准使用旧台账的两个账号。
+  const admins=await fixture.db.select().from(schema.authUser).where(eq(schema.authUser.role,'admin'));
+  for(const user of admins)await fixture.db.update(schema.organizationPerson).set({legacySales:true}).where(eq(schema.organizationPerson.userId,user.id));
   const promo = await sourceFixture(promotedTitle, true, postUrl(currentNote));
   const organic = await sourceFixture(organicTitle, false, postUrl(organicNote));
   const short = await sourceFixture('已登记短链的普通帖', false, 'https://xhslink.com/a/saleFixture?ref=stored');
@@ -185,11 +190,12 @@ try {
   await signOut();
   await page.goto(origin + '/#sales');
   await link(page, '登录工作台').click();
-  await page.waitForURL('**/login?next=%2Fbusiness%2Fsales');
-  assert.equal(await page.locator('[data-login-form]').getAttribute('data-next'), '/business/sales');
+  await page.waitForURL('**/login?next=%2Fbusiness%2Fsales%2Forganization');
+  assert.equal(await page.locator('[data-login-form]').getAttribute('data-next'), '/business/sales/organization');
   await page.getByLabel('账号或用户名').fill(admin.username);
   await page.getByLabel('密码').fill(admin.password);
   await button(page, '登录工作台').click();
+  await link(page,'销售旧台账').click();
   await page.waitForURL('**/business/sales');
   const lookup = async (query: string) => {
     const response = await context!.request.get(sources + '?' + new URLSearchParams({ q: query }));
@@ -216,9 +222,10 @@ try {
   assert.equal(baseline.status(), 200);
   const monthlyBefore = monthlyFacts(await baseline.json());
   await page.goto(origin + '/#sales-systems-title');
-  await link(page, '进入销售台账').waitFor();
+  await page.locator('[data-page=sales] .enter').waitFor();
   await shot(page, '01-sales-entry-1440');
-  await link(page, '进入销售台账').click();
+  await page.locator('[data-page=sales] .enter').click();
+  await link(page, '销售旧台账').click();
   await page.waitForURL('**/business/sales');
   await page.getByText('还没有客户', { exact: true }).waitFor();
   await shot(page, '02-empty-ledger-1440');

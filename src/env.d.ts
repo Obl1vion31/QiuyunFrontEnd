@@ -11,6 +11,7 @@
 
 declare namespace App {
   interface Locals {
+    access?: import('./data/company').Access;
     operationsUser?: string;
     user: import('./auth/permissions').OperationsUser | null;
     session: import('better-auth').Session | null;

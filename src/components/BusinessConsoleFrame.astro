@@ -2,6 +2,7 @@
 import '../styles/workspace-sidebar.css';
 import '../styles/workspace-glass.css';
 import '../styles/schedule-glass.css';
+import BusinessConfirm from './BusinessConfirm.astro';
 import BusinessConsoleSidebar from './BusinessConsoleSidebar.astro';
 import BusinessNavigationLoading from './BusinessNavigationLoading.astro';
 import BusinessPostLookup from './BusinessPostLookup.astro';
@@ -59,11 +60,7 @@ try{if(Astro.locals.user)permissions=Astro.locals.businessPermissions??await eff
     <span data-operation-label></span>
   </div>
   <div class="business-session-notice" data-session-notice role="alert" hidden><span data-session-message></span><a href="/login" target="_blank" rel="noopener" data-session-login hidden>重新登录 ↗</a><button type="button" data-session-dismiss aria-label="关闭提示">×</button></div>
-  <dialog class="business-form-dialog business-confirm" data-business-confirm aria-labelledby="business-confirm-title" aria-describedby="business-confirm-message">
-    <header class="dialog-head"><h2 id="business-confirm-title" data-confirm-title>未保存的修改</h2></header>
-    <p id="business-confirm-message" class="form-dialog-body" data-confirm-message></p>
-    <footer class="dialog-actions"><button type="button" data-confirm-cancel autofocus>继续编辑</button><button type="button" class="primary" data-confirm-accept>放弃修改</button></footer>
-  </dialog>
+  <BusinessConfirm/>
 </div>
 <script>import {bindWriteFeedback} from '../scripts/business-write';bindWriteFeedback();import '../scripts/business-validation';import '../scripts/workspace-glass';import '../scripts/business-collaboration';import '../scripts/business-save-conflict';import '../scripts/business-dialog';import '../scripts/business-permissions';import '../scripts/business-read';import {businessDateTime} from '../scripts/business-date';window.businessDateTime=businessDateTime;</script>
 

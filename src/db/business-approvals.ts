@@ -1,3 +1,4 @@
+import {contentAccount} from '../auth/workspaces';
 import {unsafeSubmissionMessage,staleRecordMessage} from './business-messages';
 import {monthlyLinksSchema,releaseMonthlyReservation} from './monthly-link-state';
 import {publicationNoteContext} from './note-identities';
@@ -226,7 +227,7 @@ export async function decideProposal(id:string,approve:boolean,reason:string,act
       return Response.json({status,result,message}, {status:status==='obsolete'?409:200});
     };
     if(!approve){if(!reason.trim())return Response.json({message:'请填写驳回说明。'},{status:422});return finish('rejected');}
-    const [owner]=await tx.select({id:s.authUser.id,username:s.authUser.username,role:s.authUser.role}).from(s.authUser).where(eq(s.authUser.id,proposal.requestedById));
+    const [owner]=await tx.select({id:s.authUser.id,username:s.authUser.username,role:s.authUser.role}).from(s.authUser).leftJoin(s.organizationPerson,eq(s.organizationPerson.userId,s.authUser.id)).where(and(eq(s.authUser.id,proposal.requestedById),eq(s.authUser.enabled,true),contentAccount));
     if(!owner||owner.role!=='employee')return finish('obsolete',null,'申请账号状态已变化。');
     const request=new Request(origin+proposal.path,{method:proposal.method,headers:{Origin:origin,Accept:'application/json','Content-Type':proposal.contentType},...(proposal.method==='DELETE'?{}:{body:proposal.body})});
     if(proposal.target.startsWith('schedule:')){

@@ -1,4 +1,5 @@
 /** 业务页面与接口统一使用数据库会话；保留服务端性能观测。 */
+import { canVisit, readAccess } from './auth/workspaces';
 import { defineMiddleware } from 'astro:middleware';
 import { getSessionCookie } from 'better-auth/cookies';
 import { getAuth } from './auth/auth';
@@ -49,6 +50,22 @@ export const onRequest = defineMiddleware(async ({ request, url, locals }, next)
     if (url.pathname.startsWith('/api/')) return Response.json({ code: 'UNAUTHORIZED', message: '登录已过期，请在新标签页重新登录后重试。' }, { status: 401, headers });
     return new Response(null, { status: 302, headers: { ...headers, Location: `/login?next=${encodeURIComponent(url.pathname + url.search)}` } });
   }
+  const path = url.pathname.replace(/\/+$/, '');
+  if (protectedPath && locals.user) {
+    const access = await readAccess(getDb(),locals.user);
+    if (!access) return new Response('账号已停用。',{status:403,headers:{'Cache-Control':'no-store'}});
+    locals.access = access;
+    if (!canVisit(path,access)) {
+      const headers = {'Cache-Control':'private, no-store'};
+      if (path.startsWith('/api/')) return Response.json({message:path.startsWith('/api/admin/accounts')?'仅总管理员可管理账号。':'当前账号没有此工作台的权限。'}, {status:403,headers});
+      if (path==='/business/sales') return new Response('当前账号无权访问销售旧台账。',{status:403,headers});
+      if (path.startsWith('/business/overview')) return new Response('当前账号无权访问总工作台。',{status:403,headers});
+      return new Response(null,{status:303,headers:{...headers,Location:'/business/access'}});
+    }
+    if (path === '/business/settings' && url.searchParams.get('view') === 'accounts') {
+      return new Response(null,{status:303,headers:{Location:access.company ? '/business/overview/manage?view=accounts' : '/business/settings','Cache-Control':'no-store'}});
+    }
+  }
   if (url.pathname.replace(/\/+$/, '') === '/business/settings' && locals.user?.role === 'employee' && ['GET','HEAD'].includes(request.method) && !url.searchParams.get('view')) {
     const destination=new URL(url);destination.searchParams.set('view','guide');
     return new Response(null,{status:302,headers:{Location:destination.pathname+destination.search,'Cache-Control':'private, no-store'}});
@@ -64,10 +81,10 @@ export const onRequest = defineMiddleware(async ({ request, url, locals }, next)
   let response:Response;
   if(protectedPath&&!['GET','HEAD','OPTIONS'].includes(request.method)&&!url.pathname.startsWith('/api/collaboration/')){
    try{response=await getDb().transaction(async tx=>withDatabase(tx,async()=>{
-    if((url.pathname==='/api/admin/accounts'||url.pathname.startsWith('/api/admin/accounts/')))await tx.execute(sql`select pg_advisory_xact_lock(719301)`);
-    const [account]=await tx.select({enabled:authUser.enabled}).from(authUser).where(eq(authUser.id,locals.user!.id)).for('share');
+    if(path==='/api/company'||path==='/api/admin/accounts'||path.startsWith('/api/admin/accounts/'))await tx.execute(sql`select pg_advisory_xact_lock(719301)`);
+    const [account]=await tx.select({enabled:authUser.enabled,role:authUser.role}).from(authUser).where(eq(authUser.id,locals.user!.id)).for('share');
     const [session]=await tx.select({id:authSession.id}).from(authSession).where(and(eq(authSession.id,locals.session!.id),eq(authSession.userId,locals.user!.id)));
-    if(!account?.enabled||!session)throw new WorkflowError('登录已失效，请重新登录。',401);
+    if(!account?.enabled||account.role!==locals.user!.role||!session)throw new WorkflowError('登录已失效，请重新登录。',401);
     const resources=await requestResources(tx,request);
     if(resources.length)await lockWriteResources(tx,resources);
     return guardedScheduleWrite(tx,request,locals.user!,execute);

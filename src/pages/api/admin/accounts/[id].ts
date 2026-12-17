@@ -6,8 +6,8 @@ import {z} from 'zod';
 import {accountIdentifier,accountName,accountConflict} from '../../../../auth/identifiers';
 import {hashPassword} from 'better-auth/crypto';
 import {getDb} from '../../../../db/client';
-import {authUser,authSession,authAccount,accountManagementAudit} from '../../../../db/schema';
-import {requireAdmin} from '../../../../auth/permissions';
+import {authUser,authSession,authAccount,accountManagementAudit,organizationPerson} from '../../../../db/schema';
+import {canOpenOverview} from '../../../../auth/overview';
 import {WorkflowError} from '../../../../db/schedule-workflow';
 import {workflowErrorResponse} from '../../../../db/workflow-api';
 export const prerender=false;
@@ -20,7 +20,7 @@ const inputSchema=z.discriminatedUnion('action',[
 ]).and(z.object({expectedUpdatedAt:z.iso.datetime()}));
 export const PATCH:APIRoute=async({request,url,params,locals})=>{
  try{
-  requireAdmin(locals.user);
+  if(!canOpenOverview(locals.user))throw new WorkflowError('仅总管理员可管理账号。',403);
   if(request.headers.get('origin')!==url.origin)throw new WorkflowError('拒绝跨站操作。',403);
   const input=inputSchema.parse(await request.json());
   const password=input.action==='resetPassword'?await hashPassword(input.password):undefined;
@@ -31,11 +31,17 @@ export const PATCH:APIRoute=async({request,url,params,locals})=>{
    const [target]=await tx.select().from(authUser).where(eq(authUser.id,params.id!)).for('update');
    if(!target)throw new WorkflowError('没有找到这个账号。',404);
    if(target.updatedAt.toISOString()!==input.expectedUpdatedAt)throw new StaleWriteError('账号已被更新，请重新打开核对。输入已保留。');
+   if(input.action==='status'){
+    if(canOpenOverview(target) && !input.enabled) throw new WorkflowError('请保留两位总管理员的访问资格。',422);
+    const [person]=await tx.select().from(organizationPerson).where(eq(organizationPerson.userId,target.id));
+    if(input.enabled && person && !person.active) throw new WorkflowError('请先在人员名册恢复在职状态。',422);
+   }
    if(input.action==='status'&&!input.enabled){
     if(target.id===locals.user!.id)throw new WorkflowError('不能停用当前登录账号。',422);
     const admins=await tx.select({id:authUser.id}).from(authUser).where(and(eq(authUser.role,'admin'),eq(authUser.enabled,true)));
     if(target.role==='admin'&&admins.length<=1)throw new WorkflowError('至少需要保留一个有效管理员。',422);
    }
+   if(input.action==='rename')await tx.update(organizationPerson).set({name:input.name,revision:sql`revision + 1`}).where(eq(organizationPerson.userId,target.id));
    if(input.action==='rename')await tx.update(authUser).set({name:input.name,updatedAt:new Date()}).where(eq(authUser.id,target.id));
    if(input.action==='updateUsername')await tx.update(authUser).set({username:input.username,displayUsername:input.username,updatedAt}).where(eq(authUser.id,target.id));
    if(input.action==='status')await tx.update(authUser).set({enabled:input.enabled,updatedAt:new Date()}).where(eq(authUser.id,target.id));

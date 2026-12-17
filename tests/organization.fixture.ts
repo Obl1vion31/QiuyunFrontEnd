@@ -1,16 +1,15 @@
-import { initialPositions, type PositionKey } from '../src/data/organization';
-import * as schema from '../src/db/schema';
-import type { Database } from '../src/db/client';
+import {readFile} from 'node:fs/promises';
+import {sql} from 'drizzle-orm';
+import type {Database} from '../src/db/client';
 export const organizationAccounts = [
-  { username: 'admin123456', name: '测试主管甲', password: 'fictional-org-admin-password', role: 'admin' as const },
-  { username: 'boss', name: '测试主管乙', password: 'fictional-org-boss-password', role: 'admin' as const },
+  { username: 'admin123456', name: '测试管理员甲', password: 'fictional-org-admin-password', role: 'admin' as const },
+  { username: 'boss', name: '测试管理员乙', password: 'fictional-org-boss-password', role: 'admin' as const },
   { username: 'zongyunying001', name: '测试运营同事', password: 'fictional-org-employee-password', role: 'employee' as const },
 ];
-export async function seedOrganization(db: Database) {
-  await db.insert(schema.organizationPosition).values(initialPositions);
-  const users = await db.select().from(schema.authUser);
-  await db.insert(schema.organizationAssignment).values(users.flatMap(user => {
-    const keys: PositionKey[] = user.role === 'admin' ? ['supervisor'] : ['media', 'design', 'touchpoint'];
-    return keys.map(positionKey => ({ userId: user.id, positionKey }));
-  }));
+export async function seedOrganization(db:Database) {
+  await db.execute(sql.raw('DROP TABLE organization_person, organization_assignment, organization_change, organization_position'));
+  for(const file of ['0051_organization_people.sql','0061_company_people.sql']){
+    const source=await readFile(new URL('../drizzle/'+file,import.meta.url),'utf8');
+    for(const statement of source.split('--> statement-breakpoint')) if(statement.trim())await db.execute(sql.raw(statement));
+  }
 }

@@ -1,8 +1,8 @@
 import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import { closeBusinessDialog } from './business-dialog';
-import { setBusinessFormSurface } from './business-form-surface';
-import { positionKeys, positionNames, type OrganizationWorkspace, type PositionKey, type OrganizationReference } from '../data/organization';
+
+import { positionNames, type PositionContent, type OrganizationWorkspace, type PositionKey, type OrganizationReference } from '../data/organization';
 
 function initializeOrganization() {
   const root = document.querySelector<HTMLElement>('[data-organization]');
@@ -13,18 +13,17 @@ function initializeOrganization() {
   const editor = root.querySelector<HTMLDialogElement>('#organization-editor');
   const form = editor?.querySelector<HTMLFormElement>('form');
   const roleFields = form?.querySelector<HTMLFieldSetElement>('[data-org-position-fields]');
-  const memberFields = form?.querySelector<HTMLFieldSetElement>('[data-org-member-fields]');
   const references = form?.querySelector<HTMLElement>('[data-org-reference-rows]');
   const message = form?.querySelector<HTMLOutputElement>('[data-org-editor-message]');
   const save = form?.querySelector<HTMLButtonElement>('[type=submit]');
-  let target: { kind: 'position'; key: PositionKey } | { kind: 'member'; userId: string } | undefined;
+  let target: { kind: 'position'; key: PositionKey; expected?: PositionContent } | undefined;
   let original = '', busy = false, trigger: HTMLElement | null = null;
   if (editor) editor.dataset.dialogCancelManaged = 'true';
-  const data = () => target?.kind === 'member' ? { ...target, positions: positionKeys.filter(key => form!.querySelector<HTMLInputElement>(`input[value="${key}"]`)!.checked) } : {
+  const data = () => ({
     ...target,
     ...Object.fromEntries(['responsibilities', 'deliverables', 'collaboration'].map(name => [name, (form!.elements.namedItem(name) as HTMLTextAreaElement).value.trim()])),
     references: [...references!.querySelectorAll<HTMLElement>('.org-reference-row')].map(row => ({ label: row.querySelector<HTMLInputElement>('[data-reference-label]')!.value.trim(), url: row.querySelector<HTMLInputElement>('[data-reference-url]')!.value.trim() })).filter(row => row.label || row.url),
-  };
+  });
   const changed = () => {
     const dirty = Boolean(editor?.open && JSON.stringify(data()) !== original);
     document.documentElement.dataset.unsaved = String(dirty);
@@ -34,7 +33,7 @@ function initializeOrganization() {
   };
   const close = async (discard = false) => {
     if (!editor || busy) return;
-    if (!discard && changed() && !await window.businessConfirm('有尚未保存的岗位或任职修改，是否放弃？')) return;
+    if (!discard && changed() && !await window.businessConfirm('有尚未保存的岗位修改，是否放弃？')) return;
     document.documentElement.dataset.unsaved = 'false';
     if (form) form.dataset.dirty = 'false';
     await closeBusinessDialog(editor);
@@ -52,25 +51,19 @@ function initializeOrganization() {
   const open = (next: NonNullable<typeof target>, source: HTMLElement) => {
     if (!editor || !form || busy) return;
     target = next; trigger = source; message!.textContent = '';
-    const position = next.kind === 'position';
-    setBusinessFormSurface(editor, form.querySelector<HTMLElement>('.sheet-body,.form-dialog-body')!, position ? 'sheet' : 'dialog');
-    roleFields!.hidden = !position; roleFields!.disabled = !position;
-    memberFields!.hidden = position; memberFields!.disabled = position;
     const title = editor.querySelector('#organization-editor-title')!;
     const identity = editor.querySelector('[data-org-editor-identity]')!;
-    if (position && next.kind === 'position') {
+    {
       const row = workspace.positions.find(item => item.key === next.key)!;
+      const {responsibilities,deliverables,collaboration}=row;
+      next.expected={responsibilities,deliverables,collaboration,references:row.references};
       title.textContent = `编辑${row.name}职责`; identity.textContent = row.name;
       for (const name of ['responsibilities', 'deliverables', 'collaboration'] as const) (form.elements.namedItem(name) as HTMLTextAreaElement).value = row[name];
       references!.replaceChildren(); row.references.forEach(addReference);
       form.querySelector<HTMLButtonElement>('[data-org-add-reference]')!.disabled = row.references.length >= 8;
-    } else if (next.kind === 'member') {
-      const member = workspace.members.find(item => item.id === next.userId)!;
-      title.textContent = '编辑人员任职'; identity.textContent = `${member.name} · ${member.username}`;
-      for (const key of positionKeys) form.querySelector<HTMLInputElement>(`input[value="${key}"]`)!.checked = member.positions.includes(key);
     }
     original = JSON.stringify(data()); editor.showModal(); changed();
-    (position ? form.querySelector<HTMLElement>('[name=responsibilities]') : memberFields!.querySelector<HTMLElement>('input'))?.focus({ preventScroll: true });
+    form.querySelector<HTMLElement>('[name=responsibilities]')?.focus({ preventScroll: true });
   };
   const update = () => {
     for (const position of workspace.positions) {
@@ -80,7 +73,7 @@ function initializeOrganization() {
       });
       root.querySelectorAll<HTMLElement>(`[data-org-assignees="${position.key}"]`).forEach(node => {
         const owners = workspace.members.filter(member => member.positions.includes(position.key));
-        node.replaceChildren(...owners.map(member => { const span = document.createElement('span'); span.textContent = member.name; if (!member.enabled) { const small = document.createElement('small'); small.textContent = '账号已停用'; span.append(small); } return span; }));
+        node.replaceChildren(...owners.map(member => { const span = document.createElement('span'); span.textContent = member.name; return span; }));
         if (!owners.length) { const span = document.createElement('span'); span.className = 'org-unassigned'; span.textContent = '待安排'; node.append(span); }
       });
     }
@@ -90,12 +83,9 @@ function initializeOrganization() {
       let row = [...body.querySelectorAll<HTMLElement>('[data-org-member]')].find(item => item.dataset.orgMember === member.id);
       if (!row) { row = (root.querySelector<HTMLTemplateElement>('[data-org-member-template]')!.content.firstElementChild!.cloneNode(true)) as HTMLElement; row.dataset.orgMember = member.id; body.append(row); }
       row.querySelector('[data-member-name]')!.textContent = member.name;
-      row.querySelector('[data-member-username]')!.textContent = member.username;
-      row.querySelector('[data-member-status]')!.textContent = member.enabled ? '' : '账号已停用';
       const tags = row.querySelector('[data-member-positions]')!;
       tags.replaceChildren(...member.positions.map(key => { const span = document.createElement('span'); span.textContent = positionNames[key]; return span; }));
       if (!member.positions.length) { const span = document.createElement('span'); span.className = 'org-unassigned'; span.textContent = '待安排'; tags.append(span); }
-      const button = row.querySelector<HTMLElement>('[data-edit-member]'); if (button) button.dataset.editMember = member.id;
     }
     root.querySelector('[data-org-member-count]')!.textContent = `(${workspace.members.length})`;
     root.querySelector<HTMLElement>('[data-org-no-members]')!.hidden = workspace.members.length > 0;
@@ -133,7 +123,6 @@ function initializeOrganization() {
     const button = (event.target as Element).closest<HTMLButtonElement>('button'); if (!button) return;
     if (button.dataset.orgRole) selectRole(button.dataset.orgRole);
     else if (button.dataset.editPosition) open({ kind: 'position', key: button.dataset.editPosition as PositionKey }, button);
-    else if (button.dataset.editMember) open({ kind: 'member', userId: button.dataset.editMember }, button);
     else if (button.hasAttribute('data-org-close')) void close();
     else if (button.hasAttribute('data-org-add-reference')) { addReference().querySelector<HTMLInputElement>('input')!.focus(); changed(); }
     else if (button.hasAttribute('data-org-remove-reference')) { const row = button.closest('.org-reference-row')!; row.remove(); form!.querySelector<HTMLButtonElement>('[data-org-add-reference]')!.disabled = false; changed(); }
@@ -146,18 +135,17 @@ function initializeOrganization() {
     busy = true; save!.disabled = true; message!.textContent = '';
     const payload = data();
     form.querySelectorAll<HTMLButtonElement>('[data-org-close]').forEach(button => button.disabled = true);
-    roleFields!.disabled = true; memberFields!.disabled = true;
+    roleFields!.disabled = true;
     try {
       const response = await fetch('/api/organization', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-Business-Feedback': 'local' }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || '保存失败，请重试。');
-      const savedKind = target?.kind;
       workspace = result.workspace; update();write.saved();
       busy = false; await close(true);
-      document.dispatchEvent(new CustomEvent('business:operation-receipt', { detail: { message: savedKind === 'member' ? '人员任职已保存' : '岗位职责已保存' } }));
+      document.dispatchEvent(new CustomEvent('business:operation-receipt', { detail: { message: '岗位职责已保存' } }));
     } catch (error) { message!.textContent = readableOperationError(error,saveResultUnknownMessage); }
     finally {
-      busy = false; roleFields!.disabled = target?.kind !== 'position'; memberFields!.disabled = target?.kind !== 'member';
+      busy = false; roleFields!.disabled = target?.kind !== 'position';
       form.querySelectorAll<HTMLButtonElement>('[data-org-close]').forEach(button => button.disabled = false);
       write.finish(); changed();
     }

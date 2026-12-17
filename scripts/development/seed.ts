@@ -32,6 +32,8 @@ try{
   for(const row of configuration.content)await db.insert(s.operationsContentConfig).values({subjectId:row.subject_id,config:row.config,updatedById:admin.id,updatedBy:'开发样例管理员',history:[],revision:0}).onConflictDoNothing();
   for(const row of configuration.costs)await db.insert(s.operationsMonthlyCostMapping).values({id:row.id,entries:row.entries,updatedBy:'开发样例管理员',history:[],revision:0}).onConflictDoNothing();
   await db.insert(s.organizationPosition).values(initialPositions).onConflictDoNothing();
+  await db.update(s.organizationPerson).set({jobs:['supervisor']}).where(eq(s.organizationPerson.userId,admin.id));
+  await db.update(s.organizationPerson).set({jobs:['media','design','touchpoint']}).where(eq(s.organizationPerson.userId,employee.id));
   await db.insert(s.organizationAssignment).values([{userId:admin.id,positionKey:'supervisor'},...(['media','design','touchpoint'] as const).map(positionKey=>({userId:employee.id,positionKey}))]).onConflictDoNothing();
   const pending='10000000-0000-4000-8000-000000000001',published='10000000-0000-4000-8000-000000000002',chain='10000000-0000-4000-8000-000000000003';
   const category=configuration.mappings.find(row=>row.subject_id==='tmua'&&row.category_id==='non-promotional-handout')??configuration.mappings.find(row=>row.subject_id==='tmua')??configuration.mappings[0];

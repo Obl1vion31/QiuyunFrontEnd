@@ -172,6 +172,10 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(legacyHistory.rules.promotionBudgets, undefined);
     assert.equal(legacyHistory.result!.total, 6950);
     assert.deepEqual(legacyHistory.rows, oldRows);
+    await db.insert(s.organizationPerson).values({userId:operator.id, name:operator.name, jobs:['firstSales'], confirmed:true});
+    const transferred = await readPerformance(db, supervisor, '2027-01', operator.id, readNow, 1);
+    assert.equal(transferred.result!.total, 6950);
+    await assert.rejects(readPerformance(db, supervisor, '2027-02', operator.id, readNow), {status:404});
 
     await assert.rejects(readPerformance(db, operator, '2027-01', supervisor.id, readNow, 1), /管理员/);
     await assert.rejects(readPerformance(db, supervisor, '2027-01', operator.id, readNow, 3), {status: 404});

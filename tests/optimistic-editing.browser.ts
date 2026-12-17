@@ -5,12 +5,13 @@ import {spawn,type ChildProcess} from 'node:child_process';
 import {resolve} from 'node:path';
 import {eq,sql} from 'drizzle-orm';
 import {startPostgresFixture} from './postgres.fixture';
-import {provisionAccount} from '../src/auth/provision';
+
 import * as s from '../src/db/schema';
 
 const dir=resolve(process.env.OPTIMISTIC_EVIDENCE_DIR||'.tools/test-artifacts/optimistic-editing');
 await mkdir(dir,{recursive:true});
-const fixture=await startPostgresFixture(),{db,baseURL}=fixture;
+import {admin,employee} from './auth.fixture';
+const fixture=await startPostgresFixture({accounts:[admin,employee,{username:'test_other',password:'fictional-other-password',role:'employee'},{username:'test_peer_admin',password:'fictional-peer-password',role:'admin'}],overviewUsers:[admin.username,'test_peer_admin']}),{db,baseURL}=fixture;
 const checks:string[]=[],images:string[]=[],errors:string[]=[];
 let browser:any,nativeBrowser:any,nativeProcess:ChildProcess|undefined;
 const mark=(name:string)=>{checks.push(name);console.log('PASS '+name);};
@@ -76,7 +77,7 @@ async function fillReview(review:any,reads:string){
 }
 
 try{
- await provisionAccount(db,{username:'test_peer_admin',password:'fictional-peer-password',role:'admin'});
+
  actors.admin=await login('test_admin','fictional-admin-password');
  actors.employee=await login('test_employee','fictional-employee-password');
  actors.other=await login('test_other','fictional-other-password');

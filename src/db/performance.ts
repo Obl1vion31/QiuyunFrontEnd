@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
-import {and, asc, desc, eq, inArray, isNotNull} from 'drizzle-orm';
+import {and, asc, desc, eq, inArray, isNotNull, or, sql} from 'drizzle-orm';
 import {z} from 'zod';
 import {AccessDenied, requireAdmin, type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
-import {authUser, operationsContentSchedule, organizationAssignment} from './schema';
+import {contentAccount} from '../auth/workspaces';
+import {authUser, operationsContentSchedule, organizationAssignment, organizationPerson} from './schema';
 import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
 import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, readPerformanceSourcePostLinks, performanceMonth} from './performance-source';
@@ -87,10 +88,20 @@ async function staffScope(db: Database, actor: OperationsUser, month: string, id
     if (id && id !== actor.id) throw new AccessDenied();
     return {staff: actor.id, staffOptions: [{id: actor.id, label: actor.name || actor.username}], projection: false};
   }
+  // 新媒体运营可以兼任管理员。调岗或离职后仍可核对当月已有的草稿和终审记录。
+  const assignedMedia = db.select({id: organizationAssignment.userId}).from(organizationAssignment)
+    .where(eq(organizationAssignment.positionKey, 'media'));
+  const eligible = and(contentAccount, or(eq(authUser.role, 'employee'), inArray(authUser.id, assignedMedia)));
   const [people, operators, candidates] = await Promise.all([
-    db.select({id: authUser.id, label: authUser.name, enabled: authUser.enabled}).from(authUser)
-      .where(eq(authUser.role, 'employee')).orderBy(asc(authUser.name), asc(authUser.id)),
-    db.select({id: organizationAssignment.userId}).from(organizationAssignment).where(eq(organizationAssignment.positionKey, 'media')),
+    db.select({id: authUser.id, label: authUser.name, enabled: sql<boolean>`${authUser.enabled} and (${eligible})`}).from(authUser)
+      .leftJoin(organizationPerson,eq(authUser.id,organizationPerson.userId))
+      .where(or(eligible,
+        inArray(authUser.id, db.select({id: operationsPerformanceDraft.staffId}).from(operationsPerformanceDraft)
+          .where(eq(operationsPerformanceDraft.month,month))),
+        inArray(authUser.id, db.select({id: operationsPerformanceVersion.staffId}).from(operationsPerformanceVersion)
+          .where(eq(operationsPerformanceVersion.month,month)))))
+      .orderBy(asc(authUser.name), asc(authUser.id)),
+    assignedMedia,
     db.select({staff: operationsPerformanceDraft.staffId}).from(operationsPerformanceDraft)
       .where(and(eq(operationsPerformanceDraft.month, month), isNotNull(operationsPerformanceDraft.baseline))),
   ]);

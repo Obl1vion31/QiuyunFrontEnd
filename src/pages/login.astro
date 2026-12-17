@@ -14,14 +14,14 @@ if (Astro.locals.user) return Astro.redirect(next);
   <head>
     <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex,nofollow" /><meta name="theme-color" content="#0B1B2B" />
-    <title>登录 · 内容工作台</title>
+    <title>登录 · 湫云工作台</title>
     <SiteIcons /><BusinessConsoleFonts />
   </head>
   <body data-glass-surface="login" data-public-glass="login">
-    <header><a class="login-brand" href="/" aria-label="湫云 · 内容工作台首页"><QiuyunMark surface="tile" /><span class="login-brand-copy"><b>QIUYUN</b><span class="brand-caption">内容工作台</span></span></a><a class="back" href="/">返回总枢纽 <span aria-hidden="true">↗</span></a></header>
+    <header><a class="login-brand" href="/" aria-label="湫云 · 工作台首页"><QiuyunMark surface="tile" /><span class="login-brand-copy"><b>QIUYUN</b><span class="brand-caption">湫云工作台</span></span></a><a class="back" href="/">返回总枢纽 <span aria-hidden="true">↗</span></a></header>
     <main>
       <section aria-labelledby="login-title">
-        <h1 id="login-title">登录内容工作台</h1><p class="intro">使用团队账号，继续规划、发布与复盘。</p>
+        <h1 id="login-title">登录湫云工作台</h1><p class="intro">使用团队账号进入已开通的工作台。</p>
         <form data-login-form data-next={next} aria-label="账号登录">
           <label for="username">账号或用户名</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40" />
           <label for="password">密码</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128" />

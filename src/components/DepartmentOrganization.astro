@@ -1,0 +1,26 @@
+---
+import {inArray} from 'drizzle-orm';
+import CompanyShell from './CompanyShell.astro';
+import CompanyChart from './CompanyChart.astro';
+import { departments, departmentPositions } from '../data/company';
+import { departmentMembers } from '../db/company';
+import { getDb } from '../db/client';
+import { organizationPosition } from '../db/schema';
+interface Props {department:'sales'|'delivery'}
+const {department}=Astro.props;
+const access=Astro.locals.access!;
+const db=getDb();
+const [people,positions]=await Promise.all([
+ departmentMembers(db,department),
+ db.select().from(organizationPosition).where(inArray(organizationPosition.key,[...departmentPositions[department]]))
+]);
+const site=department==='sales'?'销售工作台':'中端工作台';
+---
+<CompanyShell title={site} site={site} back={`/#${department}`}>
+  <nav slot="navigation" class="company-tabs" aria-label={site}>
+    <a aria-current="page" href={Astro.url.pathname}>组织与人员</a>
+    {department==='sales' && access.ledger && <a href="/business/sales">销售旧台账</a>}
+  </nav>
+  <div class="company-title"><h1>{departments[department]}</h1></div>
+  <CompanyChart department={department} people={people} positions={positions} editable={access[department]==='admin'}/>
+</CompanyShell>

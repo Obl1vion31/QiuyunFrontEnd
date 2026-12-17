@@ -6,6 +6,7 @@ import SiteIcons from './SiteIcons.astro';
 import QiuyunMark from './QiuyunMark';
 import {homeContent as home} from '../data/home';
 import {homeWorkspaces, contentWorkflow, departmentCovers, departmentEntries, teams, examples} from '../data/home-workspaces';
+import {departmentRoutes} from '../data/company';
 import OverviewLanding from './OverviewLanding.astro';
 import overviewStyles from '../styles/overview.css?url';
 import type { HomeWorkspaceId } from '../data/home-workspaces';
@@ -13,7 +14,11 @@ import type { HomeWorkspaceId } from '../data/home-workspaces';
 interface Props { showOverview: boolean; fromSite?: HomeWorkspaceId }
 const { showOverview, fromSite } = Astro.props;
 const returnHome = `/#${fromSite ?? 'content'}`;
-const departments = departmentCovers.map(d => ({ ...d, entries: departmentEntries(d.business) }));
+const departments = departmentCovers.map(d => ({ ...d, entries: departmentEntries(d.business).map((entry,index) => {
+  if (index === 0) return entry;
+  if (index === 1) return {...entry,href:departmentRoutes[d.id],summary:'查看本部门的团队成员、岗位职责与协作关系。'};
+  return {...entry,href:undefined,cta:'筹备中'};
+}) }));
 const pages=[{id:'content',...home.hero,mission:home.mission.body,boundary:home.mission.boundary,workflow:contentWorkflow,entries:home.systems.entries},...departments];
 const icons=['M4 4h16v16H4zM8 9h8m-8 4h6m-6 4h4','M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 20 11M8 9h8M8 13h5','M12 6C9 4 5 4 2 5v13q5-1 10 1 5-2 10-1V5q-5-1-10 1v13'];
 const curves=[
@@ -46,17 +51,16 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
 </defs></svg>
 <header class="top"><div class="rail">
  <a class="logo" href={fromSite ? returnHome : '#content'} aria-label={fromSite ? '湫云 · 三站首页' : '湫云 · 前端内容工作台'}><QiuyunMark surface="tile"/><b>湫云</b><span>QIUYUN</span></a>
- <nav aria-label="工作台首页">{homeWorkspaces.map(w=><a data-tab={w.id} href={'#'+w.id}>{w.label}</a>)}</nav>
+ <nav aria-label="工作台首页" class:list={[{'four-sites':showOverview}]}>
+  {homeWorkspaces.map(w=><a data-tab={w.id} href={'/#'+w.id}>{w.label}</a>)}
+  {showOverview && <a class="overview-go" data-tab="overview" href={`/business/overview?from=${fromSite ?? 'content'}`} data-astro-prefetch="false">总工作台</a>}
+ </nav>
  {pages.map(page => <div class="access" data-login={page.id}>
-   {showOverview && <a class="overview-go" href={`/business/overview?from=${page.id}`} data-astro-prefetch="false">总工作台<svg><use href="#ico-open"/></svg></a>}
-   <a class="login liquid-glass-control liquid-glass-dark" href={page.entries[0].href ?? '/login'}>{Astro.locals.user ? '进入工作台' : '登录工作台'}<svg><use href="#ico-open"/></svg></a>
+   <a class="login liquid-glass-control liquid-glass-dark" href={page.entries[0].href}>{Astro.locals.user ? {content:'进入内容工作台',sales:'进入销售工作台',delivery:'进入中端工作台'}[page.id] : '登录工作台'}<svg><use href="#ico-open"/></svg></a>
  </div>)}
- {showOverview && (
-    <a href={returnHome} class="return">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-      三站首页
-    </a>
- )}
+ {showOverview && <div class="access" data-login="overview">
+  <a class="login liquid-glass-control liquid-glass-dark" href={`/business/overview/manage?from=${fromSite ?? 'content'}`}>进入管理视图<svg><use href="#ico-open"/></svg></a>
+ </div>}
 </div></header>
 {showOverview && <OverviewLanding fromSite={fromSite}/>}
 <div data-home-sites hidden={!!fromSite}>
@@ -73,7 +77,7 @@ const symbol=(name:string)=>name==='next'?arrow:name==='back'?'M20 12H4m6-6-6 6 
  <div class="brow">{p.eyebrow}</div><h1 id={prefix+'headline'}>{p.title[0]}<br/>{p.title[1]}<span class="dot" aria-hidden="true"></span></h1>
  <h2>{p.mission}</h2>
 
- <div class="actions">{entry.href?<a class="enter" href={entry.href}>{entry.cta}<svg><use href="#ico-next"/></svg></a>:<span class="waiting">中端业务系统 · 筹备中</span>}
+ <div class="actions"><a class="enter" href={entry.href}>{entry.cta}<svg><use href="#ico-next"/></svg></a>
  <a class="more" href={'#'+prefix+'workflow-title'}>查看工作流<svg><use href="#ico-next"/></svg></a></div>
  </div>
  {i===0?<section class="gallery" aria-label="前端作品集" aria-roledescription="轮播">

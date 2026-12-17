@@ -1,8 +1,9 @@
+import {contentAccount} from './workspaces';
 import {releaseMonthlyReservation} from '../db/monthly-link-state';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {and,eq,inArray,sql} from 'drizzle-orm';
 import type {Database} from '../db/client';
-import {operationsAccountPermission as permissions,operationsPermissionAudit as audit,operationsChangeProposal as proposals,operationsScheduleChangeRequest as legacy,authUser} from '../db/schema';
+import {operationsAccountPermission as permissions,operationsPermissionAudit as audit,operationsChangeProposal as proposals,operationsScheduleChangeRequest as legacy,authUser,organizationPerson} from '../db/schema';
 import {AccessDenied,requireAdmin,type OperationsUser} from './permissions';
 import {businessOperations,defaultBusinessPermissions,operationLabels,type BusinessOperation,type BusinessPermissions} from './business-capabilities';
 type Reader=Pick<Database,'select'|'insert'|'update'|'delete'|'execute'>;
@@ -27,20 +28,22 @@ export async function updateAccountPermissions(db:Database,actor:OperationsUser,
   next={...next};for(const [key,group] of businessOperations)if(group==='annual')next[key]='direct';
   return db.transaction(async tx=>{
     await lockBusinessWrites(tx);
-    const [user]=await tx.select({id:authUser.id,username:authUser.username,role:authUser.role}).from(authUser).where(eq(authUser.id,userId));
+    const [user]=await tx.select({id:authUser.id,username:authUser.username,role:authUser.role}).from(authUser).leftJoin(organizationPerson,eq(organizationPerson.userId,authUser.id)).where(and(eq(authUser.id,userId),contentAccount));
     if(!user||user.role!=='employee')throw new AccessDenied('仅能配置现有员工账号的业务权限。');
     const before=await effectiveBusinessPermissions(tx,user);
     if(JSON.stringify(before)!==JSON.stringify(expected))return false;
     for(const [operation,group] of businessOperations)if(group!=='annual'&&before[operation]!==next[operation])await tx.insert(permissions).values({userId,operation,mode:next[operation]}).onConflictDoUpdate({target:[permissions.userId,permissions.operation],set:{mode:next[operation],updatedAt:new Date()}});
     await tx.insert(audit).values({userId,before,after:next,changedById:actor.id,changedByLabel:actor.username});
     const changed=businessOperations.filter(([key])=>before[key]!==next[key]).map(([key])=>key);
-    if(changed.length){
-      const pending=await tx.select().from(proposals).where(and(eq(proposals.requestedById,userId),eq(proposals.status,'pending')));
-      const ids=pending.filter(row=>row.operations.some(key=>changed.includes(key as BusinessOperation))).map(row=>row.id);
-      for(const id of ids)await releaseMonthlyReservation(tx,id);
-      if(ids.length)await tx.update(proposals).set({status:'obsolete',decisionReason:'账号权限已调整，请重新提交。',decidedAt:new Date(),decidedById:actor.id,decidedByLabel:actor.username}).where(inArray(proposals.id,ids));
-      if(changed.some(key=>key==='schedule.overdueReschedule'||key==='schedule.reschedule'))await tx.update(legacy).set({status:'obsolete',decisionReason:'账号权限已调整，请重新提交。',decidedAt:new Date(),decidedById:actor.id,decidedByLabel:actor.username}).where(and(eq(legacy.requestedById,userId),eq(legacy.status,'pending')));
-    }
+    if(changed.length)await retirePendingPermissions(tx,actor,userId,changed);
     return true;
   });
+}
+
+export async function retirePendingPermissions(tx:Database,actor:OperationsUser,userId:string,changed?:BusinessOperation[]){
+      const pending=await tx.select().from(proposals).where(and(eq(proposals.requestedById,userId),eq(proposals.status,'pending')));
+      const ids=pending.filter(row=>!changed || row.operations.some(key=>changed.includes(key as BusinessOperation))).map(row=>row.id);
+      for(const id of ids)await releaseMonthlyReservation(tx,id);
+      if(ids.length)await tx.update(proposals).set({status:'obsolete',decisionReason:'账号权限已调整，请重新提交。',decidedAt:new Date(),decidedById:actor.id,decidedByLabel:actor.username}).where(inArray(proposals.id,ids));
+      if(!changed || changed.some(key=>key==='schedule.overdueReschedule'||key==='schedule.reschedule'))await tx.update(legacy).set({status:'obsolete',decisionReason:'账号权限已调整，请重新提交。',decidedAt:new Date(),decidedById:actor.id,decidedByLabel:actor.username}).where(and(eq(legacy.requestedById,userId),eq(legacy.status,'pending')));
 }

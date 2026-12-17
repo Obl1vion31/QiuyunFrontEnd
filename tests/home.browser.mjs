@@ -31,7 +31,7 @@ async function startHome() {
 const browser = await chromium.launch();
 const failures = [];
 const workspaces = ['content', 'sales', 'delivery'];
-const entries = ['/business/operations-schedule', '/business/sales', '/login'];
+const entries = ['/business/operations-schedule', '/business/sales/organization', '/business/delivery/organization'];
 const wide = [
   [1920, 800],
   [2560, 1270],
@@ -62,14 +62,10 @@ async function checkPage(page, id) {
   })), '工作流两侧都有留白');
   assert.equal(await panel.locator('.entry').count(), 3);
   const hrefs = await panel.locator('.entry a').evaluateAll((ns) => ns.map((n) => n.getAttribute('href')));
-  for (const href of ['/organization', '/business/performance']) assert.ok(hrefs.includes(href));
-  if (id === 'delivery') {
-    assert.equal(await panel.locator('.enter').count(), 0);
-    assert.match(await panel.locator('.waiting').innerText(), /筹备中/);
-  } else {
-    assert.equal(await panel.locator('.enter').getAttribute('href'), entries[workspaces.indexOf(id)]);
-    assert.ok(hrefs.includes(entries[workspaces.indexOf(id)]));
-  }
+  if (id==='content') for (const href of ['/organization', '/business/performance']) assert.ok(hrefs.includes(href));
+  else assert.ok(!hrefs.includes('/organization') && !hrefs.includes('/business/performance'));
+  assert.equal(await panel.locator('.enter').getAttribute('href'), entries[workspaces.indexOf(id)]);
+  assert.ok(hrefs.includes(entries[workspaces.indexOf(id)]));
   assert.ok(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     '页面出现横向溢出 ' + page.viewportSize().width + ' ' + id,

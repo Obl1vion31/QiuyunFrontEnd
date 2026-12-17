@@ -1,0 +1,39 @@
+---
+import BusinessConsoleFonts from './BusinessConsoleFonts.astro';
+import SiteIcons from './SiteIcons.astro';
+import QiuyunMark from './QiuyunMark';
+import BusinessAccountMenu from './BusinessAccountMenu.astro';
+import BusinessConfirm from './BusinessConfirm.astro';
+import '../styles/business-tokens.css';
+import '../styles/business-forms.css';
+import '../styles/business-write.css';
+import '../styles/overview.css';
+import '../styles/company.css';
+
+interface Props { title:string; site:string; back:string }
+const {title,site,back} = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN">
+ <head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="robots" content="noindex,nofollow"/>
+  <title>{title} · 湫云</title>
+  <link rel="stylesheet" href="/images/first-view.css"/>
+  <SiteIcons/><BusinessConsoleFonts/>
+ </head>
+ <body class="management">
+  <header class="management-header">
+   <div class="barShell">
+    <a class="brand" href={back} aria-label={`返回${site}`}><QiuyunMark/><span><em>QIUYUN</em>{site}</span></a>
+    <slot name="navigation"/>
+    <div class="company-user"><BusinessAccountMenu/><a class="back" href={back} aria-label="返回首页">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg><span>返回首页</span>
+    </a></div>
+   </div>
+  </header>
+  <main class="company-body" aria-label={title}><slot/></main>
+  <BusinessConfirm/>
+  <script>import '../scripts/business-dialog';import {bindWriteFeedback} from '../scripts/business-write';bindWriteFeedback();</script>
+ </body>
+</html>

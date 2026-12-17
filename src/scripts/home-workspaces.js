@@ -88,9 +88,13 @@
     if (overview && inOverview()) {
       const from = new URLSearchParams(location.search).get('from');
       const site = from === 'sales' || from === 'delivery' ? from : 'content';
-      logo.href = $('.top .return').href = `/#${site}`;
+      logo.href = `/#${site}`;
       logo.setAttribute('aria-label', '湫云 · 三站首页');
-      $('.explore').href = `/business/overview/manage?from=${site}`;
+      $$('[data-tab]').forEach(link => {
+        if (link.dataset.tab === 'overview') link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+      });
+      $('[data-login=overview] .login').href = $('.explore').href = `/business/overview/manage?from=${site}`;
       selectSite('overview', animate);
       document.title = '总工作台 · 湫云';
       $('meta[name="theme-color"]').content = '#03162a';
@@ -115,6 +119,7 @@
     if (root.dataset.site !== id) {
       for (const panel of document.querySelectorAll('.topic-changed')) panel.classList.remove('topic-changed');
     }
+    if (overview) $('.overview-go').href = `/business/overview?from=${id}`;
     selectSite(id, animate && (!hash || hash === id));
     $('.skip-link').href = '#' + (id === 'content' ? '' : id + '-') + 'workflow-title';
     document.title = $('[data-tab=' + id + ']').textContent + ' · 湫云';
@@ -130,7 +135,7 @@
       anchor.focus({ preventScroll: true });
     } else {
       scrollTo({ top: 0, behavior: 'instant' });
-      if (wasOverview) $('[data-login=' + id + '] .overview-go').focus({ preventScroll: true });
+      if (wasOverview) $('[data-tab=' + id + ']').focus({ preventScroll: true });
       else if (document.activeElement?.closest('[data-page]'))
         $('[data-tab=' + id + ']').focus({ preventScroll: true });
     }
@@ -138,9 +143,10 @@
   }
   // 仅接管服务器已经放到当前文档中的两个首页，其他链接保持浏览器原生导航。
   if (overview) {
-    for (const link of $$('.overview-go, .top .return, .top .logo')) {
+    for (const link of $$('.top [data-tab], .top .logo')) {
       link.addEventListener('click', (event) => {
-        if (link === logo && !inOverview()) return;
+        if (!inOverview() && link.dataset.tab !== 'overview') return;
+        if (inOverview() && link.dataset.tab === 'overview') {event.preventDefault();return;}
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
             event.altKey || event.shiftKey || link.target || expired()) return;
         event.preventDefault();

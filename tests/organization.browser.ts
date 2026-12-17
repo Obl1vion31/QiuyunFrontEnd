@@ -84,7 +84,7 @@ try {
       assert.equal((await page.locator('.org-flow').boundingBox())!.y, flowTop);
       if (width === 1440) await shot(page, role + '-design-1440');
       await page.locator('.org-workflow [data-org-role=supervisor]').press('Enter');
-      assert.equal(await active(), '主管');
+      assert.equal(await active(), '前端管理员');
       assert.equal(await page.locator('.org-tree [aria-pressed=true] .org-owners>span').count(), 2);
       await page.locator('.org-workflow [data-org-role=touchpoint]').click();
       assert.equal(await active(), '用户触点运营');
@@ -98,31 +98,11 @@ try {
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     if (index === 0) {
-      const member = page.locator('[data-org-members]>tr').filter({ hasText: '测试运营同事' });
-      await member.getByRole('button', { name: '编辑任职' }).click(); const sheet = page.locator('#organization-editor'); await sheet.waitFor({ state: 'visible' }); await shot(page, 'admin-member-editor-1440');
-      assert.equal(await sheet.locator('[name=positions]:checked').count(), 3);
-      assert.equal(await sheet.getAttribute('data-form-surface'), 'dialog');
-      const memberBox = await sheet.boundingBox();
-      assert.ok(memberBox && Math.abs(memberBox.width - 520) < 2 && memberBox.height < 470,
-        'four roles use a compact content-height dialog');
-      assert.ok(Math.abs(memberBox.x + memberBox.width / 2 - await page.evaluate(() => document.documentElement.clientWidth / 2)) < 10, 'member editor is centered');
-      assert.equal(await sheet.getByRole('button', { name:'保存', exact:true }).isDisabled(), true);
-      assert.equal(await sheet.locator('.org-position-choices').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 2);
-      for (const width of [1024, 390]) {
-        await page.setViewportSize({ width, height:1000 });
-        const box = await sheet.boundingBox();
-        assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1);
-        if (width === 390) assert.equal(await sheet.locator('.org-position-choices').evaluate((node: HTMLElement) => getComputedStyle(node).gridTemplateColumns.split(' ').length), 1);
-        await shot(page, '07-member-editor-' + width);
-      }
-      await page.setViewportSize({ width:1440,height:1000 });
-      await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'hidden' }); assert.equal(await page.locator('[data-business-confirm][open]').count(), 0);
-      await member.getByRole('button', { name: '编辑任职' }).click(); await sheet.getByLabel('视觉设计', { exact: true }).uncheck();
-      await page.keyboard.press('Escape'); await respondToBusinessConfirm(page, false); assert(await sheet.isVisible()); assert.equal(await sheet.getByLabel('视觉设计', { exact: true }).isChecked(), false);
-      await sheet.getByLabel('视觉设计', { exact: true }).check(); await sheet.getByRole('button', { name: '取消', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
-      assert.equal(await page.locator('[data-business-confirm][open]').count(), 0);
+      const sheet = page.locator('#organization-editor');
+      assert.equal(await page.locator('[data-edit-member]').count(),0);
+      await page.setViewportSize({width:1440,height:1000});
       await page.getByRole('link', { name: '返回架构' }).click(); await page.locator('[data-edit-position=media]').click(); await sheet.waitFor({ state: 'visible' });
-      assert.equal(await sheet.getAttribute('data-form-surface'), 'sheet');
+      assert(await sheet.isVisible());
       const dutiesBox = await sheet.boundingBox();
       assert.ok(dutiesBox && Math.abs(dutiesBox.width - 680) < 2 && dutiesBox.height === 1000,
         'long responsibilities and references retain the original drawer');
@@ -138,23 +118,17 @@ try {
       await shot(page, 'admin-role-editor-1440'); await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
       assert.equal(await page.getByRole('link', { name: '隔离项目资料' }).getAttribute('href'), 'https://example.com/project');
       await page.reload(); await settle(page); await page.locator('[data-edit-position=media]').click(); await sheet.getByRole('button', { name: '移除', exact: true }).click(); await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
-      // 角色更新成功后仅更改任职，账号权限保持。
-      await page.getByRole('link', { name: '团队成员' }).click(); await member.getByRole('button', { name: '编辑任职' }).click(); await sheet.getByLabel('用户触点运营', { exact: true }).uncheck();
-      await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' }); assert.equal(await member.locator('[data-member-positions]>span').count(), 2);
-      await member.getByRole('button', { name: '编辑任职' }).click(); await sheet.getByLabel('用户触点运营', { exact: true }).check(); await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
-      await context.request.get(fixture.baseURL + '/api/organization').then(async (response: any) => assert.equal((await response.json()).members.find((row: any) => row.username === 'zongyunying001').role, 'employee'));
-      await page.goBack(); await settle(page); assert(await page.getByRole('link', { name: '团队成员' }).isVisible()); await page.goForward(); await settle(page);
-      await member.getByRole('button', { name: '编辑任职' }).click(); await sheet.getByLabel('视觉设计', { exact: true }).uncheck(); await page.goBack(); await respondToBusinessConfirm(page, false); assert(await sheet.isVisible()); assert.equal(await sheet.getByLabel('视觉设计', { exact: true }).isChecked(), false);
-      await sheet.getByLabel('视觉设计', { exact: true }).check(); await sheet.getByRole('button', { name: '取消', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
+      await page.getByRole('link',{name:'团队成员'}).click();
+      await page.goBack(); await settle(page); assert(await page.getByRole('link',{name:'团队成员'}).isVisible());
+      await page.goForward(); await settle(page);
       await page.emulateMedia({ reducedMotion: 'reduce' }); await page.getByRole('link', { name: '返回架构' }).click(); await page.locator('.org-tree [data-org-role=design]').click(); await page.locator('[data-edit-position=design]').click(); await sheet.waitFor({ state: 'visible' }); await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'hidden' }); await page.emulateMedia({ reducedMotion: 'no-preference' });
-      checks.push('管理员：刷新后编辑、未修改/改回原值关闭、Esc/后退取消保护、失败保留与重试、资料往返、任职保存、权限保持及减少动态');
+      checks.push('管理员：刷新后编辑、未修改/改回原值关闭、Esc/后退取消保护、失败保留与重试、资料往返、部门资料、只读任职及减少动态');
     } else {
       assert.equal(await page.locator('[data-edit-position],[data-edit-member]').count(), 0);
       assert.equal((await context.request.patch(fixture.baseURL + '/api/organization', { headers: { Origin: fixture.baseURL }, data: { kind: 'member', userId: 'forged', positions: ['supervisor'] } })).status(), 403);
       checks.push('员工：两视图只读、三岗位单人、刷新读取和直调管理接口拒绝');
     }
     for (const width of [390, 320]) { await page.setViewportSize({ width, height: 844 }); await page.goto(fixture.baseURL + '/organization'); await shot(page, role + '-limited-touch-roles-' + width); await page.getByRole('link', { name: '团队成员' }).click(); await shot(page, role + '-limited-touch-people-' + width); }
-    if (!index) { await page.setViewportSize({ width: 390, height: 844 }); await page.locator('[data-edit-member]').first().click(); await shot(page, 'admin-limited-touch-editor-390'); await page.getByRole('button', { name: '关闭编辑', exact: true }).click(); await page.locator('#organization-editor').waitFor({ state: 'hidden' }); }
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(fixture.baseURL + '/#sales');
     const entry = page.getByRole('link', { name: '总工作台', exact: true });
@@ -188,21 +162,21 @@ try {
         await page.locator('.overview:visible').waitFor();
         assert.equal(documents, before, '三站与总工作台之间不重复请求文档');
         assert.equal(await page.locator('nav[aria-label="管理视图"]').count(), 0);
-        await page.getByRole('link', { name: '进入管理视图' }).click();
+        await page.locator('[data-login=overview] a').click();
         await page.waitForURL(overview + '/manage?from=' + site);
-        for (const label of ['经营报告', '组织总架构']) {
+        for (const label of ['经营报告', '产品管理','组织与人员']) {
           await page.getByRole('link', { name: label }).click();
           await page.locator('nav [aria-current="page"]').filter({hasText: label}).waitFor();
-          assert.equal((await page.locator('main').innerHTML()).trim(), '');
+          assert(await page.locator('main').isVisible());
         }
-        await page.getByRole('link', {name: '返回总工作台'}).click();
+        await page.getByRole('link', {name: '返回首页',exact:true}).click();
         await page.locator('.overview:visible').waitFor();
         const beforeReturn = documents;
-        await page.getByRole('link', {name: '三站首页', exact: true}).click();
+        await page.locator('[data-tab='+site+']').click();
         await page.waitForURL(fixture.baseURL + '/#' + site);
         await page.locator('[data-page="' + site + '"]:visible').waitFor();
         assert.equal(documents, beforeReturn, '直接进入总工作台也能原地返回');
-        assert.equal(await page.locator('.overview-go:focus').count(), 1);
+        assert.equal(await page.locator('[data-tab='+site+']:focus').count(), 1);
         await page.evaluate(() => document.fonts.ready);
         assert.deepEqual(await brand.boundingBox(), bounds, '返回来源站后品牌位置和尺寸保持不变');
       }

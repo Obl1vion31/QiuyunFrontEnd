@@ -1,5 +1,6 @@
 ---
 import BusinessJuguangIntegration from '../../components/BusinessJuguangIntegration.astro';
+import {canOpenOverview} from '../../auth/overview';
 import {isAdmin} from '../../auth/permissions';
 import BusinessUsageGuide from '../../components/BusinessUsageGuide.astro';
 import BusinessConsoleFonts from '../../components/BusinessConsoleFonts.astro';
@@ -7,7 +8,8 @@ import SiteIcons from '../../components/SiteIcons.astro';
 import BusinessConsoleFrame from '../../components/BusinessConsoleFrame.astro';
 import BusinessConsoleToolbar from '../../components/BusinessConsoleToolbar.astro';
 import BusinessPageHeader from '../../components/BusinessPageHeader.astro';
-import BusinessAccountManagement from '../../components/BusinessAccountManagement.astro';
+import { contentAccount } from '../../auth/workspaces';
+import {eq} from 'drizzle-orm';
 import { getDb } from '../../db/client';
 import BusinessPendingChanges from '../../components/BusinessPendingChanges.astro';
 import {effectiveBusinessPermissions} from '../../auth/business-permissions';
@@ -15,12 +17,13 @@ import {businessOperations,permissionModes} from '../../auth/business-capabiliti
 import BusinessContentConfiguration from '../../components/BusinessContentConfiguration';
 import BusinessFormDialog from '../../components/BusinessFormDialog.astro';
 import {readContentConfigurations} from '../../db/content-config';
-import {authUser} from '../../db/schema';
+import {authUser,organizationPerson} from '../../db/schema';
 export const prerender = false;
 const administrator=isAdmin(Astro.locals.user);
-const view=Astro.url.searchParams.get('view')==='integrations'?'integrations':Astro.url.searchParams.get('view')==='business'?'business':Astro.url.searchParams.get('view')==='guide'?'guide':Astro.url.searchParams.get('view')==='approvals'?'approvals':Astro.url.searchParams.get('view')==='permissions'?'permissions':'accounts';
+const view=Astro.url.searchParams.get('view')==='integrations'?'integrations':Astro.url.searchParams.get('view')==='business'?'business':Astro.url.searchParams.get('view')==='guide'?'guide':Astro.url.searchParams.get('view')==='approvals'?'approvals':'permissions';
 const contentCatalog=administrator&&view==='business'?await readContentConfigurations(getDb()):null;
-const accounts=!administrator||!['accounts','permissions'].includes(view)?[]:await getDb().select({id:authUser.id,username:authUser.username,name:authUser.name,role:authUser.role,enabled:authUser.enabled,updatedAt:authUser.updatedAt}).from(authUser).orderBy(authUser.username);
+const accounts=!administrator||view!=='permissions'?[]:await getDb().select({id:authUser.id,username:authUser.username,name:authUser.name,role:authUser.role,enabled:authUser.enabled,updatedAt:authUser.updatedAt}).from(authUser).leftJoin(organizationPerson,eq(organizationPerson.userId,authUser.id)).where(contentAccount).orderBy(authUser.username);
+const selectedAccount=accounts.find(user=>user.id===Astro.url.searchParams.get('account'))?.id??accounts[0]?.id;
 const grants=await Promise.all(accounts.map(async user=>({...user,permissions:await effectiveBusinessPermissions(getDb(),user)})));
 ---
 <!doctype html>
@@ -28,18 +31,17 @@ const grants=await Promise.all(accounts.map(async user=>({...user,permissions:aw
 <head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,nofollow"/><title>系统设置 · 内容发布控制台</title><SiteIcons /><BusinessConsoleFonts /></head>
 <body>
 <BusinessConsoleFrame active="settings">
-  <BusinessConsoleToolbar title="系统设置" subtitle={administrator?'账号权限、平台接入与使用说明':'业务规则与操作说明'} />
+  <BusinessConsoleToolbar title="系统设置" subtitle={administrator?'操作授权、平台接入与使用说明':'业务规则与操作说明'} />
   <main class="business-console-content">
-    {administrator&&<nav class="settings-views" aria-label="设置视图"><a href="?view=accounts" aria-current={view==='accounts'?'page':undefined}>账号管理</a><a href="?view=permissions" aria-current={view==='permissions'?'page':undefined}>操作授权</a><a href="?view=business" aria-current={view==='business'?'page':undefined}>业务配置</a><a href="?view=integrations" aria-current={view==='integrations'?'page':undefined}>接入管理</a><a href="?view=guide" aria-current={view==='guide'?'page':undefined}>使用说明</a></nav>}
-    {view!=='guide'&&<BusinessPageHeader title={view==='integrations'?'接入管理':view==='approvals'?'待审核变更':view==='accounts'?'账号管理':view==='business'?'业务配置':'操作授权'} />}
+    {administrator&&<nav class="settings-views" aria-label="设置视图"><a href="?view=permissions" aria-current={view==='permissions'?'page':undefined}>操作授权</a><a href="?view=business" aria-current={view==='business'?'page':undefined}>业务配置</a><a href="?view=integrations" aria-current={view==='integrations'?'page':undefined}>接入管理</a><a href="?view=guide" aria-current={view==='guide'?'page':undefined}>使用说明</a></nav>}
+    {view!=='guide'&&<BusinessPageHeader title={view==='integrations'?'接入管理':view==='approvals'?'待审核变更':view==='business'?'业务配置':'操作授权'} />}
     {view==='integrations'&&administrator&&<BusinessJuguangIntegration/>}
     {view==='guide'&&<BusinessUsageGuide/>}
     {contentCatalog&&<><BusinessContentConfiguration initial={contentCatalog} client:load/><BusinessFormDialog id="content-config-dialog" labelledby="content-config-title" width={520}/></>}
-    {view==='accounts'&&<BusinessAccountManagement accounts={accounts}/>}
     {view==='permissions'&&<section class="account-permissions business-form">
-      <label>账号<select data-permission-account>{grants.map(user=><option value={user.id}>{user.username} · {user.role==='admin'?'管理员':'员工'}</option>)}</select></label>
-      {grants.map(user=><form data-account-permissions={user.id} data-permissions={JSON.stringify(user.permissions)} hidden={user.id!==grants[0]?.id}>
-        <p>账号性质：{user.role==='admin'?'管理员':'员工'}</p>
+      <label>账号<select data-permission-account>{grants.map(user=><option value={user.id} selected={user.id===selectedAccount}>{user.username} · {canOpenOverview(user)?'总管理员':user.role==='admin'?'前端管理员':'前端成员'}</option>)}</select></label>
+      {grants.map(user=><form data-account-permissions={user.id} data-permissions={JSON.stringify(user.permissions)} hidden={user.id!==selectedAccount}>
+        <p>账号性质：{canOpenOverview(user)?'总管理员':user.role==='admin'?'前端管理员':'前端成员'}</p>
         {(['schedule'] as const).map(module=><section><header><h2>排期管理</h2>{user.role==='employee'&&<button type="button" class="business-action-secondary" data-readonly-module={module}>设为仅查看</button>}</header><p>查看内容及历史：开放</p><div class="permissions-table"><table><colgroup><col class="permission-operation"/><col class="permission-mode"/></colgroup><thead><tr><th>操作</th><th><span>权限</span></th></tr></thead><tbody>{businessOperations.filter(([,group])=>group===module).map(([key,,label])=><tr><th><label for={`${user.id}-${key}`}>{label}</label></th><td><select id={`${user.id}-${key}`} name={key} disabled={user.role==='admin'}>{Object.entries(permissionModes).filter(([mode])=>mode!=='review'||!['schedule.create','schedule.revise','schedule.edit','schedule.reschedule','schedule.overdueReschedule'].includes(key)).map(([mode,text])=><option value={mode} selected={user.permissions[key]===mode}>{text}</option>)}</select></td></tr>)}</tbody></table></div></section>)}
         {user.role==='employee'&&<div class="permission-actions"><output role="alert"/><button type="submit" class="business-action-primary">保存账号权限</button></div>}
       </form>)}

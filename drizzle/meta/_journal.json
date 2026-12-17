@@ -428,6 +428,13 @@
       "when": 1796575200000,
       "tag": "0060_monthly_private_source_months",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1797505610720,
+      "tag": "0061_company_people",
+      "breakpoints": true
     }
   ]
 }

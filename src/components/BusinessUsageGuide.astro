@@ -40,7 +40,7 @@ const categoryNames={'score-release-collection':'出分合集','first-analysis-s
    <article class="guide-content" aria-label="工作台使用说明">
     <section id="guide-actions" data-guide-section>
      <h2 tabindex="-1">操作与权限速查</h2>
-     <p class="guide-lead">管理员和员工都能处理日常业务。排期操作另受账号授权限制；组织中的岗位与兼任关系不会自动改变账号权限。按钮没有出现或不能点击，也可能是当前对象、日期或月份尚不符合条件。</p>
+     <p class="guide-lead">管理员和员工都能处理日常业务。排期操作另受账号授权限制；任职核对后按岗位开放工作台，兼任岗位的权限合并生效。按钮没有出现或不能点击，也可能是当前对象、日期或月份尚不符合条件。</p>
      <h3>日常优先：规划、发布与数据录入</h3>
      <div class="guide-table"><table><thead><tr><th>操作与用途</th><th>谁能用、何时能用</th><th>结果与下一步</th></tr></thead><tbody>
       <tr><th scope="row">年度规划：保存规划行、复制年度</th><td>管理员与员工均可直接操作。</td><td>维护目标与年度安排；真实修改追加版本，复制后核对目标年度。</td></tr>
@@ -63,7 +63,7 @@ const categoryNames={'score-release-collection':'出分合集','first-analysis-s
       <tr><th scope="row">推广历史更正</th><td>管理员与员工均可；核对日期衔接，涉及后续数据时先确认影响。</td><td>修改真实发生的安排；不通过清空后续记录消除冲突。</td></tr>
       <tr><th scope="row">取消排期</th><td>仅管理员，且排期尚未登记实发；必须填写原因。</td><td>撤下排期，保留版本与历史。取消新版后，原已发有效版本可继续改帖。</td></tr>
       <tr><th scope="row">确认预排期、定稿并封存</th><td>仅管理员；会前定稿不能替代确认预排期。</td><td>先开放执行月，再将核对后的首轮安排冻结为月排期V0。</td></tr>
-      <tr><th scope="row">组织与设置维护</th><td>仅管理员维护岗位、人员任职、账号、操作授权与业务配置；员工可查看组织与公共说明。</td><td>按真实业务维护；授权变化后以最新账号权限为准。</td></tr>
+      <tr><th scope="row">组织与设置维护</th><td>总管理员在总工作台管理人员、任职与账号。前端管理员维护岗位说明、操作授权与业务配置。</td><td>按真实业务维护；授权变化后以最新账号权限为准。</td></tr>
      </tbody></table></div>
      <p class="guide-note">普通新建、改帖、编辑和改期在权限开放时直接保存。账号授权不能替代发布、版本、月份和封存条件；有权限仍需满足当前任务的业务要求。</p>
     </section>
@@ -213,8 +213,8 @@ const categoryNames={'score-release-collection':'出分合集','first-analysis-s
       <tr><th scope="row"><a href="/business/daily-promotion-review">推广帖复盘</a></th><td>推广日度与正常结束</td></tr>
       <tr><th scope="row"><a href="/business/non-promotion-review">非推广复盘</a></th><td>节点指标与统计区间</td></tr>
       <tr><th scope="row"><a href="?view=business">业务配置</a></th><td>按学科维护帖子类型、默认运营类型、推广大类和顺序；归属调整重算实时成本，保留已录人数与封存结果</td></tr>
-      <tr><th scope="row"><a href="/organization">组织与人员</a></th><td>岗位职责、交付资料及现有账号任职；岗位不代替账号授权</td></tr>
-      <tr><th scope="row"><a href="?view=accounts">账号管理</a></th><td>维护现有账号资料与启停，保留业务身份</td></tr>
+      <tr><th scope="row"><a href="/organization">组织与人员</a></th><td>查看前端岗位职责、交付资料和任职人员</td></tr>
+      {Astro.locals.access?.company&&<tr><th scope="row"><a href="/business/overview/manage?view=accounts" data-astro-reload>账号与权限</a></th><td>在总工作台管理全公司账号与任职</td></tr>}
       <tr><th scope="row"><a href="?view=permissions">操作授权</a></th><td>管理员维护员工排期权限；普通新建、改帖、编辑与改期直接保存，特殊操作按配置处理</td></tr>
      </tbody></table></div>
     </section>}

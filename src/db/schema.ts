@@ -88,13 +88,26 @@ export const accountManagementAudit = pgTable('account_management_audit', {
  createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),
 });
 
+export const organizationPerson = pgTable('organization_person', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: text('user_id').unique().references(() => authUser.id, {onDelete: 'restrict'}),
+  name: text('name').notNull(),
+  jobs: jsonb('jobs').$type<import('../data/company').Job[]>().notNull().default([]),
+  grade: text('grade').$type<import('../data/company').Grade>(),
+  notes: text('notes').notNull().default(''),
+  active: boolean('active').notNull().default(true),
+  confirmed: boolean('confirmed').notNull().default(false),
+  legacySales: boolean('legacy_sales').notNull().default(false),
+  revision: integer('revision').notNull().default(1),
+}, table => [check('organization_grade_check', sql`${table.grade} IN ('基础教师','特级教师')`)]);
+
 export const organizationPosition = pgTable('organization_position', {
-  key: text('key').$type<import('../data/organization').PositionKey>().primaryKey(),
+  key: text('key').$type<import('../data/company').Job>().primaryKey(),
   responsibilities: text('responsibilities').notNull(),
   deliverables: text('deliverables').notNull(),
   collaboration: text('collaboration').notNull(),
   references: jsonb('references').$type<import('../data/organization').OrganizationReference[]>().notNull().default([]),
-}, table => [check('organization_position_key_check', sql`${table.key} IN ('supervisor','media','design','touchpoint')`)]);
+}, table => [check('organization_position_key_check', sql`${table.key} IN ('supervisor','media','design','touchpoint','salesAdmin','firstSales','secondSales','deliveryAdmin','mathLead','researchLead','research','teacher','assistant','classAdvisor')`)]);
 
 export const organizationAssignment = pgTable('organization_assignment', {
   userId: text('user_id').notNull().references(() => authUser.id, { onDelete: 'restrict' }),

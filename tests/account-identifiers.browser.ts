@@ -6,15 +6,29 @@ import {startPostgresFixture} from './postgres.fixture';
 import {admin,employee} from './auth.fixture';
 import {businessFetch} from './business-request.helper';
 import {settleBusinessUI,openPostLookup} from './business-confirm.helper';
-import {authUser,authAccount} from '../src/db/schema';
-const folder='.tools/test-artifacts/account-identifiers';await mkdir(folder,{recursive:true});
-const fixture=await startPostgresFixture(),{db,baseURL}=fixture;let browser:any,context:any;const checks:string[]=[],errors:string[]=[];
+import {initialPositions} from '../src/data/organization';
+import {authUser,authAccount,organizationPerson,organizationPosition} from '../src/db/schema';
+const folder=process.env.ACCOUNTS_DIR??'.tools/test-artifacts/account-identifiers';await mkdir(folder,{recursive:true});
+const fixture=await startPostgresFixture({entry:process.env.ORG_ENTRY,overviewUsers:[admin.username,'test_other']}),{db,baseURL}=fixture;let browser:any,context:any;const checks:string[]=[],errors:string[]=[];
 const login=async(username:string,password:string)=>globalThis.fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify({username,password})});
 const cookies=(response:Response)=>response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
 try{
+ await db.insert(organizationPosition).values(initialPositions).onConflictDoNothing();
  const cookie=cookies(await login(admin.username,admin.password)),employeeCookie=cookies(await login(employee.username,employee.password));
  const api=async(path:string,method:string,body:unknown,c=cookie)=>{const r=await businessFetch(baseURL+path,{method,headers:{Origin:baseURL,Cookie:c,'Content-Type':'application/json'},body:JSON.stringify(body)});return {status:r.status,data:await r.json()};};
- const create=(username:string,name:string,role='employee')=>api('/api/admin/accounts','POST',{username,name,role,password:'fictional-created-password'});
+ const newPerson=async(name:string,jobs:Array<'media'|'supervisor'>=['media'])=>{
+  const [person]=await db.insert(organizationPerson).values({name,jobs,confirmed:true}).returning();
+  return person;
+ };
+ const create=async(username:string,name:string)=>{
+  const {id:personId,revision}=await newPerson(name);
+  const result=await api('/api/admin/accounts','POST',{username,personId,revision,password:'fictional-created-password'});
+  if(result.status===201){
+   const [user]=await db.select().from(authUser).where(eq(authUser.username,username));
+   result.data.account={...user,updatedAt:user.updatedAt.toISOString()};
+  }
+  return result;
+ };
  const race=await Promise.all([create('race_a','Same Name'),create('race_b',' same name ')]);assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);checks.push('并发创建规范化同名只有一个成功');
  const one=await create('unique_one','First Name'),two=await create('unique_two','Second Name');assert.equal(one.status,201);assert.equal(two.status,201);
  const changed=await Promise.all([one,two].map(r=>api('/api/admin/accounts/'+r.data.account.id,'PATCH',{action:'rename',name:'Concurrent Name',expectedUpdatedAt:r.data.account.updatedAt})));assert.deepEqual(changed.map(r=>r.status).sort(),[200,409]);
@@ -35,12 +49,24 @@ try{
  await context.addCookies(cookie.split('; ').map(c=>({name:c.slice(0,c.indexOf('=')),value:c.slice(c.indexOf('=')+1),url:baseURL})));
  const page=await context.newPage();page.on('pageerror',(e:Error)=>errors.push(e.message));
  const shot=async(name:string)=>{await settleBusinessUI(page);await page.screenshot({path:folder+'/'+name+'.png'});};
- await page.goto(baseURL+'/business/settings');await page.getByRole('button',{name:'新增账号',exact:true}).click();const createDialog=page.locator('[data-account-create-dialog]');
- await createDialog.getByLabel('登录账号',{exact:true}).fill('created_admin');await createDialog.getByLabel('用户名',{exact:true}).fill('Alice Chen');await createDialog.getByLabel('初始密码',{exact:true}).fill('fictional-created-password');await createDialog.getByLabel('角色',{exact:true}).selectOption('admin');await createDialog.getByText('管理员可管理团队账号、操作授权和系统设置。',{exact:true}).waitFor();
+ const manager=await newPerson('Alice Chen',['supervisor']),staff=await newPerson('陈晓 Employee');
+ await page.goto(baseURL+'/business/overview/manage?view=accounts');
+ const open=async(id:string)=>page.locator('[data-person="'+id+'"] [data-open-account]').click();
+ const createDialog=page.locator('#open-account');
+ const fill=async(username:string)=>{
+  await createDialog.locator('[name=username]').fill(username);
+  await createDialog.locator('[name=password]').fill('fictional-created-password');
+ };
+ const save=async(selector:string)=>Promise.all([page.waitForEvent('load'),page.locator(selector+' [type=submit]').click()]);
+ await open(manager.id);await fill('created_admin');
+ await createDialog.getByText(/前端管理员/).waitFor();
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:900});await shot('create-admin-'+width);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
- await createDialog.getByRole('button',{name:'创建账号',exact:true}).click();await createDialog.waitFor({state:'hidden'});await page.locator('[data-account-username=created_admin]').waitFor();assert.equal((await login('Alice Chen','fictional-created-password')).status,200);
- await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'新增账号',exact:true}).click();assert.equal(await createDialog.getByLabel('角色',{exact:true}).inputValue(),'employee');await createDialog.getByLabel('登录账号',{exact:true}).fill('created_employee');await createDialog.getByLabel('用户名',{exact:true}).fill('Alice Chen');await createDialog.getByLabel('初始密码',{exact:true}).fill('fictional-created-password');await createDialog.getByRole('button',{name:'创建账号',exact:true}).click();await createDialog.getByRole('alert').filter({hasText:'已被使用'}).waitFor();assert.equal(await createDialog.getByLabel('用户名',{exact:true}).inputValue(),'Alice Chen');await shot('create-conflict-1440');await createDialog.getByLabel('用户名',{exact:true}).fill('陈晓 Employee');await createDialog.getByRole('button',{name:'创建账号',exact:true}).click();await createDialog.waitFor({state:'hidden'});
- const self=page.locator('[data-account-username=test_admin]');await self.locator('[data-account-action=rename]').click();const editor=page.locator('[data-account-editor]');await editor.locator('input').fill('OB');await editor.locator('[type=submit]').click();await editor.waitFor({state:'hidden'});assert.equal((await login(' ob ',admin.password)).status,200);
+ await save('#open-account');await page.locator('[data-account-username=created_admin]').waitFor();assert.equal((await login('Alice Chen','fictional-created-password')).status,200);
+ await page.setViewportSize({width:1440,height:1000});await open(staff.id);await fill('created_admin');
+ await createDialog.locator('[type=submit]').click();await createDialog.locator('output').filter({hasText:'已被使用'}).waitFor();
+ assert.equal(await createDialog.locator('[name=username]').inputValue(),'created_admin');await shot('create-conflict-1440');await fill('created_employee');await save('#open-account');
+ const self=page.locator('[data-account-username=test_admin]');await self.locator('[data-edit-person]').click();await page.locator('#person-editor [name=name]').fill('OB');await save('#person-editor');assert.equal((await login(' ob ',admin.password)).status,200);
+ await self.locator('[popovertarget]').click();const editor=page.locator('[data-account-editor]');
  const identityBefore=await (await context.request.get(baseURL+'/api/auth/get-session')).json();await self.locator('[data-account-action=updateUsername]').click();await editor.locator('input').fill('renamed_admin');
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:900});await shot('rename-account-'+width);}
  await editor.locator('[type=submit]').click();await editor.waitFor({state:'hidden'});const identityAfter=await (await context.request.get(baseURL+'/api/auth/get-session')).json();assert.equal(identityAfter.user.id,identityBefore.user.id);assert.equal(identityAfter.user.username,'renamed_admin');assert.equal(identityAfter.session.id,identityBefore.session.id);

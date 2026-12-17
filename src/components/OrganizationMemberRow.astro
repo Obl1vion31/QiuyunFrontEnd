@@ -1,12 +1,11 @@
 ---
 import { positionNames, type OrganizationMember } from '../data/organization';
-import BusinessToolbarActions from './BusinessToolbarActions.astro';
-interface Props { member?: OrganizationMember; editable?: boolean }
-const { member, editable = false } = Astro.props;
+
+interface Props { member?: OrganizationMember;  }
+const { member } = Astro.props;
 ---
 <tr data-org-member={member?.id ?? ''}>
-  <td><strong data-member-name>{member?.name ?? ''}</strong><span class="org-secondary" data-member-status>{member && !member.enabled ? '账号已停用' : ''}</span></td>
-  <td data-member-username>{member?.username ?? ''}</td>
+  <td><strong data-member-name>{member?.name ?? ''}</strong></td>
+
   <td><div class="org-tags" data-member-positions>{member?.positions.length ? member.positions.map(key => <span>{positionNames[key]}</span>) : <span class="org-unassigned">待安排</span>}</div></td>
-  {editable && <td><BusinessToolbarActions variant="section"><button type="button" data-edit-member={member?.id ?? ''}>编辑任职</button></BusinessToolbarActions></td>}
 </tr>

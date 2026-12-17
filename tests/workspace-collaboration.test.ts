@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {before,after,test} from 'node:test';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import {drizzle} from 'drizzle-orm/pglite';
 import {eq} from 'drizzle-orm';
@@ -74,6 +74,7 @@ test('停用的位置接口对两种角色均返回410，不再保存或返回�
  assert.equal((await db.select().from(s.businessPresence)).length,0);
 });
 test('账号重置撤销旧会话，停用阻止登录，姓名更新保留账号身份',async()=>{
+ process.env.QIUYUN_OVERVIEW_ID_HASHES=[admin.id,randomUUID()].map(id=>createHash('sha256').update(id).digest('hex')).join(',');
  const manage=async(payload:Record<string,unknown>)=>{
   const [target]=await db.select().from(s.authUser).where(eq(s.authUser.id,other.id));
   return withDatabase(db,async()=>manageAccount({request:new Request(origin+'/api/admin/accounts/'+other.id,{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...payload,expectedUpdatedAt:target.updatedAt.toISOString()})}),url:new URL(origin+'/api/admin/accounts/'+other.id),params:{id:other.id},locals:{user:admin}} as any));

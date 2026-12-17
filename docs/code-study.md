@@ -17,8 +17,8 @@ flowchart LR
 | 功能 | 页面入口 | 主要规则与接口 |
 | --- | --- | --- |
 | 总枢纽首页 | `src/pages/index.astro` | `src/data/home.ts`、`src/data/home-workspaces.ts`、`src/scripts/home-workspaces.js` 和 `src/styles/home.css`，见[首页代码学习](home-code-study.md) |
-| 总工作台 | `src/pages/business/overview.astro` | 三站首页入口、总工作台和管理视图共用 `src/auth/overview.ts` 的两位主管账号 ID 摘要校验。隔离环境用 `QIUYUN_OVERVIEW_ID_HASHES` 指定两个测试账号 ID 的 SHA-256 摘要，以逗号分隔 |
-| 组织与人员 | `src/pages/organization.astro` | `src/data/organization.ts`、`src/db/organization.ts`、`api/organization.ts`；岗位职责、资料与现有账号的多岗位任职 |
+| 总工作台 | `src/pages/business/overview/manage.astro` | `src/auth/overview.ts` 核对两位总管理员，`CompanyChart` 展示组织，`CompanyDirectory` 管理档案与账号 |
+| 组织与人员 | `src/pages/organization.astro` | `src/data/company.ts` 定义岗位与权限，`src/db/company.ts` 处理任职与审计，`DepartmentOrganization` 展示销售和中端组织 |
 | 年度规划 | `src/pages/business/annual-plan.astro` | `src/db/annual-plan*`、`api/operations-annual-plans*` |
 | 排期与版本 | `src/pages/business/operations-schedule.astro` | `src/db/validation.ts`、`api/operations-content*` |
 | 延期与改期审批 | 排期 Inspector | `schedule-rules.mjs`、`schedule-workflow.ts`、`schedule-delay-cleanup.ts`、改期与逐日理由接口 |
@@ -106,7 +106,7 @@ flowchart LR
 
 先按[本轮检查选择](../tests/README.md#本轮如何选择检查)确定受影响的共享消费者和验收路径；下列实例及专项覆盖说明用于定位，不要求每次全部执行。首屏、角色、动效与PDF分别按实际变动触发，相关结果在输入未变时复用。
 
-`OrganizationWorkspace` 复用公共 Toolbar、SectionHeader、ToolbarActions 和 FormSheet。架构与流程用同一个岗位标识选择详情，新媒体运营同时对应准备需求和审查发布。右上角链接切换“团队成员”和“返回架构”。`organization.ts`按已知SSR模型就近编辑，保存局部更新职责、负责人及人员行，不替换公共节点；同路径视图前后退接入`business:local-history-pop`，草稿关闭和导航复用公共确认与退出动画。人员任职用短弹窗，职责及资料编辑用长抽屉。销售及组织在同一原生表单用 setBusinessFormSurface 套用公共外壳，沿用原草稿和关闭流程。`GET/PATCH /api/organization`复用会话与同源保护，服务端严格校验且仅管理员可写；短事务锁使任职替换与审计前后值一致，重复同值不追加更正。账号权限及现有业务事实不随任职更改。
+前端 `OrganizationWorkspace` 保留架构、流程和团队成员视图。各部门共用岗位职责和资料，编辑时核对原值。总管理员通过 `/api/company` 管理档案及兼岗，`/api/admin/accounts` 关联人员开户。人员版本、账号更新时间和写入时的会话分别校验，变更权限后重新登录。
 
 排期移动与对换由`schedule-placement-ui.ts`接入现有单层Sheet的placement视图；日历使用独立拖放类型，不干扰月计划来源拖放。GET/POST `/api/operations-content/[id]/placement`仅按需读取源帖及目标日，事务内使用现有改期函数、双方资源锁、共享月份门禁和执行历史；请求键收在既有JSON执行历史中，不增加表。普通保存仍走原入口。编辑、移动／对换与旧改期申请共用允许补排过去应发时间的规则，后台按实际保存时刻追加执行历史。
 

@@ -5,14 +5,18 @@ interface Props { placement?: 'sidebar' | 'toolbar' }
 const { placement = 'sidebar' } = Astro.props;
 const user = Astro.locals.user;
 const inSales = Astro.url.pathname === salesPath;
+const access = Astro.locals.access;
+const site = Astro.url.pathname.startsWith('/business/delivery/') ? 'delivery' : Astro.url.pathname.startsWith('/business/sales/') ? 'sales' : 'content';
+const label = access?.company ? '总管理员' : inSales ? '销售旧台账' : access?.[site] === 'admin'
+  ? {content:'前端管理员',sales:'销售部管理员',delivery:'中端组管理员'}[site] : '员工';
 const panelId = `business-account-${placement}`;
 ---
 {user && <div class:list={['business-account', `business-account--${placement}`]} data-business-account>
-  <button type="button" class="business-account__trigger" popovertarget={panelId} data-account-trigger aria-label={`当前账号：${user.name||user.username}，${user.role === 'admin' ? '管理员' : '员工'}`}>
-    <span aria-hidden="true">◉</span><span class="business-account__name">{user.name||user.username}</span><span class="business-account__role">{user.role === 'admin' ? '管理员' : '员工'}</span>
+  <button type="button" class="business-account__trigger" popovertarget={panelId} data-account-trigger aria-label={`当前账号：${user.name||user.username}，${label}`}>
+    <span aria-hidden="true">◉</span><span class="business-account__name">{user.name||user.username}</span><span class="business-account__role">{label}</span>
   </button>
   <div id={panelId} popover="auto" class="business-account__panel">
-    <strong>{user.name||user.username}</strong><small>{user.role === 'admin' ? '管理员' : '员工'}</small>
+    <strong>{user.name||user.username}</strong><small>{label}</small>
     {placement === 'toolbar' && !inSales && <>
       <a class="business-account__monthly" href="/business/monthly-operations">月度运营 →</a>
       <a class="business-account__monthly" href="/business/performance" data-astro-prefetch="false">绩效与报酬 →</a>
