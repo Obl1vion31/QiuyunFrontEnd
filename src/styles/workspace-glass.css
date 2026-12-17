@@ -132,6 +132,8 @@ body:has(.business-console-frame[data-glass-surface]){background:var(--console-c
 [data-glass-surface] .business-inspector[data-inspector]:focus-visible{outline:2px solid var(--console-blue);outline-offset:-2px}
 [data-glass-surface] .business-inspector[data-inspector]>header{background:var(--console-surface-subtle);color:var(--console-ink);border-bottom-color:var(--console-line);padding:20px 18px 16px}
 [data-glass-surface] .business-inspector[data-inspector]>header :is(h1,h2){font-size:18px;line-height:26px;color:#203542}
+[data-glass-surface] .business-inspector[data-inspector]>header :is(p,.promotion-inspector-status){color:var(--console-muted)}
+[data-glass-surface="non-promotion-review"] .business-inspector[data-inspector]>header span{color:var(--console-link)}
 [data-glass-surface] .business-inspector[data-inspector]>header [data-close-inspector]{background:#e5eef1;color:#536b7b;border-radius:50%;width:30px;height:30px}
 [data-glass-surface] .business-inspector[data-inspector]>footer.business-inspector-actions{background:#f5fafbef;border-top-color:var(--glass-line)}
 [data-glass-surface] .business-inspector .promotion-detail{padding:18px}

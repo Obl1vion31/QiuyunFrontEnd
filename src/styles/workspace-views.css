@@ -130,8 +130,6 @@ body[data-workspace-view] .review-table .review-row .metric-cell em{flex-wrap:no
 
 
 
-html body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header :is(p,.promotion-inspector-status){color:#d3e5f5}
-html body[data-workspace-view=non-promotion-review] .business-console-frame .business-inspector[data-inspector]>header span{color:#98f4d1}
 body[data-workspace-view] .review-table .review-row:not(.table-head)>span[role=cell].metric{align-self:start;align-content:start}
 body[data-workspace-view] .review-table .review-row .metric .metric-primary{align-items:baseline;line-height:22px}
 body[data-workspace-view] .review-table .review-row .metric-cell em{flex-wrap:wrap}
