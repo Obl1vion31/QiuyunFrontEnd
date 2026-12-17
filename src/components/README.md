@@ -29,7 +29,7 @@
 
 - `BusinessDateTimeFields.astro`：完整日期时间的共享拆分输入，原生日期在左、原生时间在右；原时间戳字段由共享客户端控制器同步，动态改期申请克隆同一模板。
 
-`WorkspaceHome.astro` 承载三个部门首页，总管理员同时收到 `OverviewLanding.astro`。总工作台首页使用 `HomeAccount`。管理页复用 `BusinessConsoleFrame`，`CompanyChart` 组合 `ReportingTree` 和 `CareerPaths`，`CompanyDirectory` 分开显示人员名册和账号管理。销售、中端组织页沿用 `CompanyShell`，详见[首页代码学习](../../docs/home-code-study.md)。
+`WorkspaceHome.astro` 承载三个部门首页，总管理员同时收到 `OverviewLanding.astro`。总工作台首页使用 `HomeAccount`。管理页复用 `BusinessConsoleFrame`，`CompanyChart` 用同一张流程图叠加或筛选四种关系，由 `chart-viewport.ts` 处理平移与缩放并共用 `BusinessInspector`，`CompanyDirectory` 分开显示人员名册和账号管理。销售、中端组织页共用业务侧栏、工具栏和流程图，详见[首页代码学习](../../docs/home-code-study.md)。
 
 ## 维护原则
 

@@ -7,10 +7,7 @@
  transition:background-color 140ms,box-shadow 140ms;
 }
 .business-console-frame[data-glass-surface="schedule"] .status-strip>a:last-child{border-right:0}
-.business-console-frame[data-glass-surface="schedule"] .status-strip>a:hover{background:#ffffffb8;box-shadow:inset 0 1px 0 #fff}
-.business-console-frame[data-glass-surface="schedule"] .status-strip>a.active{background:#ffffffd9;box-shadow:inset 0 -2px 0 #628cb1}
 .business-console-frame[data-glass-surface="schedule"] .status-strip>a:focus-visible{outline:2px solid var(--console-blue);outline-offset:-3px}
-.business-console-frame[data-glass-surface="schedule"] .status-strip :is(.testing-summary,.scaling-summary,.attention-summary).active{background:color-mix(in srgb,currentColor 4%,#fff);box-shadow:inset 0 -2px 0 currentColor}
 .business-console-frame[data-glass-surface="schedule"] .workflow-queue-nav>a{background:#f8fcfcbf;border-color:#ffffffd9;box-shadow:inset 0 1px 0 #fff}
 .business-console-frame[data-glass-surface="schedule"] :is(.arrangement-panel,.content-stage>.table-wrap){
  background:var(--console-glass-fill);border:1px solid #fffffff2;border-radius:18px;box-shadow:var(--console-glass-shadow);backdrop-filter:blur(22px) saturate(1.16);

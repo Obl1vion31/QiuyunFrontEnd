@@ -1,6 +1,7 @@
 body .business-console-frame[data-glass-surface] .status-strip{margin:0 0 13px;padding:0;box-shadow:none}
 body .business-console-frame[data-glass-surface] .status-strip>a{min-height:51px;background:transparent;padding:7px 9px;border-right-color:#e0e7ec;gap:8px;box-shadow:none}
-body .business-console-frame[data-glass-surface] .status-strip>a:is(:hover,.active){background:#e5f6f0;color:#12564e;box-shadow:inset 0 -3px #0a7666}
+body .business-console-frame[data-glass-surface] .status-strip>a:hover{background:#f1f5fa;color:var(--selection-text)}
+body .business-console-frame[data-glass-surface] .status-strip>a.active{background:var(--selection-fill);color:var(--selection-text);box-shadow:inset 0 -3px var(--console-blue)}
 body .business-console-frame[data-glass-surface] .status-strip>a.active span{color:inherit}
 body .business-console-frame[data-glass-surface] .status-strip strong{font-size:19px}
 body .business-console-frame[data-glass-surface] .status-strip .attention-summary:has(strong){color:#8d480d}
@@ -24,20 +25,12 @@ body .meetingChoices button[aria-pressed=true],body .planLinks button[aria-press
 body .meetingChoices button:hover,body .planLinks button:hover{color:#0c6699;background-color:#ffffffaf}
 body .meetingChoices button:focus-visible,body .planLinks button:focus-visible{outline:2px solid #217db6}
 
-body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f);border:0;padding:18px 22px;box-shadow:none;align-items:center;color:white}
-body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header :is(h2,h1,small,[data-close-inspector]){color:#fff}
-body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header [data-close-inspector]{background:#ffffff17;border:1px solid #ffffff36;border-radius:100%;min-height:32px;min-width:32px;box-shadow:0 1px 4px #0001;align-self:center}
-body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header [data-close-inspector]:hover{background:#ffffff34}
 @media(min-width:901px){
 body[data-workspace-view] .business-console-frame .business-inspector[data-inspector-overlay].is-open{width:clamp(385px,31vw,484px)}
 body[data-workspace-view] #schedule-panel[data-view=detail]{width:min(574px,62vw);max-width:none}
 body[data-workspace-view] #schedule-panel:not([data-view=detail]){width:min(744px,78vw);max-width:none}
 }
-body[data-workspace-view] #schedule-panel .business-inspector>header :is(small,[data-inspector-kind]){color:#cbe2ee}
-body[data-workspace-view] #schedule-panel .business-inspector>header [data-inspector-version]{background:#b5f8dd;color:#123c3a}
-body[data-workspace-view] .business-console-frame [data-inspector] .business-action-primary{background:#143e5e;color:white;border-color:#143e5e}
-body[data-workspace-view] [data-inspector] .business-action-primary:hover{background:#125273}
-body[data-workspace-view=annual-plan] .business-inspector .inspector-body{background:#f8fafc;padding:18px 21px 26px}
+body[data-workspace-view=annual-plan] .business-inspector .inspector-body{background:var(--console-surface);padding:18px 21px 26px}
 body[data-workspace-view] .business-inspector .inspector-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px;padding:0}
 body[data-workspace-view] .business-inspector .inspector-identity [data-section-label]{display:none}
 body[data-workspace-view] .business-inspector .inspector-identity .relation-line{font:600 14px/21px var(--console-font);color:#163452;margin:0}
@@ -135,8 +128,6 @@ body[data-workspace-view] .review-table .review-row .review-post-title{align-ite
 body[data-workspace-view] .review-table .review-row .review-title-button strong{text-wrap:pretty}
 body[data-workspace-view] .review-table .review-row .metric-cell em{flex-wrap:nowrap;white-space:nowrap}
 
-html body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f)!important;color:white!important}
-html body[data-workspace-view] #schedule-panel .business-inspector[data-inspector]>header{background:linear-gradient(120deg,#102b45,#1c405f)!important}
 
 
 html body[data-workspace-view] .business-console-frame .business-inspector[data-inspector]>header :is(p,.promotion-inspector-status){color:#d3e5f5}

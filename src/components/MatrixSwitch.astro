@@ -1,0 +1,5 @@
+---
+import BusinessToolbarSegmented from './BusinessToolbarSegmented.astro';
+import {relationLabels} from '../data/company';
+---
+<BusinessToolbarSegmented label="关系类型" items={Object.entries({all:"总图",...relationLabels}).map(([mode,label])=>({mode,label,active:mode==='all'}))}/>

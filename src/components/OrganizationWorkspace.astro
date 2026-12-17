@@ -1,5 +1,6 @@
 ---
-import {reporting} from '../data/company';
+
+import {jobLevels,manager,nodeNames} from '../data/company';
 import OrgOwners from './OrgOwners.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import BusinessSectionHeader from './BusinessSectionHeader.astro';
@@ -13,9 +14,9 @@ const stages = [
   ['media', '审查与发布'], ['touchpoint', '承接咨询'],
 ] as const;
 const owners = (key: PositionKey) => workspace.members.filter(member => member.positions.includes(key));
-const reportsTo=(key:PositionKey)=>reporting.content[0].children?.find(row=>row.children?.some(child=>child.job===key))?.job;
+
 const details = [
-  ['responsibilities', '核心职责'], ['collaboration', '协作关系'], ['deliverables', '主要交付物'],
+  ['responsibilities', '核心职责'], ['collaboration', '协作关系'],
 ] as const;
 ---
 <div class="organization-workspace" data-organization data-view={view}>
@@ -26,7 +27,7 @@ const details = [
         <h2 id="org-structure">团队架构</h2>
         <div class="org-tree">
           {positionKeys.map(key => (
-            <button type="button" class="org-branch" data-org-role={key} data-reports-to={reportsTo(key)} aria-controls="org-detail" aria-pressed={key === 'media'}>
+            <button type="button" class="org-branch" data-org-role={key} aria-controls="org-detail" aria-pressed={key === 'media'}>
               <strong>{positionNames[key]}</strong>
               <OrgOwners members={owners(key)} position={key} />
               <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -41,16 +42,13 @@ const details = [
               <h2 id={'org-role-' + position.key}>{position.name}</h2>
               {editable && <BusinessToolbarActions variant="section"><button type="button" data-edit-position={position.key}>编辑职责</button></BusinessToolbarActions>}
             </header>
-            <div class="org-byline"><span>负责人</span><OrgOwners members={owners(position.key)} position={position.key} /></div>
-            <div class="org-copy" tabindex="0" role="region" aria-label={position.name + '职责与资料'}>
+            <div class="org-byline"><span>任职人员</span><OrgOwners members={owners(position.key)} position={position.key} /></div>
+            <div class="org-byline"><span>直属负责人</span><b>{nodeNames[manager[position.key]]}</b><span>岗位职级</span><b>{jobLevels[position.key]??'管理层'}</b></div>
+            <div class="org-copy" tabindex="0" role="region" aria-label={position.name + '职责与协作'}>
               {details.map(([field, label]) => <section>
                 <h3>{label}</h3>
                 <p data-position-field={position.key + ':' + field}>{position[field]}</p>
               </section>)}
-              <div class="org-materials">
-                <h3><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 15l6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 0 1-7-7l3-3"/></svg>协作资料</h3>
-                <ul data-position-references={position.key}>{position.references.map(reference => <li><a href={reference.url} target="_blank" rel="noopener noreferrer">{reference.label}</a></li>)}</ul>
-              </div>
             </div>
           </article>
         ))}
@@ -66,7 +64,7 @@ const details = [
       </ol>
       <div class="org-feedback-loop">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 2 4 4-4 4M20 6H9a6 6 0 0 0-6 6m5 10-4-4 4-4m-4 4h11a6 6 0 0 0 6-6"/></svg>
-        <p>用户反馈回到新媒体运营，复盘结果交给前端管理员。用户触点运营与销售核对客户来源，供成本核算使用。</p>
+        <p>用户反馈回到新媒体运营，复盘结果交给前端主管。用户触点运营与销售核对客户来源，供成本核算使用。</p>
       </div>
     </section>
     <nav class="org-business-links" aria-label="相关业务"><span>相关业务</span><a href="/business/annual-plan">总周期规划</a><a href="/business/operations-schedule">排期与交付</a><a href="/business/monthly-operations">月度运营</a><a href="/business/meeting-review">例会复盘</a></nav>
@@ -85,13 +83,10 @@ const details = [
       <p class="org-editor-identity" data-org-editor-identity></p>
       <fieldset data-org-position-fields>
         <div class="field"><label for="org-responsibilities">核心职责</label><textarea id="org-responsibilities" name="responsibilities" required maxlength="1800" rows="5"></textarea></div>
-        <div class="field"><label for="org-deliverables">主要交付</label><textarea id="org-deliverables" name="deliverables" required maxlength="1000" rows="3"></textarea></div>
         <div class="field"><label for="org-collaboration">协作关系</label><textarea id="org-collaboration" name="collaboration" required maxlength="1000" rows="4"></textarea></div>
-        <div class="org-reference-editor"><header><h3>相关资料</h3><button type="button" class="business-action-secondary" data-org-add-reference>添加资料</button></header><div data-org-reference-rows></div></div>
       </fieldset>
     </div>
     <footer class="dialog-actions"><output data-org-editor-message role="alert"></output><button type="button" data-org-close>取消</button><button type="submit" class="save-button" disabled>保存</button></footer>
   </form></BusinessFormSheet>}
-  <template data-org-reference-template><div class="org-reference-row"><label>资料名称<input data-reference-label maxlength="60" required autocomplete="off"/></label><label>链接<input data-reference-url type="url" required autocomplete="off" placeholder="https://"/></label><button type="button" class="business-action-secondary" data-org-remove-reference>移除</button></div></template>
 </div>
 <script>import '../scripts/organization';</script>

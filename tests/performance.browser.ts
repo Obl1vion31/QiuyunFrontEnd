@@ -18,7 +18,7 @@ const clockFile = resolve(evidence, 'clock.txt');
 await writeFile(clockFile, '2026-12-03T12:00:00+08:00');
 const options = { clockFile, entry: process.env.PERFORMANCE_SERVER_ENTRY };
 const fixture = process.env.TEST_POSTGRES_URL
-  ? await startPostgresFixture({ ...options, accounts: [admin, employee] })
+  ? await startPostgresFixture({ ...options, accounts: [admin, employee, {...admin, username:'second_manager'}], overviewUsers: [admin.username, 'second_manager'] })
   : await startFixture(options);
 const { db, baseURL } = fixture;
 const { chromium } = await import('./playwright.mjs');
@@ -311,12 +311,14 @@ try {
   const returnToHome = () => sidebar.getByRole('link', {name: '返回总枢纽', exact: true}).click();
   await returnToHome();
   await page.getByRole('link', {name: '销售工作台', exact: true}).click();
-  await page.getByRole('link', {name: '进入销售台账', exact: true}).click();
+  await page.locator('[data-login=sales] a.login').click();
+  await page.waitForURL('**/business/sales/organization*');
+  await sidebar.getByRole('link', {name: '销售旧台账', exact: true}).click();
   await page.waitForURL('**/business/sales*');
   await sidebar.getByRole('link', {name: '销售台账', exact: true}).waitFor();
   assert.equal(await sidebar.locator('a[href="/business/operations-schedule"]').count(), 0);
   await returnToHome();
-  await page.getByRole('link', {name: '进入业务系统', exact: true}).click();
+  await page.locator('[data-login=content] a.login').click();
   await page.waitForURL('**/business/operations-schedule*');
   await sidebar.getByRole('link', {name: '排期管理', exact: true}).waitFor();
   assert.equal(await sidebar.locator('a[href="/business/sales"]').count(), 0);
@@ -404,8 +406,8 @@ try {
   for (const width of [1440, 1024]) {
     await employeePage.setViewportSize({width, height: 920});
     const layout = await publicationLayout();
-    assert.ok(Math.abs(layout.status.y - layout.budget.y) < 1 && layout.status.right < layout.budget.left, '完成情况和预算同排');
-    assert.ok(Math.abs(layout.status.width - layout.budget.width) < 1, '完成情况和预算同宽');
+    assert.ok(layout.status.bottom < layout.budget.top, '完成情况独占一行，预算位于下方');
+    assert.ok(layout.status.width>=layout.budget.width && layout.budget.width>0, '完成情况整行，预算可见');
     assert.equal(layout.link.width, layout.project.width, '两个链接保留同一整行宽度');
     assert.ok(layout.note.left >= layout.link.left && layout.note.top >= layout.link.bottom && layout.note.top - layout.link.bottom <= 12
       && layout.note.bottom < layout.project.top && layout.note.height <= 22, '笔记 ID 紧贴帖子链接、保持一行 ' + JSON.stringify({width, layout}));

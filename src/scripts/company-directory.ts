@@ -239,7 +239,7 @@ function setupPersonEditor(department: HTMLSelectElement) {
       id: recordId,
       name: field('name').value.trim(),
       jobs: mode === 'profile' ? p!.jobs : jobs(),
-      grade: mode === 'profile' ? p!.grade : field('grade').value || null,
+      grade: mode === 'profile' ? p!.grade : jobs().includes('teacher') ? field('grade').value || null : null,
       notes: field('notes').value,
       active: field('status').value === 'active',
     };

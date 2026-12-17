@@ -1,0 +1,90 @@
+/* 同类主操作和筛选在实际组件入口共享，同步支持键盘与指针状态。 */
+.business-console-frame
+  :is(.company-primary, .business-action-primary, .primary-action, .business-form .dialog-actions .save-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  height: 40px;
+  font: 600 14px/20px var(--console-font);
+  background: var(--console-blue);
+  color: white;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.business-console-frame
+  :is(
+    .company-primary,
+    .business-action-primary,
+    .primary-action,
+    .business-form .dialog-actions .save-button
+  ):enabled:hover {
+  background: var(--console-link);
+}
+.business-console-frame
+  :is(
+    .company-primary,
+    .business-action-primary,
+    .primary-action,
+    .business-form .dialog-actions .save-button
+  ):enabled:active {
+  background: var(--console-pressed);
+}
+.business-console-frame
+  :is(
+    .company-primary,
+    .business-action-primary,
+    .primary-action,
+    .business-form .dialog-actions .save-button
+  ):disabled {
+  border-color: transparent;
+  background: var(--console-control-disabled-bg);
+  color: var(--console-control-disabled-ink);
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
+}
+.company-primary:before {
+  content: '+';
+  font-size: 16px;
+}
+:is(.team-options, .job-tabs) button {
+  border-radius: 8px;
+  background: white;
+  border: 1px solid var(--console-line);
+  font-weight: 500;
+  color: var(--console-muted);
+  min-height: 36px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+:is(.team-options, .job-tabs) button:hover {
+  background: #f1f5fa;
+}
+:is(.team-options, .job-tabs) button[aria-pressed='true'] {
+  color: var(--selection-text);
+  background: var(--selection-fill);
+  border-color: var(--selection-line);
+  font-weight: 600;
+}
+.business-console-frame :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--console-blue);
+  outline-offset: 2px;
+}
+@media (max-width: 580px) {
+  .team-options button,
+  .job-tabs button {
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .company-console .team-options:not(.flow-tools) {
+    display: grid;
+    grid-template-columns: 1.3fr repeat(3, 1fr);
+    width: 100%;
+  }
+}

@@ -7,6 +7,8 @@ import BusinessConsoleSidebar from './BusinessConsoleSidebar.astro';
 import BusinessNavigationLoading from './BusinessNavigationLoading.astro';
 import BusinessPostLookup from './BusinessPostLookup.astro';
 import '../styles/business-tokens.css';
+import '../styles/business-view-switch.css';
+import '../styles/business-controls.css';
 import '../styles/business-forms.css';
 import '../styles/business-write.css';
 import '../styles/liquid-glass.css';
@@ -21,10 +23,10 @@ import {defaultBusinessPermissions} from '../auth/business-capabilities';
 import type {SidebarCounts} from '../db/business-notifications';
 import type {View as SalesView} from '../sales-trial/model';
 type ModuleId = 'annual-plan' | 'schedule' | 'daily-promotion' | 'non-promotion-review' | 'meeting-review' | 'monthly-operations' | 'settings' | 'organization' | 'performance';
-interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView; company?:boolean }
-const { active,notifications,salesView,company } = Astro.props;
+interface Props { active: ModuleId;notifications?:SidebarCounts; salesView?:SalesView; company?:boolean; department?:'sales'|'delivery' }
+const { active,notifications,salesView,company,department } = Astro.props;
 let permissions=defaultBusinessPermissions();
-try{if(!company&&Astro.locals.user)permissions=Astro.locals.businessPermissions??await effectiveBusinessPermissions(getDb(),Astro.locals.user);}catch{for(const key of Object.keys(permissions))permissions[key as keyof typeof permissions]='disabled';}
+try{if(!company&&!department&&Astro.locals.user)permissions=Astro.locals.businessPermissions??await effectiveBusinessPermissions(getDb(),Astro.locals.user);}catch{for(const key of Object.keys(permissions))permissions[key as keyof typeof permissions]='disabled';}
 ---
 
 <!-- 在 ClientRouter 模块启动前接管仅改变详情选择的历史，保留同一个列表 DOM。 -->
@@ -48,13 +50,13 @@ try{if(!company&&Astro.locals.user)permissions=Astro.locals.businessPermissions?
 })();
 </script>
 {realtimeEditingEnabled&&<link rel="stylesheet" href={collaborationStyles}/>}
-<div class="app-shell business-console-frame" data-glass-surface={active} data-user-role={Astro.locals.user?.role} data-user-id={Astro.locals.user?.id}>
+<div class="app-shell business-console-frame" data-glass-surface={active} data-site={company?'overview':department??(salesView?'sales':'content')} data-user-role={Astro.locals.user?.role} data-user-id={Astro.locals.user?.id}>
   <script is:inline type="application/json" id="business-permissions" set:html={JSON.stringify(permissions).replace(/</g,'\\u003c')}/>
   {notifications&&<script is:inline type="application/json" data-schedule-notification-snapshot set:html={JSON.stringify(notifications).replace(/</g,'\\u003c')}/>}
-  <BusinessConsoleSidebar active={active} notifications={notifications} salesView={salesView} company={company} />
+  <BusinessConsoleSidebar active={active} notifications={notifications} salesView={salesView} company={company} department={department} />
   <section class="workspace business-console-workspace"><slot /></section>
   <BusinessNavigationLoading />
-  {!company && !salesView && <BusinessPostLookup/>}
+  {!company && !department && !salesView && <BusinessPostLookup/>}
   <div class="business-operation-feedback" data-operation-feedback role="status" aria-live="polite" aria-hidden="true">
     <span aria-hidden="true">✓</span>
     <span data-operation-label></span>

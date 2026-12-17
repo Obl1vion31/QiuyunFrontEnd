@@ -8,7 +8,7 @@ const inSales = Astro.url.pathname === salesPath;
 const access = Astro.locals.access;
 const site = Astro.url.pathname.startsWith('/business/delivery/') ? 'delivery' : Astro.url.pathname.startsWith('/business/sales/') ? 'sales' : 'content';
 const label = access?.company ? '总管理员' : inSales ? '销售旧台账' : access?.[site] === 'admin'
-  ? {content:'前端管理员',sales:'销售部管理员',delivery:'中端组管理员'}[site] : '员工';
+  ? {content:'前端主管',sales:'销售主管',delivery:'终端主管'}[site] : '员工';
 const panelId = `business-account-${placement}`;
 ---
 {user && <div class:list={['business-account', `business-account--${placement}`]} data-business-account>

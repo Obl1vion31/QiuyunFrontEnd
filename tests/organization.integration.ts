@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts, seedOrganization } from './organization.fixture';
 import { authUser, authAccount, organizationPerson, operationsAccountPermission } from '../src/db/schema';
+import { accessForJobs, companyPositions, manager, relations } from '../src/data/company';
 import { readOrganization } from '../src/db/organization';
 const f = await startPostgresFixture({
   accounts: organizationAccounts,
@@ -19,6 +20,12 @@ try {
   const before = await original();
   await seedOrganization(db);
   assert.deepEqual(await original(), before);
+  assert.equal(companyPositions.length, 15);
+  assert.equal(manager.mathLead, 'deliveryAdmin');
+  assert.equal(manager.academicAffairs, 'deliveryAdmin');
+  assert.equal(accessForJobs(['academicAffairs']).delivery, null);
+  assert.equal(relations.report.length, 16);
+  assert.ok(relations.assign.some(([from,to]) => from === 'deliveryAdmin' && to === 'academicAffairs'));
   const workspace = await readOrganization(db);
   assert.equal(workspace.members.length, 3);
   assert.deepEqual(workspace.members.find((m) => m.name === organizationAccounts[2].name)?.positions, [
@@ -151,7 +158,7 @@ try {
     422,
   );
   console.log(
-    'PASS: 0051 → 0061、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
+    'PASS: 0051 → 0063、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
   );
 } catch (error) {
   console.error(f.logs().slice(-1400));

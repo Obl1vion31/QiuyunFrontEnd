@@ -19,8 +19,7 @@
   --glass-shadow: #03121e62;
 }
 .liquid-glass-highlight,
-[data-glass-surface] .liquid-glass-control,
-.business-console-frame[data-glass-surface] button.liquid-glass-primary {
+[data-glass-surface] .liquid-glass-control:not(.liquid-glass-primary) {
   border: 1px solid #effbff4a;
   border-radius: 100vmax;
   background: var(--glass-fill);
@@ -53,22 +52,4 @@
   }
   .home-workspace-header:not([data-home-header-light]) .liquid-glass-highlight,
   [data-glass-surface] .liquid-glass-control.liquid-glass-dark { background: #294858; }
-}
-
-/* Keep the primary toolbar action distinct against the light console surface. */
-.business-console-frame[data-glass-surface] .liquid-glass-primary {
-  --glass-rim: #dcf2ffac;
-  --glass-sheen: #a9daff75;
-  --glass-top: #326dba;
-  --glass-bottom: #24488e;
-  --glass-shadow: #14336a66;
-  color: #fff;
-}
-.business-console-frame[data-glass-surface] button.liquid-glass-primary:disabled {
-  background: #e1e8ee;
-  color: #62768a;
-  box-shadow: none;
-}
-@media (prefers-reduced-transparency: reduce) {
-  .business-console-frame[data-glass-surface] button.liquid-glass-primary:not(:disabled) { background: #28589f; }
 }

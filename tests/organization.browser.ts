@@ -84,7 +84,7 @@ try {
       assert.equal((await page.locator('.org-flow').boundingBox())!.y, flowTop);
       if (width === 1440) await shot(page, role + '-design-1440');
       await page.locator('.org-workflow [data-org-role=supervisor]').press('Enter');
-      assert.equal(await active(), '前端管理员');
+      assert.equal(await active(), '前端主管');
       assert.equal(await page.locator('.org-tree [aria-pressed=true] .org-owners>span').count(), 2);
       await page.locator('.org-workflow [data-org-role=touchpoint]').click();
       assert.equal(await active(), '用户触点运营');
@@ -105,7 +105,7 @@ try {
       assert(await sheet.isVisible());
       const dutiesBox = await sheet.boundingBox();
       assert.ok(dutiesBox && Math.abs(dutiesBox.width - 680) < 2 && dutiesBox.height === 1000,
-        'long responsibilities and references retain the original drawer');
+        'long responsibilities retain the original drawer');
       await shot(page, '07-duties-drawer-1440');
       const original = await sheet.locator('[name=responsibilities]').inputValue(); await sheet.locator('[name=responsibilities]').fill(original + ' 隔离保存检查。');
       await page.route('**/api/organization', async (route: any) => route.request().method() === 'PATCH' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: '隔离断网：请重试。' }) }) : route.continue());
@@ -113,16 +113,14 @@ try {
       assert.equal(await sheet.locator('[name=responsibilities]').inputValue(), original + ' 隔离保存检查。'); await page.unroute('**/api/organization');
       await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
       assert.equal(await page.locator('[data-position-field="media:responsibilities"]').textContent(), original + ' 隔离保存检查。');
-      await page.locator('[data-edit-position=media]').click(); await sheet.locator('[name=responsibilities]').fill(original); await sheet.getByRole('button', { name: '添加资料' }).click();
-      await sheet.getByLabel('资料名称', { exact: true }).fill('隔离项目资料'); await sheet.getByLabel('链接', { exact: true }).fill('https://example.com/project');
+      await page.locator('[data-edit-position=media]').click(); await sheet.locator('[name=responsibilities]').fill(original);
       await shot(page, 'admin-role-editor-1440'); await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
-      assert.equal(await page.getByRole('link', { name: '隔离项目资料' }).getAttribute('href'), 'https://example.com/project');
-      await page.reload(); await settle(page); await page.locator('[data-edit-position=media]').click(); await sheet.getByRole('button', { name: '移除', exact: true }).click(); await sheet.getByRole('button', { name: '保存', exact: true }).click(); await sheet.waitFor({ state: 'hidden' });
+      await page.reload(); await settle(page); assert.equal(await page.locator('[data-position-field="media:responsibilities"]').textContent(),original);assert.equal(await page.locator('.org-materials,[data-position-field$=":deliverables"]').count(),0);
       await page.getByRole('link',{name:'团队成员'}).click();
       await page.goBack(); await settle(page); assert(await page.getByRole('link',{name:'团队成员'}).isVisible());
       await page.goForward(); await settle(page);
       await page.emulateMedia({ reducedMotion: 'reduce' }); await page.getByRole('link', { name: '返回架构' }).click(); await page.locator('.org-tree [data-org-role=design]').click(); await page.locator('[data-edit-position=design]').click(); await sheet.waitFor({ state: 'visible' }); await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'hidden' }); await page.emulateMedia({ reducedMotion: 'no-preference' });
-      checks.push('管理员：刷新后编辑、未修改/改回原值关闭、Esc/后退取消保护、失败保留与重试、资料往返、部门资料、只读任职及减少动态');
+      checks.push('管理员：刷新后编辑、未修改/改回原值关闭、Esc/后退取消保护、失败保留与重试、职责回读、旧资料区隐藏、只读任职及减少动态');
     } else {
       assert.equal(await page.locator('[data-edit-position],[data-edit-member]').count(), 0);
       assert.equal((await context.request.patch(fixture.baseURL + '/api/organization', { headers: { Origin: fixture.baseURL }, data: { kind: 'member', userId: 'forged', positions: ['supervisor'] } })).status(), 403);

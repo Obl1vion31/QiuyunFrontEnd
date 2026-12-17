@@ -59,7 +59,7 @@ try{
  };
  const save=async(selector:string)=>Promise.all([page.waitForEvent('load'),page.locator(selector+' [type=submit]').click()]);
  await open(manager.id);await fill('created_admin');
- await createDialog.getByText(/前端管理员/).waitFor();
+ await createDialog.getByText(/前端主管/).waitFor();
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:900});await shot('create-admin-'+width);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
  await save('#open-account');await page.locator('[data-account-username=created_admin]').waitFor();assert.equal((await login('Alice Chen','fictional-created-password')).status,200);
  await page.setViewportSize({width:1440,height:1000});await open(staff.id);await fill('created_admin');

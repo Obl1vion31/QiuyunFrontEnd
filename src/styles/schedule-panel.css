@@ -1,11 +1,11 @@
 /* One modal surface; the calendar never participates in the panel animation. */
-#schedule-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:linear-gradient(145deg,#fcfefe,#edf5f9);border:1px solid #fff;isolation:isolate}
+#schedule-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--console-surface);border:1px solid #fff;isolation:isolate}
 #schedule-panel::backdrop{background:#173c532c;backdrop-filter:blur(3px)}
 #schedule-panel :is(.business-inspector,header,footer,.business-form-sheet,.surface-resource){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 #schedule-panel>[data-panel-view]{flex:1;min-height:0;height:100%;width:100%;margin:0}
 #schedule-panel>[hidden]{display:none!important}
 #schedule-panel .business-inspector[data-inspector]{position:relative;inset:auto;align-self:auto;width:100%;min-width:0;height:100%;max-height:none;transform:none;opacity:1;border:0;border-radius:0;box-shadow:none;background:transparent}
-#schedule-panel .business-inspector>header,#schedule-panel .business-inspector>footer{width:100%;min-width:0;background:#f6fafce8}
+#schedule-panel .business-inspector>header,#schedule-panel .business-inspector>footer{width:100%;min-width:0;background:var(--console-surface-subtle)}
 #schedule-panel .business-inspector>header{padding:20px 24px;min-height:86px}
 #schedule-panel .business-inspector>[data-inspector-body]{padding:22px 24px;scrollbar-gutter:stable}
 #schedule-panel .business-inspector>footer{padding:16px 24px}

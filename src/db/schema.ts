@@ -107,7 +107,7 @@ export const organizationPosition = pgTable('organization_position', {
   deliverables: text('deliverables').notNull(),
   collaboration: text('collaboration').notNull(),
   references: jsonb('references').$type<import('../data/organization').OrganizationReference[]>().notNull().default([]),
-}, table => [check('organization_position_key_check', sql`${table.key} IN ('supervisor','media','design','touchpoint','salesAdmin','firstSales','secondSales','deliveryAdmin','mathLead','researchLead','research','teacher','assistant','classAdvisor')`)]);
+}, table => [check('organization_position_key_check', sql`${table.key} IN ('supervisor','media','design','touchpoint','salesAdmin','firstSales','secondSales','deliveryAdmin','academicAffairs','mathLead','researchLead','research','teacher','assistant','classAdvisor')`)]);
 
 export const organizationAssignment = pgTable('organization_assignment', {
   userId: text('user_id').notNull().references(() => authUser.id, { onDelete: 'restrict' }),

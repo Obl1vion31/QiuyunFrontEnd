@@ -20,7 +20,10 @@ page.setDefaultTimeout(7500);
 async function shot(name: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(460);
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '页面溢出 ' + name);
+  assert(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+    '页面溢出 ' + name,
+  );
   await page.screenshot({ path: dir + '/' + name + '.png', fullPage: true });
 }
 const manage = base + '/business/overview/manage';
@@ -46,17 +49,105 @@ try {
   await page.keyboard.press('Escape');
   await click('.explore');
   await shot('chart');
+  const lines = page.locator('path[data-pair]');
+  await page.locator('[data-mode=all] path[data-pair]').first().waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.position-node:visible').count(), 17);
+  assert.equal(await page.locator('[data-job=deliveryAdmin] strong').innerText(), '终端主管');
+  assert.equal(await page.locator('[data-job=deliveryLead]').count(), 0);
+  assert.equal(await lines.count(), 43);
+  for (const [kind, total] of [
+    ['report', 16],
+    ['assign', 15],
+    ['collaborate', 4],
+    ['career', 8],
+  ] as const) {
+    assert.equal(await page.locator('path[data-kind=' + kind + ']').count(), total);
+  }
+  const verifyWires = async () => {
+    const issues = await page.evaluate(() => {
+      const tracks = new Set<string>();
+      const used = new Set<string>(),
+        issues: string[] = [];
+      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-job]:not([hidden])'));
+      for (const path of document.querySelectorAll<SVGPathElement>('path[data-pair]')) {
+        const name = path.dataset.pair!,
+          len = path.getTotalLength();
+        for (const d of [0, len]) {
+          const p = path.getPointAtLength(d),
+            key = Math.round(p.x) + ',' + Math.round(p.y);
+          if (used.has(key)) issues.push(name + ' 重复端点 ' + key);
+          used.add(key);
+        }
+        let overlap = 0;
+        const own = new Set<string>();
+        for (let n = 1; n < len; n++) {
+          const p = path.getPointAtLength(n);
+          const cell = Math.floor(p.x / 2) + ',' + Math.floor(p.y / 2);
+          own.add(cell);
+          overlap = tracks.has(cell) ? overlap + 1 : 0;
+          if (overlap === 8) issues.push(name + ' 连线重合');
+          for (const b of nodes)
+            if (
+              p.x > b.offsetLeft + 1 &&
+              p.x < b.offsetLeft + b.offsetWidth - 1 &&
+              p.y > b.offsetTop + 1 &&
+              p.y < b.offsetTop + b.offsetHeight - 1
+            ) {
+              issues.push(name + ' 穿过 ' + b.dataset.job);
+              break;
+            }
+        }
+        for (const cell of own) tracks.add(cell);
+      }
+      return [...new Set(issues)];
+    });
+    assert.deepEqual(issues, []);
+  };
+  await verifyWires();
+  const zoom = async () => Number((await page.locator('[data-scale]').innerText()).replace('%', ''));
+  const start = await zoom();
+  await click('[data-zoom=in]');
+  assert((await zoom()) > start);
+  const stage = page.locator('.matrix');
+  const x = (await stage.boundingBox())!.x;
+  await page.mouse.move(505, 590);
+  await page.mouse.down();
+  await page.mouse.move(575, 630, { steps: 5 });
+  await page.mouse.up();
+  assert(Math.abs((await stage.boundingBox())!.x - x - 70) < 1);
+  await page.mouse.wheel(0, -140);
+  await page.waitForTimeout(120);
+  assert((await zoom()) > start * 1.4);
+  await click('[data-fit]');
+  assert.equal(await zoom(), start);
+  await page.locator('[data-spot]').selectOption('academicAffairs');
+  assert.equal(await page.locator('.position-node:visible').count(), 4);
+  assert.equal(await lines.count(), 6);
+  await page.reload();
+  await page.locator('[data-job=academicAffairs].spotlight').waitFor();
+  await click('[data-reset-map]');
+  await click('[data-levels]');
+  await verifyWires();
+  await click('[data-levels]');
+  await click('[data-chart-mode=report]');
+  assert.equal(await lines.count(), 16);
+  await verifyWires();
+
   await click('[data-group=delivery]');
   await click('[data-chart-mode=career]');
-  assert.equal(await page.locator('[data-career=sales]').isVisible(), false);
-  await page.locator('[data-career=delivery]').waitFor();
+  assert.equal(await page.locator('[data-job=firstSales]').isVisible(), false);
+  await page
+    .locator('[data-mode=career] path[data-pair="research researchLead"]')
+    .waitFor({ state: 'attached' });
   await page.reload();
-  await page.locator('[data-career=delivery]').waitFor();
-  await click('[data-chart-mode=tree]');
-  assert.equal(await page.locator('[data-team=sales]').isVisible(), false);
+  await page
+    .locator('[data-mode=career] path[data-pair="research researchLead"]')
+    .waitFor({ state: 'attached' });
+  await click('[data-chart-mode=report]');
+  assert.equal(await page.locator('[data-job=secondSales]').isVisible(), false);
   await click('[data-job=researchLead]');
   await click('[data-edit-job=researchLead]');
-  await page.locator('#job-editor textarea[name=deliverables]').fill('隔离测试对应交付');
+  await page.locator('#job-editor textarea[name=collaboration]').fill('隔离测试对应交付');
   await save('#job-editor button[type=submit]');
   assert.match(await page.locator('[data-detail=researchLead]').innerText(), /隔离测试/);
   await page.keyboard.press('Escape');

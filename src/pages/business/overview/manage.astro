@@ -3,6 +3,7 @@ import BusinessConsoleFonts from '../../../components/BusinessConsoleFonts.astro
 import BusinessConsoleFrame from '../../../components/BusinessConsoleFrame.astro';
 import BusinessConsoleToolbar from '../../../components/BusinessConsoleToolbar.astro';
 import SiteIcons from '../../../components/SiteIcons.astro';
+import MatrixSwitch from '../../../components/MatrixSwitch.astro';
 import CompanyChart from '../../../components/CompanyChart.astro';
 import CompanyDirectory from '../../../components/CompanyDirectory.astro';
 import { overviewPage } from '../../../auth/overview';
@@ -31,12 +32,9 @@ const accounts=view==='accounts';
 </head>
 <body>
  <BusinessConsoleFrame active="organization" company>
-  <BusinessConsoleToolbar title={views[view]} layout="title">
+  <BusinessConsoleToolbar title={views[view]} subtitle={chart?"全部部门 · 总图":undefined} layout="title">
    <div slot="end" class="company-toolbar">
-    {chart ? <div class="chart-switch" role="group" aria-label="架构视图">
-      <button type="button" data-chart-mode="tree" aria-pressed="true">组织关系</button>
-      <button type="button" data-chart-mode="career" aria-pressed="false">晋升路径</button>
-    </div> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}
+    {chart ? <MatrixSwitch/> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}
    </div>
   </BusinessConsoleToolbar>
   <main class="business-console-content company-console" aria-label={views[view]}>

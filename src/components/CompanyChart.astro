@@ -1,78 +1,112 @@
 ---
-import ReportingTree from './ReportingTree.astro';
-import CareerPaths from './CareerPaths.astro';
-import BusinessSheet from './BusinessSheet.astro';
-import {reporting,departments,departmentPositions,departmentKeys,jobNames,type Department,type Job,type JobDetail,type Grade} from '../data/company';
+import BusinessInspector from './BusinessInspector.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
+import { departments, departmentKeys, departmentPositions, manager, relationLabels, jobLevels, levels, jobFor, nodeNames,
+ type Department, type Grade, type Job, type JobDetail, type MatrixKey } from '../data/company';
+import '../styles/role-matrix.css';
+
 interface Props {
  department?: Department;
  people: {name:string;jobs:Job[];grade:Grade|null;active?:boolean;executive?:boolean}[];
  positions:JobDetail[];
  editable:boolean;
 }
-const {department,people,positions,editable}=Astro.props;
+const {department, people, positions, editable}=Astro.props;
 const groups=department?[department]:departmentKeys;
 const active=people.filter(p=>p.active!==false);
-const keys:Job[]=groups.flatMap(d=>[...departmentPositions[d]]);
-
-const owners=(job:Job)=>active.filter(p=>p.jobs.includes(job)).map(p=>job==='teacher' && p.grade ? p.name+' · '+p.grade : p.name);
+const keys: MatrixKey[] = groups.flatMap(d=>departmentPositions[d].flatMap<MatrixKey>(j=>j==='teacher'?['basic','advanced']:[j]));
+if(!department)keys.unshift('executive');
+const pending=active.filter(p=>p.jobs.includes('teacher')&&!p.grade);
+const cards=keys.map(key=>{
+ const role:Job|"executive"=jobFor(key);
+ const team=departmentKeys.find(d=>(departmentPositions[d] as readonly string[]).includes(role));
+ const grade=key==='basic'?'基础教师':key==='advanced'?'特级教师':null;
+ const list=active.filter(p=>role==='executive'?p.executive:p.jobs.includes(role)&&(!grade||p.grade===grade)).map(p=>p.name);
+ const level=jobLevels[key];
+ const entry=positions.find(p=>p.key===role);
+ return {key,role,team,grade,list,level,entry} as const;
+});
 ---
-<section class:list={['company-chart',{'department-chart':department}]} data-company-chart data-shown={department??'all'} data-department={department}>
- {!department && <div class="chart-filter" role="group" aria-label="按部门筛选">
-    <button type="button" data-group="all" aria-pressed="true">全部部门</button>
-    {departmentKeys.map(d=><button type="button" data-group={d} aria-pressed="false">{departments[d]}</button>)}
- </div>}
- <div class="company-tree" data-tree>
-  {!department && <div class="company-root">
-    <strong>总管理员</strong>
-    <span>{active.filter(p=>p.executive).map(p=>p.name).join('　')||'待安排'}</span>
+<section data-company-chart data-department={department} data-shown={department??'all'} data-mode="all" class="company-chart">
+ <div class="chart-filter">
+  {!department && <div class="team-options" role="group" aria-label="按部门筛选">
+   <button type="button" data-group="all" aria-pressed="true">全部部门</button>
+   {departmentKeys.map(d=><button type="button" data-group={d} aria-pressed="false">{departments[d]}</button>)}
   </div>}
-  <div class="company-branches">
-   {groups.map(d=><section class="company-group" data-team={d}>
-    <h2>{department?'岗位与成员':departments[d]}</h2>
-    <ReportingTree nodes={reporting[d]} owners={owners}/>
-   </section>)}
+  <div class="flow-tools team-options">
+   <select data-spot aria-label="聚焦岗位">
+    <option value="">聚焦岗位</option>
+    {cards.map(({key,team})=><option data-team={team} value={key}>{nodeNames[key]}</option>)}
+   </select>
+   <button type="button" data-levels aria-pressed="false">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14M5 3v10"/></svg>按职级对齐
+   </button>
   </div>
  </div>
- {!department && <CareerPaths/>}
- <BusinessSheet id="job-detail" labelledby="detail-title">
-  <header class="dialog-head"><h2 id="detail-title">岗位详情</h2><button type="button" class="sheet-close" aria-label="关闭" data-close-job>×</button></header>
-  <div class="sheet-body company-detail">
-  {keys.map(job=>{
-    const entry=positions.find(row=>row.key===job);
-    return <article data-detail={job} hidden>
-      <header><h2>{jobNames[job]}</h2>{editable && entry && <button class="company-link" data-edit-job={job}>编辑职责</button>}</header>
-      <h3>任职人员</h3>
-      <p>{owners(job).join('、')||'待安排'}</p>
-      {entry ? <>
-        <h3>核心职责</h3><p>{entry.responsibilities}</p>
-        <h3>主要交付</h3><p>{entry.deliverables}</p>
-        <h3>协作关系</h3><p>{entry.collaboration}</p>
-        {entry.references.length>0 && <><h3>协作资料</h3>{entry.references.map(ref=><a class="company-link" href={ref.url} target="_blank" rel="noopener noreferrer">{ref.label}</a>)}</>}
-      </> : <p>暂无岗位资料</p>}
-    </article>;
-  })}
- </div>
- </BusinessSheet>
- {editable && <>
- <script is:inline type="application/json" data-job-data set:html={JSON.stringify(positions).replace(/</g,'\\u003c')}/>
- <BusinessFormSheet id="job-editor" labelledby="job-title">
-  <form class="business-form">
-   <header class="dialog-head"><h2 id="job-title">编辑岗位职责</h2><button type="button" class="close-button" data-dismiss aria-label="关闭">×</button></header>
-   <div class="sheet-body company-fields">
-    <label>核心职责<textarea name="responsibilities" required maxlength="1800" rows="5"/></label>
-    <label>主要交付<textarea name="deliverables" required maxlength="1000" rows="4"/></label>
-    <label>协作关系<textarea name="collaboration" required maxlength="1000" rows="4"/></label>
-    <div class="company-inline"><strong>协作资料</strong><button type="button" class="company-link" data-add-link>添加资料</button></div>
-    <div data-links></div>
-    <template data-link-row><div class="company-reference">
-      <input aria-label="资料名称" placeholder="资料名称" maxlength="60" required/><input aria-label="资料链接" placeholder="https://" type="url" maxlength="2000" required/>
-      <button type="button" class="company-link" data-remove-link>移除</button>
-    </div></template>
+ <div class="matrix-host" data-inspector-host>
+  <div class="matrix-pane">
+   <div class="matrix-scroll" tabindex="0" role="region" aria-label="组织架构画布，方向键平移，加减键缩放，数字 0 适应画布">
+    <div class="matrix">
+     {levels.map((level,i)=><div class="level-band" hidden style={'top:'+(240+120*i)+'px'}><span>{level}</span><span aria-hidden="true">{level}</span></div>)}
+     <svg class="relations" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
+     {cards.map(({key,list,level,team})=>
+       <button type="button" data-job={key} data-team={team}
+         class:list={['position-node',{'company-root':key==='executive','team-manager':!level&&key!=='executive'}]}
+         aria-controls="job-detail" aria-expanded="false" aria-describedby={'links-'+key}
+         aria-label={[nodeNames[key],level,list.join('、')||'暂无人任职'].filter(Boolean).join('，')}>
+        <strong>{nodeNames[key]}</strong>
+        <small>{level && <span>{level}</span>}<span>{list.length>2||(level&&list.join('').length>5)?list.length+' 人':list.join('　')||'0 人'}</span></small>
+       </button>)}
+    </div>
    </div>
-   <footer class="dialog-actions"><output role="alert"/><button type="button" data-dismiss>取消</button><button type="submit" class="save-button">保存</button></footer>
-  </form>
- </BusinessFormSheet>
+   <div class="matrix-footer">
+    <div class="chart-legends">{Object.entries(relationLabels).map(([kind,label])=><div class="chart-legend" data-legend={kind}><i aria-hidden="true"></i><span>{label}</span></div>)}</div>
+    <div class="zoom-tools" role="group" aria-label="画布缩放">
+     <button data-zoom="out" type="button" aria-label="缩小">−</button>
+     <output data-scale>100%</output>
+     <button data-zoom="in" type="button" aria-label="放大">+</button>
+     <button data-fit type="button" title="适应画布 (0)">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"/></svg>适应画布
+     </button>
+     <button data-reset-map type="button">回到全图</button>
+    </div>
+   </div>
+   <div class="matrix-context" role="status"><span data-connection></span></div>
+   {cards.map(({key})=><span id={'links-'+key} class="sr-matrix"></span>)}
+  </div>
+  <BusinessInspector id="job-detail" label="岗位详情" parameter="job" data-inspector-align-host>
+    <header><h2 data-role-title>岗位详情</h2><button type="button" data-close-inspector aria-label="关闭详情">×</button></header>
+    <div class="inspector-body">
+     {cards.map(({key,role,level,grade,list,entry})=>
+      <article data-detail={key} hidden>
+       <div class="review-result">
+        <dl class="detail-list">
+         <div><dt>任职人员</dt><dd>{list.join('、')||'暂无人任职'}{grade&&pending.length>0&&<small>等级待补充 · {pending.map(p=>p.name).join('、')}</small>}</dd></div>
+         <div><dt>直属负责人</dt><dd>{role==='executive'?'无':nodeNames[manager[role]]}</dd></div>
+         <div><dt>岗位职级</dt><dd>{level??'管理层'}</dd></div>
+        </dl>
+        <h3>核心职责</h3>
+        <p>{role==='executive'?'统筹公司经营方向、资源分配和组织任职。':entry?.responsibilities||'暂无'}</p>
+        <h3>协作关系</h3>
+        <p>{role==='executive'?'两位总管理员平级，共同协调三个部门主管。':entry?.collaboration||'暂无'}</p>
+        {editable && entry && <button type="button" class="company-link" data-edit-job={role}>编辑职责</button>}
+       </div>
+      </article>)}
+    </div>
+  </BusinessInspector>
+ </div>
+ {editable && <>
+  <script is:inline type="application/json" data-job-data set:html={JSON.stringify(positions).replace(/</g,'\\u003c')}/>
+  <BusinessFormSheet id="job-editor" labelledby="job-title">
+   <form class="business-form">
+    <header class="dialog-head"><h2 id="job-title">编辑岗位职责</h2><button type="button" class="close-button" data-dismiss aria-label="关闭">×</button></header>
+    <div class="sheet-body company-fields">
+     <label>核心职责<textarea name="responsibilities" required maxlength="1800" rows="5"/></label>
+     <label>协作关系<textarea name="collaboration" required maxlength="1000" rows="5"/></label>
+    </div>
+    <footer class="dialog-actions"><output role="alert"/><button type="button" data-dismiss>取消</button><button type="submit" class="save-button">保存</button></footer>
+   </form>
+  </BusinessFormSheet>
  </>}
 </section>
 <script>import '../scripts/company-chart';</script>

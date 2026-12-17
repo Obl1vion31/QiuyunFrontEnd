@@ -8,7 +8,7 @@ export const organizationAccounts = [
 ];
 export async function seedOrganization(db:Database) {
   await db.execute(sql.raw('DROP TABLE organization_person, organization_assignment, organization_change, organization_position'));
-  for(const file of ['0051_organization_people.sql','0061_company_people.sql']){
+  for(const file of ['0051_organization_people.sql','0061_company_people.sql','0062_organization_matrix.sql','0063_unify_delivery_supervisor.sql']){
     const source=await readFile(new URL('../drizzle/'+file,import.meta.url),'utf8');
     for(const statement of source.split('--> statement-breakpoint')) if(statement.trim())await db.execute(sql.raw(statement));
   }

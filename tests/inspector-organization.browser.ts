@@ -20,7 +20,7 @@ const checks:string[]=[],errors:string[]=[],shots:string[]=[],clips:Array<{name:
 async function shot(page:any,name:string){
  await settleBusinessUI(page);await page.mouse.move(0,0);await page.screenshot({path:dir+'/screenshots/'+name+'.png'});
  const pane=page.locator('[data-inspector].is-open,[data-post-lookup][open]').first();if(await pane.count()){
-  const dividers=await pane.locator('.surface-resource-meta,.review-result dl>div,.identity-panel,.annual-support,.annual-version-history,.block-detail,.inspector-identity,.lookup-detail-section,.lookup-totals,.snapshot-view,.promotion-detail-extra,.promotion-timeline-embedded,.promotion-day,.schedule-workflow-panel,.schedule-detail-section,.schedule-delay,.detail-list>div,.inspector-danger,.business-history-events>li').evaluateAll((nodes:HTMLElement[])=>nodes.filter(node=>node.getClientRects().length).filter(node=>{const style=getComputedStyle(node);return style.borderTopWidth!=='0px'||style.borderBottomWidth!=='0px';}).map(node=>node.className));
+  const dividers=await pane.locator('.surface-resource-meta,.review-result dl>div,.identity-panel,.annual-support,.annual-version-history,.block-detail,.inspector-identity,.lookup-detail-section,.lookup-totals,.snapshot-view,.promotion-detail-extra,.promotion-timeline-embedded,.promotion-day,.schedule-workflow-panel,.schedule-detail-section,.schedule-delay,.detail-list>div,.inspector-danger,.business-history-events>li').evaluateAll((nodes:HTMLElement[])=>nodes.filter(node=>node.getClientRects().length).filter(node=>{const style=getComputedStyle(node);return (style.borderTopWidth!=='0px'||style.borderBottomWidth!=='0px') && !(node.classList.contains('block-detail') && style.borderLeftWidth==='1px' && style.borderRightWidth==='1px' && style.borderRadius!=='0px');}).map(node=>node.className));
   assert.deepEqual(dividers,[],name+'：详情分组及字段不重复画横线');
   await pane.screenshot({path:dir+'/screenshots/'+name+'-panel.png'});
  }
@@ -62,7 +62,7 @@ try{
   const page=await context.newPage(),videoZero=performance.now();let clipFrom=(performance.now()-videoZero)/1000;
   await page.clock.setFixedTime(new Date('2026-11-11T12:00:00+08:00'));page.on('pageerror',(error:Error)=>errors.push(error.message));
   let pane=await openPromotion(page,source.metrics[2].id);
-  assert.equal((await pane.boundingBox()).width,338);assert.equal(await pane.locator('.note-id-correction').count(),0);assert.equal(await pane.locator('[data-current-note-id]').textContent(),role==='admin'?'a'.repeat(24):'c'.repeat(24));
+  assert(Math.abs((await pane.boundingBox()).width-1440*.31)<1);assert.equal(await pane.locator('.note-id-correction').count(),0);assert.equal(await pane.locator('[data-current-note-id]').textContent(),role==='admin'?'a'.repeat(24):'c'.repeat(24));
   await shot(page,role+'-promotion-view-1440');
   await pane.locator('[data-note-edit]').click();let form=pane.locator('[data-note-identity-form]');
   assert.equal(await form.locator('[name=scope]:checked').inputValue(),'from_date');
@@ -90,7 +90,7 @@ try{
   const sharedId=(role==='admin'?'e':'f').repeat(24);await idForm.locator('[name=platformNoteId]').fill(sharedId);
   if(role==='admin'){
     let readFailure=true;await page.route('**/business/non-promotion-review?*',async(route:any)=>{if(readFailure&&route.request().resourceType()==='fetch'){readFailure=false;return route.fulfill({status:503,body:'unavailable'});}await route.continue();});
-    await saveCorrection(page,idForm);await idForm.locator('output').filter({hasText:'保存已成功'}).waitFor();assert.equal(await idForm.locator('[name=platformNoteId]').inputValue(),sharedId);
+    await saveCorrection(page,idForm);await idForm.locator('output').filter({hasText:'已保存，详情读取失败'}).waitFor();assert.equal(await idForm.locator('[name=platformNoteId]').inputValue(),sharedId);
     await page.unroute('**/business/non-promotion-review?*');await idForm.locator('[type=submit]').click();
   }else await saveCorrection(page,idForm);
   await page.waitForFunction((value:string)=>document.querySelector('[data-inspector] [data-current-note-id]')?.textContent===value,sharedId);
@@ -119,7 +119,7 @@ try{
   await schedule.locator('[data-close-inspector]').click();await schedule.waitFor({state:'hidden'});
   await page.goto(baseURL+'/business/annual-plan?year=2026&row='+annualId);pane=page.locator('[data-inspector].is-open');await pane.waitFor();await settleBusinessUI(page);
   assert.equal(await pane.locator('[data-block-list] .block-detail').count(),2);assert.equal(await pane.locator('[data-block-list]').getByText('TMUA 小班课和一对一',{exact:true}).count(),0);assert.equal(await pane.locator('[data-annual-support]').getAttribute('open'),null);assert.equal(await pane.locator('[data-edit-row]').isVisible(),true,'沿用当前员工与管理员均可编辑年度规划的权限');
-  await shot(page,role+'-annual-view-1440');await pane.locator('[data-load-history]').click();await pane.locator('[data-history-list] article').first().waitFor();await pane.locator('[data-history-list] article button').first().click();await pane.locator('.snapshot-view').waitFor();await shot(page,role+'-annual-history-1440');
+  await shot(page,role+'-annual-view-1440');await pane.locator('[data-plan-target=history]').click();await pane.locator('[data-history-list] article').first().waitFor();await pane.locator('[data-history-list] article button').first().click();await pane.locator('.snapshot-view').waitFor();await shot(page,role+'-annual-history-1440');
   await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
   await page.locator('[data-inspect-id="'+annualEmptyId+'"].item-cell').click();await pane.waitFor();
   assert(await pane.getByText('尚未设置时间块',{exact:true}).isVisible());
@@ -154,7 +154,7 @@ try{
   checks.push(role+'：同源历史去重与推广筛选不置脏；年度空／非空时间块、空资料与版本内容；助手真实切版本及返回结果');
   if(role==='admin'){
    for(const width of [1920,1024]){
-    await page.setViewportSize({width,height:1000});pane=await openPromotion(page,source.metrics[2].id);assert.equal((await pane.boundingBox()).width,width>1240?338:380);await pane.locator('[data-note-edit]').click();await shot(page,'promotion-edit-'+width);await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
+    await page.setViewportSize({width,height:1000});pane=await openPromotion(page,source.metrics[2].id);assert(Math.abs((await pane.boundingBox()).width-Math.max(385,Math.min(484,width*.31)))<1);await pane.locator('[data-note-edit]').click();await shot(page,'promotion-edit-'+width);await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
     await page.goto(baseURL+'/business/non-promotion-review?view=history&mode=standard&group=0&row='+non.schedule.id+':day_7');pane=page.locator('[data-inspector].is-open');await pane.waitFor();await metadata(pane);await shot(page,'nonpromotion-view-'+width);await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
     await page.goto(baseURL+'/business/annual-plan?year=2026&row='+annualId);pane=page.locator('[data-inspector].is-open');await pane.waitFor();await shot(page,'annual-view-'+width);await page.keyboard.press('Escape');await pane.waitFor({state:'hidden'});
     await page.goto(baseURL+'/business/operations-schedule?month=2026-10&row='+source.post.schedule.id);await page.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});await page.locator('[data-inspector-path]').scrollIntoViewIfNeeded();await shot(page,'schedule-history-'+width);await page.locator('[data-close-inspector]').click();await schedule.waitFor({state:'hidden'});

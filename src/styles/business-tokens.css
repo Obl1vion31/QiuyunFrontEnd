@@ -3,14 +3,23 @@
 
     --console-content-top:22px;
     --console-toolbar-height:72px;
-    --console-canvas:#F6F7F9;
-    --console-paper:#F6F7F9;
+    --console-canvas:#F4F7FA;
+    --console-paper:#F4F7FA;
     --console-surface:#fff;
-    --console-surface-subtle:#F8F9FB;
-    --console-ink:#202833;
-    --console-muted:#667080;
-    --console-line:#E5E7EB;
+    --console-surface-subtle:#F8FAFC;
+    --console-ink:#20374C;
+    --console-muted:#52687C;
+    --console-line:#D9E3EC;
     --console-blue:#315fd6;
+    --console-link:#2857bb;
+    --console-pressed:#20468c;
+    --selection-fill:#eaf1ff;
+    --selection-text:#244e77;
+    --selection-line:#9db6ed;
+    --segmented-rail:#e7eef5;
+    --console-success:#176447;
+    --console-warning:#895400;
+    --console-danger:#b42318;
     --console-blue-soft:#dce5ff;
     --console-font:"MiSans VF","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
     --console-text:14px;
@@ -21,7 +30,7 @@
     --console-control-height:40px;
     --console-control-compact:36px;
     --console-control-radius:8px;
-    --console-control-disabled-bg:#eff4f6;
-    --console-control-disabled-ink:#53615a;
+    --console-control-disabled-bg:#eff3f7;
+    --console-control-disabled-ink:#69798a;
     --console-control-disabled-border:#abb5af;
   }

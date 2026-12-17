@@ -2,7 +2,7 @@ import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import { closeBusinessDialog } from './business-dialog';
 
-import { positionNames, type PositionContent, type OrganizationWorkspace, type PositionKey, type OrganizationReference } from '../data/organization';
+import { positionNames, type PositionContent, type OrganizationWorkspace, type PositionKey } from '../data/organization';
 
 function initializeOrganization() {
   const root = document.querySelector<HTMLElement>('[data-organization]');
@@ -13,7 +13,6 @@ function initializeOrganization() {
   const editor = root.querySelector<HTMLDialogElement>('#organization-editor');
   const form = editor?.querySelector<HTMLFormElement>('form');
   const roleFields = form?.querySelector<HTMLFieldSetElement>('[data-org-position-fields]');
-  const references = form?.querySelector<HTMLElement>('[data-org-reference-rows]');
   const message = form?.querySelector<HTMLOutputElement>('[data-org-editor-message]');
   const save = form?.querySelector<HTMLButtonElement>('[type=submit]');
   let target: { kind: 'position'; key: PositionKey; expected?: PositionContent } | undefined;
@@ -21,8 +20,8 @@ function initializeOrganization() {
   if (editor) editor.dataset.dialogCancelManaged = 'true';
   const data = () => ({
     ...target,
-    ...Object.fromEntries(['responsibilities', 'deliverables', 'collaboration'].map(name => [name, (form!.elements.namedItem(name) as HTMLTextAreaElement).value.trim()])),
-    references: [...references!.querySelectorAll<HTMLElement>('.org-reference-row')].map(row => ({ label: row.querySelector<HTMLInputElement>('[data-reference-label]')!.value.trim(), url: row.querySelector<HTMLInputElement>('[data-reference-url]')!.value.trim() })).filter(row => row.label || row.url),
+    ...Object.fromEntries(['responsibilities', 'collaboration'].map(name => [name, (form!.elements.namedItem(name) as HTMLTextAreaElement).value.trim()])),
+    deliverables: target?.expected?.deliverables, references: target?.expected?.references,
   });
   const changed = () => {
     const dirty = Boolean(editor?.open && JSON.stringify(data()) !== original);
@@ -39,15 +38,6 @@ function initializeOrganization() {
     await closeBusinessDialog(editor);
     trigger?.focus({ preventScroll: true });
   };
-  const addReference = (reference: OrganizationReference = { label: '', url: '' }) => {
-    const template = root.querySelector<HTMLTemplateElement>('[data-org-reference-template]')!;
-    const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    row.querySelector<HTMLInputElement>('[data-reference-label]')!.value = reference.label;
-    row.querySelector<HTMLInputElement>('[data-reference-url]')!.value = reference.url;
-    references!.append(row);
-    form!.querySelector<HTMLButtonElement>('[data-org-add-reference]')!.disabled = references!.children.length >= 8;
-    return row;
-  };
   const open = (next: NonNullable<typeof target>, source: HTMLElement) => {
     if (!editor || !form || busy) return;
     target = next; trigger = source; message!.textContent = '';
@@ -58,19 +48,14 @@ function initializeOrganization() {
       const {responsibilities,deliverables,collaboration}=row;
       next.expected={responsibilities,deliverables,collaboration,references:row.references};
       title.textContent = `编辑${row.name}职责`; identity.textContent = row.name;
-      for (const name of ['responsibilities', 'deliverables', 'collaboration'] as const) (form.elements.namedItem(name) as HTMLTextAreaElement).value = row[name];
-      references!.replaceChildren(); row.references.forEach(addReference);
-      form.querySelector<HTMLButtonElement>('[data-org-add-reference]')!.disabled = row.references.length >= 8;
+      for (const name of ['responsibilities', 'collaboration'] as const) (form.elements.namedItem(name) as HTMLTextAreaElement).value = row[name];
     }
     original = JSON.stringify(data()); editor.showModal(); changed();
     form.querySelector<HTMLElement>('[name=responsibilities]')?.focus({ preventScroll: true });
   };
   const update = () => {
     for (const position of workspace.positions) {
-      for (const field of ['responsibilities', 'deliverables', 'collaboration'] as const) root.querySelectorAll<HTMLElement>(`[data-position-field="${position.key}:${field}"]`).forEach(node => node.textContent = position[field]);
-      root.querySelectorAll<HTMLElement>(`[data-position-references="${position.key}"]`).forEach(list => {
-        list.replaceChildren(...position.references.map(reference => { const li = document.createElement('li'), link = document.createElement('a'); link.href = reference.url; link.textContent = reference.label; link.target = '_blank'; link.rel = 'noopener noreferrer'; li.append(link); return li; }));
-      });
+      for (const field of ['responsibilities', 'collaboration'] as const) root.querySelectorAll<HTMLElement>(`[data-position-field="${position.key}:${field}"]`).forEach(node => node.textContent = position[field]);
       root.querySelectorAll<HTMLElement>(`[data-org-assignees="${position.key}"]`).forEach(node => {
         const owners = workspace.members.filter(member => member.positions.includes(position.key));
         node.replaceChildren(...owners.map(member => { const span = document.createElement('span'); span.textContent = member.name; return span; }));
@@ -124,8 +109,6 @@ function initializeOrganization() {
     if (button.dataset.orgRole) selectRole(button.dataset.orgRole);
     else if (button.dataset.editPosition) open({ kind: 'position', key: button.dataset.editPosition as PositionKey }, button);
     else if (button.hasAttribute('data-org-close')) void close();
-    else if (button.hasAttribute('data-org-add-reference')) { addReference().querySelector<HTMLInputElement>('input')!.focus(); changed(); }
-    else if (button.hasAttribute('data-org-remove-reference')) { const row = button.closest('.org-reference-row')!; row.remove(); form!.querySelector<HTMLButtonElement>('[data-org-add-reference]')!.disabled = false; changed(); }
   }, { signal });
   editor?.addEventListener('cancel', event => { event.preventDefault(); void close(); }, { signal });
   form?.addEventListener('input', () => { changed(); message!.textContent = ''; }, { signal });

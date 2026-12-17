@@ -1,7 +1,7 @@
 .organization-content,.organization-workspace,.organization-workspace [data-org-panel]{min-width:0}
 .organization-workspace [hidden]{display:none!important}
 .organization-workspace [data-org-panel]{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
-.organization-workspace{--org-accent:#006e6a;--org-muted:#526b80;--org-pad:clamp(20px,2.05vw,36px);color:#162f47;font:400 15px/1.65 var(--console-font)}
+.organization-workspace{--org-accent:var(--console-link);--org-muted:#526b80;--org-pad:clamp(20px,2.05vw,36px);color:#162f47;font:400 15px/1.65 var(--console-font)}
 .organization-panel{min-width:0;border:1px solid #fffffff2;border-radius:22px;background:var(--console-glass-fill);box-shadow:var(--console-glass-shadow);backdrop-filter:blur(24px) saturate(1.24)}
 .org-view-link{display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;min-height:36px;padding:5px 14px;color:#075f62;background:linear-gradient(110deg,#def8f4,#ccefeb99);border:1px solid #9cdad499;box-shadow:inset 0 1px #fff8,0 2px 5px #1b747414;border-radius:12px;text-decoration:none;font:550 14px/22px var(--console-font)}
 .org-view-link:hover{background:#bcece6}
@@ -28,10 +28,10 @@
 .org-branch:first-child{flex-wrap:wrap;gap:6px 0;padding:17px 22px;color:white;background:radial-gradient(ellipse 85% 160% at 100% 0%,#30829191,transparent),linear-gradient(120deg,#193452,#214665);border:1px solid #ffffff59;box-shadow:inset 0 1px #ffffff38,0 8px 18px -10px #112b49aa}
 .org-branch:first-child strong{flex:1 0 80%;font-size:18px}
 .org-branch:first-child .org-owners{order:1;flex:1 0 100%;color:#e5f6ff;font-size:16px;gap:6px 22px}
-.org-branch:first-child:is(:hover,[aria-pressed=true]){box-shadow:inset 0 0 0 2px #69e5d9,0 5px 12px #132b4b24}
+.org-branch:first-child:is(:hover,[aria-pressed=true]){box-shadow:inset 0 0 0 2px var(--selection-line),0 5px 12px #132b4b24}
 .org-branch:not(:first-child):hover,.org-workflow button:hover{background-color:#e2f4f5}
-.org-branch:not(:first-child)[aria-pressed=true],.org-workflow button[aria-pressed=true]{color:var(--org-accent);border-color:#65c6bd73;background:linear-gradient(118deg,#c8f2ec,#def5f0cc);box-shadow:inset 0 1px #ffffffa8,0 5px 14px -9px #29898050}
-.org-branch[aria-pressed=true]:not(:first-child) .org-owners,.org-workflow button[aria-pressed=true] span{color:#165e60}
+.org-branch:not(:first-child)[aria-pressed=true],.org-workflow button[aria-pressed=true]{color:var(--org-accent);border-color:var(--selection-line);background:var(--selection-fill);box-shadow:inset 0 1px #ffffffa8,0 5px 14px -9px #29898050}
+.org-branch[aria-pressed=true]:not(:first-child) .org-owners,.org-workflow button[aria-pressed=true] span{color:var(--selection-text)}
 /* 由同一网格中的最长详情撑起高度，切换岗位时下方的流程节点留在原处。 */
 .org-detail{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;padding:var(--org-pad) 0}
 .org-detail article{grid-area:1/1;min-width:0;display:flex;flex-direction:column;max-height:max(426px,52vh);overflow-wrap:anywhere}
@@ -47,7 +47,7 @@
 .org-detail header,.org-byline,.org-materials,.org-materials h3,.org-materials ul{display:flex;align-items:center}
 .org-detail header{justify-content:space-between;gap:10px;min-height:36px}
 .org-detail h2{font-size:clamp(23px,1.8vw,30px)}
-.org-byline{gap:12px;margin-top:4px;color:var(--org-muted);font-size:14px}
+.org-byline{flex-wrap:wrap;gap:6px 12px;margin-top:4px;color:var(--org-muted);font-size:14px}
 .org-byline>span:first-child{flex:none}
 .org-byline .org-owners{font-weight:550;color:#224961;font-size:15px}
 .org-detail h3{font:550 14px/1.55 var(--console-font);color:var(--org-muted);margin:0}
@@ -126,10 +126,5 @@
   .org-branch,.org-workflow button{transition:none}
 }
 @media(prefers-reduced-transparency:reduce){.organization-panel{background:#f8fbfc;backdrop-filter:none}}
-
-/* 新媒体运营统筹两项执行岗位，左侧分支从对应上级连出。 */
-.org-tree .org-branch[data-reports-to]{margin-left:calc(4 * var(--rail))}
-.org-tree .org-branch[data-org-role=media]::before{bottom:calc(50% + 10px)}
-.org-tree .org-branch[data-org-role=media]::after{border-bottom-left-radius:10px}
 .org-tree .org-branch:not(:first-child){flex-wrap:wrap}
 .org-tree .org-branch:not(:first-child) .org-owners{min-width:0;flex:1}
