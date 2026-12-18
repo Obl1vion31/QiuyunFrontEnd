@@ -95,10 +95,10 @@ async function open(trigger:HTMLButtonElement){
    if(!reason.value.trim()){out.textContent='请填写修改理由。';reason.focus({preventScroll:true});position(draft);return;}
    if(!select.value){out.textContent='请选择新安排。';select.focus({preventScroll:true});position(draft);return;}
    const amounts=new FormData(form);
-   const testBudget=amounts.get('testBudget')??undefined;
+   const testBudget=amounts.get('testBudget')??undefined,totalBudget=amounts.get('totalBudget')??undefined;
    const write=beginWrite(form.querySelector<HTMLButtonElement>('[data-save-meeting-change]')!);draft.busy=true;sync(draft);out.textContent='';
    try{
-    const response=await fetch('/api/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,expectedTargetStatus:draft.expected,expectedVersionNumber:draft.version,targetStatus:draft.target,reason:draft.reason.trim(),testBudget,requestKey:draft.requestKey})});
+    const response=await fetch('/api/meeting-decisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:draft.id,expectedTargetStatus:draft.expected,expectedVersionNumber:draft.version,targetStatus:draft.target,reason:draft.reason.trim(),testBudget,totalBudget,requestKey:draft.requestKey})});
     let result:{message?:string};try{result=await response.json();}catch{throw new Error(saveResultUnknownMessage);}
     if(!response.ok)throw new Error(result.message??'保存失败，输入已保留。');
     write.saved();draft.saved=true;sync(draft);out.textContent='安排已修改';form.querySelector('footer [data-meeting-close]')!.textContent='关闭';

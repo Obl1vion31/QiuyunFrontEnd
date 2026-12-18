@@ -171,7 +171,7 @@ try {
   readPromotionContext(database),
   database.select({id:operationsContentVersion.id,contentId:operationsContentVersion.contentId,versionNumber:operationsContentVersion.versionNumber}).from(operationsContentVersion),
   ]) as [typeof rows, Awaited<ReturnType<typeof teamScheduleNotifications>>, typeof campaignRows, typeof promotionContext,typeof versionHistory ];
-  [dependencies,budgets]=await Promise.all([readScheduleDependencies(database,rows.map(row=>row.id)),readPromotionBudgetRecords(database,rows.filter(row=>row.operationType==='promotion_then_continuous').map(row=>row.contentId))]);
+  [dependencies,budgets]=await Promise.all([readScheduleDependencies(database,rows.map(row=>row.id)),readPromotionBudgetRecords(database,rows.filter(row=>row.isPromoted).map(row=>row.contentId))]);
 } catch (error) {
   console.error('operations schedule query failed', error);
   databaseError = '数据库暂时不可用。请检查开发库连接和最新迁移后重试。';
@@ -481,9 +481,9 @@ const clientCategories=subjectCategories;
           <div class="field field-wide publication-status-field"><label>完成情况</label><output class="status-preview" data-publication-status>待登记</output></div>
           <section class="field field-wide" data-publication-delay hidden></section><input type="hidden" name="dailyReasons" value="[]"/>
           <div class="field" data-publication-budget hidden>
-            <label for="publicationTotalBudget">整帖总预算（元）<b data-publication-budget-required aria-hidden="true">*</b></label>
+            <label for="publicationTotalBudget">整帖上限（元）<b data-publication-budget-required aria-hidden="true">*</b></label>
             <input id="publicationTotalBudget" name="totalBudget" type="number" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby="publication-budget-supplement publication-budget-error" disabled/>
-            <em id="publication-budget-supplement" data-publication-budget-supplement hidden>可补记</em>
+            <em id="publication-budget-supplement" data-publication-budget-supplement hidden>可在投放前补填</em>
             <small id="publication-budget-error" data-publication-error="totalBudget" aria-live="polite"></small>
           </div>
           <div class="field field-wide">

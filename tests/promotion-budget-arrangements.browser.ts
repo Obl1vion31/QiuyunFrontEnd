@@ -7,6 +7,7 @@ import {changePromotionTimeline, timelineSchema} from '../src/db/promotion-timel
 import {admin, employee} from './auth.fixture';
 import {startPostgresFixture} from './postgres.fixture';
 import {respondToBusinessConfirm, settleBusinessUI} from './business-confirm.helper';
+import {fillBusinessDateTime} from './business-datetime.helper';
 
 const folder = resolve(process.env.PROMOTION_BUDGET_ARRANGEMENTS_DIR ?? '.tools/test-artifacts/budget-arrangements');
 await mkdir(folder, {recursive:true});
@@ -85,6 +86,7 @@ async function budget(item:Case) {
 }
 const widget = (form:any) => form.locator('[data-promotion-budget-choice]');
 const testing = (form:any) => widget(form).locator('[name=testBudget]');
+const whole = (form:any) => widget(form).locator('[name=totalBudget]');
 const decision = (form:any) => form.locator('select:is([name=action],[name=nextDecision],[name=reviewDecision],[name=targetStatus]):visible');
 const geometry: Array<{caseName:string;select:any;budget:any}> = [];
 const normalForm = (item: Case) => page.locator('form[data-metric-form][data-schedule-id="'+item.schedule.id+'"]');
@@ -101,14 +103,17 @@ async function screenshot(target:any, filename:string, related?:any) {
   const box = await target.boundingBox();
   const context = related ? await related.boundingBox() : null;
   assert.ok(box && (!related || context), filename + ' 目标须可见');
+  const labels=await target.locator('.promotion-budget-inputs label:visible').evaluateAll((nodes:Element[])=>
+    nodes.map(node=>node.getBoundingClientRect().top));
   const {width,height}=page.viewportSize()!;
   assert.ok(box.y >= 0 && box.y+box.height <= height, filename + ' 字段需完整可见');
   const x = Math.max(0,Math.floor(Math.min(box.x,context?.x??box.x)-12));
-  const y = Math.max(0,Math.floor(Math.min(box.y,context?.y??box.y)-12));
+  const y = Math.max(0,Math.floor(Math.min(box.y,context?.y??box.y,...labels)-12));
   const right = Math.min(width,Math.ceil(Math.max(box.x+box.width,context?context.x+context.width:0)+12));
   const bottom = Math.min(height,Math.ceil(Math.max(box.y+box.height,context?context.y+context.height:0)+12));
   assert.ok(right>x && bottom>y,filename + ' 截图范围有效');
-  const rowBox = await target.evaluate((element: Element) => element.closest('.review-metric-row')?.getBoundingClientRect().bottom ?? null);
+  const rowBox = await target.evaluate((element: Element) => element.closest('[popover]')
+    ? null : element.closest('.review-metric-row')?.getBoundingClientRect().bottom ?? null);
   assert.ok(rowBox === null || box.y+box.height <= rowBox+1, filename + ' 预算栏不得被下一行遮挡');
   await page.screenshot({path:resolve(folder,filename+'.png'),clip:{x,y,width:right-x,height:bottom-y},animations:'disabled'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
@@ -120,7 +125,8 @@ async function checkAligned(form:any, field:any, caseName:string) {
   assert.ok(budget.x >= select.x + select.width+3, caseName + ' 预算在安排右侧');
   assert.ok(Math.abs((select.y+select.height/2)-(budget.y+budget.height/2)) <= 2, caseName + ' 安排与预算中线对齐');
   assert.ok(budget.x+budget.width-select.x <= 306, caseName + ' 安排与预算保持紧凑');
-  assert.ok(select.width>=104 && budget.width>=64, caseName + ' 控件保留可填宽度');
+  const dual=await testing(form).isVisible()&&await whole(form).isVisible();
+  assert.ok(select.width>=(dual?84:100) && budget.width>=64, caseName + ' 控件保留可填宽度 ' + JSON.stringify({select,budget}));
   if(await form.evaluate((node:HTMLElement)=>node.matches('[data-metric-form],[data-saved-review],.review-initial-next'))){
     const inDecisionCell=await field.evaluate((node:HTMLElement)=>!!node.closest('.review-decision')
       ?.querySelector('select:is([name=nextDecision],[name=reviewDecision])'));
@@ -135,10 +141,20 @@ async function checkTest(form:any, amount:string, caseName:string) {
   assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
   await field.fill(amount);
   await checkAligned(form,field,caseName);
+  if (await whole(form).isVisible()) await checkWhole(form,'1500',caseName);
   assert.doesNotMatch(await widget(form).innerText(),/参考金额|测试上限\s*¥/);
 }
-async function checkNoEntry(form: any) {
+async function checkWhole(form:any,amount:string,caseName:string) {
+  const field=whole(form);
+  await field.waitFor({state:'visible'});
+  assert.equal(await field.inputValue(),'');
+  assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
+  await field.fill(amount);
+  await checkAligned(form,field,caseName);
+}
+async function checkNoEntry(form:any,needsWhole=false) {
   assert.equal(await testing(form).isVisible(),false);
+  assert.equal(await whole(form).isVisible(),needsWhole);
   assert.equal(await form.locator('[name=scaleBudget]').count(),0);
   assert.doesNotMatch(await form.innerText(),/放量预算/);
 }
@@ -245,10 +261,55 @@ try {
   const [staff]=await db.select({id:schema.authUser.id}).from(schema.authUser).where(eq(schema.authUser.username,employee.username));
   const actor={id:staff.id,username:employee.username,role:'employee' as const};
 
+  const publication=await post('示例 · 推广后持续复盘发布登记',today);
+  await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'}).where(eq(schema.operationsContent.id,publication.content.id));
+  await db.update(schema.operationsContentSchedule).set({actualPublishAt:null,publicationUrl:null,promotionStatus:'pending',completionStatus:'pending'})
+    .where(eq(schema.operationsContentSchedule.id,publication.schedule.id));
+  await page.goto(baseURL+'/business/operations-schedule?display=ledger&month=2026-12&row='+publication.schedule.id);
+  await page.locator('[data-inspector-publication]').click();
+  const publishForm=page.locator('#publication-form[data-publication-ready=true]');
+  await fillBusinessDateTime(publishForm,'actualPublishAt',today+'T10:00');
+  await publishForm.locator('#publicationUrl').fill(publication.schedule.publicationUrl!);
+  await publishForm.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
+  assert.equal(await publishForm.locator('#publicationTotalBudget').inputValue(),'');
+  assert.equal(await publishForm.locator('#publicationTotalBudget').evaluate((field:HTMLInputElement)=>field.required),true);
+  await publishForm.locator('#publicationTotalBudget').fill('1000');
+  await screenshot(publishForm.locator('[data-publication-budget]'),'01-发布登记填整帖上限',publishForm.locator('.dialog-head'));
+  const published=page.waitForResponse((response:any)=>response.url().endsWith('/publication')&&response.request().method()==='PATCH');
+  await publishForm.getByRole('button',{name:'保存发布登记',exact:true}).click();
+  assert.equal((await published).status(),200);
+  assert.equal((await budget(publication)).totalCapFen,100_000);
+
+  const sameDayFirst=await post('示例 · 当日开始测试');
+  await openWorkspace();
+  await initialRow(sameDayFirst).locator('[data-initial-toggle]').click();
+  const actualStart=page.locator('[data-initial-panel]:visible');
+  await actualStart.locator('[name=action]').selectOption('start_testing');
+  await checkTest(actualStart,'250','当日开始测试');
+  await screenshot(actualStart,'02-开始测试同行填写');
+  await save(actualStart,'/api/promotion-timeline');
+  assert.equal((await budget(sameDayFirst)).testPlanFen,25_000);
+  assert.equal((await budget(sameDayFirst)).totalCapFen,150_000);
+
+  const fillOnce=await post('示例 · 发布后补填预算',today);
+  const setBudgetPromise=(data:Record<string,unknown>)=>worker.request.post(baseURL+'/api/promotion-budget',{
+    headers:{Origin:baseURL},data:{scheduleId:fillOnce.schedule.id,...data},
+  });
+  const attempts=await Promise.all([
+    setBudgetPromise({action:'set_missing',revision:0,totalBudget:'1000'}),
+    setBudgetPromise({action:'set_missing',revision:0,totalBudget:'1100'}),
+  ]);
+  assert.deepEqual(attempts.map(response=>response.status()).sort(),[200,409]);
+  assert.ok([100_000,110_000].includes((await budget(fillOnce)).totalCapFen!));
+  const forbidden=await setBudgetPromise({action:'adjust',revision:1,totalBudget:'1200',reason:'隔离验收角色限制'});
+  assert.equal(forbidden.status(),403,'员工只可首次填写，改额度由管理员确认');
+
   const waitTest=await post('示例 · 待定后首次开始测试');
   const waitScale=await post('示例 · 次日直接放量');
   for (const item of [waitTest,waitScale]) await db.insert(schema.operationsPromotionStartPlan).values({scheduleId:item.schedule.id});
   await openWorkspace();
+  await page.reload({waitUntil:'load'});
+  await settleBusinessUI(page);
   const initial=initialRow(waitTest).locator('form.review-initial-next');
   await initial.locator('[name=nextDecision]').selectOption('wait_continue');
   await checkNoEntry(initial);
@@ -269,11 +330,12 @@ try {
   assert.equal((await budget(waitTest)).history[0].effectiveOn,today);
   const initialScale=initialRow(waitScale).locator('form.review-initial-next');
   await initialScale.locator('[name=nextDecision]').selectOption('start_scaling');
-  await checkNoEntry(initialScale);
+  await checkNoEntry(initialScale,true);
+  await checkWhole(initialScale,'1000','次日直接放量只填整帖上限');
   await initialScale.locator('[type=submit]').scrollIntoViewIfNeeded();
   await screenshot(initialScale.locator('.review-budget-decision'),'06-initial-next-scaling',initialScale.locator('[type=submit]'));
   await save(initialScale,'/api/promotion-timeline');
-  assert.equal(await budget(waitScale),undefined);
+  assert.equal((await budget(waitScale)).totalCapFen,100_000);
 
   const retry=await dailyCase('示例 · 测试结束待定后重测','test_pending');
   const resume=await dailyCase('示例 · 暂停后恢复测试','test_paused');
@@ -307,8 +369,9 @@ try {
     if(action==='test_continue') await screenshot(scales.locator('.review-decision'),'09-daily-next-continue');
   }
   await scales.locator('[name=reviewDecision]').selectOption('start_scaling');
-  await checkNoEntry(scales);
-  await screenshot(scales.locator('.review-decision'),'10-daily-next-scaling');
+  await checkNoEntry(scales,true);
+  await checkWhole(scales,'1000','测试转放量只补整帖上限');
+  await screenshot(scales.locator('.review-decision'),'03-转放量只补整帖上限',scales.locator('[type=submit]'));
 
   const resumable=normalForm(scaleResume);
   for(const action of ['wait_continue','formal_discarded','ended']) {
@@ -316,7 +379,8 @@ try {
     await checkNoEntry(resumable);
   }
   await resumable.locator('[name=reviewDecision]').selectOption('scaling_continue');
-  await checkNoEntry(resumable);
+  await checkNoEntry(resumable,true);
+  await checkWhole(resumable,'1000','旧帖首次补齐整帖上限后恢复放量');
   await screenshot(resumable.locator('.review-decision'),'11-daily-next-resume-scaling');
 
   const wholeTable=page.locator('[data-review-container=ready]');
@@ -344,7 +408,10 @@ try {
   await save(retryForm,'/api/promotion-daily',[201]);
   assert.equal((await budget(retry)).testPlanFen,61_000);
   assert.equal((await budget(retry)).history[0].effectiveOn,today);
-  for (const form of [resumed,resumable]) await fillDaily(form);
+  const startedEarlier=normalForm(sameDayFirst);
+  await startedEarlier.locator('[name=reviewDecision]').selectOption('test_continue');
+  await checkNoEntry(startedEarlier);
+  for (const form of [resumed,resumable,startedEarlier]) await fillDaily(form);
   const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
   const batch=await lastRes;
@@ -352,7 +419,7 @@ try {
   assert.equal((await budget(resume)).testPlanFen,78_000);
   assert.equal((await budget(active)).scaleCapFen,null);
   assert.equal((await budget(active)).testPlanFen,74_000);
-  assert.equal(await budget(scaleResume),undefined);
+  assert.equal((await budget(scaleResume)).totalCapFen,100_000);
   for (const [item, expected] of [[active,'start_scaling'],[scaleResume,'scaling_continue']] as const) {
     const [metric]=await db.select({decision:schema.operationsPromotionDailyMetric.reviewDecision}).from(schema.operationsPromotionDailyMetric)
       .where(and(eq(schema.operationsPromotionDailyMetric.campaignId,item.campaign.id),eq(schema.operationsPromotionDailyMetric.metricDate,yesterday)));
@@ -362,7 +429,8 @@ try {
   const correction=savedForm(saved);
   await correction.locator('[data-continue-review]').click();
   await correction.locator('[name=reviewDecision]').selectOption('start_scaling');
-  await checkNoEntry(correction);
+  await checkNoEntry(correction,true);
+  await checkWhole(correction,'1000','更正转放量只补整帖上限');
   await screenshot(correction.locator('.review-decision'),'12-correct-saved-next');
   await saveCorrection(correction,saved.campaign.id,'示例核对次日安排');
   assert.equal((await budget(saved)).scaleCapFen,38_000);
@@ -409,7 +477,8 @@ try {
   await normalForm(fromMeeting).locator('[data-meeting-change]').click();
   const meetingChange=page.locator('[data-meeting-change-form]:visible');
   await meetingChange.locator('[name=targetStatus]').selectOption('scaling');
-  await checkNoEntry(meetingChange);
+  await checkNoEntry(meetingChange,true);
+  await checkWhole(meetingChange,'1000','例会改为放量时补整帖上限');
   await meetingChange.locator('[name=reason]').fill('示例核对后调整放量');
   await screenshot(meetingChange,'14-meeting-next-change');
   await save(meetingChange,'/api/meeting-decisions');
@@ -448,7 +517,7 @@ try {
   assert.equal((await budget(sameDay)).history[0].effectiveOn,yesterday);
   assert.deepEqual(errors,[]);
   await writeFile(resolve(folder,'layout.json'),JSON.stringify(geometry,null,2)+'\n');
-  console.log('员工推广安排验收通过：同排测试预算、放量无预算、单条与批量保存、已存更正、例会与待定区间。');
+  console.log('员工推广安排验收通过：整帖与测试额度同排、放量共用整帖上限、单条与批量、日度更正和例会。');
 } catch(error) {
   await page.screenshot({path:resolve(folder,'debug.png')}).catch(()=>{});
   console.error(fixture.logs().slice(-2600));

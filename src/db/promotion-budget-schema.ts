@@ -1,9 +1,9 @@
 import {sql} from 'drizzle-orm';
 import {check,integer,jsonb,pgTable,text,timestamp,uuid} from 'drizzle-orm/pg-core';
 import {operationsContent,operationsContentSchedule} from './schema';
+import type {PromotionBudgetChange} from './promotion-budget-rules';
 
-type BudgetValues = {testPlanFen:number|null;scaleCapFen:number|null;totalCapFen:number|null};
-type BudgetChange = {at:string;effectiveOn?:string;actorId:string;reason:string;before:BudgetValues;after:BudgetValues};
+type BudgetChange = PromotionBudgetChange & {actorId:string};
 type DependencyValues = {
   requiredBy:string|null;proposedAt:string|null;followUpAt:string|null;escalatedAt:string|null;note:string;
   receivedAt?:string|null;supplements?:string[];

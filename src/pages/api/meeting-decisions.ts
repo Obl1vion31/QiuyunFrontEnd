@@ -19,24 +19,24 @@ const schema=z.object({
  id:z.string().min(1).max(160),targetStatus:z.string(),expectedTargetStatus:z.string(),expectedVersionNumber:z.number().int().min(0),
  reason:z.string().trim().min(1,'请填写修改理由').max(500),requestKey:z.uuid(),
  // scaleBudget 仅用于核对旧请求留下的审计指纹。
- testBudget:budgetAmountInput,scaleBudget:budgetAmountInput,
+ testBudget:budgetAmountInput,totalBudget:budgetAmountInput,scaleBudget:budgetAmountInput,
 });
 export const POST:APIRoute=async({request,url,locals})=>{
  if(request.headers.get('origin')!==url.origin)return new Response(unsafeSubmissionMessage,{status:403});
  let payload;try{payload=await request.json();}catch{return Response.json({message:'请求格式无效'},{status:400});}
  const parsed=schema.safeParse(payload);if(!parsed.success)return Response.json({message:validationMessage(parsed.error.issues[0])},{status:422});
- const {testBudget,scaleBudget,targetStatus,expectedTargetStatus}=parsed.data;
+ const {testBudget,totalBudget,scaleBudget,targetStatus,expectedTargetStatus}=parsed.data;
  try{await getDb().transaction(async tx=>{
   await lockPromotionWorkflow(tx);
   const [repeat]=await tx.select().from(audits).where(eq(audits.requestKey,parsed.data.requestKey));
   if(repeat){
    const {meetingDecision,budgetRequest}=repeat.after as {
     meetingDecision?:{id:string;action?:string;targetStatus:string};
-    budgetRequest?:{testBudget?:number;scaleBudget?:number};
+    budgetRequest?:{testBudget?:number;totalBudget?:number;scaleBudget?:number};
    };
    const repeatedTarget=meetingDecision?.action==='restart_testing'?'restart_testing':meetingDecision?.targetStatus;
    if(repeat.changedById!==locals.user!.id||repeat.reason!==parsed.data.reason||repeatedTarget!==targetStatus||
-      meetingDecision?.id!==parsed.data.id||budgetRequest?.testBudget!==testBudget||budgetRequest?.scaleBudget!==scaleBudget)
+      meetingDecision?.id!==parsed.data.id||budgetRequest?.testBudget!==testBudget||budgetRequest?.totalBudget!==totalBudget||budgetRequest?.scaleBudget!==scaleBudget)
     throw new WorkflowError(requestUsedMessage);
    return;
   }
@@ -52,13 +52,13 @@ export const POST:APIRoute=async({request,url,locals})=>{
   const next=currentStatus&&meetingNextDecision(currentStatus,targetStatus);
   if(!next)throw new WorkflowError('请选择当前阶段允许的下一步。',422);
   if(decision.effectiveOn>=promotionBudgetStartsOn && promotionDecisionBudget(next,currentStatus) &&
-     (targetStatus!==expectedTargetStatus || testBudget!==undefined)){
+     (targetStatus!==expectedTargetStatus || testBudget!==undefined || totalBudget!==undefined)){
    const {contentId}=await promotionBudgetIdentity(tx,decision.scheduleId);
-   await savePromotionDecisionBudget(tx,{contentId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget},locals.user!,now);
+   await savePromotionDecisionBudget(tx,{contentId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget,totalBudget},locals.user!,now);
   }
   const [priorMetric]=await tx.select().from(metrics).where(and(eq(metrics.campaignId,decision.campaignId),eq(metrics.metricDate,day.toISOString().slice(0,10))));
   if(priorMetric)await tx.update(metrics).set({reviewDecision:next,updatedAt:new Date()}).where(eq(metrics.id,priorMetric.id));
-  await tx.insert(audits).values({scheduleId:decision.scheduleId,requestKey:parsed.data.requestKey,businessDate:decision.effectiveOn,action:'meeting_decision_correction',reason:parsed.data.reason,before:{meetingDecision:decision,previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:priorMetric.reviewDecision}:null},after:{meetingDecision:{...decision,targetStatus:targetStatus==='restart_testing'?'testing':targetStatus,action:targetStatus==='restart_testing'?'restart_testing':undefined},budgetRequest:{testBudget,scaleBudget},previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:next}:null},changedById:locals.user!.id,changedByLabel:locals.operationsUser||'unknown'});
+  await tx.insert(audits).values({scheduleId:decision.scheduleId,requestKey:parsed.data.requestKey,businessDate:decision.effectiveOn,action:'meeting_decision_correction',reason:parsed.data.reason,before:{meetingDecision:decision,previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:priorMetric.reviewDecision}:null},after:{meetingDecision:{...decision,targetStatus:targetStatus==='restart_testing'?'testing':targetStatus,action:targetStatus==='restart_testing'?'restart_testing':undefined},budgetRequest:{testBudget,totalBudget,scaleBudget},previousDayPlan:priorMetric?{id:priorMetric.id,reviewDecision:next}:null},changedById:locals.user!.id,changedByLabel:locals.operationsUser||'unknown'});
   // 次日安排是状态事件，更正后同步派生状态；原始指标保留。
   const fresh=await readPromotionContext(tx);
   const replayed=replayPromotionHistory(campaign.startedOn,fresh.metrics.filter(m=>m.campaignId===campaign.id),{...promotionReplayOptions(campaign,fresh),asOf:today});

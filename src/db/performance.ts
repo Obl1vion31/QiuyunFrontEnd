@@ -6,9 +6,10 @@ import type {Database} from './client';
 import {contentAccount} from '../auth/workspaces';
 import {authUser, operationsContentSchedule, organizationAssignment, organizationPerson} from './schema';
 import {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
-import {calculatePerformance, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
+import {calculatePerformance, fen, legacyPerformanceRules, nonPromotionRates, performanceRules, promotionRates} from './performance-calculation';
 import {readPerformanceSources, readPerformanceSourcePostLinks, performanceMonth} from './performance-source';
 import {lockPerformanceClose, readDelaySettlement} from './performance-delay';
+import {lockPromotionWorkflow} from './promotion-pauses';
 import {exclusionReasonFor, performanceAdjustment, performanceResultToConfirm, performanceWasConfirmed} from './performance-review-state';
 import {delayReviewResult} from './performance-delay-review';
 import type {PerformanceAgreement, PerformanceDecision, PerformanceRow, PerformanceSnapshot, PerformanceWorkspace, StoredPerformanceDecision} from './performance-types';
@@ -180,7 +181,7 @@ function fingerprint(value: unknown) {
 function confirmationBasis(row: PerformanceRow) {
   if (row.delay) return fingerprint({delay: row.delay.basis, amount: row.amount, rules: performanceRules.version});
   return fingerprint({
-    date: row.date, group: row.group, metric: row.metric, observed: row.observed, benchmark: row.benchmark,
+    date: row.date, period: row.promotionPeriod, group: row.group, metric: row.metric, observed: row.observed, benchmark: row.benchmark,
     rate: row.finalRate, facts: row.promotionFacts, observation: row.observationDetail, rules: performanceRules.version,
     sources: row.sources.filter(source => !source.excluded && !source.unavailable).sort((a, b) => a.id.localeCompare(b.id)),
   });
@@ -241,9 +242,8 @@ async function workspace(
   });
   const result = calculatePerformance(rows);
   const proposedResult = calculatePerformance(proposedRows);
-  const activeDelayDecisions = new Set(rows.filter(row => row.delay && row.decision).map(row => row.id));
-  const activeDecisions = Object.fromEntries(Object.entries(decisions).filter(([id]) =>
-    !id.startsWith('delay:') || activeDelayDecisions.has(id)));
+  const activeRows = new Set(rows.filter(row => row.budgetRun?.reviewable !== false && (!row.delay || row.decision)).map(row => row.id));
+  const activeDecisions = Object.fromEntries(Object.entries(decisions).filter(([id]) => activeRows.has(id)));
   const snapshot: PerformanceSnapshot = {
     month, rules: performanceRules, agreement: base.agreement, agreementApplies: base.agreementApplies,
     result, proposedResult, rows, pendingDeliveries,
@@ -313,6 +313,7 @@ function validateDecisions(
       throw new WorkflowError('「' + row.title + '」的核对项与记录类型不匹配。', 422);
     }
     if (row.kind === 'budget') {
+      if (row.budgetRun?.reviewable === false) throw new WorkflowError('请在推广结束月份核对整帖预算。',422);
       if (decision.budgetDecision === 'deduct') {
         if (!decision.confirmed || !decision.extraAmount || decision.extraAmount < 0.01 || !decision.budgetNotice ||
           !(decision.decisionEvidence || decision.agreementScope)) {
@@ -334,8 +335,9 @@ function validateDecisions(
     if (decision.agreementScope && (!agreementApplies || row.kind !== 'budget' || !decision.extraAmount || !decision.confirmed)) {
       throw new WorkflowError('只有已确认金额并适用生效协议的可控超支可引用计入条款。', 422);
     }
-    if (decision.extraAmount && (row.observed === null || Math.round(decision.extraAmount * 100) > Math.round(row.observed * 100))) {
-      throw new WorkflowError('可控超支不能超过该帖本月实际消耗。', 422);
+    const maximumDeduction = row.budgetRun ? row.budgetFacts?.overspend ?? 0 : row.observed ?? 0;
+    if (decision.extraAmount && decision.extraAmount !== prior?.extraAmount && fen(decision.extraAmount) > fen(maximumDeduction)) {
+      throw new WorkflowError('扣款金额不能超过该帖尚未计入的实际超支。', 422);
     }
     if (decision.group && !row.comparisonGroups?.includes(decision.group)) {
       throw new WorkflowError('请选择可用的历史对照分类。', 422);
@@ -356,7 +358,8 @@ export async function changePerformance(db: Database, actor: OperationsUser | un
   if (!actor) throw new AccessDenied();
   const {month, staff, action, revision} = input;
   return db.transaction(async tx => {
-    // 月度来源由唯一总运营承接，锁覆盖指派、协议与结果，避免并发确认重复记录。
+    // 与发布登记按同一顺序锁定。确认时的结束日、投放及延期依据都须稳定。
+    if (action === 'save' || action === 'finalize' || action === 'confirm_row') await lockPromotionWorkflow(tx);
     if (action !== 'preview') await lockPerformanceClose(tx);
     const now = requestedAt ?? new Date();
     if (action === 'save') {
