@@ -223,13 +223,15 @@
   font-size: 20px;
 }
 .career-lock {
-  display: none;
   position: absolute;
   right: 14px;
   top: 12px;
+  display: block;
+  opacity: 0;
+  transition: opacity 240ms ease-out;
 }
 .company-chart[data-mode='career'] .career-lock {
-  display: block;
+  opacity: 1;
 }
 .company-chart .company-root {
   background: #193550;
@@ -254,11 +256,19 @@
   border-color: var(--console-blue);
 }
 .relations {
+  overflow: visible;
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+.relations g > path {
+  transition: opacity 180ms ease-out;
+}
+.relations g.muted > path {
+  opacity: 0.1;
+  transition-duration: 150ms;
 }
 .relations path[data-pair] {
   stroke-width: 2.45px;
@@ -273,8 +283,13 @@
   stroke-width: 10;
   fill: none;
 }
-.relations path.muted {
-  opacity: 0.1;
+.company-chart [data-departing] {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .company-chart :is(.position-node, .career-lock, .relations g > path) {
+    transition: none;
+  }
 }
 .flow-tools select,
 .flow-tools button,

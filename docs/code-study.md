@@ -65,6 +65,8 @@ flowchart LR
 
 ## 共享界面接入
 
+总工作台与销售、中端组织页复用 [CompanyChart](../src/components/CompanyChart.astro)。[组织图控制器](../src/scripts/company-chart.ts) 按岗位标识和关系复用图元，按业务数据决定职级与箭头方向。默认及 `layout=levels` 显示职级行，`layout=compact` 切换紧凑布局。筛选与前后退共用详情控制器的地址参数。[画布](../src/scripts/chart-viewport.ts) 负责缩放和平移，[过渡](../src/scripts/chart-motion.ts) 让连线和卡片从当前帧移动至目标位置。页面只传可见岗位和权限。
+
 手动写入参考 [排期待审](../src/scripts/schedule-approvals.ts)、[发布登记](../src/scripts/schedule-page.js) 和 [例会](../src/components/BusinessMeetingDiscussion.tsx)。校验与必要确认通过后，把真实的 `event.submitter` 或预先取得的 `event.currentTarget` 交给 `beginWrite(button, '通过')`。React 表单可用 `beginSubmission(event)`。接收写入结果后用 `write.saved()`，再更新列表。已有跳转调用前用 `write.navigate('草稿已保存', href)`，在 `finally` 中 `write.finish()`。重读失败用 `readAgain(output, refresh)`，其中 refresh 只读取数据。读取和自动保存不借用上一次点击的按钮。
 
 下面的组件、位置和参数用于定位现有实现。设计取舍见[设计原则](DESIGN.md)。页面重排时优先复用数据与交互控制器，核对键盘、焦点、草稿和保存行为。

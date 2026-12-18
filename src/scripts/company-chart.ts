@@ -2,6 +2,8 @@ import { companyForm } from './company-form';
 import { getInspector } from './business-inspector';
 import {
   departments,
+  departmentKeys,
+  type Department,
   jobLevels,
   levels,
   isDepartment,
@@ -17,8 +19,9 @@ import {
 } from '../data/company';
 
 import { createViewport } from './chart-viewport';
+import { box, ease, mix, morph, reduced, shiftPath, timeline, type Box } from './chart-motion';
 type Point = [number, number];
-type Box = { l: number; r: number; t: number; b: number; x: number; y: number };
+
 const svgNS = 'http://www.w3.org/2000/svg';
 
 // 逻辑坐标和屏幕坐标分开，缩放时文字、连线和箭头共同移动。
@@ -47,10 +50,10 @@ const ranks: Record<MatrixKey, number> = {
   media: 110,
   design: 0,
   touchpoint: 220,
-  salesAdmin: 445,
-  firstSales: 445,
-  secondSales: 445,
-  deliveryAdmin: 1005,
+  salesAdmin: 548,
+  firstSales: 548,
+  secondSales: 548,
+  deliveryAdmin: 1020,
   mathLead: 1228,
   academicAffairs: 810,
   basic: 1104,
@@ -84,7 +87,7 @@ function smooth(points: Point[]) {
   return d + ' L' + points[points.length - 1].join(' ');
 }
 // 端口按同侧的目标顺序排列。双向业务有独立的落点，不能把同一路径绘制两次。
-function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean, aligned: boolean) {
+function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, aligned: boolean) {
   const a = boxes.get(from)!,
     b = boxes.get(to)!;
   // 两侧主管从外侧跨过根节点，给中间主管的汇报和指派留出独立通道。
@@ -103,7 +106,7 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
     ]);
   }
   if (a.y === b.y) {
-    if (Math.abs(a.x - b.x) > 270 && (all || kind !== 'career')) {
+    if (Math.abs(a.x - b.x) > 270) {
       const y = a.b + 46;
       return smooth([
         [a.x, a.b],
@@ -112,7 +115,7 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
         [b.x, b.b],
       ]);
     }
-    const shift = all ? (kind === 'career' ? 13 : -13) : 0;
+    const shift = kind === 'career' ? 13 : -13;
     return smooth([
       [a.x < b.x ? a.r : a.l, a.y + shift],
       [a.x < b.x ? b.l : b.r, b.y + shift],
@@ -122,34 +125,30 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
   const [u, l] = down ? [from, to] : [to, from];
   const [hi, lo] = down ? [a, b] : [b, a];
   const dir = Math.sign(lo.x - hi.x);
-  const both = all;
   const pairedPeers = aligned && (kind === 'collaborate' || u === 'media' || u === 'secondSales');
   const triple = l === 'researchLead' || l === 'research';
-  const lane = !both
-    ? 0
-    : pairedPeers
-      ? kind === 'collaborate'
-        ? -12
-        : 12
-      : kind === 'report'
+  const lane = pairedPeers
+    ? kind === 'collaborate'
+      ? -12
+      : 12
+    : kind === 'report'
+      ? triple
+        ? -18
+        : -10
+      : kind === 'assign'
         ? triple
-          ? -18
-          : -10
-        : kind === 'assign'
-          ? triple
-            ? 0
-            : 10
-          : 18;
+          ? 0
+          : 10
+        : 18;
   const elbow = (points: Point[]) => smooth(down ? points : points.reverse());
   if (aligned) {
     if ((u === 'salesAdmin' && l === 'firstSales') || (u === 'mathLead' && l === 'basic')) {
-      const side = u === 'mathLead' ? -1 : 1;
-      const x = (side === 1 ? hi.r + 32 : lo.l - 32) + lane;
+      const x = Math.min(hi.l, lo.l) - 38 + lane;
       return elbow([
-        [side === 1 ? hi.r : hi.l, hi.y - side * lane],
-        [x, hi.y - side * lane],
-        [x, lo.y + side * lane],
-        [side === 1 ? lo.r : lo.l, lo.y + side * lane],
+        [hi.l, hi.y + lane],
+        [x, hi.y + lane],
+        [x, lo.y - lane],
+        [lo.l, lo.y - lane],
       ]);
     }
     if ((u === 'supervisor' && l !== 'media') || (u === 'academicAffairs' && l === 'assistant')) {
@@ -175,112 +174,28 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
       ]);
     }
   }
-  const slots: Partial<Record<MatrixKey, number>> = { supervisor: -88, salesAdmin: 0, deliveryAdmin: 88 };
+  const slots: Partial<Record<MatrixKey, number>> = { supervisor: -92, salesAdmin: 0, deliveryAdmin: 92 };
   const port =
     u === 'executive'
       ? dir === 0
         ? 0
         : (slots[l] ?? 0)
       : dir * (u === 'supervisor' ? 72 : hi.r - hi.l > 160 ? 52 : 44);
-  const offset = u === 'executive' ? lane * 2 : lane;
-  const bend = u === 'executive' ? -dir * offset * 0.68 : 0;
-  const start = hi.x + port + offset,
-    end = lo.x + offset,
-    dy = (lo.t - hi.b) * 0.52;
+  const offset = u === 'executive' ? lane * 2.3 : lane;
+  const start = hi.x + port + offset;
+  const end = lo.x + (u === 'executive' && dir ? lane * 3 : offset);
+  const dy = (lo.t - hi.b) * 0.52;
+  const bend = -dir * offset * (u === 'executive' ? 0.68 : 0.44);
+  // 保持斜向曲线的末端切向。限制横向偏移，避免宽跨度时箭头贴着边框滑入。
+  const inset = (distance: number) =>
+    Math.sign(end - start) * Math.min(Math.abs(end - start) * 0.32, distance * 0.92);
   const upper = [start, hi.b],
     lower = [end, lo.t],
-    p = [start, hi.b + dy + bend],
-    q = [end, lo.t - dy + bend];
+    p = [start + inset(dy + bend), hi.b + dy + bend],
+    q = [end - inset(dy - bend), lo.t - dy + bend];
   const [s, c, d, t] = down ? [upper, p, q, lower] : [lower, q, p, upper];
   return 'M' + s.join(' ') + ' C' + [...c, ...d, ...t].join(' ');
 }
-// 只在新画布就绪时展开。连线仍按业务方向存储，向上汇报的线从末端向下显现。
-function revealTree(chart: HTMLElement, stage: HTMLElement, buttons: HTMLButtonElement[]) {
-  const media = matchMedia('(prefers-reduced-motion: reduce)');
-  const animations: Animation[] = [];
-  const controller = new AbortController();
-  const signal = controller.signal;
-  const stop = () => {
-    controller.abort();
-    for (const animation of animations) animation.cancel();
-  };
-  const start = () => {
-    stage.inert = false;
-    stage.style.removeProperty('visibility');
-    chart.querySelector('.matrix-pending')?.remove();
-    if (media.matches || buttons.some((b) => b.classList.contains('selected')) || !stage.animate) return;
-    const timing = (delay: number, duration: number): KeyframeAnimationOptions => ({
-      delay,
-      duration,
-      easing: 'ease-out',
-      fill: 'backwards',
-    });
-    const row = (key: MatrixKey) => tree[key][1];
-    const visibleRows = [
-      ...new Set(buttons.filter((b) => !b.hidden).map((b) => row(b.dataset.job as MatrixKey))),
-    ].sort((a, b) => a - b);
-    const layer = (key: MatrixKey) => visibleRows.indexOf(row(key));
-    const times = [0, 150, 350, 550, 750, 900];
-    const draw = (el: Element, frames: Keyframe[], when: KeyframeAnimationOptions) =>
-      animations.push(el.animate(frames, when));
-    for (const b of buttons) {
-      if (b.hidden) continue;
-      const index = layer(b.dataset.job as MatrixKey);
-      const delay = times[index] + (index ? 60 : 0);
-      draw(
-        b,
-        [
-          { opacity: 0, transform: 'translateY(-5px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ],
-        timing(delay, times[index + 1] - delay),
-      );
-    }
-    for (const line of stage.querySelectorAll<SVGPathElement>('path[data-pair]')) {
-      const [from, to] = line.dataset.pair!.split(' ') as [MatrixKey, MatrixKey];
-      const branch =
-        line.dataset.kind === 'report' || (chart.dataset.mode === 'assign' && row(from) < row(to));
-      const index = Math.max(layer(from), layer(to));
-      const when = branch ? timing(times[index], 120) : timing(times[visibleRows.length], 200);
-      const gap = line.previousElementSibling;
-      if (gap?.classList.contains('wire-gap')) draw(gap, [{ opacity: 0 }, { opacity: 1 }], when);
-      if (line.dataset.kind === 'collaborate') {
-        draw(line, [{ opacity: 0 }, { opacity: 1 }], when);
-      } else {
-        const len = line.getTotalLength();
-        const offset = (row(from) > row(to) ? -1 : 1) * len;
-        draw(
-          line,
-          [
-            { strokeDasharray: String(len), strokeDashoffset: String(offset), opacity: 0 },
-            { strokeDasharray: String(len), strokeDashoffset: '0', opacity: 1 },
-          ],
-          when,
-        );
-      }
-    }
-    for (const event of [
-      'pointerdown',
-      'wheel',
-      'keydown',
-      'click',
-      'astro:before-swap',
-      'visibilitychange',
-    ]) {
-      document.addEventListener(event, stop, { capture: true, passive: true, signal });
-    }
-    window.addEventListener('popstate', stop, { signal });
-    media.addEventListener('change', stop, { signal });
-    void Promise.allSettled(animations.map((a) => a.finished)).then(() => controller.abort());
-  };
-  try {
-    start();
-  } catch (error) {
-    console.warn('已切换为静态组织架构', error);
-    stop();
-  }
-}
-
 function initializeChart() {
   const chart = document.querySelector<HTMLElement>('[data-company-chart]');
   if (!chart || chart.dataset.ready) return;
@@ -323,7 +238,7 @@ function setupChart(chart: HTMLElement) {
   const local = chart.dataset.department;
   let mode: View = 'all';
   let focused: MatrixKey | undefined;
-  const visible = (k: string) => buttons.some((b) => keyOf(b) === k && !b.hidden);
+  const visible = (k: string) => buttons.some((b) => keyOf(b) === k && !b.inert);
   const chosen = () => wires.filter(([, , kind]) => mode === 'all' || mode === kind);
   const links = () => chosen().filter(([a, b]) => visible(a) && visible(b));
   const describe = ([a, b, kind]: Wire) => {
@@ -340,14 +255,14 @@ function setupChart(chart: HTMLElement) {
     svg
       .querySelectorAll('path[data-pair]')
       .forEach((line) =>
-        line.classList.toggle(
+        line.parentElement!.classList.toggle(
           'muted',
           related.length > 0 && !!k && !line.getAttribute('data-pair')!.split(' ').includes(k),
         ),
       );
     for (const b of buttons)
       b.classList.toggle('associated', !!k && related.some((pair) => pair.includes(keyOf(b))));
-    hint.textContent =
+    const description =
       k && mode === 'career' && button(k)?.classList.contains('team-manager')
         ? nodeNames[k] + '暂未开放晋升'
         : k
@@ -357,102 +272,253 @@ function setupChart(chart: HTMLElement) {
             : mode === 'career'
               ? '职级相邻不会自动晋升。教师须另行任命为教研成员，才能进入教研路径。'
               : '拖动画布平移，滚轮或双指缩放。点击岗位查看职责。';
+    if (hint.textContent !== description) {
+      hint.textContent = description;
+      if (!reduced.matches) {
+        hint.getAnimations().forEach((animation) => animation.cancel());
+        hint.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+      }
+    }
   };
   const viewport = createViewport(chart, grid);
   const align = chart.querySelector<HTMLButtonElement>('[data-levels]')!;
   const spot = chart.querySelector<HTMLSelectElement>('[data-spot]')!;
-  let aligned = false,
-    previous = '';
+  const bands = [...grid.querySelectorAll<HTMLElement>('[data-rank]')];
+  const motion = timeline();
+  document.addEventListener('astro:before-swap', motion.cancel, { once: true });
+  let aligned = true;
+  let group = 'all';
+  let previous = '';
+  let previousTarget: string | null = null;
+  let shown = new Map<MatrixKey, Box>();
+
   function layout() {
-    const visibleButtons = buttons.filter((b) => !b.hidden);
-    const lead = visibleButtons.find((b) => b.classList.contains('team-manager'));
-    const fx = (key: MatrixKey) => {
-      if (key === 'executive' && group !== 'all' && lead) key = keyOf(lead);
-      return aligned ? ranks[key] : tree[key][0];
-    };
-    const coords = visibleButtons.map((b) => {
-      const key = keyOf(b),
-        level = jobLevels[key];
-      const x = fx(key);
-      let y = tree[key][1];
-      if (aligned) y = level ? 300 + 120 * levels.indexOf(level) : key === 'executive' ? 50 : 170;
-      return { b, x, y };
+    const active = buttons.filter((b) => visible(keyOf(b)));
+    for (const b of active) b.hidden = false;
+    const lead = active.find((b) => b.classList.contains('team-manager'));
+    const rows = levels.filter((level) => active.some((b) => jobLevels[keyOf(b)] === level));
+    const coords = active.map((b) => {
+      const key = keyOf(b);
+      const anchor = key === 'executive' && group !== 'all' && lead ? keyOf(lead) : key;
+      const level = jobLevels[key];
+      const x = aligned ? ranks[anchor] : tree[anchor][0];
+      const y = !aligned
+        ? tree[key][1]
+        : level
+          ? 300 + 120 * rows.indexOf(level)
+          : key === 'executive'
+            ? 50
+            : 170;
+      return { b, x, y, key, w: b.offsetWidth, h: b.offsetHeight };
     });
     const pad = aligned ? 80 : 16;
-    const left = Math.min(...coords.map(({ b, x }) => x - b.offsetWidth / 2)) - pad;
-    const arch = visible('supervisor') && visible('deliveryAdmin');
-    // 职级视图里也为管理层的双向连线留足弯曲空间。
-    const extra = arch ? 38 : 0;
-    const managerGap = aligned && visible('executive') ? 62 : 0;
-    const top = aligned ? -extra : Math.min(...coords.map(({ b, y }) => y - b.offsetHeight / 2)) - 18 - extra;
-    grid.style.setProperty('--rank-top', extra + managerGap + 'px');
-    const width = Math.max(...coords.map(({ b, x }) => x + b.offsetWidth / 2)) + pad - left;
+    const left = Math.min(...coords.map(({ x, w }) => x - w / 2)) - pad;
+    const extra = visible('supervisor') && visible('deliveryAdmin') ? 38 : 0;
+    const managerGap = aligned && visible('executive') ? 94 : 0;
+    const top = (aligned ? 0 : Math.min(...coords.map(({ y, h }) => y - h / 2)) - 18) - extra;
+    const width = Math.max(...coords.map(({ x, w }) => x + w / 2)) + pad - left;
     const height = aligned
-      ? 894 + extra + managerGap
-      : Math.max(...coords.map(({ b, y }) => y + b.offsetHeight / 2)) + 70 - top;
-    for (const { b, x, y } of coords) {
-      b.style.left = x - left - b.offsetWidth / 2 + 'px';
-      b.style.top = y + (keyOf(b) === 'executive' ? 0 : managerGap) - top - b.offsetHeight / 2 + 'px';
-    }
-    for (const row of grid.querySelectorAll<HTMLElement>('.level-band')) row.hidden = !aligned;
-    viewport.resize(width, height);
-  }
-  const draw = () => {
+      ? 294 + 120 * rows.length + extra + managerGap
+      : Math.max(...coords.map(({ y, h }) => y + h / 2)) + 70 - top;
     const boxes = new Map<MatrixKey, Box>();
-    for (const b of buttons) {
-      if (b.hidden) continue;
-      const l = b.offsetLeft,
-        t = b.offsetTop,
-        w = b.offsetWidth,
-        h = b.offsetHeight;
-      boxes.set(keyOf(b), {
-        l,
-        t,
-        r: l + w,
-        b: t + h,
-        x: l + w / 2,
-        y: t + h / 2,
+    for (const { key, x, y, w, h } of coords) {
+      boxes.set(key, box(x - left, y + (key === 'executive' ? 0 : managerGap) - top, w, h));
+    }
+    return { boxes, rows, width, height, rankTop: extra + managerGap + 240 };
+  }
+
+  // 每种关系只建一个箭头。复用同一条业务连线，断口与线共用几何和透明度。
+  const element = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string> = {}) => {
+    const node = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const defs = element('defs');
+  svg.append(defs);
+  for (const kind of kinds) {
+    const marker = element('marker', {
+      id: 'tip-' + kind,
+      orient: 'auto-start-reverse',
+      viewBox: '0 0 10 10',
+      refX: '10',
+      refY: '5',
+      markerWidth: '4.3',
+      markerHeight: '4.3',
+    });
+    marker.append(element('path', { d: 'M0,0 L10,5 L0,10 Z', fill: 'var(--wire-' + kind + ')' }));
+    defs.append(marker);
+  }
+  const tracks = new Map<Wire, { layer: SVGGElement; path: SVGPathElement; gap: SVGPathElement }>();
+  for (const edge of wires) {
+    const [a, b, kind] = edge;
+    if (!button(a) || !button(b)) continue;
+    const layer = element('g');
+    const gap = element('path', { class: 'wire-gap' });
+    const path = element('path', {
+      'data-pair': a + ' ' + b,
+      'data-kind': kind,
+      stroke: 'var(--wire-' + kind + ')',
+      'marker-end': 'url(#tip-' + kind + ')',
+    });
+    if (kind === 'collaborate') path.setAttribute('marker-start', 'url(#tip-' + kind + ')');
+    const title = element('title');
+    title.textContent = describe(edge);
+    path.append(title);
+    layer.append(gap, path);
+    tracks.set(edge, { layer, path, gap });
+  }
+
+  function draw(
+    duration: number,
+    first: boolean,
+    relayout: boolean,
+    lastGroup: string,
+    changeLayout: boolean,
+  ) {
+    const scene = layout();
+    const { boxes, width, height, rows, rankTop } = scene;
+    const camera = relayout ? viewport.resize(width, height, first ? 0 : duration) : null;
+    const order = (team: string) => departmentKeys.indexOf(team as Department);
+    const layers = [...new Set([...boxes.values()].map((b) => b.y))].sort((a, b) => a - b);
+    const layerAt = (key: MatrixKey) => layers.indexOf(boxes.get(key)?.y ?? -1);
+    const fade = (time: number, from: number, to: number, layer: number) => {
+      if (first) return ease(Math.max(0, (time - (layer * 0.78) / Math.max(1, layers.length - 1)) / 0.22));
+      if (!relayout) return mix(from, to, ease(time));
+      return mix(from, to, ease(to ? Math.max(0, time - 0.28) / 0.72 : time / 0.53));
+    };
+    // 将移入、移出点换算回画布坐标。画布同时缩放、居中时，卡片仍向部门所在侧移动。
+    const midX = grid.parentElement!.clientWidth / 2;
+    const midY = grid.parentElement!.clientHeight / 2;
+    function outside(key: MatrixKey, pos: Box, entering: boolean) {
+      if (!camera || first) return pos;
+      const source = entering ? camera.end : camera.start;
+      const dest = entering ? camera.start : camera.end;
+      const team = button(key)!.dataset.team ?? '';
+      const other = entering ? lastGroup : group;
+      const side =
+        other !== 'all' && team !== other
+          ? Math.sign(order(team) - order(other))
+          : Math.sign(source.x + pos.x * source.scale - midX);
+      // 同一部门整体平移，保持内部间距，避免缩放时弯折退出中的直线。
+      const x =
+        pos.x +
+        (midX - dest.x + (side || 1) * (entering ? 170 : 320)) / dest.scale -
+        (midX - source.x) / source.scale;
+      const y = pos.y + (midY - dest.y) / dest.scale - (midY - source.y) / source.scale;
+      return box(x, y, pos.r - pos.l, pos.b - pos.t);
+    }
+    const positions = buttons.flatMap((b) => {
+      const key = keyOf(b);
+      const old = shown.get(key);
+      const next = boxes.get(key);
+      if (!old && !next) {
+        b.hidden = true;
+        return [];
+      }
+      const start = old ?? outside(key, next!, true);
+      const end = next ?? outside(key, old!, false);
+      const alpha = old ? Number(b.style.opacity || 1) : 0;
+      b.inert = !next;
+      b.toggleAttribute('data-departing', !next);
+      return [{ b, key, start, end, alpha, active: !!next, layer: layerAt(key) }];
+    });
+    const deltas = new Map(positions.map(({ key, start, end }) => [key, [end.x - start.x, end.y - start.y]]));
+    const active = new Set(links());
+    const paths: {
+      layer: SVGGElement;
+      path: SVGPathElement;
+      gap: SVGPathElement;
+      a: MatrixKey;
+      b: MatrixKey;
+      alpha: number;
+      keep: boolean;
+      interpolate: ReturnType<typeof morph>;
+      depth: number;
+    }[] = [];
+    for (const [edge, { layer, path, gap }] of tracks) {
+      const [a, b] = edge;
+      const keep = active.has(edge);
+      if (!keep && !layer.parentNode) continue;
+      const alpha = layer.parentNode ? Number(layer.style.opacity || 1) : 0;
+      const [ax, ay] = deltas.get(a)!;
+      const [bx, by] = deltas.get(b)!;
+      const last = path.getAttribute('d')!;
+      const end = keep ? route(edge, boxes, aligned) : shiftPath(last, ax, ay, bx, by);
+      const start = layer.parentNode ? last : shiftPath(end, -ax, -ay, -bx, -by);
+      if (!layer.parentNode) svg.append(layer);
+      paths.push({
+        layer,
+        path,
+        gap,
+        a,
+        b,
+        alpha,
+        keep,
+        interpolate: morph(start, end),
+        depth: Math.max(layerAt(a), layerAt(b)),
       });
     }
-    svg.replaceChildren();
-    for (const kind of kinds) {
-      const marker = document.createElementNS(svgNS, 'marker');
-      marker.id = 'tip-' + kind;
-      marker.setAttribute('orient', 'auto-start-reverse');
-      marker.setAttribute('viewBox', '0 0 10 10');
-      marker.setAttribute('refX', '9');
-      marker.setAttribute('refY', '5');
-      marker.setAttribute('markerWidth', '4.3');
-      marker.setAttribute('markerHeight', '4.3');
-      const tip = document.createElementNS(svgNS, 'path');
-      tip.setAttribute('d', 'M0,0 L10,5 L0,10 Z');
-      tip.setAttribute('fill', 'var(--wire-' + kind + ')');
-      marker.append(tip);
-      svg.append(marker);
-    }
-    for (const edge of links()) {
-      const [a, b, kind] = edge;
-      const path = document.createElementNS(svgNS, 'path');
-      path.setAttribute('d', route(edge, boxes, mode === 'all', aligned));
-      if (aligned) {
-        const gap = path.cloneNode() as SVGPathElement;
-        gap.setAttribute('class', 'wire-gap');
-        svg.append(gap);
+    const stripes = bands.map((band, i) => {
+      const index = rows.indexOf(levels[i]);
+      const keep = aligned && index >= 0;
+      const to = rankTop + Math.max(0, index) * 120;
+      const from = band.hidden ? to : parseFloat(band.style.top);
+      const alpha = band.hidden ? 0 : Number(band.style.opacity || 1);
+      const w = band.hidden ? width : parseFloat(band.style.width);
+      if (keep) band.hidden = false;
+      return { band, keep, from, to: keep ? to : from, alpha, w };
+    });
+    const current = new Map<MatrixKey, Box>();
+    shown = current;
+    motion.play(duration, (progress, time) => {
+      grid.toggleAttribute('data-moving', time < 1);
+      // 对屏幕位置插值，抵消缩放造成的中途偏移。
+      const t =
+        camera && progress < 1
+          ? (progress * camera.end.scale) / mix(camera.start.scale, camera.end.scale, progress)
+          : progress;
+      // 上下相邻的岗位改为左右相邻时，先拉开横向距离，再合并行。返回时逆序。
+      const lead = changeLayout ? t * (1 - t) * (aligned ? -1 : 1) : 0;
+      const tx = t + lead,
+        ty = t - lead;
+      for (const { b, key, start, end, alpha, active, layer } of positions) {
+        const pos = box(mix(start.x, end.x, tx), mix(start.y, end.y, ty), end.r - end.l, end.b - end.t);
+        current.set(key, pos);
+        b.style.left = pos.l + 'px';
+        b.style.top = pos.t + 'px';
+        b.style.opacity = String(fade(time, alpha, Number(active), layer));
+        if (time === 1 && !active) {
+          b.hidden = true;
+          b.removeAttribute('data-departing');
+          current.delete(key);
+        }
       }
-      path.setAttribute('data-pair', a + ' ' + b);
-      path.setAttribute('data-kind', kind);
-      path.setAttribute('stroke', 'var(--wire-' + kind + ')');
-      path.setAttribute('marker-end', 'url(#tip-' + kind + ')');
-      if (kind === 'collaborate') path.setAttribute('marker-start', 'url(#tip-' + kind + ')');
-      const title = document.createElementNS(svgNS, 'title');
-      title.textContent = describe(edge);
-      path.append(title);
-      svg.append(path);
-    }
+      for (const { band, keep, from, to, alpha, w } of stripes) {
+        if (band.hidden) continue;
+        band.style.top = mix(from, to, ty) + 'px';
+        band.style.width = mix(w, width, tx) + 'px';
+        band.style.opacity = String(fade(time, alpha, Number(keep), 0));
+        if (time === 1 && !keep) band.hidden = true;
+      }
+      for (const { layer, path, gap, a, b, alpha, keep, interpolate, depth } of paths) {
+        if (time === 1 && !keep) {
+          layer.remove();
+          continue;
+        }
+        const d = interpolate(tx, ty, current.get(a)!, current.get(b)!);
+        if (path.getAttribute('d') !== d) {
+          path.setAttribute('d', d);
+          gap.setAttribute('d', d);
+        }
+        layer.style.opacity = String(fade(time, alpha, Number(keep), depth));
+      }
+    });
     highlight(focused);
-  };
-  let group = 'all';
+  }
   const display = (url: URL) => {
+    const lastGroup = group;
+    const lastMode = mode;
+    const lastAligned = aligned;
     const g = local ?? url.searchParams.get('group'),
       m = url.searchParams.get('mode');
     group = isDepartment(g ?? '') ? g! : 'all';
@@ -467,13 +533,19 @@ function setupChart(chart: HTMLElement) {
     groups.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.group === group)));
     if (subtitle)
       subtitle.textContent = (isDepartment(group) ? departments[group] : '全部部门') + ' · ' + name();
+    const legends = chart.querySelector<HTMLElement>('.chart-legends')!;
+    if (previous && mode !== lastMode && !reduced.matches) {
+      legends.getAnimations().forEach((animation) => animation.cancel());
+      legends.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    }
     for (const label of chart.querySelectorAll<HTMLElement>('[data-legend]')) {
       const kind = label.dataset.legend as Relation;
       label.hidden = mode !== 'all' && mode !== kind;
       label.querySelector('span')!.textContent = mode === 'all' ? relationLabels[kind] : relationHints[kind];
     }
-    aligned = url.searchParams.get('layout') === 'levels';
+    aligned = url.searchParams.get('layout') !== 'compact';
     align.setAttribute('aria-pressed', String(aligned));
+    align.title = aligned ? '切换到紧凑布局' : '按职级对齐';
     const inTeam = (b: HTMLElement) => group === 'all' || !b.dataset.team || b.dataset.team === group;
     const current = button(url.searchParams.get('focus') ?? '');
     const target = current && inTeam(current) ? keyOf(current) : null;
@@ -482,7 +554,7 @@ function setupChart(chart: HTMLElement) {
     const subset = new Set(wires.filter((pair) => !target || pair.includes(target)).flat());
     for (const b of buttons) {
       const id = keyOf(b);
-      b.hidden = !inTeam(b) || (!!target && target !== id && !subset.has(id));
+      b.inert = !inTeam(b) || (!!target && target !== id && !subset.has(id));
       if (b.classList.contains('team-manager')) {
         if (mode === 'career') b.title = '暂未开放晋升';
         else b.removeAttribute('title');
@@ -490,10 +562,22 @@ function setupChart(chart: HTMLElement) {
       b.classList.toggle('spotlight', target === id);
     }
     const next = [group, aligned, target].join(':');
-    if (previous !== next) {
-      layout();
-      previous = next;
-    }
+    const first = previous === '';
+    const relayout = previous !== next;
+    if (!relayout && lastMode === mode) return;
+    const duration = first
+      ? url.searchParams.has('job')
+        ? 0
+        : 920
+      : lastGroup !== group
+        ? 380
+        : lastAligned !== aligned
+          ? 400
+          : previousTarget !== target
+            ? 350
+            : 240;
+    previous = next;
+    previousTarget = target;
     for (const b of buttons) {
       const id = keyOf(b);
       document.getElementById('links-' + id)!.textContent =
@@ -504,12 +588,15 @@ function setupChart(chart: HTMLElement) {
               .map(describe)
               .join('。');
     }
-    focused = buttons.find((b) => !b.hidden && b.classList.contains('selected'))?.dataset.job as
+    focused = buttons.find((b) => !b.inert && b.classList.contains('selected'))?.dataset.job as
       | MatrixKey
       | undefined;
-    draw();
+    draw(duration, first, relayout, lastGroup, !first && lastAligned !== aligned);
   };
   display(new URL(location.href));
+  grid.inert = false;
+  grid.style.removeProperty('visibility');
+  chart.querySelector('.matrix-pending')?.remove();
   const detail = chart.querySelector<HTMLElement>('#job-detail')!;
   const inspector = getInspector(detail, {
     parameter: 'job',
@@ -564,11 +651,12 @@ function setupChart(chart: HTMLElement) {
           focus: null,
         });
     };
-  align.onclick = () => update({ layout: aligned ? null : 'levels' });
+  align.onclick = () => update({ layout: aligned ? 'compact' : null });
   spot.onchange = () => update({ focus: spot.value || null });
   chart.querySelector<HTMLButtonElement>('[data-reset-map]')!.onclick = () => {
+    const onlyZoom = group === 'all' && aligned && !spot.value;
     update({ group: null, mode: null, layout: null, focus: null });
-    viewport.fit();
+    if (onlyZoom) viewport.fit();
   };
   const selected = new URL(location.href).searchParams.get('job');
   if (selected === 'teacher' && visible('basic')) {
@@ -580,7 +668,6 @@ function setupChart(chart: HTMLElement) {
   if (active && !active.hidden) openNode(active, false);
   const data = chart.querySelector('[data-job-data]');
   if (data) setupEditor(chart, JSON.parse(data.textContent!));
-  revealTree(chart, grid, buttons);
 }
 initializeChart();
 document.addEventListener('astro:page-load', initializeChart);

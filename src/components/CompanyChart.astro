@@ -38,8 +38,8 @@ const cards=keys.map(key=>{
     <option value="">聚焦岗位</option>
     {cards.map(({key,team})=><option data-team={team} value={key}>{nodeNames[key]}</option>)}
    </select>
-   <button type="button" data-levels aria-pressed="false">
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14M5 3v10"/></svg>按职级对齐
+   <button type="button" data-levels aria-pressed="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14M5 3v10"/></svg><span>按职级对齐</span>
    </button>
   </div>
  </div>
@@ -51,7 +51,7 @@ const cards=keys.map(key=>{
      <a href={Astro.url.pathname+Astro.url.search} data-astro-reload>重新加载</a>
     </div>
     <div class="matrix" style="visibility:hidden" inert>
-     {levels.map((level,i)=><div class="level-band" hidden style={'top:calc(var(--rank-top, 0px) + '+(240+120*i)+'px)'}><span>{level}</span><span aria-hidden="true">{level}</span></div>)}
+     {levels.map(level=><div class="level-band" data-rank={level} hidden><span>{level}</span><span aria-hidden="true">{level}</span></div>)}
      <svg class="relations" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"></svg>
      {cards.map(({key,list,level,team})=>
        <button type="button" data-job={key} data-team={team}

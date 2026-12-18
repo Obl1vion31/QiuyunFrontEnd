@@ -17,7 +17,14 @@ const page = await context.newPage();
 const errors: string[] = [];
 page.on('pageerror', (err: Error) => errors.push(err.message));
 page.setDefaultTimeout(7500);
+async function settle() {
+  await page.waitForFunction(() => document.querySelector('.matrix:not([data-moving]):not([data-camera])'));
+}
 async function shot(name: string) {
+  if (name.startsWith('chart') || name === 'sales' || name === 'delivery') {
+    await page.locator('[data-company-chart][data-ready=true]').waitFor();
+    await settle();
+  }
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(460);
   assert(
@@ -50,6 +57,45 @@ try {
   await click('.explore');
   await shot('chart');
   const lines = page.locator('path[data-pair]');
+  const ranks = () =>
+    page
+      .locator('.level-band:visible')
+      .evaluateAll((rows: HTMLElement[]) => rows.map((row) => row.dataset.rank));
+  assert.deepEqual(await ranks(), ['P4', 'P3', 'P2', 'P1', 'P0']);
+  const verifyRanks = async () => {
+    assert.ok(
+      await page.evaluate(() => {
+        const bands = [...document.querySelectorAll<HTMLElement>('.level-band:not([hidden])')];
+        return [
+          ...document.querySelectorAll<HTMLElement>(
+            '[data-job]:not([hidden]) small span:first-child:not(:last-child)',
+          ),
+        ].every((label) => {
+          const band = bands.find((row) => row.dataset.rank === label.textContent);
+          const node = label.closest<HTMLElement>('[data-job]')!;
+          return band && band.offsetTop + band.offsetHeight / 2 === node.offsetTop + node.offsetHeight / 2;
+        });
+      }),
+      '同职级岗位应与对应行对齐',
+    );
+  };
+  await verifyRanks();
+  // 主管到总管理员的三组端口要分开，斜线不能在箭头前突然转成竖直。
+  const incoming: { x: number; dx: number; dy: number }[] = await page
+    .locator('[data-kind=report][data-pair$=" executive"]')
+    .evaluateAll((wires: SVGPathElement[]) =>
+      wires.map((wire) => {
+        const len = wire.getTotalLength();
+        const end = wire.getPointAtLength(len);
+        const near = wire.getPointAtLength(len - 5);
+        return { x: end.x, dx: end.x - near.x, dy: end.y - near.y };
+      }),
+    );
+  assert.equal(incoming.length, 3);
+  for (const point of incoming)
+    assert.ok(Math.abs(point.dx) > 1 && point.dy < -1, '箭头沿斜线向上进入总管理员');
+  const ports = incoming.map((p) => p.x).sort((a, b) => a - b);
+  assert.ok(ports[1] - ports[0] > 80 && ports[2] - ports[1] > 80);
   await page.locator('[data-mode=all] path[data-pair]').first().waitFor({ state: 'attached' });
   assert.equal(await page.locator('.position-node:visible').count(), 17);
   assert.equal(await page.locator('[data-job=deliveryAdmin] strong').innerText(), '中端主管');
@@ -117,6 +163,7 @@ try {
     const previous = await view();
     for (const next of ['collaborate', 'assign', 'career', 'report', 'all']) {
       await click('[data-chart-mode=' + next + ']');
+      await settle();
       assert.deepEqual(await view(), previous, '切换关系时不改变岗位位置和画布 ' + next);
       if (next === 'career') {
         const leads = page.locator('.team-manager:visible');
@@ -164,7 +211,20 @@ try {
   const matrix = page.locator('.matrix-scroll');
   const cursor = () => matrix.evaluate((el: HTMLElement) => getComputedStyle(el).cursor);
   assert.match(await cursor(), /chart-grab\.svg/);
-  await page.mouse.move(500, 570);
+  await settle();
+  await page.locator('[data-job=mathLead]').hover();
+  await page.waitForFunction(() => {
+    const path = document.querySelector('.relations g.muted path[data-pair="firstSales salesAdmin"]');
+    return path && Number(getComputedStyle(path).opacity) <= 0.11;
+  });
+  await matrix.hover({ position: { x: 16, y: 16 } });
+  await page.waitForFunction(
+    () =>
+      Number(
+        getComputedStyle(document.querySelector('.relations path[data-pair="firstSales salesAdmin"]')!)
+          .opacity,
+      ) > 0.98,
+  );
   await page.mouse.down();
   await page.mouse.move(540, 600, { steps: 5 });
   assert.match(await cursor(), /chart-grabbing\.svg/);
@@ -184,6 +244,7 @@ try {
   const zoom = async () => Number((await page.locator('[data-scale]').innerText()).replace('%', ''));
   const start = await zoom();
   await click('[data-zoom=in]');
+  await settle();
   assert((await zoom()) > start);
   const stage = page.locator('.matrix');
   const x = (await stage.boundingBox())!.x;
@@ -197,23 +258,62 @@ try {
   assert((await zoom()) > start * 1.4);
   await checkViews();
   await click('[data-fit]');
+  await settle();
   assert.equal(await zoom(), start);
+  // 在切换中间抽样，确认旧岗位仍在退出，保留岗位和箭头没有被销毁或脱离。
+  const wire = page.locator('[data-kind=report][data-pair="salesAdmin executive"]');
+  const retained = await wire.elementHandle();
+  await click('[data-group=sales]');
+  await page.waitForFunction(() => {
+    const leaving = document.querySelector<HTMLElement>('[data-job=mathLead]')!;
+    const opacity = +leaving.style.opacity;
+    return leaving.inert && opacity > 0 && opacity < 1;
+  });
+  assert.ok(
+    await retained!.evaluate((edge: SVGPathElement) => {
+      const pos = edge.getPointAtLength(edge.getTotalLength());
+      const card = document.querySelector<HTMLElement>('[data-job=executive]')!;
+      return edge.isConnected && Math.abs(pos.y - card.offsetTop - card.offsetHeight) < 1;
+    }),
+  );
+  await settle();
+  assert.deepEqual(await ranks(), ['P2', 'P1']);
+  await verifyRanks();
+  await verifyWires();
+  await click('[data-group=content]');
+  await settle();
+  assert.deepEqual(await ranks(), ['P2', 'P1']);
+  await verifyWires();
+  await click('[data-group=all]');
+  await click('[data-group=delivery]');
+  await click('[data-group=sales]');
+  await click('[data-group=all]');
+  await settle();
+  assert.equal(await lines.count(), 48);
+  assert.equal(await page.locator('[data-departing]:visible').count(), 0);
+  await verifyWires();
   await page.locator('[data-spot]').selectOption('academicAffairs');
+  await settle();
   assert.equal(await page.locator('.position-node:visible').count(), 4);
   assert.equal(await lines.count(), 6);
   await checkViews();
   await page.reload();
   await page.locator('[data-job=academicAffairs].spotlight').waitFor();
   await click('[data-reset-map]');
+  await settle();
   await click('[data-levels]');
+  await settle();
   await checkViews();
   await click('[data-levels]');
+  await settle();
   await click('[data-chart-mode=report]');
+  await settle();
   assert.equal(await lines.count(), 16);
   await verifyWires();
 
   await click('[data-group=delivery]');
   await click('[data-chart-mode=career]');
+  await settle();
   assert.equal(await page.locator('[data-job=firstSales]').isVisible(), false);
   await page
     .locator('[data-mode=career] path[data-pair="research researchLead"]')
@@ -224,6 +324,7 @@ try {
     .waitFor({ state: 'attached' });
   await click('[data-chart-mode=report]');
   assert.equal(await page.locator('[data-job=secondSales]').isVisible(), false);
+  await settle();
   await click('[data-job=researchLead]');
   await click('[data-edit-job=researchLead]');
   await page.locator('#job-editor textarea[name=collaboration]').fill('隔离测试对应交付');
@@ -232,13 +333,20 @@ try {
   await page.keyboard.press('Escape');
   // 阻塞真实目标页的响应，验证首次点击、快速改选、迟到响应和浏览器历史。
   const selected = () => page.locator('[data-company-nav][aria-current=page] strong').allTextContents();
-  const staffURL = (url: URL) => url.pathname === '/business/overview/manage' && url.searchParams.get('view') === 'people';
+  const staffURL = (url: URL) =>
+    url.pathname === '/business/overview/manage' && url.searchParams.get('view') === 'people';
   let releaseStaff!: () => void;
-  const delayed = new Promise<void>((resolve) => { releaseStaff = resolve; });
-  await page.route(staffURL, async (route: { continue(): Promise<void> }) => {
-    await delayed;
-    await route.continue();
-  }, { times: 1 });
+  const delayed = new Promise<void>((resolve) => {
+    releaseStaff = resolve;
+  });
+  await page.route(
+    staffURL,
+    async (route: { continue(): Promise<void> }) => {
+      await delayed;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   try {
     await click('[data-company-nav=people]');
     assert.deepEqual(await selected(), ['人员名册']);
@@ -308,8 +416,12 @@ try {
   await original.getByText('调整任职').waitFor();
   await page.goto(base + '/business/sales/organization');
   await shot('sales');
+  assert.deepEqual(await ranks(), ['P2', 'P1']);
+  await verifyWires();
   await page.goto(base + '/business/delivery/organization');
   await shot('delivery');
+  await verifyRanks();
+  await verifyWires();
   for (const width of [1024, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(base + '/business/overview?from=delivery');

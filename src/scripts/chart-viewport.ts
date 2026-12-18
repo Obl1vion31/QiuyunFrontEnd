@@ -1,3 +1,5 @@
+import { mix, timeline } from './chart-motion';
+
 // 缩放只作用于关系图。工具、键盘焦点和详情面板都保持原尺寸。
 export function createViewport(chart: HTMLElement, stage: HTMLElement) {
   const pane = chart.querySelector<HTMLElement>('.matrix-scroll')!;
@@ -21,36 +23,54 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
     less.disabled = scale <= Math.min(initial, 0.35);
     more.disabled = scale >= 3;
   }
-  function fit() {
+  const motion = timeline();
+  let zoomTarget = scale;
+  function move(toX: number, toY: number, toScale: number, duration: number) {
+    const start = { x, y, scale };
+    zoomTarget = toScale;
+    motion.play(duration, (t) => {
+      stage.toggleAttribute('data-camera', t < 1);
+      scale = mix(start.scale, toScale, t);
+      x = mix(start.x, toX, t);
+      y = mix(start.y, toY, t);
+      paint();
+    });
+  }
+  function direct() {
+    motion.cancel();
+    stage.removeAttribute('data-camera');
+    zoomTarget = scale;
+    fitted = false;
+  }
+  function fit(duration = 350) {
     const w = pane.clientWidth,
       h = pane.clientHeight;
     if (!w || !h || !width || !height) return;
     fitted = true;
-    initial = scale = Math.min(1.45, (w - 24) / width, (h - 24) / height);
-    x = (w - width * scale) / 2;
-    y = (h - height * scale) / 2;
-    paint();
+    initial = Math.min(1.45, (w - 24) / width, (h - 24) / height);
+    move((w - width * initial) / 2, (h - height * initial) / 2, initial, duration);
   }
-  function zoom(factor: number, px = pane.clientWidth / 2, py = pane.clientHeight / 2) {
-    const next = Math.max(Math.min(initial, 0.35), Math.min(3, scale * factor));
-    x = px - ((px - x) * next) / scale;
-    y = py - ((py - y) * next) / scale;
-    scale = next;
+  function zoom(factor: number, px = pane.clientWidth / 2, py = pane.clientHeight / 2, duration = 180) {
+    const next = Math.max(Math.min(initial, 0.35), Math.min(3, (duration ? zoomTarget : scale) * factor));
     fitted = false;
-    paint();
+    move(px - ((px - x) * next) / scale, py - ((py - y) * next) / scale, next, duration);
   }
   function reveal(el: HTMLElement) {
     const b = el.getBoundingClientRect(),
       r = pane.getBoundingClientRect();
     if (b.left < r.left || b.right > r.right || b.top < r.top || b.bottom > r.bottom) {
-      x += r.left + r.width / 2 - b.left - b.width / 2;
-      y += r.top + r.height / 2 - b.top - b.height / 2;
-      paint();
+      if (fitted) return;
+      move(
+        x + r.left + r.width / 2 - b.left - b.width / 2,
+        y + r.top + r.height / 2 - b.top - b.height / 2,
+        scale,
+        220,
+      );
     }
   }
   function at(e: MouseEvent, factor: number) {
     const r = pane.getBoundingClientRect();
-    zoom(factor, e.clientX - r.left, e.clientY - r.top);
+    zoom(factor, e.clientX - r.left, e.clientY - r.top, e.type === 'wheel' ? 0 : 180);
   }
   pane.addEventListener(
     'wheel',
@@ -66,7 +86,7 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
   };
   less.onclick = () => zoom(0.8);
   more.onclick = () => zoom(1.25);
-  chart.querySelector<HTMLButtonElement>('[data-fit]')!.onclick = fit;
+  chart.querySelector<HTMLButtonElement>('[data-fit]')!.onclick = () => fit();
   pane.onkeydown = (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     switch (e.key) {
@@ -96,7 +116,7 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
         return;
     }
     if (e.key.startsWith('Arrow')) {
-      fitted = false;
+      direct();
       paint();
     }
     e.preventDefault();
@@ -126,7 +146,7 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
       dy = e.clientY - last.clientY;
     if (!moved && !other && Math.hypot(dx, dy) < 4) return;
     moved = true;
-    fitted = false;
+    direct();
     pane.classList.add('dragging');
     if (other) {
       const r = pane.getBoundingClientRect();
@@ -135,6 +155,7 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
         dist(e) / Math.max(1, dist(last)),
         (last.clientX + other.clientX) / 2 - r.left,
         (last.clientY + other.clientY) / 2 - r.top,
+        0,
       );
     }
     x += dx / (other ? 2 : 1);
@@ -160,7 +181,8 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
     true,
   );
   const watcher = new ResizeObserver(() => {
-    if (fitted) fit();
+    // 详情抽屉已逐帧改变可用宽度，直接同步，避免每帧重新起动画。
+    if (fitted) fit(0);
     else {
       paint();
       const selected = stage.querySelector<HTMLElement>('.selected:not([hidden])');
@@ -174,6 +196,7 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
       cancelDrag();
       window.removeEventListener('blur', cancelDrag);
       watcher.disconnect();
+      motion.cancel();
     },
     {
       once: true,
@@ -182,12 +205,19 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
   return {
     reveal,
     fit,
-    resize(w: number, h: number) {
+    resize(w: number, h: number, duration: number) {
+      const start = { x, y, scale };
       width = w;
       height = h;
       stage.style.width = w + 'px';
       stage.style.height = h + 'px';
-      fit();
+      fit(duration);
+      const end = {
+        x: (pane.clientWidth - w * initial) / 2,
+        y: (pane.clientHeight - h * initial) / 2,
+        scale: initial,
+      };
+      return { start, end };
     },
   };
 }

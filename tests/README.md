@@ -97,7 +97,7 @@
 
 `tests/schedule-revision-gate.integration.ts`在实际包与隔离PostgreSQL覆盖发布、有效版本、取消后连续派生、历史编号保持、取消来源拒绝、真实并发及权限；`SCHEDULE_GATE_ENTRY`和`SCHEDULE_GATE_DIR`指定实际包入口与原始结果。`tests/revision-cancel-guide.browser.ts`共用一个隔离库，对照两角色同一来源的恢复入口与V2预览、真实创建、首次发布后的局部资格和关闭权限，并验证全站说明目录顺序、角色裁剪、键盘／锚点历史。`REVISION_CANCEL_ENTRY`和`REVISION_CANCEL_DIR`指定入口与证据，1440关键状态、1024及有限390按本次影响检查；仅说明变化时可用`REVISION_CANCEL_SCOPE=guide`复用未改变的改帖验证，不自动重跑旧说明五档或首屏专项。
 
-`pnpm test:organization` 使用 `TEST_POSTGRES_URL` 指定的隔离 PostgreSQL，覆盖实际迁移、跨部门任职、核对原岗位后保留登录、并发开户与权限隔离，随后实测前端组织页、四站首页、总工作台及两个部门组织页。画布检查首帧、关系数量与方向、缩放后切换、职级对齐和失焦恢复。另用桌面录屏观察真实指针和逐层展开。Vercel 包设置 `ORG_ENTRY=tests/vercel-server.fixture.mjs`，材料通过 `ORG_DIR` 指向本轮目录。
+`pnpm test:organization` 使用 `TEST_POSTGRES_URL` 指定的隔离 PostgreSQL，覆盖实际迁移、跨部门任职、核对原岗位后保留登录、并发开户与权限隔离，随后实测前端组织页、四站首页、总工作台及两个部门组织页。画布检查首帧、箭头方向、关系数量、默认职级与紧凑布局、空行收起、悬停淡出、保留连线端点、中途改选、缩放后切换和失焦恢复。另用桌面录屏观察真实指针和逐层展开。Vercel 包设置 `ORG_ENTRY=tests/vercel-server.fixture.mjs`，材料通过 `ORG_DIR` 指向本轮目录。
 
 `schedule-placement.integration.ts`使用真实隔离PostgreSQL验证空日移动、对换至过去时间、旧改期申请批准、请求幂等、同键不同内容拒绝、并发抢占、整批回滚、跨Week／月份门禁、账号禁用、管理员封存及8号调整不改写1—7号截止对照。`schedule-placement.browser.ts`验证双角色三档真实拖拽、键盘替代、未修改关闭、改回原值、慢回填、失败保留、单层Sheet及周会默认区间，并采集真实截图和录像；`PLACEMENT_ENTRY`支持实际发布包，`PLACEMENT_DIR`指定证据目录。
 
