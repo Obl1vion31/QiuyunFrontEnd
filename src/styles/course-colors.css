@@ -1,0 +1,21 @@
+/* 总周期规划和产品目录共用课程底色、前景色和强调色。 */
+[data-tone] {
+  --plan-paid: #176496;
+  --plan-organic: #d8edf7;
+  --plan-ink: #164964;
+}
+[data-tone='2'] {
+  --plan-paid: #7440a6;
+  --plan-organic: #ecdef7;
+  --plan-ink: #532b75;
+}
+[data-tone='3'] {
+  --plan-paid: #ae561b;
+  --plan-organic: #fbe4d1;
+  --plan-ink: #743b13;
+}
+[data-tone='4'] {
+  --plan-paid: #387660;
+  --plan-organic: #ddefe6;
+  --plan-ink: #24533f;
+}

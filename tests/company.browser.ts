@@ -230,7 +230,33 @@ try {
   await save('#job-editor button[type=submit]');
   assert.match(await page.locator('[data-detail=researchLead]').innerText(), /隔离测试/);
   await page.keyboard.press('Escape');
-  await click('[data-company-nav=people]');
+  // 阻塞真实目标页的响应，验证首次点击、快速改选、迟到响应和浏览器历史。
+  const selected = () => page.locator('[data-company-nav][aria-current=page] strong').allTextContents();
+  const staffURL = (url: URL) => url.pathname === '/business/overview/manage' && url.searchParams.get('view') === 'people';
+  let releaseStaff!: () => void;
+  const delayed = new Promise<void>((resolve) => { releaseStaff = resolve; });
+  await page.route(staffURL, async (route: { continue(): Promise<void> }) => {
+    await delayed;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await click('[data-company-nav=people]');
+    assert.deepEqual(await selected(), ['人员名册']);
+    await page.locator('[data-navigation-loading]:visible').waitFor();
+    assert.equal(await page.locator('.business-toolbar__title strong').innerText(), '组织架构');
+    assert.equal(await page.locator('[data-navigation-announcement]').textContent(), '正在打开人员名册');
+    await click('[data-company-nav=accounts]');
+    await page.locator('[data-directory][data-view=accounts]').waitFor();
+  } finally {
+    releaseStaff();
+  }
+  await page.waitForFunction(() => !document.documentElement.dataset.businessNavigation);
+  assert.deepEqual(await selected(), ['账号管理']);
+  await page.goBack();
+  await page.locator('[data-company-chart]').waitFor();
+  assert.deepEqual(await selected(), ['组织架构']);
+  await page.locator('[data-company-nav=people]').focus();
+  await page.keyboard.press('Enter');
   await page.locator('[data-directory][data-view=people]').waitFor();
   await shot('people');
   await click('[data-new]');
