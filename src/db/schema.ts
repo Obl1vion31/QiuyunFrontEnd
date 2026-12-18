@@ -1131,3 +1131,22 @@ export const operationsMonthlyPlanAssignment = pgTable('operations_monthly_plan_
 
 export * from './promotion-budget-schema';
 export {operationsPerformanceAgreement, operationsPerformanceDraft, operationsPerformanceVersion} from './performance-schema';
+
+// 约定日期只占月计划名额。补全排期前没有内容版本、应发时间或绩效记录。
+export const operationsScheduleBooking = pgTable('operations_schedule_booking', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  publishOn: date('publish_on').notNull(),
+  title: text('title').notNull(),
+  subjectId: text('subject_id').notNull(),
+  categoryId: text('category_id').notNull(),
+  annualPlanId: uuid('annual_plan_id').references(() => operationsAnnualPlan.id),
+  revision: integer('revision').notNull().default(0),
+  scheduleId: uuid('schedule_id').unique().references(() => operationsContentSchedule.id),
+  cancelledAt: timestamp('cancelled_at', {withTimezone:true}),
+  updatedAt: timestamp('updated_at', {withTimezone:true}).defaultNow().notNull(),
+  history: jsonb('history').$type<Array<{at:string; actor:string; action:string; title:string;publishOn:string;subjectId:string;categoryId:string;annualPlanId:string|null}>>().notNull(),
+}, t => [
+  foreignKey({columns:[t.subjectId,t.categoryId],foreignColumns:[operationsSubjectCategory.subjectId,operationsSubjectCategory.categoryId]}),
+  uniqueIndex('schedule_booking_active_idx').on(t.publishOn,t.subjectId,t.categoryId,t.title).where(sql`${t.cancelledAt} is null`),
+  check('schedule_booking_lifecycle',sql`${t.cancelledAt} is null or ${t.scheduleId} is null`),
+]);

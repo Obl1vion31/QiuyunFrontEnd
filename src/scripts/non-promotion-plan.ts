@@ -38,7 +38,11 @@ function initialize(){
   view=data;panel.hidden=!current?.actualPublishAt;if(panel.hidden)return;
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
   panel.querySelector('[data-review-plan-summary]')!.textContent=`${data.operationType?operationTypeLabels[data.operationType]:reviewModeLabels[mode]} · ${data.reviewActive?(data.activatedOn?'持续复盘自 '+data.activatedOn+' 启用':'已启用'):data.pendingCycle?'实发时间尚未生效':data.historicalCycle?'历史周期 · 只读保留':data.operationType==='promotion_then_continuous'?'持续复盘尚未启用':'推广日度复盘'}${data.contentRole?' · '+contentRoleLabel(data.contentRole):''} · 统计起点 ${data.statisticsFrom??data.publishedOn??'未记录'}`;
-  if(data.finalReviewOn){const summary=panel.querySelector('[data-review-plan-summary]')!;summary.textContent=`最终复盘 ${data.finalReviewOn} · 每7天一次`;summary.append(el('br'),document.createTextNode(data.historicalCycle?'历史周期 · 只读保留':data.statisticsFrom?'统计起点 '+data.statisticsFrom:'推广正常结束后自动安排'));if(data.statisticsFrom&&data.finalReviewOn<data.statisticsFrom)summary.append(el('br'),document.createTextNode('请延长最终复盘日期'));}
+  if(data.finalReviewOn){const summary=panel.querySelector('[data-review-plan-summary]')!;summary.textContent=`最终复盘 ${data.finalReviewOn} · 每7天一次`;summary.append(el('br'),document.createTextNode(data.historicalCycle?'历史周期 · 只读保留':data.statisticsFrom?'统计起点 '+data.statisticsFrom:'推广正常结束后自动安排'));if(data.activatedOn&&data.finalReviewOn<data.activatedOn){
+    summary.append(el('br'),document.createTextNode('原截止日早于持续复盘开始日 '+data.activatedOn+'，未生成任务。'));
+    const edit=panel.closest('[data-inspector]')?.querySelector<HTMLButtonElement>('[data-inspector-edit]');
+    if(edit&&!edit.hidden&&!edit.disabled){const button=el('button','修改截止日');button.setAttribute('type','button');button.className='business-action-secondary';button.addEventListener('click',()=>{edit.click();requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#operation-final')?.focus());});summary.append(button);}
+   }}
   form.setAttribute('action',`/api/operations-content/${owner}`);form.dataset.collaborationResource=`schedule:${owner}`;form.dataset.collaborationLabel=current!.contentName;
   const management=form.closest('details') as HTMLDetailsElement;management.dataset.businessEligible=String(!data.operationType&&data.reviewActive);management.hidden=management.dataset.businessEligible==='false';
   if(form.dataset.dirty!=='true')fill(form.querySelector('[data-review-plan-fields]')!,data);

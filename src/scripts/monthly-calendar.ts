@@ -21,14 +21,16 @@ function initialize(){
   control('changeReason').closest<HTMLElement>('[data-schedule-change-reason]')!.hidden=!sealed;
   control('monthlyPlanReason').closest<HTMLElement>('.field')!.hidden=sealed||editCross||!(cross||control('monthlyPlanReason').value.trim());
   control('monthlyPlanReason').required=!sealed&&cross&&!editCross;
-  description.textContent=readError||(item?(cross?'原定Week '+item.week+'，当前选择跨Week，请填写原因。':''):additional?'':'');
+  description.textContent=readError||(control('bookingId').value?'占位已计入月计划，请补全发布时间和运营信息。':'')||(item?(cross?'原定Week '+item.week+'，当前选择跨Week，请填写原因。':''):additional?'':'');
   if(fill&&item){control('subjectId').value=item.group.subjectId;control('subjectId').dispatchEvent(new Event('change',{bubbles:true}));control('categoryId').value=item.group.categoryId;control('categoryId').dispatchEvent(new Event('change',{bubbles:true}));}
   const sameDay=rows.filter(r=>r.id!==recordId&&r.plannedPublishAt.slice(0,10)===day);occupancy.textContent=sameDay.length?`当天已排 ${sameDay.length} 篇：${sameDay.map(r=>`${r.plannedPublishAt.slice(11,16)} ${r.contentName}`).join('；')}`:'';
  }
  const rebaseSource=()=>{if(!sourceTouched)form.dispatchEvent(new CustomEvent('business:form-rebase',{detail:{fields:['monthlyPlanId','monthlyPlanItemId']}}));};
  function populate(current:MonthlyPlanView|null,preserve=false){const previous=source.value,requestId=control('monthlyRequestId').value;plan=current;control('changeReason').required=plan?.arrangementStatus==='confirmed';section.hidden=!plan?.firstFinalizedAt||plan.arrangementStatus==='confirmed'||mode==='revision';for(const name of ['monthlyPlanId','monthlyPlanItemId','monthlyRequestId','monthlyExpectedRevision','monthlyPlanReason'])control(name).disabled=section.hidden;source.disabled=section.hidden;source.required=false;if(section.hidden){updateSource();rebaseSource();return;}
   control('monthlyRequestId').value=preserve&&requestId?requestId:crypto.randomUUID();source.replaceChildren(new Option('暂不关联，随首轮排期交管理员核对',''));source.required=false;
-  const related=plan!.items.find(i=>i.schedule?.id===recordId||i.scheduleId===recordId);for(const item of plan!.items.filter(i=>!i.pending&&!plan!.linkGroups.some(g=>g.groupId===i.groupId&&g.week===i.week&&g.pending)&&(i.status==='unassigned'||i.status==='rejected'||i.id===related?.id)))source.add(new Option(`${item.group.name} · ${item.ordinal} · Week ${item.week} · ${item.addition?'追加名额':'原名额'}`,item.id));source.add(new Option('计划外新增','addition'));source.value=related?.id??(preserve?previous:mode==='new'?selected:'');source.disabled=!!related;lastSource=source.value;updateSource(!preserve&&mode==='new'&&!!source.value);rebaseSource();
+  const bookingId=control('bookingId').value;
+  const booked=bookingId?plan!.items.find(i=>i.booking?.id===bookingId):undefined;
+  const related=plan!.items.find(i=>i.schedule?.id===recordId||i.scheduleId===recordId);for(const item of plan!.items.filter(i=>(!i.booking||i.id===booked?.id)&&!i.pending&&!plan!.linkGroups.some(g=>g.groupId===i.groupId&&g.week===i.week&&g.pending)&&(i.status==='unassigned'||i.status==='rejected'||i.id===related?.id)))source.add(new Option(`${item.group.name} · ${item.ordinal} · Week ${item.week} · ${item.addition?'追加名额':'原名额'}`,item.id));source.add(new Option('计划外新增','addition'));source.value=booked?.id??related?.id??(preserve?previous:mode==='new'?selected:'');source.disabled=!!related||!!bookingId;lastSource=source.value;updateSource(!preserve&&mode==='new'&&!!source.value);rebaseSource();
  }
  const retry=section.querySelector<HTMLButtonElement>('[data-monthly-source-retry]')!;
  let sourceMonth='',sourceRequest:AbortController|undefined;

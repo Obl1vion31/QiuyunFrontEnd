@@ -19,6 +19,7 @@ import {getDb,withDatabase,type Database} from './client';
 import * as s from './schema';
 import {requiresPlanApproval} from './schedule-rules.mjs';
 import {effectiveBusinessPermissions,lockBusinessWrites,withBusinessExecution} from '../auth/business-permissions';
+import {bookingInput} from './schedule-bookings';
 import {isConfigurableBusinessWrite,type BusinessOperation} from '../auth/business-capabilities';
 import {AccessDenied,requireAdmin,type OperationsUser} from '../auth/permissions';
 import {workflowErrorResponse} from './workflow-api';
@@ -43,6 +44,11 @@ async function describe(db:Database,request:Request):Promise<Write>{
     else{form=await request.clone().formData();values=Object.fromEntries(form.entries());}
   }
   const parts=path.split('/').filter(Boolean);
+  if(parts[1]==='schedule-bookings'){
+   const parsed=bookingInput.safeParse(values);
+   if(!parsed.success)throw new WorkflowError('请核对即时帖占位信息。',422);
+   return {module:'schedule',target:'booking:'+parsed.data.id,operations:[parsed.data.revision===-1?'schedule.create':'schedule.edit'],values};
+  }
   if(parts[1]==='monthly-plans'){const parsed=monthlyLinksSchema.safeParse(values);if(!parsed.success)throw new WorkflowError('关联信息不完整，请重新选择计划。',422);return {module:'schedule',target:'monthly:'+parts[2]+':'+digest([parsed.data.groupId,parsed.data.week]),operations:['schedule.edit'],values:{...parsed.data,monthlyPlanId:parts[2]}};}
   if(parts[1]==='non-promotion-checkpoints')return {module:'schedule',target:`schedule:${values.scheduleId}`,operations:['add','reschedule','cancel'].includes(String(values.action))?['schedule.edit']:[],values};
   if(parts[1]==='operations-annual-plans'){
@@ -114,6 +120,10 @@ async function describe(db:Database,request:Request):Promise<Write>{
 async function snapshot(db:Database,write:Write,ignoreProposalId?:string):Promise<Record<string,unknown>>{
   if(write.target.startsWith('monthly:')){const {monthlyPlanId,...input}=write.values;return monthlyLinksSnapshot(db,String(monthlyPlanId),monthlyLinksSchema.parse(input),ignoreProposalId);}
   const [kind,id]=write.target.split(':');
+  if(kind==='booking'){
+   const [booking]=await db.select().from(s.operationsScheduleBooking).where(eq(s.operationsScheduleBooking.id,id));
+   return {booking:booking??null};
+  }
   if(write.target==='new')return {};
   if(write.module==='annual'){
     if(kind==='annual-order'){const input=annualPlanOrderInput.parse(write.values);return {annualOrder:true,rows:await readAnnualOrder(db,Number(id),input.sectionKey)};}
@@ -209,6 +219,7 @@ async function replay(path:string,method:string,request:Request,actor:Operations
     else if(parts[2]==='versions'){params.sourceVersionId=parts[3];handler=(await import('../pages/api/operations-content/versions/[sourceVersionId]/revisions')).POST;}
     else{params.id=parts[2];handler=parts[3]==='publication'?(await import('../pages/api/operations-content/[id]/publication')).PATCH:parts[3]==='delay-reasons'?(await import('../pages/api/operations-content/[id]/delay-reasons')).POST:parts[3]==='change-requests'?(await import('../pages/api/operations-content/[id]/change-requests')).POST:method==='DELETE'?(await import('../pages/api/operations-content/[id]')).DELETE:(await import('../pages/api/operations-content/[id]')).PATCH;}
   }
+  if(parts[1]==='schedule-bookings')handler=(await import('../pages/api/schedule-bookings')).POST;
   if(parts[1]==='monthly-plans'){params.id=parts[2];handler=(await import('../pages/api/monthly-plans/[id]/links')).POST;}
   if(parts[1]==='non-promotion-checkpoints')handler=(await import('../pages/api/non-promotion-checkpoints')).POST;
   if(!handler)throw new Error('未知业务入口。');

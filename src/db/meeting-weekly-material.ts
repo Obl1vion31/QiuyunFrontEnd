@@ -258,11 +258,18 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
             const late = relevant.filter(f => f.metricDate < start && lastFinalized && f.updatedAt > lastFinalized && !prior.some(p => p.card.facts?.some((old: any) => old.id === f.id && sourceHash(old) === sourceHash(f))));
             const conclusions=cycleNodes.filter(n=>n.complete);
             const completed=stageType==='scaling'||conclusions.length>0;
-            const current = completed && (stageType === 'scaling' ? phase.some(p=>p.startedOn<=end&&(!p.endedOn||p.endedOn>=start))||periodFacts.length>0 : conclusions.some(n=>between(n.lastTestingOn,start,end)));
+            // 已经讨论过的放量阶段，单独一笔全零停投记录不构成新一轮复盘。
+            const idleOnly = stageType==='scaling' && prior.length>0 && periodFacts.length>0 &&
+                periodFacts.every(f=>['scaling_paused','promotion_paused','ended'].includes(promotionMetricStatus(campaign,context,f)) &&
+                    Number(f.spend)===0 && [f.platformOpenCount,f.actualOpenCount,f.platformLeadCount,
+                    f.actualLeadCount,f.impressionCount,f.clickCount].every(n=>n===0) &&
+                    !prior.some(p=>p.card.facts?.some((old:PromotionFact)=>old.id===f.id && sourceHash(old)!==sourceHash(f))));
+            const activeInPeriod=phase.some(p=>p.startedOn<=end&&(!p.endedOn||p.endedOn>=start));
+            const current = completed && (stageType === 'scaling' ? activeInPeriod||periodFacts.length>0 : conclusions.some(n=>between(n.lastTestingOn,start,end)));
             const supplement = completed && !current && (late.length > 0 || stageType === 'testing' && periodFacts.length > 0 || prior.length > 0 && changedNodes.length > 0);
             const cutoff = stageType === 'testing' ? conclusions.map(n => n.lastTestingOn).sort().at(-1) ?? null : end;
             const added = [...new Map([...periodFacts, ...late].map(f => [f.id, f])).values()].sort((a, b) => a.metricDate.localeCompare(b.metricDate));
-            const cardFacts = supplement && added.length ? added : stageType === 'testing' ? relevant : periodFacts;
+            const cardFacts = (supplement || idleOnly && late.length>0) && added.length ? added : stageType === 'testing' ? relevant : periodFacts;
             const missingDates: string[] = [];
             const upper = stageType === 'testing' ? (cutoff ?? end) : end;
             const from=stageType==='testing'?origin:[origin,start].sort().at(-1)!;
@@ -274,7 +281,8 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
                         knownIds.set(f.id, sourceHash(f));
             const changes = cardFacts.filter(f => !knownIds.has(f.id) || knownIds.get(f.id) !== sourceHash(f));
             const last = cycleNodes.filter(n => n.lastTestingOn <= end).sort((a, b) => a.date.localeCompare(b.date)).at(-1);
-            const eligible = current || supplement;
+            const eligible = (current || supplement) && !(idleOnly && !late.length && !missingDates.length &&
+                !activeInPeriod);
             const card: WeeklyPromotionCard = { ...post, key: originKey, originKey, sourceHash: sourceHash({ facts: cardFacts, nodes:cycleNodes }), campaignId: campaign.id, stageType, startedOn: supplement && added.length ? added[0].metricDate : stageType === 'testing' ? origin : [origin, start].sort().at(-1)!, endedOn: supplement && added.length ? added.at(-1)!.metricDate : stageType === 'testing' ? (cutoff ?? end) : end, kind: current ? 'current' : 'supplement', label: stageType === 'scaling' ? (supplement ? '往期放量补录' : '本期放量') : supplement ? '往期补充与更新' : matchingNodes.some(n => n.label === '测试暂停') && !matchingNodes.some(n => ['测试结束待定', '测试淘汰', '开始放量'].includes(n.label)) ? '测试阶段小结' : last?.label ?? '测试结果', events: [...new Map(cycleNodes.map(n => [`${n.date}:${n.label}`, n])).values()].sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label)), facts: cardFacts, total: totals(cardFacts), periodTotal: totals(periodFacts), changes: totals(changes), missingDates: [...new Set(missingDates)], previous: prior.map(p => p.ref), historical: emptyBenchmark(), peers: emptyBenchmark(), ownHistory: [] };
             if(cycle){card.testCycleNumber=cycle.number;card.testCycleEndedOn=testingCycles(campaign,context,shanghaiDateKey(new Date())).find(c=>c.startedOn===cycle.startedOn)?.endedOn??cycle.endedOn;}
             card.dataRange=actualDataRange(cardFacts);

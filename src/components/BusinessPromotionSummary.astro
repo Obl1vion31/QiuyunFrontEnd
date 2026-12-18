@@ -6,6 +6,7 @@ interface Props {entry:PromotionOverview&{continuation?:PromotionContinuation};d
 const {entry,daily=false,href}=Astro.props;
 type Event={key:string;campaignId:string;effectiveOn:string;kind:string;label:string;isCurrent:boolean};
 const continuation=entry.continuation;
+const dateConflict=continuation?.finalReviewOn && continuation.finalReviewOn < continuation.start;
 const promotionEvents:Event[]=(entry as PromotionOverview & {events?:Event[]}).events??entry.nodes.map((node,index)=>({key:`${node.campaignId}:${node.startedOn}:${node.stageType}`,campaignId:node.campaignId,effectiveOn:node.startedOn,kind:node.stageType==='scaling'?'scaling':'testing',label:node.stageType==='scaling'?'开始放量':'开始测试',isCurrent:index===entry.nodes.length-1}));
 const events:Event[]=continuation?[...promotionEvents.map(event=>({...event,isCurrent:false})),{key:`continuous:${entry.scheduleId}:${continuation.start}`,campaignId:entry.latest!.id,effectiveOn:continuation.start,kind:'continuous',label:'持续复盘',isCurrent:true}]:promotionEvents;
 const money=(value:number|null)=>value==null?'—':`¥${value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
@@ -27,7 +28,7 @@ const totals=[{label:'总消耗',value:entry.totals.spend,unit:''},{label:'实�
  {entry.testCycles.length>1&&<div class="promotion-cycle-summary">{entry.testCycles.map(cycle=><div><strong>测试第{cycle.number}轮</strong><span>{cycle.startedOn}—{cycle.endedOn??'进行中'}</span><span>本轮消耗 {money(cycle.totals.spend)} · 开口 {cycle.totals.actualOpenCount??0} · 留资 {cycle.totals.actualLeadCount??0}</span><span>实际开口成本 {money(cycle.totals.actualOpenCost)} · 留资成本 {money(cycle.totals.actualLeadCost)} · 测试 {cycle.totals.recordedDays} 天</span></div>)}</div>}
   <BusinessPromotionData entry={entry}><Fragment slot="before">{continuation&&<section class="promotion-continuation" data-continuation-details>
    <div class="promotion-data-heading"><h3>推广后持续复盘帖</h3><span>累计起点 {continuation.statisticsFrom}</span><a href={continuation.href}>查看持续复盘 ↗</a></div>
-   {continuation.checkpoints.length?<ol class="promotion-continuation-nodes">{continuation.checkpoints.map(node=><li><time datetime={node.dueOn}>{node.dueOn}</time><span>第 {node.index} 次复盘</span><span data-continuation-state={node.state}>{node.label}</span><a href={node.href}>{node.state==='recorded'||node.state==='historical'?'查看结果':node.state==='due'?'前往复盘':'查看安排'} ↗</a></li>)}</ol>:<p>待安排复盘日期</p>}
+   {continuation.checkpoints.length?<ol class="promotion-continuation-nodes">{continuation.checkpoints.map(node=><li><time datetime={node.dueOn}>{node.dueOn}</time><span>第 {node.index} 次复盘</span><span data-continuation-state={node.state}>{node.label}</span><a href={node.href}>{node.state==='recorded'||node.state==='historical'?'查看结果':node.state==='due'?'前往复盘':'查看安排'} ↗</a></li>)}</ol>:dateConflict?<p>原截止日 {continuation.finalReviewOn} 早于持续复盘开始日 {continuation.start}，未生成任务。<a href={`/business/operations-schedule?row=${entry.scheduleId}&editReview=1`}>修改截止日 ↗</a></p>:<p>待安排复盘日期</p>}
   </section>}</Fragment></BusinessPromotionData>
   {!entry.metrics.length&&<a class="promotion-empty-detail-link" href={href} data-inspector-key={entry.key}>查看推广安排与业务详情 ↗</a>}
  </details>

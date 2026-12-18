@@ -43,7 +43,7 @@ try{
  mark('预排期前新建与跨月移入均拒绝；遗留变月不再反向阻断同一份草稿');
  const privateData={schemaVersion:2,promotion:[{subjectId:'tmua',demand:'handout',added:20,consulted:30,converted:4}],nonPromotion:[],note:'隔离数据'};
  await api(staff,'/api/monthly-private-data',{month:'2026-10',expectedRevision:-1,data:privateData},200,'PATCH');
- await api(staff,'/api/monthly-private-data',{month:'2026-10',expectedRevision:-1,data:{...privateData,promotion:[{subjectId:'tmua',demand:'handout',added:25,consulted:30,converted:4}]}},200,'PATCH');
+ await api(staff,'/api/monthly-private-data',{month:'2026-10',expectedRevision:0,data:{...privateData,promotion:[{subjectId:'tmua',demand:'handout',added:25,consulted:30,converted:4}]}},200,'PATCH');
  await api(boss,'/api/meeting-reviews/'+created.id,{...save,action:'finalize_version_draft',stage:'pre'},200,'PATCH');
  const pre=(await versions(created.id)).find(v=>v.lifecycleStatus==='finalized')!;
  const discussion=discussionFromDraft((await meeting(created.id)).draftSnapshot);
@@ -61,7 +61,8 @@ try{
  mark('管理员确认预排期才放行首轮；单帖暂存不锁月，整月提交幂等且待核对员工仍可编辑');
  await api(staff,'/api/operations-content/'+newPost.id+'/publication',{actualPublishAt:'2026-11-05T11:00',publicationUrl:'https://www.xiaohongshu.com/explore/0123456789abcdef01234567',projectDocUrl:'https://example.test/project',expectedPublicationRevision:0,expectedPlanRevision:0,dailyReasons:'[]'},200,'PATCH',true);
  assert.equal((await api(boss,endpoint)).fingerprint,state.fingerprint,'实发不改变排期结构凭据');
- await api(staff,'/api/operations-content/'+newPost.id+'/publication',{actualPublishAt:'2026-11-05T11:00',publicationUrl:'https://www.xiaohongshu.com/explore/0123456789abcdef01234567',projectDocUrl:'https://example.test/project',expectedPublicationRevision:1,expectedPlanRevision:0,dailyReasons:'[]',reviewMode:'instant',reviewDueOn:'2026-11-10'},422,'PATCH',true);
+ await api(staff,'/api/operations-content/'+newPost.id+'/publication',{actualPublishAt:'2026-11-05T11:00',publicationUrl:'https://www.xiaohongshu.com/explore/0123456789abcdef01234567',projectDocUrl:'https://example.test/project',expectedPublicationRevision:1,expectedPlanRevision:0,dailyReasons:'[]',reviewMode:'instant',reviewDueOn:'2026-11-10'},200,'PATCH',true);
+ assert.equal((await db.select({type:s.operationsContent.operationType}).from(s.operationsContent).innerJoin(s.operationsContentVersion,eq(s.operationsContent.id,s.operationsContentVersion.contentId)).innerJoin(s.operationsContentSchedule,eq(s.operationsContentVersion.id,s.operationsContentSchedule.contentVersionId)).where(eq(s.operationsContentSchedule.id,newPost.id)))[0].type,'non_promotion_standard','实发更正忽略旧版复盘字段，保持原配置');
 
  const returned={action:'return',fingerprint:state.fingerprint,requestId:randomUUID(),reason:'调整一处日期再提交'};
  await api(boss,endpoint,returned);assert.equal((await api(staff,endpoint)).stage,'editing');

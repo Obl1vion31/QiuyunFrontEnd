@@ -1,3 +1,4 @@
+import {activeBookings} from './schedule-bookings';
 import {createHash} from 'node:crypto';
 import {and,eq,inArray,sql} from 'drizzle-orm';
 import {z} from 'zod';
@@ -26,7 +27,8 @@ export async function monthlyLinkState(db:Database,planId:string){
  const assignments=await db.select().from(s.operationsMonthlyPlanAssignment).where(eq(s.operationsMonthlyPlanAssignment.planId,planId));
  const proposalIds=assignments.flatMap(a=>a.proposalId?[a.proposalId]:[]);
  const proposals=proposalIds.length?await db.select({id:s.operationsChangeProposal.id,status:s.operationsChangeProposal.status}).from(s.operationsChangeProposal).where(inArray(s.operationsChangeProposal.id,proposalIds)):[];
- return {plan,items:planLinkItems(plan),assignments,proposals,pending:await pendingMonthlyLinks(db,planId)};
+ const all=planLinkItems(plan),reserved=all.some(i=>i.booking)?await activeBookings(db,plan.month):[];
+ return {plan,items:all.filter(i=>!reserved.some(r=>r.id===i.booking?.id)),assignments,proposals,pending:await pendingMonthlyLinks(db,planId)};
 }
 export type MonthlyLinkState=NonNullable<Awaited<ReturnType<typeof monthlyLinkState>>>;
 export function linkScope(state:MonthlyLinkState,groupId:string,week:number){return state.items.filter(i=>i.groupId===groupId&&i.week===week&&i.kind==='new'&&!i.scheduleId);}

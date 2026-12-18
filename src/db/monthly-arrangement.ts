@@ -8,6 +8,7 @@ import type {Database} from './client';
 import type {OperationsUser} from '../auth/permissions';
 import {requireAdmin} from '../auth/permissions';
 import {WorkflowError} from './schedule-workflow';
+import {activeBookings} from './schedule-bookings';
 import {lockPromotionWorkflow} from './promotion-pauses';
 import {adjacentMonth,weekOf,type PlanContent,type PlanGroup} from './monthly-plan-types';
 import * as s from './schema';
@@ -87,6 +88,7 @@ export async function changeArrangement(db:Database,id:string,input:{action:'dra
    return readArrangement(tx,plan.month);
   }
   if(input.action==='return'&&plan.arrangementStatus!=='review_pending'||!['editing','review_pending'].includes(plan.arrangementStatus))throw new ArrangementError('MONTHLY_STAGE_CHANGED','本月核对阶段已变化，请重新载入核对结果。');
+  if(input.action==='confirm'&&(await activeBookings(tx,plan.month)).length)throw new WorkflowError('本月还有即时帖占位，请先在月历补全排期或取消占位，再定稿。',422);
   const rows=await arrangementRows(tx,plan.month),fingerprint=arrangementFingerprint(plan,rows);
   if(input.fingerprint!==fingerprint)throw new ArrangementError('ARRANGEMENT_CHANGED','首轮排期已有调整，请重新核对后再定稿。当前填写已保留。');
   if(input.action==='return'&&!input.reason.trim())throw new WorkflowError('请填写退回修改的原因。',422);

@@ -13,13 +13,14 @@ type Batch={key:string;id?:string;content:PlanContent;canEdit:boolean;canQuantit
 type SelectedCarry={batch:Batch;item:PlanItem;group:PlanGroup};
 type DiscardedCarry=NonNullable<MonthlyPlanDraft['discardedCarries']>[number];
 const closePopover=(node:HTMLElement)=>node.closest<HTMLElement>('[data-popover-panel]')?.hidePopover();
-function PlanQuantity({name,value,max,disabled,onChange}:{name:string;value:number;max:number;disabled:boolean;onChange:(value:string)=>void}){
+function PlanQuantity({name,value,max,min=0,total=false,disabled,onChange}:{name:string;value:number;max:number;min?:number;total?:boolean;disabled:boolean;onChange:(value:string)=>void}){
+ const label=total?'本月总篇数':'待分配篇数';
  const [input,setInput]=useState<string|null>(null);
  const change=(next:string)=>{if(next!==''&&(!/^\d+$/.test(next)||Number(next)>max))return;setInput(next);onChange(next);};
- return <div className="monthly-plan-quantity" data-plan-quantity role="group" aria-label={name+'待分配数量'} draggable={false} onDragStart={e=>{e.preventDefault();e.stopPropagation();}}>
-  <button type="button" disabled={disabled||value===0} aria-label={'减少'+name+'待分配篇数'} title="减少待分配篇数" draggable={false} onClick={()=>{setInput(null);onChange(String(value-1));}}><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8h10"/></svg></button>
-  <input type="number" inputMode="numeric" min="0" max={max} step="1" aria-label={name+'待分配篇数'} value={input??value} disabled={disabled} onChange={e=>change(e.target.value)} onBlur={()=>setInput(null)}/>
-  <button type="button" disabled={disabled||value>=max} aria-label={'增加'+name+'待分配篇数'} title="增加待分配篇数" draggable={false} onClick={()=>{setInput(null);onChange(String(value+1));}}><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8h10M8 3v10"/></svg></button>
+ return <div className="monthly-plan-quantity" data-plan-quantity role="group" aria-label={name+label} draggable={false} onDragStart={e=>{e.preventDefault();e.stopPropagation();}}>
+  <button type="button" disabled={disabled||value<=min} aria-label={'减少'+name+label} title={'减少'+label} draggable={false} onClick={()=>{setInput(null);onChange(String(value-1));}}><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8h10"/></svg></button>
+  <input type="number" inputMode="numeric" min={min} max={max} step="1" aria-label={name+label} value={input??value} disabled={disabled} onChange={e=>change(e.target.value)} onBlur={()=>setInput(null)}/>
+  <button type="button" disabled={disabled||value>=max} aria-label={'增加'+name+label} title={'增加'+label} draggable={false} onClick={()=>{setInput(null);onChange(String(value+1));}}><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8h10M8 3v10"/></svg></button>
  </div>;
 }
 export default function MonthlyPlanEditor({draft,material,editable,onChange,onConfirm}:{draft:MonthlyPlanDraft;material:MonthlyMeetingMaterial;editable:boolean;onChange:(next:MonthlyPlanDraft)=>void;onConfirm?:(next:MonthlyPlanDraft)=>Promise<boolean>}){
@@ -75,8 +76,12 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  }
  function quantity(b:Batch,g:PlanGroup,value:string){
   if(!b.canQuantity||busy)return;
-  const n=Number(value);if(!Number.isInteger(n)||n<0||n>1000)return;
+  let n=Number(value);if(!Number.isInteger(n)||n<0||n>1000)return;
   const old=b.content.items.filter(i=>i.groupId===g.id),free=old.filter(i=>i.kind==='new'&&!i.scheduleId&&!i.week),kept=old.filter(i=>!free.includes(i));
+  if(b.step==='quantity'&&old.some(i=>i.booking)){
+   if(n<kept.length){setMessage('本月总量不能少于已占位和已安排的 '+kept.length+' 篇。');return;}
+   n-=kept.length;setMessage('');
+  }
   if(kept.length+n>1000){setMessage('该来源计划总量不能超过1000篇。');return;}
   const items=free.slice(0,n);
   while(items.length<n)items.push({id:crypto.randomUUID(),groupId:g.id,week:null,kind:'new',scheduleId:null});
@@ -97,7 +102,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   updateContent(b,{...b.content,items:b.content.items.map(i=>i.id===slot.id?{...i,scheduleId,kind:'existing'}:i)});
  }
  function distribute(b:Batch,item:PlanItem,week:number|null){
-  if(!b.canEdit||step==='quantity'||b.step==='quantity'||busy)return;
+  if(item.booking||!b.canEdit||step==='quantity'||b.step==='quantity'||busy)return;
   updateContent(b,{...b.content,items:b.content.items.map(i=>i.id===item.id?{...i,week}:i)},'weeks');
  }
  const selectedCarries:SelectedCarry[]=batches.flatMap(batch=>batch.content.items.filter(item=>item.kind==='carry'&&item.scheduleId).map(item=>({batch,item,group:batch.content.groups.find(g=>g.id===item.groupId)!})));
@@ -157,8 +162,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  }
  async function resetWeeks(){
   const targets=active.filter(b=>b.step==='confirmed'&&b.content.items.length);
-  if(!await window.businessConfirm('将清空可修改计划的Week分配；数量、补帖、已有排期和审批记录保留。',{title:'重新排期',confirmLabel:'重新排期',cancelLabel:'保留当前安排'}))return;
-  let value=current();for(const b of targets)value=apply(value,b,{...b.content,items:b.content.items.map(i=>({...i,week:null}))});
+  if(!await window.businessConfirm('清空可修改的 Week 分配，保留即时帖约定日期、数量、补帖、已有排期和审批记录。',{title:'重新排期',confirmLabel:'重新排期',cancelLabel:'保留当前安排'}))return;
+  let value=current();for(const b of targets)value=apply(value,b,{...b.content,items:b.content.items.map(i=>i.booking?i:{...i,week:null})});
   setHolding({});update({...value,editorSteps:{...value.editorSteps,...Object.fromEntries(targets.map(b=>[b.key,'weeks' as Step]))}});
  }
  function addGroup(button:HTMLElement){
@@ -176,6 +181,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  }
  function quantityInput(b:Batch,g:PlanGroup){
   const items=b.content.items.filter(i=>i.groupId===g.id),available=items.filter(i=>i.kind==='new'&&!i.scheduleId&&!i.week).length;
+  if(b.step==='quantity'&&items.some(i=>i.booking))
+   return <PlanQuantity total min={items.length-available} name={g.name} value={items.length} max={1000} disabled={!b.canQuantity||busy} onChange={value=>quantity(b,g,value)}/>;
   return <PlanQuantity name={g.name} value={available} max={1000-(items.length-available)} disabled={!b.canQuantity||busy} onChange={value=>quantity(b,g,value)}/>;
  }
  function sourceInfo(b:Batch,g:PlanGroup){
@@ -183,7 +190,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   return <>{evidence(b,g)}{b.canQuantity&&<>{candidates.length>0&&<fieldset className="monthly-candidate-picker"><legend>本月已有排期</legend>{candidates.map(c=><label key={c.id}><input type="checkbox" disabled={busy} checked={items.some(i=>i.scheduleId===c.id)} onChange={()=>include(b,g,c.id)}/><span>{c.name}<small>V{c.versionNumber} · {businessDate(c.plannedAt)} · 占新做名额</small></span></label>)}</fieldset>}</>}</>;
  }
  function choices(b:Batch,item?:PlanItem){
-  if(!item||!b.canEdit||b.step==='quantity'||step==='quantity')return null;
+  if(!item||item.booking||!b.canEdit||b.step==='quantity'||step==='quantity')return null;
   const move=(button:HTMLElement,week:number|null)=>{closePopover(button);distribute(b,item,week);requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(week?`[data-plan-item="${item.id}"] [data-popover-trigger]`:`[data-plan-source="${item.scheduleId??item.groupId}"] [data-popover-trigger]`)?.focus({preventScroll:true}));};
   return <div className="monthly-chip-week-choices" aria-label="选择周次">{weeks.map(w=><button type="button" key={w.week} data-plan-week-choice={w.week} disabled={busy||item.week===w.week} onClick={e=>move(e.currentTarget,w.week)}>Week {w.week}</button>)}{item.week&&<button type="button" disabled={busy} onClick={e=>move(e.currentTarget,null)}>移回待分配</button>}</div>;
  }
@@ -191,14 +198,14 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  function card(b:Batch,g:PlanGroup,items:PlanItem[],pool=false){
   const left=items.filter(i=>!i.week),item=pool?left[0]:items[0],bound=items[0]?.scheduleId;
   const known=bound&&(execution?.find(p=>p.id===items[0].id)?.schedule??material.candidates.find(c=>c.id===bound));
-  const name=known?known.name:g.name,carry=items[0]?.kind==='carry',text=(carry?'遗留 ':'新 ')+name,canDrag=!!item&&b.canEdit&&b.step!=='quantity'&&step!=='quantity'&&!busy;
-  return <div className={'monthly-plan-chip'+(pool?' monthly-pool-chip':'')} key={pool?(bound??g.id):item!.id} data-plan-count={pool?left.length:items.length} data-plan-item={pool?undefined:item!.id} data-plan-source={pool?(bound??g.id):undefined} data-plan-kind={items[0]?.kind??'new'} data-exhausted={pool&&!left.length||undefined} draggable={canDrag}
+  const name=item?.booking?item.booking.publishOn.slice(5)+' '+item.booking.title:known?known.name:g.name,carry=items[0]?.kind==='carry',text=(carry?'遗留 ':'新 ')+name,canDrag=!!item&&!item.booking&&b.canEdit&&b.step!=='quantity'&&step!=='quantity'&&!busy;
+  return <div className={'monthly-plan-chip'+(pool?' monthly-pool-chip':'')} key={pool?(bound??g.id):item!.id} data-booked={item?.booking?'true':undefined} data-plan-count={pool?left.length:items.length} data-plan-item={pool?undefined:item!.id} data-plan-source={pool?(bound??g.id):undefined} data-plan-kind={items[0]?.kind??'new'} data-exhausted={pool&&!left.length||undefined} draggable={canDrag}
    onDragStart={e=>{if(!canDrag||(e.target as Element).closest('[data-plan-quantity],[data-plan-return]')){e.preventDefault();return;}setDrag(item!.id);e.dataTransfer.setData('text/plain',item!.id);e.dataTransfer.effectAllowed='move';const nameNode=e.currentTarget.querySelector<HTMLElement>('.weekly-detail-trigger>span')!;e.dataTransfer.setDragImage(nameNode,Math.min(60,nameNode.clientWidth/2),nameNode.clientHeight/2);}} onDragEnd={()=>{setDrag(null);setDragTarget(null);}}>
-   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={carry?'carry':'new'}>{carry?'遗留':'新'}</span><span className="monthly-chip-title">{name}</span></span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
-    <div className="monthly-plan-chip-detail"><strong>{name}</strong>{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
+   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={carry?'carry':'new'}>{item?.booking?'占位':carry?'遗留':'新'}</span><span className="monthly-chip-title">{name}</span></span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
+    <div className="monthly-plan-chip-detail"><strong>{name}</strong>{item?.booking&&<p>{g.name} · 已按约定日期占位，请在排期日历调整。</p>}{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
    </WeeklyCardDetails>
    {pool&&!bound&&quantityInput(b,g)}
-   {!pool&&item&&b.canEdit&&step!=='quantity'&&<button type="button" className="monthly-chip-return" data-plan-return aria-label={'移回1篇'+name+'到待分配'} title="移回待分配" disabled={busy} draggable={false} onClick={()=>{distribute(b,item,null);if(items.length>1)requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(`[data-plan-item="${items[1].id}"] [data-plan-return]`)?.focus({preventScroll:true}));else focusPool(g,item);}}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 3 10 10M13 3 3 13"/></svg></button>}
+   {!pool&&item&&!item.booking&&b.canEdit&&step!=='quantity'&&<button type="button" className="monthly-chip-return" data-plan-return aria-label={'移回1篇'+name+'到待分配'} title="移回待分配" disabled={busy} draggable={false} onClick={()=>{distribute(b,item,null);if(items.length>1)requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(`[data-plan-item="${items[1].id}"] [data-plan-return]`)?.focus({preventScroll:true}));else focusPool(g,item);}}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 3 10 10M13 3 3 13"/></svg></button>}
    {pool&&carry&&<WeeklyCardDetails variant="info" fitContent boundary=".monthly-plan-pool" label={'查看'+name+'遗留资料'}><div className="monthly-plan-chip-detail"><strong>{name}</strong>{evidence(b,g,items[0])}{item&&discardAction({batch:b,group:g,item})}</div></WeeklyCardDetails>}
   </div>;
  }
@@ -230,7 +237,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
     {step!=='quantity'&&selectedCarries.length>0&&<div className="monthly-pool-carries">{selectedCarries.map(({batch,item,group})=>card(batch,group,[item],true))}</div>}
     {subjects.map(subject=><div className="monthly-pool-subject" key={subject}><h4>{taxonomy.subjects.find(s=>s.id===subject)?.name??subject}</h4>{batches.flatMap(b=>b.content.groups.filter(g=>g.subjectId===subject&&visibleGroup(g)).map(g=>{
      const items=b.content.items.filter(i=>i.groupId===g.id&&i.kind!=='carry'),free=items.filter(i=>!i.scheduleId),bound=items.filter(i=>!!i.scheduleId);
-     return <div className="monthly-source-card" data-source-group={g.id} data-source-batch={b.key} key={g.id}>{card(b,g,free,true)}{bound.map(i=>card(b,g,[i],true))}</div>;
+     const bookings=items.filter(i=>!!i.booking);
+     return <div className="monthly-source-card"  data-source-group={g.id} data-source-batch={b.key} key={g.id}>{bookings.length>0&&<div className="booking-count">本月 {items.length} 篇 · 已占 {bookings.length} 篇 · 剩 {free.filter(i=>!i.week).length} 篇待分配</div>}{card(b,g,free,true)}{bound.map(i=>card(b,g,[i],true))}</div>;
     }))}</div>)}
     </div><div className="monthly-plan-add"><WeeklyCardDetails boundary=".monthly-plan-pool" label="新增月计划" triggerContent={<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 4v16M4 12h16"/></svg>}>
      <div className="monthly-temporary"><strong>新增月计划</strong>{draft.content.groups.some(g=>g.annualPlanId)&&<label>来源<select aria-label="来源" value={annualSource} onChange={e=>setAnnualSource(e.target.value)}><option value="">年度规划外内容</option>{draft.content.groups.filter(g=>g.annualPlanId).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}{!annualSource&&<><label>内容名称<input aria-label="内容名称" value={temporary.name} onChange={e=>setTemporary({...temporary,name:e.target.value})}/></label><label>学科<select aria-label="学科" value={temporary.subjectId} onChange={e=>setTemporary({...temporary,subjectId:e.target.value,categoryId:''})}>{taxonomy.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>帖子分类<select aria-label="帖子分类" value={temporary.categoryId} onChange={e=>setTemporary({...temporary,categoryId:e.target.value})}><option value="">请选择</option>{taxonomy.subjectCategories.filter(c=>c.subjectId===temporary.subjectId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></>}<label>原因<textarea aria-label="原因" value={temporary.reason} onChange={e=>setTemporary({...temporary,reason:e.target.value})}/></label><button type="button" disabled={busy} onClick={e=>addGroup(e.currentTarget)}>添加内容</button></div>

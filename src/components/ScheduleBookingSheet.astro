@@ -1,0 +1,41 @@
+---
+import BusinessFormSheet from './BusinessFormSheet.astro';
+import type {activeBookings} from '../db/schedule-bookings';
+interface Props {month:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
+const {confirmed,bookings,subjects}=Astro.props;
+const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annualPlanId})=>({id,title,publishOn,subjectId,categoryId,revision,annualPlanId}));
+---
+<BusinessFormSheet id="booking-dialog" labelledby="booking-title">
+  <form id="booking-form" data-confirmed={String(confirmed)} data-records={JSON.stringify(data)}>
+    <header class="dialog-head"><h2 id="booking-title">{confirmed?'补全即时帖排期':'即时帖占位'}</h2>
+      <button type="button" class="close-button" data-dismiss aria-label="关闭占位">×</button></header>
+    <div class="sheet-body">
+      <div class="form-grid">
+        <div class="field field-wide"><label for="booking-name">内容名称 <b>*</b></label>
+          <input id="booking-name" name="title" required maxlength="200" placeholder="例如，剑桥面试课喜报"/></div>
+        <div class="field"><label for="booking-day">约定日期 <b>*</b></label><input id="booking-day" type="date" name="publishOn" required/></div>
+        <div class="field"><label for="booking-subject">学科 <b>*</b></label><select id="booking-subject" name="subjectId" required><option value="">请选择学科</option>{subjects.map(s=><option value={s.id}>{s.name}</option>)}</select></div>
+        <div class="field field-wide"><label for="booking-category">帖子分类 <b>*</b></label><select id="booking-category" name="categoryId" required></select></div>
+        <div class="field field-wide" data-annual-field><label for="booking-annual">对应年度规划</label><select id="booking-annual" name="annualPlanId"></select></div>
+      </div>
+      <div class="booking-preview"><strong data-book-week></strong><p data-book-hint></p></div>
+      <p role="alert"></p>
+    </div>
+    <footer><button type="button" data-release>取消占位</button>
+      <button type="submit" class="business-action-primary">{confirmed?'继续补全排期':'保存占位'}</button>
+    </footer>
+  </form>
+</BusinessFormSheet>
+<script>import '../scripts/schedule-bookings';</script>
+<style is:global>
+ #booking-dialog{width:min(504px,100%)}
+ #booking-form footer{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:16px 20px;border-top:1px solid var(--console-line)}
+ #booking-form footer button{min-height:40px;padding:0 18px}
+ #booking-form [data-release]{color:#a54436;border:0;background:none;margin-right:auto}
+ #booking-form [role=alert]{color:#a54436;font-size:14px}
+ .booking-preview{padding:14px 16px;border-radius:10px;background:#eff5ff;margin-top:20px;font:500 14px/22px var(--console-font);color:#284f91}
+ .booking-preview p{margin:4px 0 0;color:#465e7d;font-weight:400}
+ .calendar-items .booking-item{width:100%;text-align:left;border:1px dashed #8ca9d8;border-radius:8px;background:#f3f7ff;padding:7px 9px;cursor:pointer;color:#225198;font:500 12px/18px var(--console-font)}
+ .calendar-items .booking-item:hover{background:#e5eeff}
+ .calendar-items .booking-item strong{display:block;overflow-wrap:anywhere;font:500 14px/20px var(--console-font);color:#1c344b}
+</style>

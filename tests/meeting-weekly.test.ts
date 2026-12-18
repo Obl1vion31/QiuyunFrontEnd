@@ -133,7 +133,7 @@ test('会后次日淘汰不能产生普通投放事实，会议当天事实仍�
  const m=await meeting('2026-10-01','2026-10-08');
  await db.insert(s.operationsReviewMeetingVersion).values({meetingId:m.id,versionNumber:1,finalizedByLabel:'隔离',changeSummary:'会后定稿',snapshot:{finalizationStage:'post',decisionEffectiveOn:'2026-10-10',generated:{meetingDecisions:[{id:m.id+':'+post.campaign.id+':2026-10-10',meetingId:m.id,versionNumber:1,campaignId:post.campaign.id,scheduleId:post.schedule.id,effectiveOn:'2026-10-10',targetStatus:'test_discarded',stageType:'testing',label:'隔离会后'}]}}});
  const result=await db.transaction(tx=>writePromotionDaily(tx as any,{campaignId:post.campaign.id,platformNoteId:post.c.platformNoteId,metricDate:'2026-10-10',dailyStatus:'waiting_action',actualStatusSnapshot:'test_discarded',recordKind:'regular',stageTypeSnapshot:'testing',spend:10,platformOpenCount:1,actualOpenCount:1,platformLeadCount:1,actualLeadCount:1,reviewDecision:'test_discarded'}, {id:randomUUID(),username:'隔离',role:'employee'}));
- assert.equal(result.kind,'closed');assert.equal((await db.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,post.campaign.id))).length,1);
+ assert.equal(result.kind,'not-required');assert.equal((await db.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,post.campaign.id))).length,1);
 });
 
 test('实际状态从测试转放量即可纳入，完成判断独立于展示文案',async()=>{
@@ -173,4 +173,27 @@ test('具体分类目录顺序进入材料指纹和定稿选择，目录调整�
   if(before[0])await db.update(s.operationsContentConfig).set({config:before[0].config}).where(eq(s.operationsContentConfig.subjectId,'tmua'));
   else await db.delete(s.operationsContentConfig).where(eq(s.operationsContentConfig.subjectId,'tmua'));
  }
+});
+
+test('已复盘放量的全零暂停结束行不重复入选，真实流量、缺数、补录与首次复盘保留',async()=>{
+ const post=await seed('隔离暂停结束','scaling'),id=post.campaign.id;
+ const previous=await fact(id,'2026-10-09','scaling_pause','scaling');
+ const row=await fact(id,'2026-10-10','ended','scaling_paused','0.00');
+ const patch=async(values:Partial<typeof row>)=>db.update(s.operationsPromotionDailyMetric).set(values).where(eq(s.operationsPromotionDailyMetric.id,row.id));
+ await patch({impressionCount:0,clickCount:0,platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0});
+ await db.update(s.operationsPromotionCampaign).set({currentStage:null,currentStatus:'ended',endedOn:'2026-10-10'}).where(eq(s.operationsPromotionCampaign.id,id));
+ const next=await meeting('2026-10-10','2026-10-15');
+ const selected=async()=>(await readWeeklyMaterial(db,next)).promotions.filter(c=>c.campaignId===id);
+ assert.equal((await selected()).length,1);
+ const earlier=await meeting('2026-10-09','2026-10-09'),material=await readWeeklyMaterial(db,earlier);
+ const key=material.promotions.find(c=>c.campaignId===id)!.key;
+ await db.update(s.operationsReviewMeeting).set({status:'completed',currentVersionNumber:0,meetingAt:new Date('2026-10-10T02:00Z')}).where(eq(s.operationsReviewMeeting.id,earlier.id));
+ await db.insert(s.operationsReviewMeetingVersion).values({meetingId:earlier.id,versionNumber:0,changeSummary:'上次定稿',snapshot:{schemaVersion:4,generated:selectWeeklyMaterial(material,[key],[])}});
+ assert.equal((await selected()).length,0);
+ await patch({impressionCount:1});assert.equal((await selected()).length,1);
+ await patch({impressionCount:null,clickCount:null});assert.equal((await selected()).length,1);
+ await patch({impressionCount:0,clickCount:0,actualLeadCount:1});assert.equal((await selected()).length,1);
+ await patch({actualLeadCount:0});assert.equal((await selected()).length,0);
+ await db.update(s.operationsPromotionDailyMetric).set({spend:'88.00',updatedAt:new Date(Date.now()+60000)}).where(eq(s.operationsPromotionDailyMetric.id,previous.id));
+ assert.equal((await selected()).length,1);
 });

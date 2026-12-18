@@ -27,6 +27,13 @@ export async function saveFinalReviewDate(db:Reader,scheduleId:string,final:stri
  if(!validReviewDate(final))throw new WorkflowError('请选择有效最终复盘日期。',422);
  if(final===row.schedule.finalReviewOn)return false;
  if(authorize)await authorize();
+ if(row.schedule.actualPublishAt){
+  const context=await readPromotionContext(db);
+  const campaign=context.campaigns.filter(c=>c.scheduleId===scheduleId).sort((a,b)=>b.startedOn.localeCompare(a.startedOn)||b.createdAt.getTime()-a.createdAt.getTime())[0];
+  const state=campaign&&promotionStateOn(campaign,context,shanghaiDateKey(new Date()));
+  if(state?.currentStatus==='ended'&&state.endedOn&&final<=state.endedOn)
+   throw new WorkflowError('持续复盘从 '+nextDateKey(state.endedOn)+' 开始，请选择当天或之后的截止日。',422);
+ }
  await db.select({id:s.operationsContent.id}).from(s.operationsContent).where(eq(s.operationsContent.id,row.content.id)).for('update');
  const [plan]=await db.select().from(s.operationsNonPromotionReviewPlan).where(eq(s.operationsNonPromotionReviewPlan.contentId,row.content.id));
  if((plan?.revision??-1)!==expected)throw new StaleWriteError(staleRecordMessage("这篇帖子的复盘配置"));

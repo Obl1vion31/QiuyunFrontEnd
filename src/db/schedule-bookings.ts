@@ -1,0 +1,220 @@
+import { and, asc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Database } from './client';
+import {
+  operationsScheduleBooking as bookings,
+  operationsMonthlyPlan as plans,
+  operationsAnnualPlan as annual,
+  operationsAnnualPlanBlock as blocks,
+} from './schema';
+import { WorkflowError, StaleWriteError } from './schedule-workflow';
+import { lockPromotionWorkflow } from './promotion-pauses';
+import { readTaxonomy } from './taxonomy-store';
+import { monthWeeks, weekOf, type PlanGroup } from './monthly-plan-types';
+import type { BookingSource } from './booking-plan';
+import type { MonthlyPlanDraft } from './monthly-plans';
+import { formatSlotRange, normalizeBlock } from './annual-plan-rules.mjs';
+
+export const bookingInput = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('save'),
+      id: z.uuid(),
+      revision: z.number().int().min(-1),
+      publishOn: z.iso.date(),
+      title: z.string().trim().min(1).max(200),
+      subjectId: z.string().min(1),
+      categoryId: z.string().min(1),
+      annualPlanId: z.uuid().nullable(),
+    })
+    .strict(),
+  z.object({ action: z.literal('cancel'), id: z.uuid(), revision: z.number().int().min(0) }).strict(),
+]);
+
+export async function annualGroups(db: Database, month: string): Promise<PlanGroup[]> {
+  const n = Number(month.slice(5, 7));
+  const rows = await db
+    .select({ row: annual, block: blocks })
+    .from(annual)
+    .innerJoin(blocks, eq(blocks.planId, annual.id))
+    .where(
+      and(
+        eq(annual.year, Number(month.slice(0, 4))),
+        eq(annual.isActive, true),
+        lte(blocks.startMonth, n),
+        gte(blocks.endMonth, n),
+      ),
+    )
+    .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
+  const groups = new Map<string, PlanGroup>();
+  for (const { row, block } of rows) {
+    if (!row.subjectId || !row.categoryId) continue;
+    const group = groups.get(row.id) ?? {
+      id: row.id,
+      annualPlanId: row.id,
+      annualVersion: row.currentVersionNumber,
+      name: row.rowName,
+      subjectId: row.subjectId,
+      categoryId: row.categoryId,
+      note: row.note ?? '',
+      reason: '',
+      quantity: null,
+    };
+    group.note = [
+      group.note,
+      [formatSlotRange(normalizeBlock(block)), block.label, block.note].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join('；');
+    groups.set(row.id, group);
+  }
+  return [...groups.values()];
+}
+export function activeBookings(db: Database, month: string) {
+  return db
+    .select()
+    .from(bookings)
+    .where(
+      and(
+        gte(bookings.publishOn, month + '-01'),
+        lte(bookings.publishOn, monthWeeks(month).at(-1)!.through),
+        isNull(bookings.cancelledAt),
+        isNull(bookings.scheduleId),
+      ),
+    )
+    .orderBy(asc(bookings.publishOn), asc(bookings.id));
+}
+export async function bookingSources(
+  db: Database,
+  month: string,
+  groups?: PlanGroup[],
+): Promise<BookingSource[]> {
+  const active = await activeBookings(db, month);
+  if (!active.length) return [];
+  const options = groups ?? (await annualGroups(db, month));
+  const { subjectCategories } = await readTaxonomy(db);
+  return active.map(({ id, revision, publishOn, title, subjectId, categoryId, annualPlanId }) => {
+    const matches = options.filter((g) => g.subjectId === subjectId && g.categoryId === categoryId);
+    const chosen = annualPlanId
+      ? matches.find((g) => g.id === annualPlanId)
+      : matches.length === 1
+        ? matches[0]
+        : null;
+    const name =
+      subjectCategories.find((c) => c.id === categoryId && c.subjectId === subjectId)?.name ?? categoryId;
+    const group = chosen ?? {
+      id: 'booking:' + encodeURIComponent(subjectId) + ':' + encodeURIComponent(categoryId),
+      name,
+      subjectId,
+      categoryId,
+      annualPlanId: null,
+      annualVersion: null,
+      quantity: null,
+      note: '来自排期日历',
+      reason: '有约定日期的即时帖',
+    };
+    return {
+      id,
+      revision,
+      publishOn,
+      title,
+      group,
+      ambiguous: !chosen && (!!annualPlanId || matches.length > 1),
+    };
+  });
+}
+export async function checkBookings(
+  db: Database,
+  month: string,
+  draft: MonthlyPlanDraft,
+  finalizing: boolean,
+) {
+  const rows = await bookingSources(db, month);
+  const items = draft.content.items.filter((i) => i.booking);
+  if (
+    items.length !== rows.length ||
+    draft.additions.some((a) => a.content.items.some((i) => i.booking)) ||
+    rows.some((row) => {
+      const item = items.find((i) => i.booking?.id === row.id),
+        group = draft.content.groups.find((g) => g.id === item?.groupId);
+      return (
+        !item?.booking ||
+        item.booking.title !== row.title ||
+        item.booking.revision !== row.revision ||
+        item.booking.publishOn !== row.publishOn ||
+        item.kind !== 'new' ||
+        item.scheduleId ||
+        item.week !== weekOf(row.publishOn) ||
+        !group ||
+        group.id !== row.group.id ||
+        group.subjectId !== row.group.subjectId ||
+        group.categoryId !== row.group.categoryId ||
+        group.annualPlanId !== row.group.annualPlanId
+      );
+    })
+  )
+    throw new StaleWriteError('即时帖占位有变化，请更新月会材料，核对数量和分周后再保存。');
+  const unresolved = rows.find((r) => r.ambiguous);
+  if (finalizing && unresolved)
+    throw new WorkflowError('请先在排期日历为「' + unresolved.title + '」选定对应的年度规划。', 422);
+}
+export async function saveBooking(db: Database, input: z.infer<typeof bookingInput>, actor: string) {
+  await lockPromotionWorkflow(db);
+  const [old] = await db.select().from(bookings).where(eq(bookings.id, input.id)).for('update');
+  if ((old?.revision ?? -1) !== input.revision || old?.scheduleId || old?.cancelledAt)
+    throw new StaleWriteError('占位已变化，请刷新后核对。');
+  const month = (input.action === 'save' ? input.publishOn : old!.publishOn).slice(0, 7);
+  for (const key of new Set([month, old?.publishOn.slice(0, 7) ?? month])) {
+    const [plan] = await db.select().from(plans).where(eq(plans.month, key)).for('update');
+    if (
+      key < '2026-11' ||
+      plan?.arrangementStatus === 'confirmed' ||
+      (plan?.firstFinalizedAt && input.action !== 'cancel')
+    )
+      throw new WorkflowError('该月已经确认预排期，请在日历中补全已有占位或直接新做帖。', 409);
+  }
+  const { title, publishOn, subjectId, categoryId, annualPlanId } = input.action === 'save' ? input : old!;
+  const values = { title, publishOn, subjectId, categoryId, annualPlanId };
+  if (input.action === 'save') {
+    const { subjectCategories } = await readTaxonomy(db);
+    if (!subjectCategories.some((c) => c.id === categoryId && c.subjectId === subjectId))
+      throw new WorkflowError('请选择有效的学科和分类。', 422);
+    const groups = (await annualGroups(db, month)).filter(
+      (g) => g.subjectId === subjectId && g.categoryId === categoryId,
+    );
+    if ((annualPlanId && !groups.some((g) => g.id === annualPlanId)) || (!annualPlanId && groups.length > 1))
+      throw new WorkflowError('请核对对应的年度规划。', 422);
+    if (!annualPlanId && groups.length === 1) values.annualPlanId = groups[0].id;
+    const [duplicate] = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.title, title),
+          eq(bookings.publishOn, publishOn),
+          eq(bookings.subjectId, subjectId),
+          eq(bookings.categoryId, categoryId),
+          isNull(bookings.cancelledAt),
+          ne(bookings.id, input.id),
+        ),
+      );
+    if (duplicate) throw new WorkflowError('当天已有同名同分类的占位，请打开原记录。', 409);
+  }
+  const updatedAt = new Date(),
+    history = [
+      ...(old?.history ?? []),
+      { ...values, actor, action: input.action, at: updatedAt.toISOString() },
+    ];
+  if (old)
+    await db
+      .update(bookings)
+      .set({
+        ...values,
+        history,
+        updatedAt,
+        revision: old.revision + 1,
+        cancelledAt: input.action === 'cancel' ? updatedAt : null,
+      })
+      .where(eq(bookings.id, input.id));
+  else await db.insert(bookings).values({ ...values, history, id: input.id });
+}

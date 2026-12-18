@@ -29,6 +29,7 @@ import {readWeeklyPostDetails,type WeeklyPostReference} from '../../db/meeting-n
 import BusinessPromotionSnapshot from '../../components/BusinessPromotionSnapshot.astro';
 import BusinessMeetingSnapshot from '../../components/BusinessMeetingSnapshot.astro';
 import { getDb } from '../../db/client';
+import {withBookings} from '../../db/booking-plan';
 import BusinessWeeklyMeeting from '../../components/BusinessWeeklyMeeting';
 import {readWeeklyDraftStates,type WeeklyMaterial} from '../../db/meeting-weekly-material';
 import { readMeetingMaterial } from '../../db/meeting-snapshots';
@@ -97,6 +98,7 @@ const [meetingPlanState]=selected?await getDb().select().from(monthlyPlanTable).
 const monthlySealed=!!meetingPlanState?.sealedVersionId;
 if(selected?.meetingType==='monthly'&&selectedVersion&&!monthlySealed&&selectedVersion.id===(activeDraft??latestValidMeetingVersion(versions))?.id&&Astro.url.searchParams.get('material')!=='frozen'){
  const live:any=structuredClone(selectedVersion.snapshot);live.generated={...live.generated,monthly:await readMonthlyMeeting(getDb(),selected)};
+ if(!meetingPlanState?.firstFinalizedAt&&live.draft?.monthlyPlan)live.draft.monthlyPlan=withBookings(live.draft.monthlyPlan,live.generated.monthly.bookings);
  if(meetingPlanState?.firstFinalizedAt)live.draft={...live.draft,monthlyPlan:{id:meetingPlanState.id,expectedRevision:meetingPlanState.revision,content:meetingPlanState.content,additions:meetingPlanState.additions.map(({id,reason,content})=>({id,reason,content}))}};
  (selectedVersion as any).snapshot=live;
 }

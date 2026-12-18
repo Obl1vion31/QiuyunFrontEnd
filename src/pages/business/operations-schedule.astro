@@ -7,6 +7,8 @@ import {effectiveCategoryName} from '../../db/content-config';
 import {scheduleWriteVersion} from '../../db/schedule-write-version';
 import {contentRevisionStates,type ContentVersionReference} from '../../db/content-version-rules';
 import BusinessContentRoleFields from '../../components/BusinessContentRoleFields.astro';
+import ScheduleBookingSheet from '../../components/ScheduleBookingSheet.astro';
+import {activeBookings} from '../../db/schedule-bookings';
 import {readMonthlyCalendar} from '../../db/monthly-plan-links';
 import MonthlyCalendarPlan from '../../components/MonthlyCalendarPlan.astro';
 import MonthlyArrangementPanel from '../../components/MonthlyArrangementPanel.astro';
@@ -94,6 +96,7 @@ const selectedMonth = requestedMonthMatch
 const calendarMonthlyPlan=selectedView==='schedule'&&selectedDisplay==='calendar'&&selectedStatus!=='approvals'?await readMonthlyCalendar(getDb(),selectedMonth):null;
 const arrangementState=await readArrangement(getDb(),selectedMonth);
 const monthCanCreate=arrangementState.stage!=='closed';
+const bookings=selectedView==='schedule'&&arrangementState.stage!=='confirmed'?await activeBookings(getDb(),selectedMonth):[];
 const [selectedYear, selectedMonthNumber] = selectedMonth.split('-').map(Number);
 const previousMonth = new Date(Date.UTC(selectedYear, selectedMonthNumber - 2, 1)).toISOString().slice(0, 7);
 const nextMonth = new Date(Date.UTC(selectedYear, selectedMonthNumber, 1)).toISOString().slice(0, 7);
@@ -279,7 +282,8 @@ const clientCategories=subjectCategories;
               { label: '台账', href: hrefFor({ display: 'ledger' }), active: selectedDisplay === 'ledger' || selectedView === 'promotion' },
             ]} />
             <button class="filter-button toolbar-action-secondary" type="button" disabled title="更多筛选将在数据维度确认后开放">筛选</button>
-            <button class="primary-action liquid-glass-control liquid-glass-primary" type="button" data-open-new data-surface-press="directional" disabled={!monthCanCreate} data-business-operation="schedule.create" hidden={permissions['schedule.create']==='disabled'}><span>新做帖</span><b aria-hidden="true">＋</b></button>
+            {!monthCanCreate&&<button class="primary-action liquid-glass-control liquid-glass-primary" type="button" data-book-day={selectedMonth+'-01'} hidden={permissions['schedule.create']==='disabled'}>即时帖占位 ＋</button>}
+            <button class="primary-action liquid-glass-control liquid-glass-primary" type="button" data-open-new data-business-eligible={String(monthCanCreate)} data-surface-press="directional" disabled={!monthCanCreate} data-business-operation="schedule.create" hidden={!monthCanCreate||permissions['schedule.create']==='disabled'}><span>新做帖</span><b aria-hidden="true">＋</b></button>
           </BusinessToolbarActions>
         </BusinessConsoleToolbar>
 
@@ -352,9 +356,10 @@ const clientCategories=subjectCategories;
       {selectedView === 'schedule' && selectedDisplay === 'calendar' && <section class="calendar" aria-label={`${selectedMonth} 月历`}>
         <div class="calendar-legend" aria-label="月历颜色说明"><span class="publish-on_time">按时已发</span><span class="publish-delayed">延期已发</span><span class="publish-pending">待发布</span><span class="publish-missing">尚未登记</span><span class="promotion-identity promoted">推广</span></div>
         <div class="weekdays">{['日','一','二','三','四','五','六'].map((day) => <span>{day}</span>)}</div>
-        <div class="calendar-grid">
+        <div class="calendar-grid" data-booking-month={!monthCanCreate?selectedMonth:undefined}>
           {calendarCells.map((cell) => <div data-calendar-day={cell.valid?cell.key:undefined} class:list={['calendar-day', { outside: !cell.valid, today: cell.key === dayKey(now) }]}>
-            {cell.valid && <><button type="button" class="day-number calendar-new" disabled={!monthCanCreate} data-calendar-new={cell.key} aria-label={`${cell.key} 新建帖子`}><strong>{cell.day}</strong><span aria-hidden="true">＋</span></button><div class="calendar-items">
+            {cell.valid && <><button type="button" class="day-number calendar-new" disabled={!monthCanCreate&&permissions['schedule.create']==='disabled'} data-book-day={!monthCanCreate?cell.key:undefined} data-calendar-new={monthCanCreate?cell.key:undefined} aria-label={cell.key+(monthCanCreate?' 新建帖子':' 即时帖占位')}><strong>{cell.day}</strong><span aria-hidden="true">＋</span></button><div class="calendar-items">
+              {bookings.filter(b=>b.publishOn===cell.key).map(b=><button type="button" class="booking-item" data-open-booking={b.id}><span>{monthCanCreate?'待补全':'即时帖占位'}</span><strong>{b.title}</strong></button>)}
               {cell.rows.map((row) => <button type="button" data-inspect-id={row.id} class:list={['calendar-item', `publish-${rowCompletionState(row)}`]}
                 title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · ${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?` · 应发 ${displayDateTime(row.plannedPublishAt)}`:''} · ${completionLabels[rowCompletionState(row)]}`}
                 aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?`，应发 ${displayDateTime(row.plannedPublishAt)}`:''}，${completionLabels[rowCompletionState(row)]}`}>
@@ -371,7 +376,8 @@ const clientCategories=subjectCategories;
 
           </div>}
         </main>
-    <BusinessSheet id="schedule-panel" labelledby="schedule-detail-title" data-schedule-panel data-dialog-cancel-managed>
+    {selectedView==='schedule'&&arrangementState.stage!=='confirmed'&&<ScheduleBookingSheet month={selectedMonth} confirmed={monthCanCreate} bookings={bookings} subjects={subjects}/>}
+    <BusinessSheet id="schedule-panel"  labelledby="schedule-detail-title" data-schedule-panel data-dialog-cancel-managed>
             <BusinessInspector class="inspector" parameter="row" label="帖子详情" data-inspector-contained>
               <header><div><div class="inspector-header-meta"><span data-inspector-version>V0</span><small data-inspector-kind>新做帖</small></div><h2 id="schedule-detail-title" data-inspector-name></h2></div><button type="button" data-close-inspector aria-label="关闭详情">×</button></header>
               <div class="inspector-body">

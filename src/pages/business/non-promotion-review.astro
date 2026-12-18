@@ -71,6 +71,15 @@ const inspectorRows=renderRows.map(selected=>{
     </div>
     <section class="review-workspace" data-inspector-host>
       <div class="table-pane">
+        {activeView==='pending'&&awaitingDates.some(row=>row.finalReviewOn)&&<section class="continuous-awaiting continuous-expired" aria-label="持续复盘日期冲突">
+          <strong>持续复盘截止日已过 · {awaitingDates.filter(row=>row.finalReviewOn).length} 篇</strong>
+          {awaitingDates.filter(row=>row.finalReviewOn).map(row=><div class="continuous-awaiting-row">
+            <div><strong>{row.contentName} · V{row.versionNumber}</strong>
+            <p>原截止日 {row.finalReviewOn}，推广结束后从 {row.activatedOn} 才开始持续复盘，未生成复盘任务。</p>
+            <p>将截止日改到 {row.activatedOn} 或之后，每 7 天和最后一天各安排一次，次日可填。</p></div>
+            <a class="review-entry-button" href={`/business/operations-schedule?row=${row.id}&editReview=1`}>修改截止日 ↗</a>
+          </div>)}
+        </section>}
         <div class="table-scroll" role="region" aria-label="非推广复盘表格" tabindex="0"><div class="review-table" role="table" data-mode={mode} data-view={activeView} data-grouped={String(grouped)} data-category={selectedGroup??''} data-nonpromotion-results={activeView==='history'||undefined}>
         <div data-flat-head hidden={grouped}><BusinessNonPromotionTableHead skipped={activeView==='skipped'} pending={activeView==='pending'} mode={mode}/></div>
         <div data-category-overview hidden={!grouped}>
@@ -95,7 +104,7 @@ const inspectorRows=renderRows.map(selected=>{
       </div></div>
         {!loadError&&!tableRows.length&&<div class="review-empty"><strong>{activeView==='pending'?'当前没有待复盘节点':activeView==='skipped'?'当前没有跳过的节点':'还没有复盘历史'}</strong></div>}
       {activeView==='pending'&&upcoming.length>0&&<details class="continuous-awaiting" data-review-section data-upcoming-reviews><summary>未到期与后续节点 ({upcoming.length})</summary><div data-disclosure-body>{upcoming.map(({row,node})=><div class="upcoming-node"><div><strong>{row.contentName}</strong><small>{reviewModeLabels[row.mode]} · 累计 {cumulativeDays(row.statisticsFrom??shanghaiDateKey(row.actualPublishAt),node.dueOn)} 天</small></div><time>{node.dueOn}</time><span>{node.kind==='custom'&&node.dueOn>=today?reviewAvailableMessage(node.dueOn):node.dueOn>today?reviewAvailableMessage(node.dueOn,false):'请先完成前一个复盘节点，再填写这次复盘。'}</span></div>)}</div></details>}
-      {activeView==='pending'&&awaitingDates.length>0&&<details class="continuous-awaiting"><summary>持续复盘待安排 ({awaitingDates.length})</summary>{awaitingDates.map(row=><div class="continuous-awaiting-row" data-awaiting-review={row.id}><div><strong>{row.contentName} · V{row.versionNumber}</strong><p data-awaiting-status>持续复盘已启用{row.activatedOn?' · '+row.activatedOn:''} · {row.finalReviewOn?'请延长最终复盘日期':'未设日期'}</p><p>统计起点 {row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)}</p></div>{row.finalReviewOn?<a class="review-entry-button" href={`/business/operations-schedule?row=${row.id}`}>修改最终日期 ↗</a>:<span data-business-popover data-popover-kind="editor"><button type="button" class="review-entry-button" data-popover-trigger>设置日期</button><div popover="auto" class="review-date-popover" data-popover-panel role="dialog" aria-label="设置复盘日期"><BusinessReviewDateAdd scheduleId={row.id} publishedOn={row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)} minimum={row.activatedOn??shanghaiDateKey(row.actualPublishAt)}/></div></span>}</div>)}</details>}
+      {activeView==='pending'&&awaitingDates.filter(row=>!row.finalReviewOn).length>0&&<details class="continuous-awaiting"><summary>持续复盘待安排 ({awaitingDates.filter(row=>!row.finalReviewOn).length})</summary>{awaitingDates.filter(row=>!row.finalReviewOn).map(row=><div class="continuous-awaiting-row" data-awaiting-review={row.id}><div><strong>{row.contentName} · V{row.versionNumber}</strong><p data-awaiting-status>持续复盘已启用{row.activatedOn?' · '+row.activatedOn:''} · 未设日期</p><p>统计起点 {row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)}</p></div><span data-business-popover data-popover-kind="editor"><button type="button" class="review-entry-button" data-popover-trigger>设置日期</button><div popover="auto" class="review-date-popover" data-popover-panel role="dialog" aria-label="设置复盘日期"><BusinessReviewDateAdd scheduleId={row.id} publishedOn={row.statisticsFrom??shanghaiDateKey(row.actualPublishAt)} minimum={row.activatedOn??shanghaiDateKey(row.actualPublishAt)}/></div></span></div>)}</details>}
       </div>
 
       <BusinessInspector class="inspector" parameter="row" templates data-inspector-overlay modal={activeView==='history'} />
@@ -240,3 +249,10 @@ const inspectorRows=renderRows.map(selected=>{
 <style>.review-statistics-interval{display:grid;gap:6px;padding:12px 0;border:0;font:400 13px/20px var(--console-font)}.review-statistics-interval span{color:var(--console-muted)}.review-statistics-interval strong{font-weight:500;font-variant-numeric:tabular-nums}</style>
 
 <style>@media(max-width:360px){.review-filters>label,.review-filters>a{grid-column:1/-1}}</style>
+
+<style>
+ .continuous-expired{background:#fff8eb;border:1px solid #ecdbb9;border-radius:10px;margin:12px;color:#885115;font-size:14px}
+ .continuous-expired .continuous-awaiting-row{color:var(--console-ink);padding-top:10px}
+ .continuous-expired .continuous-awaiting-row p{color:#665640;line-height:1.6}
+ .continuous-expired a{flex-shrink:0}
+</style>

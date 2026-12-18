@@ -15,7 +15,7 @@ export type MonthlySourcePrivateData = {schemaVersion:3;promotion:PromotionPriva
 export type SourcePrivateData = LegacySourcePrivateData|MonthlySourcePrivateData;
 export type StoredPrivateData = PrivateData | SourcePrivateData;
 export type PlanGroup = {id:string; annualPlanId:string|null; annualVersion:number|null; name:string; subjectId:string; categoryId:string; note:string; reason:string; quantity:number|null};
-export type PlanItem = {id:string; groupId:string; week:number|null; kind:'new'|'carry'|'existing'; scheduleId:string|null};
+export type PlanItem = {booking?:import('./booking-plan').BookingSlot;id:string; groupId:string; week:number|null; kind:'new'|'carry'|'existing'; scheduleId:string|null};
 export type PlanContent = {groups:PlanGroup[]; items:PlanItem[]};
 export type PlanBatch = {id:string; at:string; actor:string; reason:string; content:PlanContent};
 export type PlanAssignmentHistory = {phase?:'submitted'|'applied';at:string; actor:string; proposalId?:string; scheduleId?:string; reason:string;action?:'link';previousScheduleId?:string|null;previousScheduleName?:string|null;scheduleName?:string|null;linkRequestId?:string;linkRequestHash?:string};
@@ -40,6 +40,6 @@ export const weekOf=(date:string)=>Math.ceil(Number(date.slice(8,10))/7);
 /** 同来源的未关联名额仅合并展示，真实名额与关联记录仍独立保存。 */
 export function compactPlanItems(items:PlanItem[],separate=new Set<string>()):PlanItem[][] {
  const groups=new Map<string,PlanItem[]>();
- for(const item of items){const key=JSON.stringify([item.groupId,item.kind,item.scheduleId??null,separate.has(item.id)?item.id:null]);const group=groups.get(key);if(group)group.push(item);else groups.set(key,[item]);}
+ for(const item of items){const key=JSON.stringify([item.groupId,item.kind,item.scheduleId??null,item.booking||separate.has(item.id)?item.id:null]);const group=groups.get(key);if(group)group.push(item);else groups.set(key,[item]);}
  return [...groups.values()];
 }
