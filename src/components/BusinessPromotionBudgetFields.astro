@@ -30,6 +30,8 @@ const totalBudgetId=testBudgetId+'-total';
   .promotion-budget-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-width:0}
   .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden]):not([data-dual-budget])){grid-template-columns:minmax(90px,1fr) minmax(94px,.78fr)}
   .promotion-budget-pair:has(>.promotion-budget-choice[data-dual-budget]:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.62fr)}
+  .promotion-timeline .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden])){max-inline-size:306px}
+  .promotion-timeline .promotion-budget-pair:has(>.promotion-budget-choice[data-dual-budget]){align-items:end}
   .promotion-budget-choice[data-dual-budget] .promotion-budget-unit{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .promotion-budget-inputs{display:grid;gap:6px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start}
   .business-form.business-form .promotion-budget-pair>label,.business-form .promotion-budget-inputs>div{display:grid;gap:4px;min-width:0}
