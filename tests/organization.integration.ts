@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts, seedOrganization } from './organization.fixture';
-import { authUser, authAccount, organizationPerson, operationsAccountPermission } from '../src/db/schema';
+import { authUser, authAccount, organizationPerson, organizationPosition, operationsAccountPermission } from '../src/db/schema';
 import { accessForJobs, companyPositions, manager, relations } from '../src/data/company';
 import { readOrganization } from '../src/db/organization';
 const f = await startPostgresFixture({
@@ -20,6 +20,10 @@ try {
   const before = await original();
   await seedOrganization(db);
   assert.deepEqual(await original(), before);
+  const updatedRoles = await db.select().from(organizationPosition)
+    .where(inArray(organizationPosition.key, ['mathLead', 'academicAffairs']));
+  assert.equal(updatedRoles.length, 2);
+  for (const row of updatedRoles) assert.match(row.collaboration, /中端主管/);
   assert.equal(companyPositions.length, 15);
   assert.equal(manager.mathLead, 'deliveryAdmin');
   assert.equal(manager.academicAffairs, 'deliveryAdmin');
@@ -158,7 +162,7 @@ try {
     422,
   );
   console.log(
-    'PASS: 0051 → 0063、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
+    'PASS: 0051 → 0064、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
   );
 } catch (error) {
   console.error(f.logs().slice(-1400));

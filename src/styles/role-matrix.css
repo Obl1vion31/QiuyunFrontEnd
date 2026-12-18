@@ -90,7 +90,9 @@
   height: clamp(420px, calc(100dvh - 260px), 980px);
   overflow: clip;
   touch-action: none;
-  cursor: grab;
+  cursor:
+    url('/images/chart-grab.svg') 13 13,
+    default;
   outline-offset: -3px;
   user-select: none;
   background:
@@ -98,8 +100,46 @@
     #fbfcfe;
 }
 .matrix-scroll.dragging,
-.matrix-scroll.dragging * {
-  cursor: grabbing;
+.matrix-scroll.dragging .position-node {
+  cursor:
+    url('/images/chart-grabbing.svg') 13 13,
+    default;
+}
+@media (forced-colors: active) {
+  .matrix-scroll {
+    cursor: grab;
+  }
+  .matrix-scroll.dragging,
+  .matrix-scroll.dragging .position-node {
+    cursor: grabbing;
+  }
+}
+.matrix-pending {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--console-muted);
+  animation: chart-wait 0s 1.2s backwards;
+}
+.matrix-pending a {
+  color: var(--console-link);
+  animation: chart-wait 0s 5s backwards;
+}
+.company-chart[data-ready='error'] .matrix-pending,
+.company-chart[data-ready='error'] .matrix-pending a {
+  animation: none;
+}
+@keyframes chart-wait {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
 }
 .matrix {
   position: absolute;
@@ -181,6 +221,15 @@
   background: #eaf1ff;
   width: 222px;
   font-size: 20px;
+}
+.career-lock {
+  display: none;
+  position: absolute;
+  right: 14px;
+  top: 12px;
+}
+.company-chart[data-mode='career'] .career-lock {
+  display: block;
 }
 .company-chart .company-root {
   background: #193550;

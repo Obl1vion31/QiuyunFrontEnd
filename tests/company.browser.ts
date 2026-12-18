@@ -52,14 +52,14 @@ try {
   const lines = page.locator('path[data-pair]');
   await page.locator('[data-mode=all] path[data-pair]').first().waitFor({ state: 'attached' });
   assert.equal(await page.locator('.position-node:visible').count(), 17);
-  assert.equal(await page.locator('[data-job=deliveryAdmin] strong').innerText(), '终端主管');
+  assert.equal(await page.locator('[data-job=deliveryAdmin] strong').innerText(), '中端主管');
   assert.equal(await page.locator('[data-job=deliveryLead]').count(), 0);
-  assert.equal(await lines.count(), 43);
+  assert.equal(await lines.count(), 48);
   for (const [kind, total] of [
     ['report', 16],
-    ['assign', 15],
-    ['collaborate', 4],
-    ['career', 8],
+    ['assign', 18],
+    ['collaborate', 7],
+    ['career', 7],
   ] as const) {
     assert.equal(await page.locator('path[data-kind=' + kind + ']').count(), total);
   }
@@ -104,6 +104,83 @@ try {
     assert.deepEqual(issues, []);
   };
   await verifyWires();
+  const view = () =>
+    page.locator('.matrix').evaluate((stage: HTMLElement) => ({
+      transform: stage.style.transform,
+      nodes: [...stage.querySelectorAll<HTMLElement>('[data-job]:not([hidden])')].map((node) => [
+        node.dataset.job,
+        node.offsetLeft,
+        node.offsetTop,
+      ]),
+    }));
+  const checkViews = async () => {
+    const previous = await view();
+    for (const next of ['collaborate', 'assign', 'career', 'report', 'all']) {
+      await click('[data-chart-mode=' + next + ']');
+      assert.deepEqual(await view(), previous, '切换关系时不改变岗位位置和画布 ' + next);
+      if (next === 'career') {
+        const leads = page.locator('.team-manager:visible');
+        assert.equal(await page.locator('.career-lock:visible').count(), await leads.count());
+        assert.equal(await leads.first().getAttribute('title'), '暂未开放晋升');
+      }
+      await verifyWires();
+    }
+  };
+  const edges = await lines.evaluateAll((paths: SVGPathElement[]) =>
+    paths.map((p) => p.dataset.kind + ' ' + p.dataset.pair),
+  );
+  for (const a of ['supervisor', 'salesAdmin', 'deliveryAdmin']) {
+    assert(edges.includes('report ' + a + ' executive'));
+    assert(edges.includes('assign executive ' + a));
+    assert(!edges.some((e: string) => e.startsWith('career ') && e.split(' ').includes(a)));
+  }
+  for (const pair of ['supervisor salesAdmin', 'supervisor deliveryAdmin', 'salesAdmin deliveryAdmin']) {
+    assert.equal(edges.filter((edge: string) => edge === 'collaborate ' + pair).length, 1);
+  }
+  const chartModule = '**/*CompanyChart*.js';
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    chartModule,
+    async (r: any) => {
+      await hold;
+      await r.continue();
+    },
+    { times: 1 },
+  );
+  const request = page.waitForRequest(chartModule);
+  const opening = page.reload();
+  await request;
+  await page.locator('.matrix').waitFor({ state: 'attached' });
+  assert.equal(await page.locator('.position-node:visible').count(), 0, '未定位时不显示岗位');
+  release();
+  await opening;
+  await page.locator('[data-company-chart][data-ready=true]').waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('.matrix')!.getAnimations({ subtree: true }).length === 0,
+  );
+  const matrix = page.locator('.matrix-scroll');
+  const cursor = () => matrix.evaluate((el: HTMLElement) => getComputedStyle(el).cursor);
+  assert.match(await cursor(), /chart-grab\.svg/);
+  await page.mouse.move(500, 570);
+  await page.mouse.down();
+  await page.mouse.move(540, 600, { steps: 5 });
+  assert.match(await cursor(), /chart-grabbing\.svg/);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  assert.match(await cursor(), /chart-grab\.svg/);
+  await page.mouse.up();
+  await click('[data-fit]');
+  await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+  await page.reload();
+  await page.locator('[data-company-chart][data-ready=true]').waitFor();
+  assert.equal(await cursor(), 'grab');
+  assert.equal(
+    await page.locator('.matrix').evaluate((e: HTMLElement) => e.getAnimations({ subtree: true }).length),
+    0,
+  );
+  await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
   const zoom = async () => Number((await page.locator('[data-scale]').innerText()).replace('%', ''));
   const start = await zoom();
   await click('[data-zoom=in]');
@@ -118,16 +195,18 @@ try {
   await page.mouse.wheel(0, -140);
   await page.waitForTimeout(120);
   assert((await zoom()) > start * 1.4);
+  await checkViews();
   await click('[data-fit]');
   assert.equal(await zoom(), start);
   await page.locator('[data-spot]').selectOption('academicAffairs');
   assert.equal(await page.locator('.position-node:visible').count(), 4);
   assert.equal(await lines.count(), 6);
+  await checkViews();
   await page.reload();
   await page.locator('[data-job=academicAffairs].spotlight').waitFor();
   await click('[data-reset-map]');
   await click('[data-levels]');
-  await verifyWires();
+  await checkViews();
   await click('[data-levels]');
   await click('[data-chart-mode=report]');
   assert.equal(await lines.count(), 16);

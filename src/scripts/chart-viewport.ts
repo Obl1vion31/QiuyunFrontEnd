@@ -103,6 +103,15 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
   };
   const pointers = new Map<number, PointerEvent>();
   let moved = false;
+  function cancelDrag() {
+    for (const [id, e] of pointers) {
+      const target = e.target as Element;
+      if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+    }
+    pointers.clear();
+    pane.classList.remove('dragging');
+  }
+  window.addEventListener('blur', cancelDrag);
   pane.onpointerdown = (e) => {
     if (e.button !== 0) return;
     if (!pointers.size) moved = false;
@@ -159,9 +168,17 @@ export function createViewport(chart: HTMLElement, stage: HTMLElement) {
     }
   });
   watcher.observe(pane);
-  document.addEventListener('astro:before-swap', () => watcher.disconnect(), {
-    once: true,
-  });
+  document.addEventListener(
+    'astro:before-swap',
+    () => {
+      cancelDrag();
+      window.removeEventListener('blur', cancelDrag);
+      watcher.disconnect();
+    },
+    {
+      once: true,
+    },
+  );
   return {
     reveal,
     fit,

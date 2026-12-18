@@ -449,6 +449,13 @@
       "when": 1797527115409,
       "tag": "0063_unify_delivery_supervisor",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797579642732,
+      "tag": "0064_delivery_supervisor_label",
+      "breakpoints": true
     }
   ]
 }

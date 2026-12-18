@@ -60,20 +60,6 @@ const ranks: Record<MatrixKey, number> = {
   classAdvisor: 710,
   assistant: 907,
 };
-const paths: Partial<Record<MatrixKey, Point>> = {
-  design: [0, 0],
-  touchpoint: [0, 102],
-  media: [300, 51],
-  firstSales: [0, 242],
-  secondSales: [300, 242],
-  salesAdmin: [600, 242],
-  assistant: [0, 412],
-  basic: [300, 412],
-  advanced: [600, 412],
-  research: [0, 582],
-  researchLead: [300, 582],
-  mathLead: [600, 582],
-};
 type View = Relation | 'all';
 type Wire = [MatrixKey, MatrixKey, Relation];
 const kinds = Object.keys(relations) as Relation[];
@@ -101,6 +87,21 @@ function smooth(points: Point[]) {
 function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean, aligned: boolean) {
   const a = boxes.get(from)!,
     b = boxes.get(to)!;
+  // 两侧主管从外侧跨过根节点，给中间主管的汇报和指派留出独立通道。
+  if (kind === 'collaborate' && from === 'supervisor' && to === 'deliveryAdmin') {
+    const left = a.x - 78,
+      right = b.x + 78,
+      y = (boxes.get('executive')?.t ?? a.t) - 28;
+    const mid = (left + right) / 2;
+    return `M${left} ${a.t} C${left} ${y} ${left} ${y} ${mid} ${y} S${right} ${y} ${right} ${b.t}`;
+  }
+  if (kind === 'collaborate' && (from === 'supervisor' || from === 'salesAdmin')) {
+    const y = a.y - (aligned ? 24 : 0);
+    return smooth([
+      [a.r, y],
+      [b.l, y],
+    ]);
+  }
   if (a.y === b.y) {
     if (Math.abs(a.x - b.x) > 270 && (all || kind !== 'career')) {
       const y = a.b + 46;
@@ -117,22 +118,13 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
       [a.x < b.x ? b.l : b.r, b.y + shift],
     ]);
   }
-  if (kind === 'career' && !all && !aligned) {
-    const end = b.y + Math.sign(a.y - b.y) * 15;
-    return smooth([
-      [a.r, a.y],
-      [a.r + 72, a.y],
-      [a.r + 72, end],
-      [b.l, end],
-    ]);
-  }
   const down = a.y < b.y;
   const [u, l] = down ? [from, to] : [to, from];
   const [hi, lo] = down ? [a, b] : [b, a];
   const dir = Math.sign(lo.x - hi.x);
-  const both = all && u !== 'executive';
+  const both = all;
   const pairedPeers = aligned && (kind === 'collaborate' || u === 'media' || u === 'secondSales');
-  const triple = l === 'researchLead' || l === 'research' || l === 'secondSales';
+  const triple = l === 'researchLead' || l === 'research';
   const lane = !both
     ? 0
     : pairedPeers
@@ -190,20 +182,135 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, all: boolean,
         ? 0
         : (slots[l] ?? 0)
       : dir * (u === 'supervisor' ? 72 : hi.r - hi.l > 160 ? 52 : 44);
-  const start = hi.x + port + lane,
-    end = lo.x + lane,
+  const offset = u === 'executive' ? lane * 2 : lane;
+  const bend = u === 'executive' ? -dir * offset * 0.68 : 0;
+  const start = hi.x + port + offset,
+    end = lo.x + offset,
     dy = (lo.t - hi.b) * 0.52;
   const upper = [start, hi.b],
     lower = [end, lo.t],
-    p = [start, hi.b + dy],
-    q = [end, lo.t - dy];
+    p = [start, hi.b + dy + bend],
+    q = [end, lo.t - dy + bend];
   const [s, c, d, t] = down ? [upper, p, q, lower] : [lower, q, p, upper];
   return 'M' + s.join(' ') + ' C' + [...c, ...d, ...t].join(' ');
 }
+// 只在新画布就绪时展开。连线仍按业务方向存储，向上汇报的线从末端向下显现。
+function revealTree(chart: HTMLElement, stage: HTMLElement, buttons: HTMLButtonElement[]) {
+  const media = matchMedia('(prefers-reduced-motion: reduce)');
+  const animations: Animation[] = [];
+  const controller = new AbortController();
+  const signal = controller.signal;
+  const stop = () => {
+    controller.abort();
+    for (const animation of animations) animation.cancel();
+  };
+  const start = () => {
+    stage.inert = false;
+    stage.style.removeProperty('visibility');
+    chart.querySelector('.matrix-pending')?.remove();
+    if (media.matches || buttons.some((b) => b.classList.contains('selected')) || !stage.animate) return;
+    const timing = (delay: number, duration: number): KeyframeAnimationOptions => ({
+      delay,
+      duration,
+      easing: 'ease-out',
+      fill: 'backwards',
+    });
+    const row = (key: MatrixKey) => tree[key][1];
+    const visibleRows = [
+      ...new Set(buttons.filter((b) => !b.hidden).map((b) => row(b.dataset.job as MatrixKey))),
+    ].sort((a, b) => a - b);
+    const layer = (key: MatrixKey) => visibleRows.indexOf(row(key));
+    const times = [0, 150, 350, 550, 750, 900];
+    const draw = (el: Element, frames: Keyframe[], when: KeyframeAnimationOptions) =>
+      animations.push(el.animate(frames, when));
+    for (const b of buttons) {
+      if (b.hidden) continue;
+      const index = layer(b.dataset.job as MatrixKey);
+      const delay = times[index] + (index ? 60 : 0);
+      draw(
+        b,
+        [
+          { opacity: 0, transform: 'translateY(-5px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        timing(delay, times[index + 1] - delay),
+      );
+    }
+    for (const line of stage.querySelectorAll<SVGPathElement>('path[data-pair]')) {
+      const [from, to] = line.dataset.pair!.split(' ') as [MatrixKey, MatrixKey];
+      const branch =
+        line.dataset.kind === 'report' || (chart.dataset.mode === 'assign' && row(from) < row(to));
+      const index = Math.max(layer(from), layer(to));
+      const when = branch ? timing(times[index], 120) : timing(times[visibleRows.length], 200);
+      const gap = line.previousElementSibling;
+      if (gap?.classList.contains('wire-gap')) draw(gap, [{ opacity: 0 }, { opacity: 1 }], when);
+      if (line.dataset.kind === 'collaborate') {
+        draw(line, [{ opacity: 0 }, { opacity: 1 }], when);
+      } else {
+        const len = line.getTotalLength();
+        const offset = (row(from) > row(to) ? -1 : 1) * len;
+        draw(
+          line,
+          [
+            { strokeDasharray: String(len), strokeDashoffset: String(offset), opacity: 0 },
+            { strokeDasharray: String(len), strokeDashoffset: '0', opacity: 1 },
+          ],
+          when,
+        );
+      }
+    }
+    for (const event of [
+      'pointerdown',
+      'wheel',
+      'keydown',
+      'click',
+      'astro:before-swap',
+      'visibilitychange',
+    ]) {
+      document.addEventListener(event, stop, { capture: true, passive: true, signal });
+    }
+    window.addEventListener('popstate', stop, { signal });
+    media.addEventListener('change', stop, { signal });
+    void Promise.allSettled(animations.map((a) => a.finished)).then(() => controller.abort());
+  };
+  try {
+    start();
+  } catch (error) {
+    console.warn('已切换为静态组织架构', error);
+    stop();
+  }
+}
+
 function initializeChart() {
   const chart = document.querySelector<HTMLElement>('[data-company-chart]');
   if (!chart || chart.dataset.ready) return;
-  chart.dataset.ready = 'true';
+  chart.dataset.ready = 'starting';
+  const pane = chart.querySelector<HTMLElement>('.matrix-scroll')!;
+  const load = () => {
+    try {
+      setupChart(chart);
+      chart.dataset.ready = 'true';
+    } catch (error) {
+      chart.dataset.ready = 'error';
+      const text = chart.querySelector('.matrix-pending span');
+      if (text) text.textContent = '组织架构加载失败';
+      console.error('组织架构初始化失败', error);
+    }
+  };
+  if (pane.clientWidth > 24 && pane.clientHeight > 24) load();
+  else {
+    const watcher = new ResizeObserver(() => {
+      if (pane.clientWidth > 24 && pane.clientHeight > 24) {
+        watcher.disconnect();
+        load();
+      }
+    });
+    watcher.observe(pane);
+    document.addEventListener('astro:before-swap', () => watcher.disconnect(), { once: true });
+  }
+}
+
+function setupChart(chart: HTMLElement) {
   const grid = chart.querySelector<HTMLElement>('.matrix')!;
   const buttons = Array.from(grid.querySelectorAll<HTMLButtonElement>('[data-job]'));
   const keyOf = (n: HTMLElement) => n.dataset.job as MatrixKey;
@@ -233,17 +340,23 @@ function initializeChart() {
     svg
       .querySelectorAll('path[data-pair]')
       .forEach((line) =>
-        line.classList.toggle('muted', !!k && !line.getAttribute('data-pair')!.split(' ').includes(k)),
+        line.classList.toggle(
+          'muted',
+          related.length > 0 && !!k && !line.getAttribute('data-pair')!.split(' ').includes(k),
+        ),
       );
     for (const b of buttons)
       b.classList.toggle('associated', !!k && related.some((pair) => pair.includes(keyOf(b))));
-    hint.textContent = k
-      ? related.map(describe).join('　·　') || nodeNames[k] + '在当前视图没有已定义的' + name()
-      : !lines.length
-        ? '本部门暂无固定的' + name()
-        : mode === 'career'
-          ? '职级相邻不会自动晋升。教师须另行任命为教研成员，才能进入教研路径。'
-          : '拖动画布平移，滚轮或双指缩放。点击岗位查看职责。';
+    hint.textContent =
+      k && mode === 'career' && button(k)?.classList.contains('team-manager')
+        ? nodeNames[k] + '暂未开放晋升'
+        : k
+          ? related.map(describe).join('　·　') || nodeNames[k] + '在当前视图没有已定义的' + name()
+          : !lines.length
+            ? '当前范围暂无' + name()
+            : mode === 'career'
+              ? '职级相邻不会自动晋升。教师须另行任命为教研成员，才能进入教研路径。'
+              : '拖动画布平移，滚轮或双指缩放。点击岗位查看职责。';
   };
   const viewport = createViewport(chart, grid);
   const align = chart.querySelector<HTMLButtonElement>('[data-levels]')!;
@@ -260,24 +373,26 @@ function initializeChart() {
     const coords = visibleButtons.map((b) => {
       const key = keyOf(b),
         level = jobLevels[key];
-      let x = fx(key),
-        y = tree[key][1];
+      const x = fx(key);
+      let y = tree[key][1];
       if (aligned) y = level ? 300 + 120 * levels.indexOf(level) : key === 'executive' ? 50 : 170;
-      else if (mode === 'career' && paths[key]) [x, y] = paths[key]!;
       return { b, x, y };
     });
     const pad = aligned ? 80 : 16;
     const left = Math.min(...coords.map(({ b, x }) => x - b.offsetWidth / 2)) - pad;
-    const top = aligned ? 0 : Math.min(...coords.map(({ b, y }) => y - b.offsetHeight / 2)) - 18;
+    const arch = visible('supervisor') && visible('deliveryAdmin');
+    // 职级视图里也为管理层的双向连线留足弯曲空间。
+    const extra = arch ? 38 : 0;
+    const managerGap = aligned && visible('executive') ? 62 : 0;
+    const top = aligned ? -extra : Math.min(...coords.map(({ b, y }) => y - b.offsetHeight / 2)) - 18 - extra;
+    grid.style.setProperty('--rank-top', extra + managerGap + 'px');
     const width = Math.max(...coords.map(({ b, x }) => x + b.offsetWidth / 2)) + pad - left;
     const height = aligned
-      ? 894
-      : Math.max(...coords.map(({ b, y }) => y + b.offsetHeight / 2)) +
-        (mode === 'report' || mode === 'career' ? 18 : 70) -
-        top;
+      ? 894 + extra + managerGap
+      : Math.max(...coords.map(({ b, y }) => y + b.offsetHeight / 2)) + 70 - top;
     for (const { b, x, y } of coords) {
       b.style.left = x - left - b.offsetWidth / 2 + 'px';
-      b.style.top = y - top - b.offsetHeight / 2 + 'px';
+      b.style.top = y + (keyOf(b) === 'executive' ? 0 : managerGap) - top - b.offsetHeight / 2 + 'px';
     }
     for (const row of grid.querySelectorAll<HTMLElement>('.level-band')) row.hidden = !aligned;
     viewport.resize(width, height);
@@ -364,44 +479,34 @@ function initializeChart() {
     const target = current && inTeam(current) ? keyOf(current) : null;
     for (const opt of spot.options) opt.hidden = opt.disabled = !inTeam(opt);
     spot.value = target ?? '';
-    const subset = new Set(
-      chosen()
-        .filter((pair) => !target || pair.includes(target))
-        .flat(),
-    );
-    const reduce =
-      !!target ||
-      (!aligned &&
-        (mode === 'career' || mode === 'collaborate') &&
-        buttons.some((b) => inTeam(b) && subset.has(keyOf(b))));
+    const subset = new Set(wires.filter((pair) => !target || pair.includes(target)).flat());
     for (const b of buttons) {
       const id = keyOf(b);
-      b.hidden = !inTeam(b) || (reduce && target !== id && !subset.has(id));
+      b.hidden = !inTeam(b) || (!!target && target !== id && !subset.has(id));
+      if (b.classList.contains('team-manager')) {
+        if (mode === 'career') b.title = '暂未开放晋升';
+        else b.removeAttribute('title');
+      }
       b.classList.toggle('spotlight', target === id);
     }
-    const next = [
-      group,
-      aligned,
-      target,
-      buttons
-        .filter((b) => !b.hidden)
-        .map(keyOf)
-        .join('/'),
-      mode === 'career',
-      mode === 'report',
-    ].join(':');
+    const next = [group, aligned, target].join(':');
     if (previous !== next) {
       layout();
       previous = next;
     }
     for (const b of buttons) {
       const id = keyOf(b);
-      document.getElementById('links-' + id)!.textContent = links()
-        .filter((pair) => pair.includes(id))
-        .map(describe)
-        .join('。');
+      document.getElementById('links-' + id)!.textContent =
+        mode === 'career' && b.classList.contains('team-manager')
+          ? '暂未开放晋升'
+          : links()
+              .filter((pair) => pair.includes(id))
+              .map(describe)
+              .join('。');
     }
-    focused = undefined;
+    focused = buttons.find((b) => !b.hidden && b.classList.contains('selected'))?.dataset.job as
+      | MatrixKey
+      | undefined;
     draw();
   };
   display(new URL(location.href));
@@ -447,7 +552,7 @@ function initializeChart() {
   for (const b of modes)
     b.onclick = () => {
       if (mode !== b.dataset.chartMode)
-        update({
+        inspector.setLocalParameters({
           mode: b.dataset.chartMode === 'all' ? null : b.dataset.chartMode!,
         });
     };
@@ -475,6 +580,7 @@ function initializeChart() {
   if (active && !active.hidden) openNode(active, false);
   const data = chart.querySelector('[data-job-data]');
   if (data) setupEditor(chart, JSON.parse(data.textContent!));
+  revealTree(chart, grid, buttons);
 }
 initializeChart();
 document.addEventListener('astro:page-load', initializeChart);
