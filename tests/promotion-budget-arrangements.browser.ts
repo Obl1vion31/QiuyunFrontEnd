@@ -417,7 +417,9 @@ try {
   const startedEarlier=normalForm(sameDayFirst);
   await startedEarlier.locator('[name=reviewDecision]').selectOption('test_continue');
   await checkNoEntry(startedEarlier);
-  for (const form of [resumed,resumable,startedEarlier]) await fillDaily(form);
+  const filledOnce=normalForm(fillOnce);
+  await filledOnce.locator('[name=reviewDecision]').selectOption('test_continue');
+  for (const form of [resumed,resumable,startedEarlier,filledOnce]) await fillDaily(form);
   const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
   const batch=await lastRes;
