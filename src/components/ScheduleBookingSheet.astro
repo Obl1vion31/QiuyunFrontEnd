@@ -1,19 +1,20 @@
 ---
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import type {activeBookings} from '../db/schedule-bookings';
-interface Props {month:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
-const {confirmed,bookings,subjects}=Astro.props;
+interface Props {embedded?:boolean; nextMonth?:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
+const {embedded=false,nextMonth,confirmed,bookings,subjects}=Astro.props;
+const Container=embedded?Fragment:BusinessFormSheet;
 const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annualPlanId})=>({id,title,publishOn,subjectId,categoryId,revision,annualPlanId}));
 ---
-<BusinessFormSheet id="booking-dialog" labelledby="booking-title">
-  <form id="booking-form" data-confirmed={String(confirmed)} data-records={JSON.stringify(data)}>
-    <header class="dialog-head"><h2 id="booking-title">{confirmed?'补全即时帖排期':'即时帖占位'}</h2>
-      <button type="button" class="close-button" data-dismiss aria-label="关闭占位">×</button></header>
+<Container {...embedded?{}:{id:"booking-dialog",labelledby:"booking-title"}}>
+  <form id="booking-form" hidden={embedded} data-confirmed={String(confirmed&&!embedded)} data-records={JSON.stringify(data)}>
+    {!embedded&&<header class="dialog-head"><h2 id="booking-title">{confirmed?'补全即时帖排期':'即时帖占位'}</h2>
+      <button type="button" class="close-button" data-dismiss aria-label="关闭占位">×</button></header>}
     <div class="sheet-body">
       <div class="form-grid">
         <div class="field field-wide"><label for="booking-name">内容名称 <b>*</b></label>
           <input id="booking-name" name="title" required maxlength="200" placeholder="例如，剑桥面试课喜报"/></div>
-        <div class="field"><label for="booking-day">约定日期 <b>*</b></label><input id="booking-day" type="date" name="publishOn" required/></div>
+        <div class="field"><label for="booking-day">约定日期 <b>*</b></label><input id="booking-day" type="date" name="publishOn" min={nextMonth?nextMonth+'-01':undefined} max="2099-12-31" required/></div>
         <div class="field"><label for="booking-subject">学科 <b>*</b></label><select id="booking-subject" name="subjectId" required><option value="">请选择学科</option>{subjects.map(s=><option value={s.id}>{s.name}</option>)}</select></div>
         <div class="field field-wide"><label for="booking-category">帖子分类 <b>*</b></label><select id="booking-category" name="categoryId" required></select></div>
         <div class="field field-wide" data-annual-field><label for="booking-annual">对应年度规划</label><select id="booking-annual" name="annualPlanId"></select></div>
@@ -21,11 +22,11 @@ const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annua
       <div class="booking-preview"><strong data-book-week></strong><p data-book-hint></p></div>
       <p role="alert"></p>
     </div>
-    <footer><button type="button" data-release>取消占位</button>
-      <button type="submit" class="business-action-primary">{confirmed?'继续补全排期':'保存占位'}</button>
+    <footer class:list={[{'dialog-actions':embedded}]}>{embedded&&<button type="button" data-close class="secondary-action">取消</button>}<button type="button" data-release hidden>取消占位</button>
+      <button type="submit" class="business-action-primary">{confirmed&&!embedded?'继续补全排期':'保存占位'}</button>
     </footer>
   </form>
-</BusinessFormSheet>
+</Container>
 <script>import '../scripts/schedule-bookings';</script>
 <style is:global>
  #booking-dialog{width:min(504px,100%)}

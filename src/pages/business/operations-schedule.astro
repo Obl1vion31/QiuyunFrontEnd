@@ -21,6 +21,7 @@ import BusinessDateTimeFields from '../../components/BusinessDateTimeFields.astr
 import BusinessInspector from '../../components/BusinessInspector.astro';
 import BusinessResourceLinks from '../../components/BusinessResourceLinks.astro';
 import SchedulePlacement from '../../components/SchedulePlacement.astro';
+import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
 import BusinessFormSheet from '../../components/BusinessFormSheet.astro';
 import BusinessSheet from '../../components/BusinessSheet.astro';
 import '../../styles/schedule-panel.css';
@@ -96,6 +97,7 @@ const selectedMonth = requestedMonthMatch
 const calendarMonthlyPlan=selectedView==='schedule'&&selectedDisplay==='calendar'&&selectedStatus!=='approvals'?await readMonthlyCalendar(getDb(),selectedMonth):null;
 const arrangementState=await readArrangement(getDb(),selectedMonth);
 const monthCanCreate=arrangementState.stage!=='closed';
+const showCreateChoice=monthCanCreate&&permissions['schedule.create']!=='disabled';
 const bookings=selectedView==='schedule'&&arrangementState.stage!=='confirmed'?await activeBookings(getDb(),selectedMonth):[];
 const [selectedYear, selectedMonthNumber] = selectedMonth.split('-').map(Number);
 const previousMonth = new Date(Date.UTC(selectedYear, selectedMonthNumber - 2, 1)).toISOString().slice(0, 7);
@@ -376,7 +378,7 @@ const clientCategories=subjectCategories;
 
           </div>}
         </main>
-    {selectedView==='schedule'&&arrangementState.stage!=='confirmed'&&<ScheduleBookingSheet month={selectedMonth} confirmed={monthCanCreate} bookings={bookings} subjects={subjects}/>}
+    {!showCreateChoice&&<ScheduleBookingSheet confirmed={monthCanCreate} bookings={bookings} subjects={subjects}/>}
     <BusinessSheet id="schedule-panel"  labelledby="schedule-detail-title" data-schedule-panel data-dialog-cancel-managed>
             <BusinessInspector class="inspector" parameter="row" label="帖子详情" data-inspector-contained>
               <header><div><div class="inspector-header-meta"><span data-inspector-version>V0</span><small data-inspector-kind>新做帖</small></div><h2 id="schedule-detail-title" data-inspector-name></h2></div><button type="button" data-close-inspector aria-label="关闭详情">×</button></header>
@@ -428,11 +430,15 @@ const clientCategories=subjectCategories;
               <footer class="inspector-actions business-inspector-actions"><button type="button" class="business-action-primary" data-inspector-publication data-business-operation="schedule.publish schedule.correctPublication" data-business-any hidden={permissions['schedule.publish']==='disabled'&&permissions['schedule.correctPublication']==='disabled'}>发布登记</button><div><button type="button" class="business-action-secondary" data-inspector-edit data-business-operation="schedule.edit schedule.reschedule schedule.overdueReschedule schedule.endPromotion" data-business-any hidden={['schedule.edit','schedule.reschedule','schedule.overdueReschedule','schedule.endPromotion'].every(key=>permissions[key as keyof typeof permissions]==='disabled')}>编辑排期</button><button type="button" class="business-action-secondary" data-inspector-placement hidden>移动／对换</button><button type="button" class="business-action-secondary" data-inspector-revise data-business-operation="schedule.revise" hidden={permissions['schedule.revise']==='disabled'}>创建改帖</button></div><span data-inspector-derived hidden></span></footer>
             </BusinessInspector>
     <BusinessFormSheet embedded id="schedule-dialog" labelledby="dialog-title">
-      <form class="business-form" id="schedule-form" action="/api/operations-content" method="post" novalidate>
         <header class="dialog-head">
           <div><span id="dialog-context" hidden>新建内容</span><h2 id="dialog-title">新做帖</h2></div>
           <div class="dialog-head-actions"><span class="dialog-version">V0</span><button type="button" class="close-button" data-close aria-label="关闭">×</button></div>
         </header>
+        {showCreateChoice&&<div class="schedule-create-options" data-create-options hidden>
+          <BusinessViewSwitch label="新做帖方式" name="createMode" value="current" items={[{value:'current',label:'加到本月'},{value:'booking',label:'即时帖占位'}]}/>
+          <span data-create-month>{selectedYear} 年 {selectedMonthNumber} 月</span>
+        </div>}
+      <form class="business-form" id="schedule-form" action="/api/operations-content" method="post" novalidate>
         <input type="hidden" name="recordId" /><input type="hidden" name="expectedWriteVersion" /><input type="hidden" name="expectedPlanRevision" />
         <input type="hidden" name="sourceScheduleId" />
         <div class="sheet-body">
@@ -472,6 +478,7 @@ const clientCategories=subjectCategories;
         </div>
         <footer class="dialog-actions"><button type="button" class="secondary-action" data-close>取消</button><button type="submit" class="save-button">保存新做帖</button></footer>
       </form>
+      {showCreateChoice&&<ScheduleBookingSheet embedded nextMonth={nextMonth} confirmed bookings={bookings} subjects={subjects}/>}
     </BusinessFormSheet>
 
     <script type="application/json" data-schedule-records set:html={JSON.stringify(clientRows).replace(/</g,'\\u003c')}/>

@@ -8,7 +8,7 @@
 
 ## 即时帖、周会候选与持续复盘
 
-在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
+在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月占位、未确认月份直接占位和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
 
 ## 本轮如何选择检查
 

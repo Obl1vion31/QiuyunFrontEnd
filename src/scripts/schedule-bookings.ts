@@ -15,11 +15,16 @@ type Entry = {
 };
 type OptionRow = { id: string; subjectId: string; name: string; categoryId?: string };
 function initialize() {
-  const sheet = document.querySelector<HTMLDialogElement>('#booking-dialog');
-  if (!sheet || sheet.dataset.ready) return;
-  sheet.dataset.ready = '1';
-  const form = sheet.querySelector('form')!,
-    confirmed = form.dataset.confirmed === 'true';
+  const host = document.querySelector<HTMLFormElement>('#booking-form');
+  if (!host || host.dataset.ready) return;
+  const form = host;
+  form.dataset.ready = '1';
+  const sheet = form.closest<HTMLDialogElement>('#booking-dialog');
+  const confirmed = form.dataset.confirmed === 'true';
+  const options = document.querySelector<HTMLElement>('[data-create-options]');
+  const current = document.querySelector<HTMLFormElement>('#schedule-form')!;
+  const monthLabel = options?.querySelector<HTMLElement>('[data-create-month]');
+  const currentLabel = monthLabel?.textContent ?? '';
   const records: Entry[] = JSON.parse(form.dataset.records!);
   const permissions = businessPermissions();
   const categories: OptionRow[] = JSON.parse(
@@ -66,20 +71,32 @@ function initialize() {
     annual.required = !!matches.length;
     annual.disabled = confirmed || !matches.length;
     form.querySelector<HTMLElement>('[data-annual-field]')!.hidden = !category.value || confirmed;
+    if (monthLabel && !form.hidden)
+      monthLabel.textContent = day.value
+        ? day.value.slice(0, 4) + ' 年 ' + Number(day.value.slice(5, 7)) + ' 月'
+        : '选择未来月份';
     form.querySelector<HTMLElement>('[data-book-week]')!.textContent = day.value
       ? day.value.slice(0, 7) + ' · Week ' + weekOf(day.value) + ' · 占 1 篇'
       : '请选择约定日期';
     hint.textContent = confirmed
       ? '已计入月会数量，补全时间和运营信息后转为正式排期。'
-      : '月会会从本月总量中扣除这 1 篇。确认预排期后，再补全发布时间和运营信息。';
+      : '月会将这 1 篇计入约定日期所在的月份和 Week，确认预排期后再补全发布时间。';
   }
   async function refresh() {
     const token = ++request;
     const preferred = annual.value || entry?.annualPlanId;
     match(preferred);
     loaded = confirmed;
-    if (confirmed || !day.value) return;
+    if (confirmed) return;
     submit.disabled = true;
+    error.textContent = '';
+    if (!day.value || !day.validity.valid) {
+      if (day.validity.rangeUnderflow)
+        error.textContent = '请选择下月或更晚的日期。本月发帖请选「加到本月」。';
+      groups = [];
+      match();
+      return;
+    }
     try {
       const res = await fetch('/api/schedule-bookings?month=' + day.value.slice(0, 7), { signal });
       if (!res.ok) throw Error();
@@ -101,19 +118,96 @@ function initialize() {
       }
     }
   }
-  const close = async () => {
-    if (saving || (form.dataset.dirty === 'true' && !(await businessConfirm('放弃本次占位修改？')))) return;
-    request++;
-    baseline = values();
-    updateDirty();
-    await closeBusinessDialog(sheet!);
-  };
-  bindBusinessBackdrop(sheet, () => void close(), signal);
-  sheet.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    void close();
-  });
-  form.querySelector('[data-dismiss]')!.addEventListener('click', close);
+  // 月历直接占位使用独立表单，跨月入口和本月排期共用新做帖面板。
+  if (sheet) {
+    const close = async () => {
+      if (saving || (form.dataset.dirty === 'true' && !(await businessConfirm('放弃本次占位修改？')))) return;
+      request++;
+      baseline = values();
+      updateDirty();
+      await closeBusinessDialog(sheet);
+    };
+    bindBusinessBackdrop(sheet, () => void close(), signal);
+    sheet.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      void close();
+    });
+    form.querySelector('[data-dismiss]')!.addEventListener('click', close);
+  }
+  if (options && monthLabel) {
+    form.closest('dialog')!.addEventListener('close', () => {
+      request++;
+    });
+    const currentChoice = options.querySelector<HTMLInputElement>('input[value=current]')!;
+    const futureChoice = options.querySelector<HTMLInputElement>('input[value=booking]')!;
+    const version = document.querySelector<HTMLElement>('#schedule-dialog .dialog-version')!;
+    document.addEventListener(
+      'business:schedule-form-opened',
+      (event) => {
+        const { mode, selectedDate, booking } = (event as CustomEvent).detail;
+        options.hidden = mode !== 'new' || !!selectedDate || !!booking;
+        currentChoice.checked = true;
+        monthLabel.textContent = currentLabel;
+        current.hidden = false;
+        form.hidden = true;
+        version.hidden = false;
+        request++;
+        entry = booking;
+        loaded = false;
+        form.reset();
+        annual.replaceChildren();
+        showCategories();
+        groups = [];
+        error.textContent = '';
+        cancel.hidden = true;
+        submit.disabled = true;
+        baseline = values();
+        form.dataset.dirty = 'false';
+        if (!options.hidden) key = crypto.randomUUID();
+      },
+      { signal },
+    );
+    options.addEventListener('change', () => {
+      if (saving || current.querySelector('[data-write-state=busy]')) {
+        futureChoice.checked = !form.hidden;
+        currentChoice.checked = form.hidden;
+        return;
+      }
+      const future = futureChoice.checked;
+      current.hidden = future;
+      form.hidden = !future;
+      version.hidden = future;
+      const active = future ? form : current;
+      active.querySelector<HTMLElement>('.sheet-body')!.scrollTop = 0;
+      if (future) {
+        const data = new FormData(current);
+        name.value = String(data.get('contentName') ?? '');
+        const changed =
+          subject.value !== data.get('subjectId') || category.value !== (data.get('categoryId') ?? '');
+        subject.value = String(data.get('subjectId') ?? '');
+        showCategories();
+        category.value = String(data.get('categoryId') ?? '');
+        match(changed ? null : annual.value);
+        updateDirty();
+      } else {
+        monthLabel.textContent = currentLabel;
+        for (const [key, control] of [
+          ['contentName', name],
+          ['subjectId', subject],
+          ['categoryId', category],
+        ] as const) {
+          const target = current.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement;
+          if (target.value === control.value) continue;
+          target.value = control.value;
+          target.dispatchEvent(
+            new Event(target.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }),
+          );
+        }
+      }
+      if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
+        active.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+    });
+  }
   form.addEventListener('input', updateDirty);
   subject.addEventListener('change', () => {
     showCategories();
@@ -129,15 +223,16 @@ function initialize() {
     'click',
     (e) => {
       const trigger = (e.target as Element).closest<HTMLElement>('[data-book-day],[data-open-booking]');
-      if (!trigger || sheet.open) return;
+      if (!trigger || sheet?.open) return;
       entry = records.find((b) => b.id === trigger.dataset.openBooking);
       if (!entry && (confirmed || !trigger.dataset.bookDay || permissions['schedule.create'] === 'disabled'))
         return;
-      if (confirmed && entry && permissions['schedule.create'] !== 'disabled') {
+      if (!sheet && entry && permissions['schedule.create'] !== 'disabled') {
         key = entry.id;
         document.dispatchEvent(new CustomEvent('business:convert-booking', { detail: entry }));
         return;
       }
+      if (!sheet) return;
       form.reset();
       annual.replaceChildren();
       key = entry?.id ?? crypto.randomUUID();
@@ -223,6 +318,12 @@ function initialize() {
       const target = new URL(location.href);
       target.searchParams.set('month', (release ? entry!.publishOn : day.value).slice(0, 7));
       target.searchParams.set('display', 'calendar');
+      if (!sheet) {
+        target.searchParams.set('view', 'schedule');
+        for (const filter of ['status', 'promotion', 'editReview']) target.searchParams.delete(filter);
+        target.hash = '';
+        current.dataset.dirty = 'false';
+      }
       target.searchParams.delete('row');
       feedback.saved(response.status === 202 ? '已提交' : release ? '已取消' : '已保存');
       nextReceipt(
@@ -253,7 +354,7 @@ function initialize() {
   cancel.addEventListener('click', () => void write(true));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!loaded || saving || submit.disabled) return;
+    if (form.hidden || !loaded || saving || submit.disabled) return;
     error.textContent = '';
     if (!name.value.trim()) {
       name.focus();

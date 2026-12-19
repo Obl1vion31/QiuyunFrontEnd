@@ -86,7 +86,7 @@ try{
  written=mutations;failRead=false;await p.getByRole('button',{name:'重新读取',exact:true}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();await p.getByRole('heading',{name:'保存成功后读取失败的测试标题',exact:true}).waitFor();assert.equal(mutations,written,'重读不重复提交');failRead=true;await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('读取失败关闭后仍可核对新选择');
  assert.equal((await save('#schedule-form','/api/operations-content/'+sent.schedule.id)).status(),200);
  await p.locator('.schedule-save-result').filter({hasText:'已保存，展示更新失败'}).waitFor();
- await p.locator('#schedule-form header button').last().click();await p.locator('#schedule-panel').waitFor({state:'hidden'});
+ await p.locator('#schedule-dialog header [data-close]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});
  await detail(waiting.schedule.id);written=mutations;failRead=false;await p.getByRole('button',{name:'重新读取',exact:true}).click();
  await p.locator('.schedule-save-result').getByText('已保存',{exact:true}).waitFor();assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),waiting.schedule.id,'重读不会回到先前帖子');
  await p.unroute('**/business/operations-schedule?**');
@@ -94,7 +94,7 @@ try{
  await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('慢同步期间切换详情仍保留新选择');
  await p.route('**/business/operations-schedule?**',async(r:any)=>{if(r.request().resourceType()==='fetch')await new Promise(resolve=>setTimeout(resolve,1600));await r.continue();});
  assert.equal((await save('#schedule-form','/api/operations-content/'+sent.schedule.id)).status(),200);
- await p.locator('#schedule-form header button').last().click();await p.locator('#schedule-panel').waitFor({state:'hidden'});
+ await p.locator('#schedule-dialog header [data-close]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});
  await detail(waiting.schedule.id);await p.waitForTimeout(1800);assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),waiting.schedule.id);await p.unroute('**/business/operations-schedule?**');
  checks.push('已发布才可真实创建V1；新未发V1隐藏改帖；写入成功后读取失败只重试读取');
  await p.locator('[data-close-inspector]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});await p.route('**/api/operations-content/'+sent.schedule.id+'/workflow',async(r:any)=>{const response=await r.fetch();await new Promise(resolve=>setTimeout(resolve,1600));await r.fulfill({response});});

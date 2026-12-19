@@ -74,8 +74,9 @@ function initialize(){
         cancelError.textContent='';
         cancelChanges.capture();
       }
-      const panelDirty=()=>formChanges.dirty||publicationChanges.dirty||cancelChanges.dirty||placement?.isDirty()||inspector.dataset.dirty==='true';
-      const markClean=()=>{formChanges.capture();publicationChanges.capture();placement?.clean();resetCancellation();dirty=false;publicationDirty=false;form.dataset.dirty='false';publicationForm.dataset.dirty='false';inspector.dataset.dirty='false';inspector.querySelectorAll('form[data-dirty]').forEach(f=>f.dataset.dirty='false');document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));};
+      const bookingForm=dialog.querySelector('#booking-form');
+      const panelDirty=()=>bookingForm?.dataset.dirty==='true'||formChanges.dirty||publicationChanges.dirty||cancelChanges.dirty||placement?.isDirty()||inspector.dataset.dirty==='true';
+      const markClean=()=>{if(bookingForm)bookingForm.dataset.dirty='false';formChanges.capture();publicationChanges.capture();placement?.clean();resetCancellation();dirty=false;publicationDirty=false;form.dataset.dirty='false';publicationForm.dataset.dirty='false';inspector.dataset.dirty='false';inspector.querySelectorAll('form[data-dirty]').forEach(f=>f.dataset.dirty='false');document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));};
       async function mayLeavePanel(){
         if(cancellingSchedule||sheet.querySelector('[data-write-state=busy]'))return false;
         if(!panelDirty())return true;
@@ -364,7 +365,7 @@ function initialize(){
         if(savedTarget){await finishSaved(savedTarget,true);if(savedTarget)return;}record=rows.find(row=>row.id===record?.id)??record;if(!await mayLeavePanel())return;
         if(nextMode==='revision'&&(!record||!canCreateRevision(record)))return;
         result.hidden=true;
-        const carry=!booking&&nextMode==='new'?document.querySelector('[data-monthly-plan-pool]')?.dataset.scheduleId:null;
+        const carry=!booking&&selectedDate&&nextMode==='new'?document.querySelector('[data-monthly-plan-pool]')?.dataset.scheduleId:null;
         if(carry){const original=rows.find(r=>r.id===carry);if(original){nextMode='edit';record=original;}}
         if(nextMode==='new'&&!mayOperate('schedule.create')||nextMode==='revision'&&!mayOperate('schedule.revise'))return;
         form.querySelectorAll('[data-permission-preserved]').forEach(node=>node.remove());
@@ -446,7 +447,7 @@ function initialize(){
           title.textContent='补全即时帖排期';
         }
         formChanges.capture();
-        showView('form');document.dispatchEvent(new CustomEvent('business:schedule-form-opened',{detail:{mode:nextMode,record,selectedDate}}));
+        showView('form');document.dispatchEvent(new CustomEvent('business:schedule-form-opened',{detail:{mode:nextMode,record,selectedDate,booking}}));
         if(booking){
           for(const key of ['subjectId','categoryId'])for(const opt of field(key).options)if(!opt.selected&&!opt.disabled){opt.disabled=true;opt.dataset.bookingDisabled='';}
           field('plannedPublishDate').readOnly=true;
@@ -684,7 +685,7 @@ function initialize(){
       form.addEventListener('input',()=>{applyPlanChange=false;submitButton.textContent=formSubmitLabel();});
       form.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if(savedTarget)return;
+        if(savedTarget||form.hidden)return;
         clearErrors();
 
         for(const [name,label] of dependencyPairs){
