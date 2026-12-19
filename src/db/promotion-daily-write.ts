@@ -133,7 +133,7 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
     const effectiveOn=nextDateKey(data.metricDate);
     if (!residual && effectiveOn >= today) {
         await savePromotionDecisionBudget(transaction,{
-            contentId:campaign.contentId,action:data.reviewDecision,currentStatus:actualStatus??undefined,
+            scheduleId:campaign.scheduleId,action:data.reviewDecision,currentStatus:actualStatus??undefined,
             effectiveOn,testBudget:data.testBudget,totalBudget:data.totalBudget,
         },actor,now);
     }

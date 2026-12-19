@@ -5,9 +5,10 @@ const {budget}=Astro.props as {budget:PromotionBudget};
 const testBudgetId='test-budget-'+crypto.randomUUID();
 const testHelpId=testBudgetId+'-help';
 const totalBudgetId=testBudgetId+'-total';
+const totalHelpId=totalBudgetId+'-help';
 ---
 <div class="promotion-budget-choice" data-promotion-budget-choice hidden
-  data-test-plan={budget.testPlanFen ?? ''} data-total-cap={budget.totalCapFen ?? ''}>
+  data-budget-entries={JSON.stringify(budget.entries)}>
   <div class="promotion-budget-inputs">
   <div data-budget-testing hidden>
     <div class="promotion-budget-label">
@@ -17,22 +18,19 @@ const totalBudgetId=testBudgetId+'-total';
     <input id={testBudgetId} type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby={testHelpId} disabled/>
   </div>
   <div data-budget-total hidden>
-    <label for={totalBudgetId}>整帖上限<span class="promotion-budget-unit">（元）</span><b class="promotion-budget-required" aria-hidden="true">*</b></label>
-    <input id={totalBudgetId} type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" disabled/>
+    <div class="promotion-budget-label"><label for={totalBudgetId}>整帖预算<span class="promotion-budget-unit">（元）</span><b class="promotion-budget-required" aria-hidden="true">*</b></label><BusinessPromotionBudgetHelp id={totalHelpId} whole/></div>
+    <input id={totalBudgetId} type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby={totalHelpId} disabled/>
   </div>
   </div>
   <small data-budget-current hidden>
     <span class="promotion-budget-label" data-budget-saved-test hidden><span data-budget-saved-test-value></span><BusinessPromotionBudgetHelp/></span>
-    <span data-budget-current-facts></span>
+    <span class="promotion-budget-label" data-budget-saved-total hidden><span data-budget-current-facts></span><BusinessPromotionBudgetHelp whole/></span>
   </small>
 </div>
 <style is:global>
   .promotion-budget-pair{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;min-width:0}
-  .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden]):not([data-dual-budget])){grid-template-columns:minmax(90px,1fr) minmax(94px,.78fr)}
-  .promotion-budget-pair:has(>.promotion-budget-choice[data-dual-budget]:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,1.62fr)}
+  .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden])){grid-template-columns:minmax(100px,1fr) minmax(100px,.82fr);align-items:end}
   .promotion-timeline .promotion-budget-pair:has(>.promotion-budget-choice:not([hidden])){max-inline-size:306px}
-  .promotion-timeline .promotion-budget-pair:has(>.promotion-budget-choice[data-dual-budget]){align-items:end}
-  .promotion-budget-choice[data-dual-budget] .promotion-budget-unit{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .promotion-budget-inputs{display:grid;gap:6px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start}
   .business-form.business-form .promotion-budget-pair>label,.business-form .promotion-budget-inputs>div{display:grid;gap:4px;min-width:0}
   .business-form.business-form .promotion-budget-pair>label,.business-form .promotion-budget-inputs label{color:var(--console-ink);font:500 12px/18px var(--console-font)}

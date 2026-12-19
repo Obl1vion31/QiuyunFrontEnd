@@ -19,27 +19,29 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const meeting=form.hasAttribute('data-meeting-change-form');
   const dayState=form.hasAttribute('data-day-state-form');
   const correction=meeting||dayState;
+  const waitRange=form.hasAttribute('data-wait-range-form');
   const rowStatus=form.closest<HTMLElement>('[data-timeline-row]')?.dataset.promotionStatus;
-  const currentStatus=correction?form.dataset.actualStatus:value('actualStatusSnapshot')??
+  const currentStatus=correction||waitRange?form.dataset.actualStatus:value('actualStatusSnapshot')??
     (action==='next'&&next==='scaling_continue'?'scaling_paused':rowStatus);
   const target=value('targetStatus');
   let decision=timelineDecision;
   if(meeting) decision=currentStatus&&target&&target!==form.dataset.expectedTarget?meetingNextDecision(currentStatus,target)??undefined:undefined;
   if(dayState) decision=target===currentStatus?undefined:target==='testing'?'start_testing':target==='scaling'?'start_scaling':undefined;
   const nextDay=!!metricDate||action==='next'||action==='plan';
-  const effectiveOn=correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
+  const effectiveOn=waitRange?value('nextEffectiveOn'):correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
   const now=form.dataset.serverNow??form.closest<HTMLElement>('[data-promotion-pending-body]')?.dataset.serverNow;
   const today=shanghaiDateKey(now?new Date(now):new Date());
   const firstEditableDay=dayState?previousDateKey(today):today;
   const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn&&
-    (!(metricDate||correction)||effectiveOn>=firstEditableDay)&&(!dayState||effectiveOn>=promotionBudgetStartsOn);
+    (!(metricDate||correction||waitRange)||effectiveOn>=firstEditableDay)&&(!dayState||effectiveOn>=promotionBudgetStartsOn);
   const transition=active?promotionDecisionBudget(decision,currentStatus):null;
-  const starting=transition?.startsStage===true;
+  const starting=transition?.startsStage===true&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
+  const entries:Record<string,number>=JSON.parse(panel.dataset.budgetEntries??'{}');
+  const stored=starting?entries[transition.stage+':'+effectiveOn]:undefined;
   const testing=starting&&transition.stage==='testing';
-  const {testPlan,totalCap}=panel.dataset;
-  const needsSetup=starting&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
-  const showTesting=needsSetup&&testing&&!testPlan;
-  const showTotal=needsSetup&&!totalCap;
+  const scaling=starting&&transition.stage==='scaling';
+  const showTesting=testing&&stored===undefined;
+  const showTotal=scaling&&stored===undefined;
   for (const [name,selector,show] of [
     ['testBudget','[data-budget-testing]',showTesting],['totalBudget','[data-budget-total]',showTotal],
   ] as const) {
@@ -50,14 +52,14 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
     field.hidden=!show;
   }
   panel.querySelector<HTMLElement>('.promotion-budget-inputs')!.hidden=!showTesting&&!showTotal;
-  panel.toggleAttribute('data-dual-budget',showTesting&&showTotal);
   const savedTest=panel.querySelector<HTMLElement>('[data-budget-saved-test]')!;
-  savedTest.hidden=!(testing&&testPlan);
-  savedTest.querySelector('[data-budget-saved-test-value]')!.textContent=savedTest.hidden?'':'测试预算 '+showMoney(Number(testPlan));
-  const total=starting&&totalCap?'整帖上限 '+showMoney(Number(totalCap)):'';
+  const savedTotal=panel.querySelector<HTMLElement>('[data-budget-saved-total]')!;
+  savedTest.hidden=!testing||stored===undefined;
+  savedTotal.hidden=!scaling||stored===undefined;
+  savedTest.querySelector('[data-budget-saved-test-value]')!.textContent=savedTest.hidden?'':'测试预算 '+showMoney(stored!);
+  savedTotal.querySelector('[data-budget-current-facts]')!.textContent=savedTotal.hidden?'':'整帖预算 '+showMoney(stored!);
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
-  current.hidden=savedTest.hidden&&!total;
-  current.querySelector('[data-budget-current-facts]')!.textContent=total;
+  current.hidden=savedTest.hidden&&savedTotal.hidden;
   panel.hidden=!showTesting&&!showTotal&&current.hidden;
 }
 
@@ -96,13 +98,9 @@ export function clonePromotionBudgetChoice(source:HTMLFormElement) {
 export function syncPromotionBudgetData(form:HTMLFormElement, source:ParentNode) {
   const current=budgetChoice(form),fresh=budgetChoice(source);
   if (!current||!fresh) return false;
-  let changed=false;
-  for (const key of ['testPlan','totalCap']) {
-    if (current.dataset[key]===fresh.dataset[key]) continue;
-    current.dataset[key]=fresh.dataset[key]??'';
-    changed=true;
-  }
-  return changed;
+  if(current.dataset.budgetEntries===fresh.dataset.budgetEntries)return false;
+  current.dataset.budgetEntries=fresh.dataset.budgetEntries??'{}';
+  return true;
 }
 
 function initializeBudgetEditors() {
@@ -120,7 +118,7 @@ function initializeBudgetEditors() {
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       if (form.dataset.saving || !form.reportValidity()) return;
-      if (action==='adjust'&&!await businessConfirm('同一原帖的各版与复测共用新额度。',{title:'确认投放预算',confirmLabel:'确认额度'})) return;
+      if (action==='adjust'&&!await businessConfirm('此更正会更新当前阶段适用的预算。',{title:'确认投放预算',confirmLabel:'确认额度'})) return;
       const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       const payload={...Object.fromEntries(new FormData(form)),scheduleId:form.dataset.schedule,revision:Number(form.dataset.revision)};
       form.dataset.saving='true';
@@ -134,12 +132,14 @@ function initializeBudgetEditors() {
         form.dataset.revision=String(budget.revision);
         const panel=form.closest<HTMLElement>('[data-promotion-budget-panel]')!;
         panel.querySelectorAll<HTMLElement>('[data-budget-value]').forEach(node=>{
-          const value=budget[node.dataset.budgetValue as keyof PromotionBudget];
-          node.textContent=typeof value==='number'?showMoney(value):node.dataset.budgetEmpty??'—';
-          node.toggleAttribute('data-budget-exceeded',typeof value==='number'&&value<0);
+          const key=node.dataset.budgetValue as keyof PromotionBudget;
+          const value=budget[key]??(key==='totalPlanFen'?budget.referencePlanFen:key==='totalCapFen'?budget.referenceTotalFen:null);
+          node.textContent=typeof value==='number'?showMoney(value):'—';
+          const item=node.closest('div')!;
+          if(key!=='roundSpentFen')item.hidden=typeof value!=='number';
         });
         panel.querySelector<HTMLElement>('[data-budget-limit]')!.hidden=![budget.testRemainingFen,budget.totalRemainingFen].some(value=>value!==null&&value<=0);
-        for (const [name,key] of [['testBudget','testPlanFen'],['totalBudget','totalCapFen']] as const) {
+        for (const [name,key] of [['testBudget','testPlanFen'],['totalBudget','totalPlanFen']] as const) {
           const control=form.elements.namedItem(name) as HTMLInputElement|null;
           if (!control) continue;
           control.value=budget[key]===null?'':(budget[key]/100).toFixed(2);
@@ -150,8 +150,7 @@ function initializeBudgetEditors() {
         }
         const scope=panel.closest('[data-timeline-row]');
         scope?.querySelectorAll<HTMLElement>('[data-promotion-budget-choice]').forEach(choice=>{
-          choice.dataset.testPlan=String(budget.testPlanFen??'');
-          choice.dataset.totalCap=String(budget.totalCapFen??'');
+          choice.dataset.budgetEntries=JSON.stringify(budget.entries);
           const owningForm=choice.closest('form');
           if (owningForm) syncPromotionBudgetChoice(owningForm);
         });
@@ -162,7 +161,7 @@ function initializeBudgetEditors() {
         const inspector=form.closest<HTMLElement>('[data-inspector]');
         if (inspector&&!inspector.querySelector('form[data-dirty=true]')) inspector.dataset.dirty='false';
         document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));
-        complete=action==='set_missing'&&budget.testPlanFen!==null&&budget.totalCapFen!==null;
+        complete=action==='set_missing';
         output.textContent=action==='reference'?'原约定已保存。':'预算已保存。';
       } catch { output.textContent=saveResultUnknownMessage; }
       finally { write.finish();delete form.dataset.saving;submit.disabled=complete; }

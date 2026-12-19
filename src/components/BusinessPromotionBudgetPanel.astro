@@ -6,43 +6,44 @@ const {scheduleId,budget,ended} = Astro.props as {scheduleId:string;budget:Promo
 const money=(value:number|null)=>value===null?'—':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
 const input=(value:number|null)=>value===null?'':(value/100).toFixed(2);
 const admin=Astro.locals.user?.role==='admin';
-const canFill=!ended&&(budget.testPlanFen===null||budget.totalCapFen===null);
-const showEditor=admin||canFill;
+const testing=budget.currentStage==='testing';
+const active=testing||budget.currentStage==='scaling';
+const currentPlan=testing?budget.testPlanFen:budget.totalPlanFen??budget.totalCapFen;
+const showEditor=!ended&&active&&(admin||currentPlan===null);
+const canReference=admin&&ended&&!!budget.scalingOn&&budget.totalCapFen===null;
 const items=[
-  {label:'测试预算',name:'testPlanFen',value:budget.testPlanFen,empty:'未登记'},
-  {label:'测试上限',name:'testCapFen',value:budget.testCapFen,empty:'—'},
-  {label:'测试已消耗',name:'testSpentFen',value:budget.testSpentFen},
-  {label:'测试余额',name:'testRemainingFen',value:budget.testRemainingFen,empty:'—'},
-  {label:'放量已消耗',name:'scaleSpentFen',value:budget.scaleSpentFen},
-  {label:'整帖上限',name:'totalCapFen',value:budget.totalCapFen,empty:'未登记'},
-  {label:'整帖已消耗',name:'totalSpentFen',value:budget.totalSpentFen},
-  {label:'整帖余额',name:'totalRemainingFen',value:budget.totalRemainingFen,empty:'—'},
+  {label:'发布计划总预算',name:'publicationPlanFen',value:budget.publicationPlanFen},
+  {label:'本轮测试预算',name:'testPlanFen',value:budget.testPlanFen},
+  {label:'测试上限',name:'testCapFen',value:budget.testCapFen},
+  {label:'本轮测试花费',name:'roundSpentFen',value:budget.testStartedOn?budget.roundSpentFen:null},
+  {label:'整帖预算',name:'totalPlanFen',value:budget.totalPlanFen??budget.referencePlanFen},
+  {label:'整帖上限',name:'totalCapFen',value:budget.totalCapFen??budget.referenceTotalFen},
+  {label:'整段投放花费',name:'totalSpentFen',value:budget.totalSpentFen},
 ];
 ---
 <details class="promotion-budget-panel" data-promotion-budget-panel data-content-budget-schedule={scheduleId}>
   <summary>投放预算</summary>
-  <dl>{items.map(({label,name,value,empty})=><div><dt class:list={[{"promotion-budget-label":name==='testPlanFen'}]}>{label}{name==='testPlanFen'&&<BusinessPromotionBudgetHelp/>}</dt><dd data-budget-value={name} data-budget-empty={empty} data-budget-exceeded={value!==null&&value<0?true:undefined}>{value===null?empty:money(value)}</dd></div>)}</dl>
-  <p class="promotion-budget-limit" data-budget-limit hidden={!items.some(item=>item.name.endsWith('RemainingFen')&&item.value!==null&&item.value<=0)}>余额已用完的阶段请在聚光停投。</p>
+  <dl>{items.map(({label,name,value})=><div hidden={value===null}><dt class:list={[{"promotion-budget-label":name==='testPlanFen'}]}>{label}{name==='testPlanFen'&&<BusinessPromotionBudgetHelp/>}</dt><dd data-budget-value={name}>{money(value)}</dd></div>)}</dl>
+  <p class="promotion-budget-limit" data-budget-limit hidden={!active||!(testing?budget.testRemainingFen!==null&&budget.testRemainingFen<=0:budget.totalRemainingFen!==null&&budget.totalRemainingFen<=0)}>已达到当前阶段上限，请在聚光停投。</p>
   {showEditor&&<details class="promotion-budget-exception">
-    <summary>{admin?'调整额度':'登记预算'}</summary>
+    <summary>{currentPlan===null?'补填当前预算':'调整当前预算'}</summary>
     <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
-      <input type="hidden" name="action" value={admin?'adjust':'set_missing'}/>
-      {(admin||budget.testPlanFen===null)&&<div class="promotion-budget-edit-test" data-budget-setup-field><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>测试预算（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.testPlanFen)}/></div>}
-      {(admin||budget.totalCapFen===null)&&<label data-budget-setup-field>整帖上限（元）<input type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.totalCapFen)}/></label>}
-      {admin&&<label class="promotion-budget-note">调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>}
-      <button type="submit" class="business-action-primary">{admin?'确认调整':'保存预算'}</button><output role="status"/>
+      <input type="hidden" name="action" value={currentPlan===null?'set_missing':'adjust'}/>
+      <div class="promotion-budget-edit-test" data-budget-setup-field><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>{testing?'测试预算':'整帖预算'}（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId} whole={!testing}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name={testing?'testBudget':'totalBudget'} inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(currentPlan)} required/></div>
+      {currentPlan!==null&&<label class="promotion-budget-note">调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>}
+      <button type="submit" class="business-action-primary">保存预算</button><output role="status"/>
     </form>
   </details>}
-  {admin&&ended&&(budget.totalCapFen===null||budget.referenceTotalFen!==null)&&<details class="promotion-budget-exception">
+  {canReference&&<details class="promotion-budget-exception">
     <summary>补记原约定</summary>
     <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
       <input type="hidden" name="action" value="reference"/>
-      <label>原约定上限（元）<input type="number" name="referenceTotal" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.referenceTotalFen)} required/></label>
-      <p class="promotion-budget-note">仅供整帖复盘对照。</p>
+      <label>原约定整帖预算（元）<input type="number" name="referenceTotal" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.referencePlanFen)} required/></label>
+      <p class="promotion-budget-note">按原约定预算加 20% 复盘整段花费。</p>
       <label class="promotion-budget-note">原约定依据<textarea rows="2" name="reason" maxlength="500" required/></label>
       <button type="submit" class="business-action-primary">保存原约定</button><output role="status"/>
     </form>
-  </details>
+  </details>}
 </details>
 <script>import '../scripts/promotion-budget';</script>
 <style is:global>

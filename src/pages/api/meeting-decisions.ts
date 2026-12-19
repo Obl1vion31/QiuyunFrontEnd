@@ -7,7 +7,7 @@ import {getDb} from '../../db/client';
 import {lockPromotionWorkflow,readPromotionContext} from '../../db/promotion-pauses';
 import {promotionStateOn,promotionReplayOptions} from '../../db/promotion-state.mjs';
 import {meetingNextDecision} from '../../db/meeting-decision-rules.mjs';
-import {promotionBudgetIdentity,savePromotionDecisionBudget} from '../../db/promotion-budget';
+import {savePromotionDecisionBudget} from '../../db/promotion-budget';
 import {budgetAmountInput,promotionBudgetStartsOn,promotionDecisionBudget} from '../../db/promotion-budget-rules';
 import {shanghaiDateKey,replayPromotionHistory} from '../../db/promotion-rules.mjs';
 import {WorkflowError} from '../../db/schedule-workflow';
@@ -53,8 +53,7 @@ export const POST:APIRoute=async({request,url,locals})=>{
   if(!next)throw new WorkflowError('请选择当前阶段允许的下一步。',422);
   if(decision.effectiveOn>=promotionBudgetStartsOn && promotionDecisionBudget(next,currentStatus) &&
      (targetStatus!==expectedTargetStatus || testBudget!==undefined || totalBudget!==undefined)){
-   const {contentId}=await promotionBudgetIdentity(tx,decision.scheduleId);
-   await savePromotionDecisionBudget(tx,{contentId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget,totalBudget},locals.user!,now);
+   await savePromotionDecisionBudget(tx,{scheduleId:decision.scheduleId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget,totalBudget},locals.user!,now);
   }
   const [priorMetric]=await tx.select().from(metrics).where(and(eq(metrics.campaignId,decision.campaignId),eq(metrics.metricDate,day.toISOString().slice(0,10))));
   if(priorMetric)await tx.update(metrics).set({reviewDecision:next,updatedAt:new Date()}).where(eq(metrics.id,priorMetric.id));

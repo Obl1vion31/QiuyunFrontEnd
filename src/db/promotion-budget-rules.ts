@@ -1,5 +1,4 @@
 import {z} from 'zod';
-import type {OperationType} from './operation-types';
 
 export const promotionBudgetStartsOn = '2026-12-01';
 
@@ -7,28 +6,59 @@ const optionalPositiveYuan = z.string().trim().regex(/^\d{1,7}(?:\.\d{1,2})?$/, 
   .transform(value => Math.round(Number(value) * 100)).refine(fen => fen > 0, '预算须大于 0 元');
 
 export const budgetAmountInput = z.preprocess(value => value === '' ? undefined : value, optionalPositiveYuan.optional());
-export const nullableBudgetAmountInput = z.preprocess(value => value === '' ? null : value, optionalPositiveYuan.nullable().optional());
+
+export type BudgetStage = 'testing' | 'scaling';
 
 export function promotionDecisionBudget(action: string | undefined, currentStatus?: string) {
-  if (action === 'start_testing' || action === 'restart_testing' || action === 'test_continue' && currentStatus === 'test_paused')
-    return {stage:'testing', startsStage:true, requireTestPlan:true} as const;
-  if (action === 'start_scaling' || action === 'scaling_continue' && currentStatus === 'scaling_paused')
-    return {stage:'scaling', startsStage:true, requireTestPlan:false} as const;
-  if (action === 'test_continue' && currentStatus === 'testing')
-    return {stage:'testing', startsStage:false, requireTestPlan:false} as const;
-  if (action === 'scaling_continue' && currentStatus === 'scaling')
-    return {stage:'scaling', startsStage:false, requireTestPlan:false} as const;
+  if (action === 'restart_testing')
+    return {stage:'testing', startsStage:true} as const;
+  if (action === 'start_testing' || action === 'test_continue')
+    return {stage:'testing', startsStage:action === 'start_testing' && !['testing','test_pending','test_paused'].includes(currentStatus ?? '')} as const;
+  if (action === 'start_scaling' || action === 'scaling_continue')
+    return {stage:'scaling', startsStage:action === 'start_scaling' && !['scaling','scaling_paused'].includes(currentStatus ?? '')} as const;
   return null;
 }
 
 export type BudgetAmounts = { testPlanFen: number | null; scaleCapFen: number | null; totalCapFen: number | null };
 export type PromotionSpend = { testSpentFen: number; scaleSpentFen: number; totalSpentFen: number };
-export type PromotionBudgetChange = { at: string; effectiveOn?: string; reason: string; before: BudgetAmounts; after: BudgetAmounts; referenceTotalFen?: number };
-export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen'] as const;
+export type StageBudget = { scheduleId:string; stage:BudgetStage; startedOn:string; planFen:number };
+export type PromotionBudgetChange = {
+  at:string; effectiveOn?:string; reason:string; before:BudgetAmounts; after:BudgetAmounts;
+  publicationPlanFen?:number; stageBudget?:StageBudget; referenceTotalFen?:number; referencePlanFen?:number;
+};
+export const promotionBudgetLimit = (planFen:number) => Math.floor(planFen * 120 / 100);
+export const budgetDayEnd = (date:string) => new Date(date + 'T23:59:59.999+08:00').toISOString();
 
-export function promotionBudgetType(operationType: OperationType | null | undefined, historicallyPromoted: boolean) {
-  return operationType ?? (historicallyPromoted ? 'promotion_only' : null);
+export function publicationBudgetPlan(history: readonly PromotionBudgetChange[], publishedOn?:string) {
+  const entered = history.findLast(change => change.publicationPlanFen !== undefined)?.publicationPlanFen;
+  return entered ?? (publishedOn ? promotionBudgetOverrides(history,budgetDayEnd(publishedOn)).totalCapFen : null);
 }
+
+export function recordedStageBudget(history: readonly PromotionBudgetChange[], slot: Omit<StageBudget,'planFen'>, on:string) {
+  const {scheduleId,stage,startedOn}=slot;
+  return history.findLast(change => {
+    const budget=change.stageBudget;
+    return budget?.scheduleId===scheduleId && budget.stage===stage && budget.startedOn===startedOn &&
+      (change.effectiveOn ?? change.at.slice(0,10))<=on;
+  })?.stageBudget?.planFen ?? null;
+}
+
+export function referencePromotionBudget(history: readonly PromotionBudgetChange[]) {
+  const entry=history.findLast(change => change.referencePlanFen!==undefined || change.referenceTotalFen!==undefined);
+  if (!entry) return null;
+  const planFen=entry.referencePlanFen??null;
+  return {entry,planFen,limitFen:planFen===null?entry.referenceTotalFen!:promotionBudgetLimit(planFen)};
+}
+
+export function legacyStageBudget(history: readonly PromotionBudgetChange[], scheduleId:string, startedOn:string, on:string) {
+  if (history.some(change => change.stageBudget?.scheduleId === scheduleId && change.stageBudget.startedOn <= startedOn &&
+    (change.effectiveOn ?? change.at.slice(0,10))<=on))
+    return {testPlanFen:null,totalCapFen:null};
+  // 旧帖仍按花费时已有的约定，新登记的任何轮次只读取本轮金额。
+  const approved = on < promotionBudgetStartsOn;
+  return promotionBudgetOverrides(approved ? history.filter(change=>change.reason.trim()) : history,budgetDayEnd(on),!approved);
+}
+export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen'] as const;
 
 /** 按业务生效日期还原实际登记金额，保留历史上没有调额理由的初次登记。 */
 export function promotionBudgetOverrides(history: readonly PromotionBudgetChange[] = [], asOf?: string, useBaseline = true): BudgetAmounts {
@@ -41,25 +71,4 @@ export function promotionBudgetOverrides(history: readonly PromotionBudgetChange
     }
   }
   return values;
-}
-
-export function resolvePromotionBudget(operationType: OperationType | null | undefined, history?: readonly PromotionBudgetChange[], asOf?: string): BudgetAmounts {
-  if (operationType !== 'promotion_only' && operationType !== 'promotion_then_continuous') return promotionBudgetOverrides();
-  return promotionBudgetOverrides(history,asOf);
-}
-
-const least = (first: number | null, second: number | null) =>
-  first === null ? second : second === null ? first : Math.min(first, second);
-
-export function calculatePromotionBudget({testPlanFen,totalCapFen}: BudgetAmounts, spend: PromotionSpend) {
-  const totalRemainingFen = totalCapFen === null ? null : totalCapFen - spend.totalSpentFen;
-  const testCapFen = testPlanFen === null ? null : Math.floor(testPlanFen * 120 / 100);
-  return {
-    testPlanFen,
-    totalCapFen,
-    ...spend,
-    testCapFen,
-    testRemainingFen: least(testCapFen === null ? null : testCapFen - spend.testSpentFen, totalRemainingFen),
-    totalRemainingFen,
-  };
 }

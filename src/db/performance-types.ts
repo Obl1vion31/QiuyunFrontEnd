@@ -124,6 +124,9 @@ export interface PerformanceBudgetRun {
   total: number;
   totalLimit: number | null;
   referenceLimit: number | null;
+  totalPlan?: number | null;
+  referencePlan?: number | null;
+  testRounds?: Array<PerformanceBudgetComparison & {plan:number}>;
   reviewable: boolean;
   previousDeduction: number;
   previousReviewMonth?: string;

@@ -68,6 +68,37 @@ try {
     platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'scaling_continue',
   });
 
+  const addHistory = async (title:string,from:string,to:string,pieces: Array<[string,string,'testing'|'scaling',string]>,testPlan?:number) => {
+    const [content] = await db.insert(s.operationsContent).values({operationType:'promotion_then_continuous'}).returning();
+    const [version] = await db.insert(s.operationsContentVersion).values({
+      contentId:content.id,versionNumber:0,workType:'new',contentName:title,subjectId:'tmua',categoryId:'small-class-or-tutoring',
+    }).returning();
+    const at = new Date(from+'T09:00:00+08:00');
+    const scaled=pieces.some(item=>item[2]==='scaling');
+    const status=scaled?'ended':'test_discarded';
+    const [schedule] = await db.insert(s.operationsContentSchedule).values({
+      contentVersionId:version.id,plannedPublishAt:at,planEffectiveAt:at,actualPublishAt:at,createdAt:at,
+      completionStatus:'on_time',isPromoted:true,promotionStatus:status,
+    }).returning();
+    const [campaign] = await db.insert(s.operationsPromotionCampaign).values({
+      scheduleId:schedule.id,startedOn:from,initialStage:'testing',currentStage:null,currentStatus:status,endedOn:to,dailyReviewEnabledOn:from,
+    }).returning();
+    if(testPlan!==undefined)
+      await db.insert(s.operationsPromotionBudget).values({contentId:content.id,testPlanFen:testPlan,totalCapFen:100_000,updatedAt:at});
+    await db.insert(s.operationsPromotionDailyMetric).values(pieces.map(([metricDate,spend,stageTypeSnapshot,reviewDecision])=>({
+      campaignId:campaign.id, metricDate, spend, stageTypeSnapshot, reviewDecision, dailyStatus:'active',
+      platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+    })));
+    return {content,schedule};
+  };
+  const referencePost=await addHistory('面试课真题 · 核对示例','2026-11-29','2026-12-02',[
+    ['2026-11-29','206.15','testing','start_scaling'],['2026-11-30','868.34','scaling','scaling_continue'],
+    ['2026-12-01','115.25','scaling','scaling_continue'],['2026-12-02','102.26','scaling','ended'],
+  ]);
+  const tested=await addHistory('TMUA 模考与变式训练 · 测试淘汰','2026-12-03','2026-12-06',[
+    ['2026-12-03','143.70','testing','test_discarded'],
+  ],20_000);
+
   const context = await browser.newContext({viewport: {width: 1440, height: 900}, locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai', reducedMotion: 'reduce'});
   const login = async (ctx: typeof context, data: {username: string; password: string}) => {
@@ -75,6 +106,11 @@ try {
     assert.equal(response.status(), 200);
   };
   await login(context, admin);
+  const referenceSaved=await context.request.post(baseURL+'/api/promotion-budget',{headers:{Origin:baseURL},data:{
+    scheduleId:referencePost.schedule.id,revision:0,action:'reference',referenceTotal:'1000',reason:'隔离验收原约定',
+  }});
+  assert.equal(referenceSaved.status(),200,await referenceSaved.text());
+  assert.equal((await referenceSaved.json()).budget.referenceTotalFen,120_000);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -120,14 +156,33 @@ try {
   assert.equal(await spendGroup.getAttribute('open'), null);
   await spendGroup.locator('summary').click();
   const pureSpend = spendGroup.locator('[data-performance-row="budget:' + scalingContent.id + '"]');
-  assert.match(await pureSpend.innerText(), /本月实际花费 ¥269.92[\s\S]*推广未结束[\s\S]*当时未登记整帖上限/);
-  assert.equal(await pureSpend.locator('[data-performance-confirm]').count(), 0);
+  assert.equal(await pureSpend.count(),0);
+  assert.doesNotMatch(await spendGroup.innerText(),/本月实际花费/);
+  const referenceRow=spendGroup.locator('[data-performance-row="budget:'+referencePost.content.id+'"]');
+  const testedRow=spendGroup.locator('[data-performance-row="budget:'+tested.content.id+'"]');
+  assert.match(await referenceRow.innerText(),/整段花费 ¥1,292.00[\s\S]*整帖预算 ¥1,000.00[\s\S]*整帖上限 ¥1,200.00[\s\S]*超出整帖上限 ¥92.00/);
+  assert.match(await testedRow.innerText(),/测试预算 ¥200.00[\s\S]*测试上限 ¥240.00[\s\S]*淘汰/);
+  assert.doesNotMatch(await testedRow.innerText(),/整帖预算|整帖上限|整帖余额/);
+  await spendGroup.screenshot({path:resolve(evidence,'09-performance-list.png'),animations:'disabled'});
+  await referenceRow.getByRole('button',{name:'查看详情'}).click();
+  await panel.waitFor({state:'visible'});
+  assert.match(await summary.innerText(),/¥1,000.00 × 120%/);
+  assert.match(await summary.innerText(),/超出整帖上限\s+¥92.00/);
+  await picture('10-reference-92');
+  await panel.getByRole('button',{name:'关闭详情'}).click();
+  await panel.waitFor({state:'hidden'});
+  await testedRow.getByRole('button',{name:'查看详情'}).click();
+  await panel.waitFor({state:'visible'});
+  assert.doesNotMatch(await summary.innerText(),/整帖预算|整帖上限/);
+  await picture('11-discarded-testing');
+  await panel.getByRole('button',{name:'关闭详情'}).click();
+  await panel.waitFor({state:'hidden'});
   const ongoingWorkspace = await (await context.request.get(api+'?month=2026-12')).json() as PerformanceWorkspace;
   const ongoingAttempt = await context.request.post(api,{headers:{Origin:baseURL},data:{
     action:'preview',month:'2026-12',staff:ongoingWorkspace.staff,revision:ongoingWorkspace.revision,
     decisions:{['budget:'+scalingContent.id]:{budgetDecision:'no_deduction',note:'隔离校验',confirmed:true}},
   }});
-  assert.equal(ongoingAttempt.status(),422,'投放未结束时服务端不接受扣款决定');
+  assert.equal(ongoingAttempt.status(),409,'投放未结束，提交已移出明细的记录会要求刷新');
   const overBudget = spendGroup.locator('[data-performance-row="' + id + '"]');
   assert.match(await overBudget.innerText(), /2026-12-09 结束[\s\S]*待决定是否扣款/);
   assert.equal(await overBudget.locator('[data-performance-confirm]').count(), 0);
@@ -138,9 +193,9 @@ try {
   assert.equal(await amount.innerText(), '¥0.00');
   assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
   assert.equal(await page.locator('[data-performance-open="' + id + '"]').count(), 1);
-  assert.match(await summary.innerText(), /本月实际花费\s+¥340.00\s+本月测试花费\s+¥276.53\s+本月放量花费\s+¥63.47/);
-  assert.match(await summary.innerText(), /测试上限\s+¥240.00\s+¥200.00 × 120%\s+2026-12-03/);
-  assert.match(await summary.innerText(), /整帖累计花费\s+¥340.00\s*截至 2026-12-09\s+累计测试花费\s+¥276.53\s+累计放量花费\s+¥63.47\s+整帖上限\s+¥1,000.00/);
+  assert.match(await summary.innerText(), /整段投放花费\s+¥340.00\s+测试花费合计\s+¥276.53\s+放量花费合计\s+¥63.47\s+整帖上限\s+¥1,000.00/);
+  assert.match(await summary.innerText(), /测试预算\s+¥200.00\s+2026-12-03\s+测试上限\s+¥240.00/);
+  assert.doesNotMatch(await summary.innerText(),/本月.*花费/);
   assert.match(await summary.innerText(), /待核超支\s+¥36.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
   await picture('01-实际花费和上限-1440');
@@ -251,11 +306,11 @@ try {
   const employeeView = await (await staff.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
   assert.equal(employeeView.rows.find(row => row.id === id)?.amount, 36.53);
   assert.equal(employeeView.rows.find(row => row.id === id)?.decision, undefined);
-  assert.deepEqual(employeeView.rows.find(row => row.id === id)?.budgetSpend, {testing: 276.53, scaling: 63.47});
+  assert.equal(employeeView.rows.find(row => row.id === id)?.budgetRun?.total,340);
 
   const versions = s.operationsPerformanceVersion;
   const [frozen] = await db.select().from(versions);
-  assert.deepEqual(frozen.snapshot.rows.find(row => row.id === id)?.budgetSpend, {testing: 276.53, scaling: 63.47});
+  assert.equal(frozen.snapshot.rows.find(row => row.id === id)?.budgetRun?.total,340);
   const legacyRows = frozen.snapshot.rows.map(row => {
     const {budgetSpend, budgetCoverage, budgetRun, promotionPeriod, ...legacy} = row;
     return legacy;
@@ -264,13 +319,13 @@ try {
   await db.update(s.operationsPromotionDailyMetric).set({spend: '999.00'}).where(eq(s.operationsPromotionDailyMetric.id, scaling.id));
   await page.setViewportSize({width: 1024, height: 850});
   await open('&view=review&version=1');
-  assert.match(await summary.innerText(), /本月实际花费\s+¥340.00/);
+  assert.match(await summary.innerText(), /原记录花费\s+¥340.00/);
   assert.match(await summary.innerText(), /累计整帖花费\s+¥340.00/);
   assert.doesNotMatch(await summary.innerText(), /本月测试花费|本月放量花费|999/);
   assert.equal(await amount.innerText(), '¥36.53');
   await picture('06-旧版保留当时金额-1024');
   assert.deepEqual(errors, []);
-  process.stdout.write('当月分项花费、适用上限、扣款试算、月结、旧版及员工可见范围均已验证。\n');
+  process.stdout.write('结束月累计花费、适用上限、历史补记、测试淘汰、月结及员工可见范围已验证。\n');
 } finally {
   await browser.close();
   await fixture.stop();

@@ -68,7 +68,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     const pending = await settlement('preview', {decisions: decisions()});
     assert.equal(pending.result!.total, 7000);
     assert.deepEqual(pending.rows.find(row => row.id === budgetId)?.budgetFacts, {
-      overspend: 50, test: {date: '2027-01-05', plan: 1000, limit: 1200, spent: 1250},
+      overspend: 50, test: {date: '2027-01-04', plan: 1000, limit: 1200, spent: 1250},
     });
     await assert.rejects(settlement('preview', {decisions: {
       [budgetId]: {...bill, decisionEvidence: '隔离审批记录', budgetNotice: ''},
@@ -186,7 +186,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
 });
 
 
-test('历史保留已登记预算，日常按实填额度检查缺项和超支', async () => {
+test('结束月只列有真实额度的投放，测试淘汰与历史原约定分别复盘', async () => {
   const pg = new PGlite();
   try {
     await migrateFixture(pg);
@@ -261,9 +261,12 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
         history: [{at: date('2026-12-10T10:00:00').toISOString(), effectiveOn: '2026-12-10',
           actorId: supervisor.id, reason: '旧帖补记测试预算', before: original, after: backfilledEntry}]},
       {contentId: missingTotal.post.id, ...original, testPlanFen: 10000, updatedAt: date('2026-12-02T10:00:00')},
+      {contentId: endedWithoutSpend.post.id, ...original,
+        history: [{at: date('2026-11-30T10:00:00').toISOString(), actorId: supervisor.id, reason: '已核准历史测试预算',
+          before: original, after: {...original,testPlanFen:20000}}]},
       {contentId: whole.post.id, ...original,
         history: [{at: date('2026-12-10T10:00:00').toISOString(), actorId: supervisor.id, reason: '原投放沟通记录',
-          before: original, after: original, referenceTotalFen: 100000}]},
+          before: original, after: original, referencePlanFen: 100000}]},
     ]);
     function spend(post: Awaited<ReturnType<typeof promote>>, metricDate: string, spend: string, stageTypeSnapshot: 'testing' | 'scaling' = 'testing') {
       return {
@@ -326,54 +329,40 @@ test('历史保留已登记预算，日常按实填额度检查缺项和超支',
     const november = await read('2026-11'), december = await read('2026-12'), january = await read('2027-01');
     const budget = (rows: Awaited<ReturnType<typeof read>>, item: Awaited<ReturnType<typeof promote>>) => rows.get('budget:' + item.post.id)!;
 
-    assert.equal(budget(november, pure).budgetRun?.reviewable, false);
-    assert.equal(budget(november, pure).budgetRun?.total, 960);
-    assert.equal(budget(november, pure).budgetFacts, undefined, '旧月保持当时适用额度的口径');
-    assert.equal(budget(november, oldApproval).budgetFacts?.overspend, 0.01);
-    assert.equal(budget(november, oldApproval).budgetOver, true, '当时已有明确批准的历史上限按实际证据比较');
-    assert.equal(budget(november, afterNovemberApproval).budgetFacts, undefined, '后续审批不补算先前的消耗');
-    assert.equal(budget(november, backfilledBudget).observed, 1901.98);
-    assert.equal(budget(november, backfilledBudget).budgetFacts, undefined);
-    assert.equal(budget(november, legacy).observed, 1200);
-    assert.equal(budget(november, legacy).budgetRun?.reviewable, false);
+    assert.equal(budget(november,pure),undefined);
+    assert.equal(budget(november,backfilledBudget),undefined);
+    assert.equal(budget(november,legacy),undefined);
+    assert.equal(budget(november,oldApproval).budgetFacts?.overspend,0.01);
+    assert.equal(budget(november,oldApproval).budgetOver,true);
+    assert.equal(budget(november,afterNovemberApproval),undefined,'后来批准的金额不进入旧月');
+    assert.equal(budget(december,pure),undefined,'跨月推广未结束时不出投放花费');
+    assert.equal(budget(december,continuous),undefined);
+    assert.equal(budget(december,scalingOnly),undefined);
+    assert.equal(budget(december,flatRecord).budgetFacts?.test?.plan,500,'无历史 JSON 的旧额度仍可读取');
+    assert.equal(budget(december,missingTest),undefined);
+    assert.equal(budget(december,missingBoth),undefined);
+    assert.equal(budget(december,missingTotal).budgetFacts?.overspend,1);
+    assert.equal(budget(december,missingTotal).budgetRun?.totalLimit,null);
+    assert.equal(budget(december,backfilledBudget).budgetFacts?.overspend,25,'测试预算从补记生效日使用');
+    assert.equal(budget(december,bothLimits),undefined);
 
-    assert.equal(budget(december, pure).budgetRun?.reviewable, false);
-    assert.equal(budget(december, pure).budgetRun?.total, 1800);
-    assert.deepEqual(budget(december, pure).budgetSpend, {testing: 840, scaling: 0});
-    assert.equal(budget(december, pure).budgetOver, undefined, '到上限当天没有可扣超支');
-    assert.equal(budget(december, continuous).budgetRun?.total, 1000.01);
-    assert.equal(budget(december, continuous).budgetRun?.totalLimit, null);
-    assert.deepEqual(budget(december, scalingOnly).budgetSpend, {testing: 0, scaling: 542.04});
-    assert.equal(budget(december, scalingOnly).budgetRun?.reviewable, false);
-    assert.equal(budget(december, flatRecord).budgetFacts?.test?.plan, 500, '无历史 JSON 的旧额度仍可读取');
-    assert.equal(budget(december, flatRecord).budgetOver, undefined);
-    assert.equal(budget(december, missingTest).budgetMissing, 'test');
-    assert.equal(budget(december, missingTotal).budgetMissing, 'total');
-    assert.equal(budget(december, missingTotal).budgetFacts?.overspend, 1);
-    assert.equal(budget(december, missingBoth).budgetMissing, 'both');
-    assert.equal(budget(december, missingBoth).budgetOver, undefined);
-    assert.equal(budget(december, backfilledBudget).budgetFacts?.overspend, 25, '测试预算从补记生效日使用');
-    assert.deepEqual(budget(december, backfilledBudget).budgetSpend, {testing: 50, scaling: 0});
-    assert.equal(budget(december, bothLimits).budgetOver, undefined, '投放未在所选月份结束就没有扣款待确认');
+    assert.equal(budget(january,bothLimits).budgetFacts?.overspend,46.53);
+    assert.equal(budget(january,bothLimits).budgetRun?.totalLimit,null,'从未放量的帖子不激活旧整帖上限');
+    assert.equal(budget(january,pure).budgetFacts?.overspend,0.01);
+    assert.equal(budget(january,continuous),undefined,'跨月结束且无任何额度时不展示');
+    assert.equal(budget(january,continuousRecorded).budgetRun?.total,1000.01);
+    assert.equal(budget(january,continuousRecorded).budgetFacts?.overspend,0.01,'放量和测试共用已登记的旧整帖上限');
+    assert.equal(budget(january,adjusted).budgetFacts?.overspend,20,'增额保留生效日前的超支');
+    assert.equal(budget(january,adjusted).promotionPeriod?.endedOn,'2027-01-04');
 
-    assert.equal(budget(january, bothLimits).budgetFacts?.overspend, 46.53, '整段超支跨月归结束月，同日重叠额度只算一次');
-    assert.equal(budget(january, pure).budgetFacts?.overspend, 0.01);
-    assert.equal(budget(january, continuous).observed, 0);
-    assert.equal(budget(january, continuous).budgetRun?.reviewable, true);
-    assert.equal(budget(january, continuousRecorded).budgetRun?.total, 1000.01);
-    assert.equal(budget(january, continuousRecorded).budgetFacts?.overspend, 0.01, '放量和测试共用已登记的整帖上限');
-    assert.equal(budget(january, adjusted).budgetFacts?.overspend, 20, '增额只从生效日改变额度，结束时仍保留增额前的超支');
-    assert.equal(budget(january, adjusted).promotionPeriod?.endedOn, '2027-01-04');
-
-    assert.equal(budget(november, whole).observed,1074.49);
-    assert.equal(budget(november, whole).budgetRun?.reviewable,false);
-    assert.equal(budget(december, whole).observed,217.51);
-    assert.equal(budget(december, whole).budgetRun?.total,1292);
-    assert.equal(budget(december, whole).budgetRun?.referenceLimit,1000);
-    assert.equal(budget(december, whole).budgetOver,undefined,'补记的原约定仅用于复盘差额');
-    assert.equal(budget(december, endedWithoutSpend).observed,0);
-    assert.equal(budget(december, endedWithoutSpend).budgetRun?.total,10);
-    assert.equal(budget(december, endedWithoutSpend).budgetRun?.reviewable,true,'本月无记录也要展示本月结束的整帖');
+    assert.equal(budget(november,whole),undefined);
+    assert.equal(budget(december,whole).observed,1292);
+    assert.equal(budget(december,whole).budgetRun?.referencePlan,1000);
+    assert.equal(budget(december,whole).budgetRun?.referenceLimit,1200);
+    assert.equal(budget(december,whole).budgetOver,undefined,'补记的原约定仅用于复盘差额');
+    assert.equal(budget(december,whole).budgetSpend,undefined);
+    assert.equal(budget(december,endedWithoutSpend).observed,10);
+    assert.equal(budget(december,endedWithoutSpend).budgetRun?.reviewable,true,'有预算的整帖按结束月入账，即便结束当月未花钱');
     const quality = async (month:string, at = dateOfRead) => (await readPerformanceSources(db,month,{},null,at)).rows.find(row =>
       row.kind==='promotion' && row.promotionPeriod?.contentId===whole.post.id);
     assert.equal(await quality('2026-11'),undefined);
@@ -412,6 +401,7 @@ test('跨月整笔归账、封存后补登、未交付跟进和终审更正', as
       await registerPublication(db,id,{
         actualPublishAt:date(actual),publicationUrl:'https://www.xiaohongshu.com/explore/'+id.replaceAll('-','').slice(0,24),projectDocUrl:'https://fictional.example.test/project',
         expectedPlanRevision:0,expectedPublicationRevision:correction ? 1 : 0,
+        ...(workflow.schedule.isPromoted&&!correction?{totalBudget:100_000}:{}),
         ...(correction ? {correctionReason:'平台实发日期已核实'} : {}),
       },dailyReasons,false,correction ? supervisor : operator,date(recorded));
     }

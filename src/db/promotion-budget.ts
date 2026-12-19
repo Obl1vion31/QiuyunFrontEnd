@@ -1,70 +1,104 @@
-import {eq,inArray,sql} from 'drizzle-orm';
+import {and,eq,inArray,lte,sql} from 'drizzle-orm';
 import type {OperationsUser} from '../auth/permissions';
 import {requireAdmin} from '../auth/permissions';
 import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
-import {calculatePromotionBudget,promotionDecisionBudget,promotionBudgetOverrides,promotionBudgetStartsOn,promotionBudgetType,resolvePromotionBudget,type BudgetAmounts,type PromotionBudgetChange} from './promotion-budget-rules';
+import {
+  legacyStageBudget, promotionBudgetLimit, promotionBudgetOverrides, promotionBudgetStartsOn,
+  promotionDecisionBudget, publicationBudgetPlan, recordedStageBudget, referencePromotionBudget,
+  type PromotionBudgetChange, type PromotionSpend, type StageBudget,
+} from './promotion-budget-rules';
+import {readPromotionContext} from './promotion-pauses';
+import {testingCycleOn} from './promotion-cycles.mjs';
+import {promotionStateOn} from './promotion-state.mjs';
+import {shanghaiDateKey} from './promotion-rules.mjs';
 import {WorkflowError,StaleWriteError,type Transaction} from './schedule-workflow';
 import {operationsContent,operationsContentSchedule,operationsContentVersion,operationsPromotionCampaign,operationsPromotionDailyMetric} from './schema';
 
 type Reader = Database | Transaction;
-const editableBudgetFields = ['testPlanFen', 'totalCapFen'] as const;
-type EditableBudgetAmounts = Pick<BudgetAmounts, typeof editableBudgetFields[number]>;
+type BudgetRecord = typeof operationsPromotionBudget.$inferSelect;
+type Context = Awaited<ReturnType<typeof readPromotionContext>>;
+type Campaign = Context['campaigns'][number];
+type TestSpend = {scheduleId:string;startedOn:string;spentFen:number};
 
 export async function readPromotionBudgetRecords(db: Reader, contentIds: string[]) {
   const ids = [...new Set(contentIds)];
-  if (!ids.length) return new Map<string,typeof operationsPromotionBudget.$inferSelect>();
+  if (!ids.length) return new Map<string,BudgetRecord>();
   const rows = await db.select().from(operationsPromotionBudget).where(inArray(operationsPromotionBudget.contentId,ids));
   return new Map(rows.map(row => [row.contentId,row]));
 }
 
-export async function readPromotionBudgets(db: Reader, contentIds: string[], businessDate?: string) {
+export function budgetHistory(row: BudgetRecord | undefined): PromotionBudgetChange[] {
+  if (!row) return [];
+  if (row.history.length) return row.history;
+  const {testPlanFen,scaleCapFen,totalCapFen}=row;
+  return [{at:row.updatedAt.toISOString(),reason:'',before:promotionBudgetOverrides(),after:{testPlanFen,scaleCapFen,totalCapFen}}];
+}
+
+type BudgetLedger = {history:PromotionBudgetChange[];revision:number;spend:PromotionSpend;testRounds:TestSpend[]};
+
+export async function readPromotionBudgets(db: Reader, contentIds: string[], on:string) {
   const ids = [...new Set(contentIds)];
-  if (!ids.length) return new Map<string,PromotionBudget>();
+  if (!ids.length) return new Map<string,BudgetLedger>();
   const metrics = operationsPromotionDailyMetric;
+  const campaigns = operationsPromotionCampaign;
+  const schedules = operationsContentSchedule;
   const versions = operationsContentVersion;
-  const [configured,sums,posts] = await Promise.all([
+  const startedOn=sql<string>`coalesce(${metrics.sourceStageStartedOn}, ${campaigns.startedOn})`;
+  const [configured, grouped]=await Promise.all([
     readPromotionBudgetRecords(db,ids),
-    db.select({contentId:versions.contentId,
-      testSpentFen:sql<number>`coalesce(sum(${metrics.spend}) filter (where ${metrics.stageTypeSnapshot} = 'testing'), 0) * 100`.mapWith(Number),
-      scaleSpentFen:sql<number>`coalesce(sum(${metrics.spend}) filter (where ${metrics.stageTypeSnapshot} = 'scaling'), 0) * 100`.mapWith(Number),
-      totalSpentFen:sql<number>`coalesce(sum(${metrics.spend}), 0) * 100`.mapWith(Number),
-    }).from(metrics)
-      .innerJoin(operationsPromotionCampaign,eq(metrics.campaignId,operationsPromotionCampaign.id))
-      .innerJoin(operationsContentSchedule,eq(operationsPromotionCampaign.scheduleId,operationsContentSchedule.id))
-      .innerJoin(versions,eq(operationsContentSchedule.contentVersionId,versions.id))
-      .where(inArray(versions.contentId,ids)).groupBy(versions.contentId),
-    db.select({id:operationsContent.id,operationType:operationsContent.operationType,
-      promoted:sql<boolean>`coalesce(bool_or(${operationsContentSchedule.isPromoted}),false)`,
-    }).from(operationsContent)
-      .leftJoin(versions,eq(versions.contentId,operationsContent.id))
-      .leftJoin(operationsContentSchedule,eq(operationsContentSchedule.contentVersionId,versions.id))
-      .where(inArray(operationsContent.id,ids)).groupBy(operationsContent.id,operationsContent.operationType),
+    db.select({contentId:versions.contentId,scheduleId:schedules.id,stage:metrics.stageTypeSnapshot,startedOn,
+      spentFen:sql<number>`sum(${metrics.spend}) * 100`.mapWith(Number),
+    }).from(metrics).innerJoin(campaigns,eq(metrics.campaignId,campaigns.id))
+      .innerJoin(schedules,eq(campaigns.scheduleId,schedules.id)).innerJoin(versions,eq(schedules.contentVersionId,versions.id))
+      .where(and(inArray(versions.contentId,ids),lte(metrics.metricDate,on)))
+      .groupBy(versions.contentId,schedules.id,metrics.stageTypeSnapshot,startedOn),
   ]);
-  const spendByContent = new Map(sums.map(row => [row.contentId,row]));
-  const postsById = new Map(posts.map(row => [row.id,row]));
-  return new Map(ids.map(id => {
-    const row = configured.get(id);
-    const spend = spendByContent.get(id);
-    const post = postsById.get(id);
-    const type = promotionBudgetType(post?.operationType,Boolean(post?.promoted || spend));
-    const history = budgetHistory(row);
-    const reference = history.findLast(change => change.referenceTotalFen !== undefined);
-    const asOf = businessDate ? new Date(businessDate + 'T23:59:59.999+08:00').toISOString() : undefined;
-    const totals = calculatePromotionBudget(resolvePromotionBudget(type,history,asOf),{
-      testSpentFen:spend?.testSpentFen ?? 0,
-      scaleSpentFen:spend?.scaleSpentFen ?? 0,
-      totalSpentFen:spend?.totalSpentFen ?? 0,
-    });
-    return [id,{...totals,revision:row?.revision ?? 0,referenceTotalFen:reference?.referenceTotalFen ?? null}] as const;
-  }));
+  const ledgers=new Map(ids.map(id=>[id,{
+    history:budgetHistory(configured.get(id)),revision:configured.get(id)?.revision??0,
+    spend:{testSpentFen:0,scaleSpentFen:0,totalSpentFen:0},testRounds:[],
+  }] as [string,BudgetLedger]));
+  for(const {contentId,scheduleId,stage,startedOn,spentFen} of grouped) {
+    const ledger=ledgers.get(contentId)!;
+    if(stage==='testing') {
+      ledger.spend.testSpentFen+=spentFen;
+      ledger.testRounds.push({scheduleId,startedOn,spentFen});
+    } else if(stage==='scaling') ledger.spend.scaleSpentFen+=spentFen;
+    ledger.spend.totalSpentFen+=spentFen;
+  }
+  return ledgers;
 }
 
-export type PromotionBudget = ReturnType<typeof calculatePromotionBudget> & {revision:number;referenceTotalFen:number|null};
-
-export async function readPromotionBudget(db: Reader, contentId: string, businessDate?: string) {
-  return (await readPromotionBudgets(db,[contentId],businessDate)).get(contentId)!;
+export function promotionBudgetForSchedule(ledger:BudgetLedger,scheduleId:string,campaign:Campaign|undefined,context:Context,on:string,publishedOn?:string) {
+  const {history,revision,spend}=ledger;
+  const state=campaign&&promotionStateOn(campaign,context,on);
+  const reportOn=state?.endedOn && state.endedOn<on?state.endedOn:on;
+  const testCycle=campaign&&campaign.initialStage==='testing'?testingCycleOn(campaign,context,reportOn):undefined;
+  const scaledFact=campaign&&context.metrics.find(row=>row.campaignId===campaign.id&&row.stageTypeSnapshot==='scaling'&&row.metricDate<=reportOn);
+  const scalingOn=campaign?.initialStage==='scaling'?campaign.startedOn:
+    state?.stages.find(stage=>stage.stageType==='scaling')?.startedOn??scaledFact?.sourceStageStartedOn??scaledFact?.metricDate;
+  const testPlanFen=testCycle ? recordedStageBudget(history,{scheduleId,stage:'testing',startedOn:testCycle.startedOn},reportOn) ??
+    (testCycle.number===1?legacyStageBudget(history,scheduleId,testCycle.startedOn,reportOn).testPlanFen:null) : null;
+  const totalPlanFen=scalingOn?recordedStageBudget(history,{scheduleId,stage:'scaling',startedOn:scalingOn},reportOn):null;
+  const totalCapFen=totalPlanFen!==null?promotionBudgetLimit(totalPlanFen):
+    scalingOn?legacyStageBudget(history,scheduleId,scalingOn,reportOn).totalCapFen:null;
+  const testCapFen=testPlanFen===null?null:promotionBudgetLimit(testPlanFen);
+  const roundSpentFen=testCycle?ledger.testRounds.filter(round=>round.scheduleId===scheduleId && round.startedOn===testCycle.startedOn)
+    .reduce((total,round)=>total+round.spentFen,0):0;
+  const entries:Record<string,number>={};
+  for(const change of history) {
+    const budget=change.stageBudget;
+    if(budget?.scheduleId===scheduleId) entries[budget.stage+':'+budget.startedOn]=budget.planFen;
+  }
+  const reference=scalingOn?referencePromotionBudget(history):null;
+  return {...spend,revision,entries,currentStage:state?.currentStage??null,testStartedOn:testCycle?.startedOn??null,scalingOn,
+    publicationPlanFen:publicationBudgetPlan(history,publishedOn),
+    testPlanFen,testCapFen,roundSpentFen,testRemainingFen:testCapFen===null?null:testCapFen-roundSpentFen,
+    totalPlanFen,totalCapFen,totalRemainingFen:totalCapFen===null?null:totalCapFen-spend.totalSpentFen,
+    referencePlanFen:reference?.planFen??null,referenceTotalFen:reference?.limitFen??null,
+  };
 }
+export type PromotionBudget = ReturnType<typeof promotionBudgetForSchedule>;
 
 export async function promotionBudgetIdentity(db:Reader,scheduleId:string) {
   const [row] = await db.select({
@@ -79,77 +113,65 @@ export async function promotionBudgetIdentity(db:Reader,scheduleId:string) {
   return row;
 }
 
-export function budgetHistory(row: typeof operationsPromotionBudget.$inferSelect | undefined): PromotionBudgetChange[] {
-  if (!row) return [];
-  if (row.history.length) return row.history;
-  const {testPlanFen,scaleCapFen,totalCapFen}=row;
-  return [{at:row.updatedAt.toISOString(),reason:'',before:promotionBudgetOverrides(),after:{testPlanFen,scaleCapFen,totalCapFen}}];
+export async function readPromotionBudget(db: Reader,scheduleId:string,on=shanghaiDateKey(new Date()),identity?:Awaited<ReturnType<typeof promotionBudgetIdentity>>) {
+  const {contentId,publishedAt}=identity??await promotionBudgetIdentity(db,scheduleId);
+  const [ledgers,context]=await Promise.all([readPromotionBudgets(db,[contentId],on),readPromotionContext(db)]);
+  const campaign=context.campaigns.filter(row=>row.scheduleId===scheduleId && row.startedOn<=on)
+    .sort((a,b)=>a.startedOn.localeCompare(b.startedOn)).at(-1);
+  return promotionBudgetForSchedule(ledgers.get(contentId)!,scheduleId,campaign,context,on,publishedAt?shanghaiDateKey(publishedAt):undefined);
 }
 
-/** 与推广工作流的事务锁一起使用，批准后的额度变更保留完整旧值和原因。 */
-export async function savePromotionBudget(db: Transaction, contentId: string, amounts:Partial<EditableBudgetAmounts>, actor:OperationsUser,
-  options:{expectedRevision?:number; reason?:string; now?:Date; effectiveOn?:string; referenceTotalFen?:number} = {}) {
-  const {referenceTotalFen} = options;
-  if (referenceTotalFen === undefined && !editableBudgetFields.some(field => amounts[field] !== undefined)) return;
-  const [row] = await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
-  if (options.expectedRevision !== undefined && options.expectedRevision !== (row?.revision ?? 0))
+type BudgetEdit = {publicationPlanFen?:number;stageBudget?:StageBudget;referencePlanFen?:number};
+/** 新预算写进同一份历史，旧的金额和来源继续可读。调用方已持有推广写入锁。 */
+export async function savePromotionBudget(db: Transaction,contentId:string,edit:BudgetEdit,actor:OperationsUser,
+  {expectedRevision,reason='',now=new Date(),effectiveOn}: {expectedRevision?:number;reason?:string;now?:Date;effectiveOn?:string}={}) {
+  const [row]=await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
+  if(expectedRevision!==undefined && expectedRevision!==(row?.revision??0))
     throw new StaleWriteError('预算已被更新，请重新打开并核对最新金额。');
 
-  const previous = promotionBudgetOverrides(budgetHistory(row));
-  const changes = editableBudgetFields.filter(field => amounts[field] !== undefined && amounts[field] !== previous[field]);
-  if (!changes.length && referenceTotalFen === undefined) return;
-  const reason = options.reason?.trim() || '';
-  if (referenceTotalFen !== undefined) {
+  const history=budgetHistory(row);
+  const previous=promotionBudgetOverrides(history);
+  const {publicationPlanFen,stageBudget,referencePlanFen}=edit;
+  const asOf=effectiveOn??shanghaiDateKey(now);
+  const priorStage=stageBudget && recordedStageBudget(history,stageBudget,asOf);
+  if(publicationPlanFen!==undefined && publicationPlanFen===publicationBudgetPlan(history) ||
+     stageBudget && stageBudget.planFen===priorStage ||
+     referencePlanFen!==undefined && referencePlanFen===referencePromotionBudget(history)?.planFen) return;
+
+  if(referencePlanFen!==undefined || priorStage!=null || publicationPlanFen!==undefined && publicationBudgetPlan(history)!==null) {
     requireAdmin(actor);
-    if (!reason || previous.totalCapFen !== null || changes.length)
-      throw new WorkflowError('仅可给缺少整帖上限的旧投放补记原约定，请写明依据。',422);
+    if(!reason.trim() || expectedRevision===undefined) throw new WorkflowError('请核对原预算并填写更正依据。',422);
   }
-  const adjusts = changes.some(field => previous[field] !== null);
-  if (adjusts) {
-    requireAdmin(actor);
-    if (!reason) throw new WorkflowError('请填写预算调整原因。',422);
-    if (options.expectedRevision === undefined) throw new WorkflowError('请在投放预算中核对原金额后调整。',422);
-  }
-  const after = {...previous};
-  for (const field of changes) after[field] = amounts[field]!;
-  const now = options.now ?? new Date();
-  const updated = {
-    ...after,revision:(row?.revision ?? 0) + 1,updatedAt:now,
-    history:[...row?.history ?? [],{actorId:actor.id,at:now.toISOString(),...(!adjusts&&options.effectiveOn?{effectiveOn:options.effectiveOn}:{}),
-      ...(referenceTotalFen !== undefined ? {referenceTotalFen} : {}),reason,before:previous,after}],
+  const updated={
+    ...previous,revision:(row?.revision??0)+1,updatedAt:now,
+    history:[...(row?.history?.length ? row.history : history),{
+      actorId:actor.id,at:now.toISOString(),reason:reason.trim(),before:previous,after:previous,...edit,...(effectiveOn?{effectiveOn}:{}),
+    }],
   };
   await db.insert(operationsPromotionBudget).values({contentId,...updated})
     .onConflictDoUpdate({target:operationsPromotionBudget.contentId,set:updated});
 }
 
-export async function assertPromotionBudgetCanStart(db:Reader, contentId:string, stage:'testing'|'scaling', businessDate:string, requireTestPlan=true, requireTotal=true) {
-  if (businessDate < promotionBudgetStartsOn) return;
-  const budget = await readPromotionBudget(db,contentId,businessDate);
-  if (requireTestPlan && stage === 'testing' && budget.testPlanFen === null)
-    throw new WorkflowError('请先在推广安排中填写实际测试预算。',422);
-  if (requireTotal && budget.totalCapFen === null)
-    throw new WorkflowError('请先填写整帖上限。也可在「推广帖复盘」的帖子详情中补填。',422);
-  const remaining = stage === 'testing' ? budget.testRemainingFen : budget.totalRemainingFen;
-  if (remaining !== null && remaining <= 0)
-    throw new WorkflowError('已达到投放预算上限，请先在聚光停投。继续投放前请由管理员确认新的额度。',422);
-}
-
-export async function assertPromotionDecisionBudget(db:Reader, scheduleId:string, action:string, effectiveOn:string, currentStatus?:string) {
-  const decision = promotionDecisionBudget(action,currentStatus);
-  if (effectiveOn < promotionBudgetStartsOn || !decision?.startsStage) return;
-  const {contentId} = await promotionBudgetIdentity(db,scheduleId);
-  await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan);
-}
-
-/** 新登记的预算随次日安排一起保存，继续执行已开始的阶段只检查余额。 */
-export async function savePromotionDecisionBudget(db:Transaction, input:{
-  contentId:string; action:string; currentStatus?:string; effectiveOn:string;
-  testBudget?:number;totalBudget?:number;
-}, actor:OperationsUser, now:Date) {
-  const {contentId,action,currentStatus,effectiveOn,testBudget,totalBudget} = input;
-  const decision = promotionDecisionBudget(action,currentStatus);
-  if (effectiveOn < promotionBudgetStartsOn || !decision) return;
-  if (decision.startsStage)
-    await savePromotionBudget(db,contentId,{testPlanFen:decision.stage === 'testing' ? testBudget : undefined,totalCapFen:totalBudget},actor,{now,effectiveOn});
-  await assertPromotionBudgetCanStart(db,contentId,decision.stage,effectiveOn,decision.requireTestPlan,decision.startsStage);
+export async function savePromotionDecisionBudget(db:Transaction,input:{
+  scheduleId:string;action:string;currentStatus?:string;effectiveOn:string;testBudget?:number;totalBudget?:number;
+},actor:OperationsUser,now:Date) {
+  const {scheduleId,action,currentStatus,effectiveOn,testBudget,totalBudget}=input;
+  const decision=promotionDecisionBudget(action,currentStatus);
+  if(effectiveOn<promotionBudgetStartsOn || !decision) return;
+  const identity=await promotionBudgetIdentity(db,scheduleId);
+  const budget=await readPromotionBudget(db,scheduleId,effectiveOn,identity);
+  const {stage,startsStage}=decision;
+  const testing=stage==='testing';
+  let remaining=testing?budget.testRemainingFen:budget.totalRemainingFen;
+  if(startsStage) {
+    const savedPlan=budget.entries[stage+':'+effectiveOn];
+    const planFen=(testing?testBudget:totalBudget)??savedPlan;
+    if(planFen===undefined) throw new WorkflowError(testing?'请填写本轮测试预算。':'请填写放量后的整帖预算。',422);
+    const used=testing?(budget.testStartedOn===effectiveOn?budget.roundSpentFen:0):budget.totalSpentFen;
+    remaining=promotionBudgetLimit(planFen)-used;
+    if(planFen!==savedPlan)
+      await savePromotionBudget(db,identity.contentId,{stageBudget:{scheduleId,stage,startedOn:effectiveOn,planFen}},actor,{now,effectiveOn});
+  }
+  if(remaining!==null && remaining<=0)
+    throw new WorkflowError('已达到本阶段的投放上限，请先在聚光停投。',422);
 }
