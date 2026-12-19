@@ -34,20 +34,20 @@ try {
     createdAt: published, completionStatus: 'on_time', isPromoted: true, promotionStatus: 'testing',
   }).returning();
   const [campaign] = await db.insert(s.operationsPromotionCampaign).values({
-    scheduleId: schedule.id, startedOn: '2026-12-03', initialStage: 'testing', currentStage: 'testing',
-    currentStatus: 'testing', dailyReviewEnabledOn: '2026-12-03',
+    scheduleId: schedule.id, startedOn: '2026-12-03', initialStage: 'testing', currentStage: null,
+    currentStatus: 'ended', endedOn: '2026-12-09', dailyReviewEnabledOn: '2026-12-03',
   }).returning();
   await db.insert(s.operationsPromotionBudget).values({
     contentId: content.id, testPlanFen: 20000, totalCapFen: 100000, updatedAt: published,
   });
   await db.insert(s.operationsPromotionDailyMetric).values({
     campaignId: campaign.id, metricDate: '2026-12-03', dailyStatus: 'active', stageTypeSnapshot: 'testing', spend: '276.53',
-    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'test_continue',
+    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'start_scaling',
   });
 
   const [scaling] = await db.insert(s.operationsPromotionDailyMetric).values({
     campaignId: campaign.id, metricDate: '2026-12-09', dailyStatus: 'active', stageTypeSnapshot: 'scaling', spend: '63.47',
-    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'scaling_continue',
+    platformOpenCount: 1, actualOpenCount: 1, platformLeadCount: 1, actualLeadCount: 1, reviewDecision: 'ended',
   }).returning();
 
   const [scalingContent] = await db.insert(s.operationsContent).values({operationType: 'promotion_only'}).returning();
@@ -120,10 +120,16 @@ try {
   assert.equal(await spendGroup.getAttribute('open'), null);
   await spendGroup.locator('summary').click();
   const pureSpend = spendGroup.locator('[data-performance-row="budget:' + scalingContent.id + '"]');
-  assert.match(await pureSpend.innerText(), /本月实际花费 ¥269.92[\s\S]*放量无单独额度/);
+  assert.match(await pureSpend.innerText(), /本月实际花费 ¥269.92[\s\S]*推广未结束[\s\S]*当时未登记整帖上限/);
   assert.equal(await pureSpend.locator('[data-performance-confirm]').count(), 0);
+  const ongoingWorkspace = await (await context.request.get(api+'?month=2026-12')).json() as PerformanceWorkspace;
+  const ongoingAttempt = await context.request.post(api,{headers:{Origin:baseURL},data:{
+    action:'preview',month:'2026-12',staff:ongoingWorkspace.staff,revision:ongoingWorkspace.revision,
+    decisions:{['budget:'+scalingContent.id]:{budgetDecision:'no_deduction',note:'隔离校验',confirmed:true}},
+  }});
+  assert.equal(ongoingAttempt.status(),422,'投放未结束时服务端不接受扣款决定');
   const overBudget = spendGroup.locator('[data-performance-row="' + id + '"]');
-  assert.match(await overBudget.innerText(), /超支 ¥36.53[\s\S]*待决定是否扣款/);
+  assert.match(await overBudget.innerText(), /2026-12-09 结束[\s\S]*待决定是否扣款/);
   assert.equal(await overBudget.locator('[data-performance-confirm]').count(), 0);
 
   await open('&view=review');
@@ -133,16 +139,16 @@ try {
   assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
   assert.equal(await page.locator('[data-performance-open="' + id + '"]').count(), 1);
   assert.match(await summary.innerText(), /本月实际花费\s+¥340.00\s+本月测试花费\s+¥276.53\s+本月放量花费\s+¥63.47/);
-  assert.match(await summary.innerText(), /测试上限\s+¥240.00\s+¥200.00 × 120%\s+2026-12-03\s+累计测试花费\s+¥276.53/);
-  assert.match(await summary.innerText(), /整帖上限\s+¥1,000.00\s+2026-12-09\s+累计整帖花费\s+¥340.00/);
-  assert.match(await summary.innerText(), /超出测试上限\s+¥36.53/);
+  assert.match(await summary.innerText(), /测试上限\s+¥240.00\s+¥200.00 × 120%\s+2026-12-03/);
+  assert.match(await summary.innerText(), /整帖累计花费\s+¥340.00\s*截至 2026-12-09\s+累计测试花费\s+¥276.53\s+累计放量花费\s+¥63.47\s+整帖上限\s+¥1,000.00/);
+  assert.match(await summary.innerText(), /待核超支\s+¥36.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
   await picture('01-实际花费和上限-1440');
   await panel.getByRole('link', {name: '查看投放复盘'}).click();
   await page.waitForURL((url: URL) => url.pathname === '/business/daily-promotion-review' &&
-    url.searchParams.get('from') === '2026-12-01' && url.searchParams.get('to') === '2026-12-31');
-  assert.equal(await page.locator('.history-filters [name=from]').inputValue(), '2026-12-01');
-  assert.equal(await page.locator('.history-filters [name=to]').inputValue(), '2026-12-10');
+    url.searchParams.get('from') === '2026-12-03' && url.searchParams.get('to') === '2026-12-09' && url.searchParams.get('content') === content.id);
+  assert.equal(await page.locator('.history-filters [name=from]').inputValue(), '2026-12-03');
+  assert.equal(await page.locator('.history-filters [name=to]').inputValue(), '2026-12-09');
   await open('&view=review');
   await panel.locator('[data-performance-edit]').click();
   await choice('扣款').check();
@@ -251,7 +257,7 @@ try {
   const [frozen] = await db.select().from(versions);
   assert.deepEqual(frozen.snapshot.rows.find(row => row.id === id)?.budgetSpend, {testing: 276.53, scaling: 63.47});
   const legacyRows = frozen.snapshot.rows.map(row => {
-    const {budgetSpend, budgetCoverage, ...legacy} = row;
+    const {budgetSpend, budgetCoverage, budgetRun, promotionPeriod, ...legacy} = row;
     return legacy;
   });
   await db.update(versions).set({snapshot: {...frozen.snapshot, rows: legacyRows}}).where(eq(versions.version, 1));

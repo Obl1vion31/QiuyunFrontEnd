@@ -110,6 +110,25 @@ export interface PerformanceBudgetFacts {
   total?: PerformanceBudgetComparison;
 }
 
+export interface PerformancePromotionPeriod {
+  contentId: string;
+  from: string;
+  through: string;
+  endedOn: string | null;
+  outcome?: string;
+}
+
+export interface PerformanceBudgetRun {
+  testing: number;
+  scaling: number;
+  total: number;
+  totalLimit: number | null;
+  referenceLimit: number | null;
+  reviewable: boolean;
+  previousDeduction: number;
+  previousReviewMonth?: string;
+}
+
 export interface PerformanceRow {
   id: string;
   scheduleId: string;
@@ -121,6 +140,8 @@ export interface PerformanceRow {
   metric: string;
   observed: number | null;
   promotionFacts?: {spend: number; leads: number};
+  promotionPeriod?: PerformancePromotionPeriod;
+  budgetRun?: PerformanceBudgetRun;
   promotionCanSetLeadTarget?: true;
   budgetCheck?: 'record_only' | 'within_budget';
   budgetSpend?: {testing: number; scaling: number};

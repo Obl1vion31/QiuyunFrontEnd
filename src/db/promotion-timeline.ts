@@ -25,7 +25,7 @@ import {readMeetingDecisions} from './meeting-decisions';
 export const timelineSchema = z.object({
   scheduleId: z.uuid(), reviewDate: businessDate,
   // scaleBudget 仅用于核对旧请求留下的审计指纹。
-  testBudget:budgetAmountInput, scaleBudget:budgetAmountInput,
+  testBudget:budgetAmountInput, totalBudget:budgetAmountInput, scaleBudget:budgetAmountInput,
   action: z.enum(['wait','start_testing','start_scaling','plan','pause','next','status']),
   targetStatus:z.enum(['testing','test_paused','test_pending','scaling','scaling_paused','test_discarded','formal_discarded','ended']).optional(),
   target: z.enum(['initial','day']).default('day'),
@@ -123,10 +123,11 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     const decisionRequest={
       target:input.target,targetStatus:input.targetStatus??null,nextDecision:input.nextDecision??null,rangeId:input.rangeId??null,
       waitingThrough:input.waitingThrough,reason:input.reason,testBudget:input.testBudget??null,scaleBudget:input.scaleBudget??null,
+      ...(input.totalBudget!==undefined?{totalBudget:input.totalBudget}:{}),
     };
     if(repeat){
       const recorded=repeat.after.decisionRequest as typeof decisionRequest|undefined;
-      const changed=recorded&&Object.entries(decisionRequest).some(([key,value])=>recorded[key as keyof typeof recorded]!==value);
+      const changed=recorded&&(recorded.totalBudget!==decisionRequest.totalBudget||Object.entries(decisionRequest).some(([key,value])=>recorded[key as keyof typeof recorded]!==value));
       if(repeat.scheduleId!==schedule.id||repeat.changedById!==actor.id||repeat.action!==input.action||repeat.businessDate!==input.reviewDate||
          changed||!recorded&&input.action==='status'&&(repeat.reason!==input.reason||!(repeat.after.decisions as Array<{businessDate:string;actualStatus?:string}>|undefined)?.some(c=>c.businessDate===input.reviewDate&&c.actualStatus===input.targetStatus)))
         throw new WorkflowError(requestUsedMessage);
@@ -142,7 +143,8 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     if(date>today&&input.action!=='plan'&&input.action!=='wait'&&!(input.action==='next'&&input.nextDecision==='wait_continue'))throw new WorkflowError('未来日期只能保存安排，不能确认实际投放。',422);
     const checkBudget=async(stage:'testing'|'scaling',startDate:string)=>{
       const {contentId}=await promotionBudgetIdentity(tx,schedule.id);
-      if(stage==='testing')await savePromotionBudget(tx,contentId,{testPlanFen:input.testBudget},actor,{now,effectiveOn:startDate});
+      if(startDate>=promotionBudgetStartsOn)await savePromotionBudget(tx,contentId,
+        {testPlanFen:stage==='testing'?input.testBudget:undefined,totalCapFen:input.totalBudget},actor,{now,effectiveOn:startDate});
       await assertPromotionBudgetCanStart(tx,contentId,stage,startDate);
     };
     let campaign=before.campaigns.at(-1);

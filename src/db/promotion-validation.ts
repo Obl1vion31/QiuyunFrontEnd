@@ -9,9 +9,9 @@ const optionalTrafficCount=z.preprocess(value=>value===''?null:value,z.coerce.nu
 const juguangFields={impressionCount:optionalTrafficCount,clickCount:optionalTrafficCount,juguangReceipt:z.string().max(12000).optional(),juguangOverrideReason:z.string().trim().max(500,'覆盖原因不能超过 500 字').optional()};
 
 // 识别旧部署的重复请求仍需读取 scaleBudget，它不再写入业务预算。
-const promotionBudgetFields = {testBudget:budgetAmountInput,scaleBudget:budgetAmountInput};
+const promotionBudgetFields = {testBudget:budgetAmountInput,totalBudget:budgetAmountInput,scaleBudget:budgetAmountInput};
 const promotionBudgetFieldsFromForm = (form:FormData) => ({
-  testBudget:form.get('testBudget')??undefined,scaleBudget:form.get('scaleBudget')??undefined,
+  testBudget:form.get('testBudget')??undefined,totalBudget:form.get('totalBudget')??undefined,scaleBudget:form.get('scaleBudget')??undefined,
 });
 
 const promotionDailyMetricFields = {

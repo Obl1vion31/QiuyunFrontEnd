@@ -23,7 +23,7 @@ export function promotionDecisionBudget(action: string | undefined, currentStatu
 
 export type BudgetAmounts = { testPlanFen: number | null; scaleCapFen: number | null; totalCapFen: number | null };
 export type PromotionSpend = { testSpentFen: number; scaleSpentFen: number; totalSpentFen: number };
-export type PromotionBudgetChange = { at: string; effectiveOn?: string; reason: string; before: BudgetAmounts; after: BudgetAmounts };
+export type PromotionBudgetChange = { at: string; effectiveOn?: string; reason: string; before: BudgetAmounts; after: BudgetAmounts; referenceTotalFen?: number };
 export const promotionBudgetFields = ['testPlanFen', 'scaleCapFen', 'totalCapFen'] as const;
 
 export function promotionBudgetType(operationType: OperationType | null | undefined, historicallyPromoted: boolean) {
@@ -45,8 +45,7 @@ export function promotionBudgetOverrides(history: readonly PromotionBudgetChange
 
 export function resolvePromotionBudget(operationType: OperationType | null | undefined, history?: readonly PromotionBudgetChange[], asOf?: string): BudgetAmounts {
   if (operationType !== 'promotion_only' && operationType !== 'promotion_then_continuous') return promotionBudgetOverrides();
-  const amounts = promotionBudgetOverrides(history,asOf);
-  return operationType === 'promotion_only' ? {...amounts,totalCapFen:null} : amounts;
+  return promotionBudgetOverrides(history,asOf);
 }
 
 const least = (first: number | null, second: number | null) =>

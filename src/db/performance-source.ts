@@ -1,15 +1,13 @@
 import {createHash} from 'node:crypto';
-import {asc, eq, inArray} from 'drizzle-orm';
+import {asc, desc, eq, inArray} from 'drizzle-orm';
 import type {Database} from './client';
 import * as s from './schema';
 import {readPromotionContext} from './promotion-pauses';
 import {promotionStateOn} from './promotion-state.mjs';
-import {testingCycleOn, testingCycles} from './promotion-cycles.mjs';
 import {requiredPromotionStage} from './promotion-review-required';
 import {anchorReviewPosts} from './non-promotion-plan';
 import {reviewNodes} from './non-promotion-nodes';
-import {addDays} from './stage-review-rules.mjs';
-import {nextDateKey, shanghaiDateKey} from './promotion-rules.mjs';
+import {nextDateKey, previousDateKey, shanghaiDateKey} from './promotion-rules.mjs';
 import {delayResponsibilityLabels, delayStartsAt} from './schedule-rules.mjs';
 import {performanceDelayClock, type DelaySettlement} from './performance-delay';
 import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult} from './performance-delay-review';
@@ -22,14 +20,13 @@ import {readVersionNotes} from './note-identities';
 import {noteIdOn, noteLinkOn} from './note-identity-rules';
 import {extractPublicationLink, publicationNoteId} from './publication-link.mjs';
 import {readScheduleDependencies, type ScheduleDependency} from './schedule-dependency';
-import {delayFen, fen, performanceRules, sourceObservation, yuan, type NonPromotionObservation, type PerformanceBaseline, type PerformanceObservation} from './performance-calculation';
+import {delayFen, fen, performanceRules, sourceObservation, yuan, type NonPromotionObservation, type PerformanceBaseline, type PerformanceObservation, type PromotionObservation} from './performance-calculation';
 import {budgetDecisionFor, performanceWasConfirmed} from './performance-review-state';
-import type {PerformanceBudgetFacts, PerformanceDecision, PerformanceDelay, PerformancePendingDelivery, PerformanceRow, PerformanceSource} from './performance-types';
+import type {PerformanceBudgetFacts, PerformanceDecision, PerformanceDelay, PerformancePendingDelivery, PerformancePromotionPeriod, PerformanceRow, PerformanceSource} from './performance-types';
 
 type Context = Awaited<ReturnType<typeof readPromotionContext>>;
 type Campaign = Context['campaigns'][number];
 type Daily = typeof s.operationsPromotionDailyMetric.$inferSelect;
-type Stage = Pick<typeof s.operationsPromotionStage.$inferSelect, 'stageType' | 'startedOn' | 'endedOn' | 'outcome'>;
 type Post = Awaited<ReturnType<typeof readPosts>>[number];
 type Reason = typeof s.operationsScheduleDelayReason.$inferSelect;
 type PlanHistory = typeof s.operationsSchedulePlanHistory.$inferSelect;
@@ -46,7 +43,6 @@ function groupBy<T, K>(rows: T[], key: (row: T) => K) {
   return values;
 }
 const monthStart = (month: string) => new Date(month + '-01T00:00:00+08:00');
-const minDate = (values: string[]) => values.sort()[0];
 export const performanceMonth = (now = new Date()) => shanghaiDateKey(now).slice(0, 7);
 
 function readPosts(db: Database) {
@@ -135,65 +131,94 @@ function observation(post: Post, kind: PerformanceObservation['kind'], date: str
   };
 }
 
-function firstPromotionWindow(campaign: Campaign, context: Context, stages: Stage[], daily: Daily[], today: string) {
-  const testing = stages.filter(stage => stage.stageType === 'testing');
-  const scaling = stages.filter(stage => stage.stageType === 'scaling').sort((a, b) => a.startedOn.localeCompare(b.startedOn));
-  for (const cycle of testingCycles(campaign, context, today) as Array<{startedOn: string; endedOn: string | null}>) {
-    const inCycle = (date: string) => date >= cycle.startedOn && (!cycle.endedOn || date <= cycle.endedOn);
-    const stageEnd = testing.filter(stage => stage.endedOn && inCycle(stage.startedOn) &&
-      ['start_scaling', 'test_discarded', 'ended', 'test_pending'].includes(stage.outcome ?? '')).at(-1);
-    const closing = daily.find(metric => metric.recordKind !== 'test_residual' &&
-      metric.stageTypeSnapshot === 'testing' && inCycle(metric.metricDate) &&
-      ['test_pending', 'test_discarded', 'start_scaling'].includes(metric.reviewDecision));
-    const through = stageEnd?.endedOn ?? closing?.metricDate ?? null;
-    if (through) return {from: cycle.startedOn, through, kind: 'testing' as const, emptyRun: stageEnd?.outcome === 'test_discarded' || closing?.reviewDecision === 'test_discarded'};
-  }
-  if (!scaling.length) return null;
-  const start = scaling[0].startedOn;
-  const last = scaling.find(stage => stage.endedOn && ['formal_discarded', 'ended'].includes(stage.outcome ?? ''));
-  const through = minDate([last?.endedOn ?? '9999-12-31', addDays(start, 13)]);
-  if (through >= today) return null;
-  return {from: start, through, kind: 'scaling' as const, emptyRun: false};
+type PromotionRun = {
+  post: Post;
+  periods: {campaign: Campaign; through: string | null; facts: Daily[]; scaling: boolean; outcome?: string}[];
+  dayFacts: Daily[];
+  from: string;
+  endedOn: string | null;
+  outcome?: string;
+};
+
+const terminal = new Set(['test_discarded', 'formal_discarded', 'ended']);
+const dayEnd = (date: string) => new Date(date + 'T23:59:59.999+08:00').toISOString();
+
+function promotionRuns(posts: Post[], context: Context, daily: Daily[], today: string) {
+  const postsById = new Map(posts.map(post => [post.id, post]));
+  const metricsByCampaign = groupBy(daily.filter(row => row.metricDate <= today), row => row.campaignId);
+  const campaigns = context.campaigns.flatMap(campaign => {
+    const post = postsById.get(campaign.scheduleId);
+    if (!post?.actualPublishAt || post.cancelledAt || shanghaiDateKey(post.actualPublishAt) > today || campaign.startedOn > today) return [];
+    const state = promotionStateOn(campaign, context, today);
+    const status = state?.currentStatus ?? campaign.currentStatus;
+    const end = state?.endedOn ?? campaign.endedOn;
+    const outcome = end && end <= today && terminal.has(status) ? status : undefined;
+    const facts = metricsByCampaign.get(campaign.id) ?? [];
+    return [{campaign, post, through: outcome ? end : null, outcome, facts,
+      scaling: campaign.initialStage === 'scaling' || !!state?.stages.some(stage => stage.stageType === 'scaling') ||
+        facts.some(metric => metric.stageTypeSnapshot === 'scaling')}];
+  });
+  return [...groupBy(campaigns, item => item.post.contentId).values()].map((periods): PromotionRun => {
+    periods.sort((a, b) => a.campaign.startedOn.localeCompare(b.campaign.startedOn) || a.post.versionNumber - b.post.versionNumber);
+    const last = [...periods].sort((a, b) => (a.through ?? '9999-12-31').localeCompare(b.through ?? '9999-12-31')).at(-1)!;
+    const dayFacts = periods.flatMap(period => period.facts).sort((a, b) => a.metricDate.localeCompare(b.metricDate));
+    return {post: last.post, periods, dayFacts, from: periods[0].campaign.startedOn, endedOn: last.through, outcome: last.outcome};
+  });
 }
 
-function promotionObservations(posts: Post[], context: Context, daily: Daily[], storedStages: typeof s.operationsPromotionStage.$inferSelect[], today: string) {
-  const postsById = new Map(posts.map(post => [post.id, post]));
-  const metricsByCampaign = groupBy(daily, metric => metric.campaignId);
-  const stagesByCampaign = groupBy(storedStages, stage => stage.campaignId);
-  const values: PerformanceObservation[] = [];
-  for (const campaign of context.campaigns) {
-    const post = postsById.get(campaign.scheduleId);
-    if (!post?.actualPublishAt || shanghaiDateKey(post.actualPublishAt) > today) continue;
-    const replay = promotionStateOn(campaign, context, today);
-    const stages = replay?.stages.length ? replay.stages : stagesByCampaign.get(campaign.id) ?? [];
-    const facts = metricsByCampaign.get(campaign.id) ?? [];
-    const window = firstPromotionWindow(campaign, context, stages, facts, today);
-    if (!window) {
-      const activeOn = replay?.stages[0]?.startedOn ?? campaign.startedOn;
-      values.push({...observation(post, 'promotion', activeOn, 'pending', activeOn), kind: 'promotion',
-        stage: 'testing', spendFen: null, leads: null, recordedAt: '', emptyRun: false});
-      continue;
+function promotionPeriod(run: PromotionRun, through: string): PerformancePromotionPeriod {
+  return {contentId: run.post.contentId, from: run.from, through, endedOn: run.endedOn, outcome: run.outcome};
+}
+
+function promotionObservation(run: PromotionRun, context: Context, lower: string): PromotionObservation | null {
+  const {post, from, endedOn, periods, dayFacts} = run;
+  if (!endedOn || endedOn < lower) return null;
+  const paidFacts = dayFacts.filter(metric => metric.metricDate <= endedOn || metric.recordKind === 'test_residual');
+  let missing = !paidFacts.length;
+  let operatingDays = 0;
+  for (const {campaign, facts, through} of periods) {
+    const recorded = new Map(facts.filter(row => row.recordKind !== 'test_residual').map(row => [row.metricDate, row.stageTypeSnapshot]));
+    for (let date = campaign.startedOn; through && date <= through; date = nextDateKey(date)) {
+      const stage = requiredPromotionStage(campaign, context, date);
+      if (!stage) continue;
+      operatingDays++;
+      if (recorded.get(date) !== stage) missing = true;
     }
-    const entries = facts.filter(metric => metric.metricDate >= window.from && metric.metricDate <= window.through &&
-      metric.stageTypeSnapshot === window.kind && metric.recordKind !== 'test_residual' &&
-      (window.kind !== 'testing' || (metric.sourceStageStartedOn ?? testingCycleOn(campaign, context, metric.metricDate)?.startedOn) === window.from));
-    const dates = new Set(entries.map(metric => metric.metricDate));
-    let missing = window.through >= today || !entries.length;
-    for (let date = window.from; !missing && date <= window.through; date = nextDateKey(date)) {
-      if (requiredPromotionStage(campaign, context, date) === window.kind && !dates.has(date)) missing = true;
-    }
-    const duration = (Date.parse(window.through) - Date.parse(window.from)) / 86400000 + 1;
-    values.push({
-      ...observation(post, 'promotion', window.through, window.kind + ':' + duration, window.from),
-      kind: 'promotion', stage: window.kind,
-      spendFen: missing ? null : entries.reduce((sum, metric) => sum + fen(metric.spend), 0),
-      leads: missing ? null : entries.reduce((sum, metric) => sum + metric.actualLeadCount, 0),
-      open: missing ? undefined : entries.reduce((sum, metric) => sum + metric.actualOpenCount, 0),
-      emptyRun: window.emptyRun,
-      recordedAt: entries.map(metric => metric.updatedAt.toISOString()).sort().at(-1) ?? '',
-    });
   }
-  return values;
+  const scaled = periods.some(period => period.scaling);
+  const lastFactDate = paidFacts.at(-1)?.metricDate ?? endedOn;
+  const tested = periods.some(period => period.campaign.initialStage === 'testing');
+  const route = scaled && tested ? 'both' : scaled ? 'scaling' : 'testing';
+  return {
+    ...observation(post, 'promotion', endedOn, 'full-' + route + ':' + operatingDays, from),
+    kind: 'promotion', stage: scaled ? 'scaling' : 'testing',
+    period: promotionPeriod(run, lastFactDate > endedOn ? lastFactDate : endedOn),
+    spendFen: missing ? null : paidFacts.reduce((sum, metric) => sum + fen(metric.spend), 0),
+    leads: missing ? null : paidFacts.reduce((sum, metric) => sum + metric.actualLeadCount, 0),
+    open: missing ? undefined : paidFacts.reduce((sum, metric) => sum + metric.actualOpenCount, 0),
+    emptyRun: run.outcome === 'test_discarded' && !scaled,
+    recordedAt: paidFacts.map(metric => metric.updatedAt.toISOString()).sort().at(-1) ?? '',
+  };
+}
+
+async function priorPromotionReviews(db: Database, posts: Post[], month: string) {
+  const versions = s.operationsPerformanceVersion;
+  const previous = await db.selectDistinctOn([versions.staffId, versions.month], {month: versions.month, snapshot: versions.snapshot})
+    .from(versions).orderBy(asc(versions.staffId), asc(versions.month), desc(versions.version));
+  const ownerBySchedule = new Map(posts.map(post => [post.id, post.contentId]));
+  const quality = new Map<string, string>(), budget = new Map<string, string>(), paid = new Map<string, number>();
+  for (const result of previous) {
+    if (result.month === month) continue;
+    for (const row of result.snapshot.rows) {
+      const id = row.promotionPeriod?.contentId ?? (row.kind === 'budget' ? row.id.slice('budget:'.length) : ownerBySchedule.get(row.scheduleId));
+      if (!id) continue;
+      if (row.kind === 'promotion' && (row.promotionPeriod?.endedOn || row.finalRate !== null)) quality.set(id, result.month);
+      if (row.kind !== 'budget') continue;
+      if (row.budgetRun?.reviewable) budget.set(id, result.month);
+      if (row.amount > 0) paid.set(id, (paid.get(id) ?? 0) + fen(row.amount));
+    }
+  }
+  return {quality, budget, paid};
 }
 
 function nonPromotionObservations(
@@ -332,134 +357,101 @@ function scheduleRows(
 }
 
 async function budgetRows(
-  db: Database, posts: Post[], daily: Daily[], context: Context, month: string,
-  decisions: Record<string, PerformanceDecision>, agreementApplies: boolean,
+  db: Database, runs: PromotionRun[], month: string, today: string, decisions: Record<string, PerformanceDecision>,
+  agreementApplies: boolean, settled: Awaited<ReturnType<typeof priorPromotionReviews>>,
 ) {
-  const bySchedule = new Map(posts.map(post => [post.id, post]));
-  const byCampaign = new Map(context.campaigns.map(campaign => [campaign.id, bySchedule.get(campaign.scheduleId)]));
-  const groups = new Map<string, {post: Post; items: Daily[]}>();
-  for (const metric of daily) {
-    if (metric.metricDate > month + '-31') continue;
-    const post = byCampaign.get(metric.campaignId);
-    if (!post) continue;
-    let group = groups.get(post.contentId);
-    if (!group) { group = {post, items: []}; groups.set(post.contentId, group); }
-    group.items.push(metric);
-  }
-  const monthGroups = [...groups.values()].filter(group => group.items.some(item => item.metricDate.startsWith(month)));
-  const budgets = await readPromotionBudgetRecords(db, monthGroups.map(group => group.post.contentId));
-  return monthGroups.map(({post, items}): PerformanceRow => {
-    const config = budgets.get(post.contentId);
-    const history = budgetHistory(config);
-    const acceptedHistory = history.filter(change => change.reason.trim());
-    const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
+  const candidates = runs.filter(run => run.endedOn?.startsWith(month) || run.dayFacts.some(item => item.metricDate.startsWith(month)));
+  const budgets = await readPromotionBudgetRecords(db, candidates.map(run => run.post.contentId));
+  const monthEnd = previousDateKey(adjacentMonth(month, 1) + '-01');
+  return candidates.map((run): PerformanceRow => {
+    const {post, endedOn, dayFacts} = run;
+    const previousReviewMonth = settled.budget.get(post.contentId);
+    const reviewable = endedOn?.startsWith(month) === true && !previousReviewMonth;
+    const previousDeduction = settled.paid.get(post.contentId) ?? 0;
+    const reportOn = endedOn && endedOn < monthEnd ? endedOn : today < monthEnd ? today : monthEnd;
+    const monthItems = dayFacts.filter(item => item.metricDate.startsWith(month));
+    const items = dayFacts.filter(item => item.metricDate <= reportOn ||
+      item.recordKind === 'test_residual' && (reviewable || item.metricDate <= monthEnd));
+    const history = budgetHistory(budgets.get(post.contentId));
+    const approvedHistory = history.filter(change => change.reason.trim());
     const operationType = promotionBudgetType(post.operationType, true);
-    let monthlyTestFen = 0;
-    let monthlyScaleFen = 0;
-    let spendDays = 0;
-    let checkedDays = 0;
-    let uncappedScaling = false;
-    let missingTest = false;
-    let missingTotal = false;
-    const monthItems = items.filter(item => item.metricDate.startsWith(month));
-    const historical = monthItems.every(item => item.metricDate < promotionBudgetStartsOn);
+    const newPost = shanghaiDateKey(post.actualPublishAt!) >= promotionBudgetStartsOn;
+    const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
     const facts: PerformanceBudgetFacts = {overspend: 0};
-    let overspendFen = 0;
+    let overspendFen = 0, missingTest = false, missingTotal = false;
     for (const [date, day] of groupBy(items, item => item.metricDate)) {
-      let testSpend = 0;
-      let scaleSpend = 0;
-      for (const item of day) {
-        const value = fen(item.spend);
-        if (item.stageTypeSnapshot === 'testing') testSpend += value;
-        else scaleSpend += value;
-      }
-      const daySpend = testSpend + scaleSpend;
+      const testSpend = day.filter(item => item.stageTypeSnapshot === 'testing').reduce((sum, item) => sum + fen(item.spend), 0);
+      const daySpend = day.reduce((sum, item) => sum + fen(item.spend), 0);
       totals.testSpentFen += testSpend;
-      totals.scaleSpentFen += scaleSpend;
+      totals.scaleSpentFen += daySpend - testSpend;
       totals.totalSpentFen += daySpend;
-      if (!date.startsWith(month)) continue;
-      monthlyTestFen += testSpend;
-      monthlyScaleFen += scaleSpend;
       if (daySpend <= 0) continue;
-      spendDays++;
-      const cutoff = new Date(date + 'T23:59:59.999+08:00').toISOString();
-      const amounts = historical
-        ? promotionBudgetOverrides(acceptedHistory, cutoff, false)
-        : resolvePromotionBudget(operationType, history, cutoff);
-      if (!historical) {
-        missingTest ||= testSpend > 0 && (operationType === 'promotion_only' || operationType === 'promotion_then_continuous') &&
-          amounts.testPlanFen === null;
-        missingTotal ||= operationType === 'promotion_then_continuous' && amounts.totalCapFen === null && day.some(item => {
-          const publishedAt = byCampaign.get(item.campaignId)?.actualPublishAt;
-          return fen(item.spend) > 0 && !!publishedAt && shanghaiDateKey(publishedAt) >= promotionBudgetStartsOn;
-        });
+      const amounts = date < promotionBudgetStartsOn
+        ? promotionBudgetOverrides(approvedHistory, dayEnd(date), false)
+        : resolvePromotionBudget(operationType, history, dayEnd(date));
+      const budget = calculatePromotionBudget(amounts, totals);
+      if (date >= promotionBudgetStartsOn) {
+        missingTest ||= testSpend > 0 && budget.testPlanFen === null;
+        missingTotal ||= newPost && budget.totalCapFen === null;
       }
-      const {testPlanFen, testCapFen, totalCapFen, totalRemainingFen} = calculatePromotionBudget(amounts, totals);
-      let testOver = 0;
-      let totalOver = 0;
-      const testingChecked = testSpend > 0 && testCapFen !== null;
-      if (testingChecked && testPlanFen !== null) {
-        testOver = Math.min(testSpend, Math.max(0, totals.testSpentFen - testCapFen));
-        if (testOver || !facts.test || facts.test.spent <= facts.test.limit) {
-          facts.test = {date, plan: yuan(testPlanFen), limit: yuan(testCapFen), spent: yuan(totals.testSpentFen)};
-        }
+      const testOver = budget.testCapFen === null ? 0 : Math.min(testSpend, Math.max(0, totals.testSpentFen - budget.testCapFen));
+      const totalOver = budget.totalRemainingFen === null ? 0 : Math.min(daySpend, Math.max(0, -budget.totalRemainingFen));
+      if (testSpend > 0 && budget.testCapFen !== null && budget.testPlanFen !== null) {
+        facts.test = {date, plan: yuan(budget.testPlanFen), limit: yuan(budget.testCapFen), spent: yuan(totals.testSpentFen)};
       }
-      if (totalCapFen !== null && totalRemainingFen !== null) {
-        totalOver = Math.min(daySpend, Math.max(0, -totalRemainingFen));
-        if (totalOver || !facts.total || facts.total.spent <= facts.total.limit) {
-          facts.total = {date, limit: yuan(totalCapFen), spent: yuan(totals.totalSpentFen)};
-        }
-      }
-      if (totalCapFen !== null || testingChecked && scaleSpend === 0) checkedDays++;
-      uncappedScaling ||= scaleSpend > 0 && totalCapFen === null;
-      // 两个上限覆盖同一笔日消耗，且往月已经发生的超额不在本月重计。
+      // 整帖与测试同时超出时，只把当天重合的实际消耗算一次。
       overspendFen += Math.max(testOver, totalOver);
     }
-    facts.overspend = yuan(overspendFen);
-    const over = overspendFen > 0;
-    const budgetAt = new Date(monthStart(adjacentMonth(month, 1)).getTime() - 1).toISOString();
-    const budget = resolvePromotionBudget(operationType, history, budgetAt);
-    const warning = [
-      missingTest ? '有测试消耗，尚未登记测试预算' : '',
-      missingTotal ? '有投放消耗，尚未登记整帖预算' : '',
-      over ? '本月投放超过当日适用额度' : '',
-    ].filter(Boolean).join('。') || undefined;
-    const withinBudget = checkedDays > 0 && checkedDays === spendDays;
-    const budgetCoverage = !spendDays || withinBudget ? undefined :
-      !historical && operationType === 'promotion_only' && uncappedScaling ? 'scaling_without_limit' :
-      facts.test || facts.total ? 'partial' : 'no_effective_budget';
-    const spent = monthlyTestFen + monthlyScaleFen;
+    const planned = resolvePromotionBudget(operationType, history, dayEnd(reportOn));
+    if (planned.totalCapFen !== null) facts.total = {date: reportOn, limit: yuan(planned.totalCapFen), spent: yuan(totals.totalSpentFen)};
+    const netOver = Math.max(0, overspendFen - previousDeduction);
+    facts.overspend = yuan(netOver);
+    const missingBudget = reviewable ? missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined : undefined;
+    const warning = reviewable ? [
+      missingTest ? '部分测试花费发生时缺测试预算' : '',
+      missingTotal ? '部分投放花费发生时缺整帖上限' : '',
+      netOver ? '整段投放超出当时适用的额度' : '',
+    ].filter(Boolean).join('。') || undefined : undefined;
     const id = 'budget:' + post.contentId;
-    const decision = decisions[id];
+    const decision = reviewable ? decisions[id] : undefined;
     const recorded = budgetDecisionFor(decision);
-    const hasNotice = decision?.budgetDecision ? !!decision.budgetNotice : !!decision?.decisionEvidence;
     const deductionMissing: NonNullable<PerformanceRow['budgetDeductionMissing']> = [];
-    if (recorded !== 'no_deduction' && (over || recorded === 'deduct')) {
+    if (reviewable && netOver && recorded !== 'no_deduction') {
       if (!agreementApplies) deductionMissing.push('agreement');
       if (!decision?.agreementScope) deductionMissing.push('scope');
-      if (!hasNotice) deductionMissing.push('notice');
+      if (!(decision?.budgetDecision ? decision.budgetNotice : decision?.decisionEvidence)) deductionMissing.push('notice');
     }
-    const eligible = recorded === 'deduct' && deductionMissing.length === 0;
-    const amount = eligible && decision?.extraAmount ? Math.min(spent, fen(decision.extraAmount)) : 0;
-    const planned = [
-      ['测试预算', budget.testPlanFen], ['整帖总额', budget.totalCapFen],
-      ['累计测试', totals.testSpentFen], ['累计放量', totals.scaleSpentFen], ['累计消耗', totals.totalSpentFen],
-    ] as const;
+    const amount = recorded === 'deduct' && !deductionMissing.length && decision?.extraAmount
+      ? Math.min(netOver, fen(decision.extraAmount)) : 0;
+    const monthTesting = monthItems.filter(item => item.stageTypeSnapshot === 'testing').reduce((sum, item) => sum + fen(item.spend), 0);
+    const monthTotal = monthItems.reduce((sum, item) => sum + fen(item.spend), 0);
+    const reference = endedOn && endedOn <= monthEnd && planned.totalCapFen === null
+      ? history.findLast(change => change.referenceTotalFen !== undefined) : undefined;
+    const coverage = planned.totalCapFen !== null ? undefined : facts.test ? 'partial' : 'no_effective_budget';
+    const lastFactDate = items.at(-1)?.metricDate ?? reportOn;
     return {
-      id, scheduleId: post.id, title: post.title, kind: 'budget', date: monthItems[0].metricDate, group: postGroup(post),
-      metric: '本月实际花费（元）', observed: yuan(spent), benchmark: null, proposedRate: null, finalRate: null,
-      amount: yuan(amount), status: !recorded && warning ? 'pending' : 'ready',
-      budgetSpend: {testing: yuan(monthlyTestFen), scaling: yuan(monthlyScaleFen)},
-      budgetCoverage,
-      budgetCheck: warning ? undefined : withinBudget ? 'within_budget' : 'record_only',
-      budgetMissing: missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined,
-      budgetOver: over || undefined,
+      id, scheduleId: post.id, title: post.title, kind: 'budget', date: reviewable ? endedOn! : monthItems[0]?.metricDate ?? endedOn!,
+      group: postGroup(post), metric: '本月实际花费（元）', observed: yuan(monthTotal),
+      benchmark: null, proposedRate: null, finalRate: null, amount: yuan(amount),
+      status: !recorded && warning ? 'pending' : 'ready',
+      promotionPeriod: promotionPeriod(run, lastFactDate > reportOn ? lastFactDate : reportOn),
+      budgetRun: {testing: yuan(totals.testSpentFen), scaling: yuan(totals.scaleSpentFen), total: yuan(totals.totalSpentFen),
+        totalLimit: planned.totalCapFen === null ? null : yuan(planned.totalCapFen),
+        referenceLimit: reference?.referenceTotalFen === undefined ? null : yuan(reference.referenceTotalFen),
+        reviewable, previousDeduction: yuan(previousDeduction), previousReviewMonth},
+      budgetSpend: {testing: yuan(monthTesting), scaling: yuan(monthTotal - monthTesting)},
+      budgetFacts: facts.test || facts.total || netOver ? facts : undefined,
+      budgetCoverage: coverage,
+      budgetCheck: !reviewable || coverage ? 'record_only' : !warning ? 'within_budget' : undefined,
+      budgetMissing: missingBudget,
+      budgetOver: reviewable && netOver > 0 || undefined,
       budgetDeductionMissing: deductionMissing.length > 0 ? deductionMissing : undefined,
-      budgetFacts: facts.test || facts.total ? facts : undefined,
       note: recorded === 'no_deduction' ? '本笔不扣。' :
-        recorded === 'deduct' ? (amount > 0 ? '本月试算已计入扣款。' : '已记录拟扣金额。') :
-        warning ?? (withinBudget ? '未超预算。' : '本月花费已登记。'),
-      sources: planned.flatMap(([label, value]) => value == null ? [] : [{id: 'budget:' + label, label, value: yuan(value)}]),
+        recorded === 'deduct' ? (amount > 0 ? '试算已计入扣款。' : '已记录拟扣金额。') : warning ?? '',
+      sources: reference?.referenceTotalFen === undefined ? [] : [{
+        id: 'budget:reference', label: '原约定依据', date: shanghaiDateKey(new Date(reference.at)),
+        value: yuan(reference.referenceTotalFen), detail: reference.reason,
+      }],
       decision, warning,
     };
   });
@@ -494,42 +486,49 @@ export async function readPerformanceSources(
   frozenBaseline: PerformanceBaseline[] | null, now: Date, agreementApplies = false,
   staffId = '', settlement: DelaySettlement = {closedMonths: new Map(), assigned: new Map()},
 ) {
-  const [allPosts, history, reasons, daily, context, stages, plans, custom, metrics, events, publications] = await Promise.all([
+  const [allPosts, history, reasons, daily, context, plans, custom, metrics, events, publications] = await Promise.all([
     readPosts(db), db.select().from(s.operationsSchedulePlanHistory).orderBy(asc(s.operationsSchedulePlanHistory.revision)),
     db.select().from(s.operationsScheduleDelayReason).orderBy(asc(s.operationsScheduleDelayReason.dueAt), asc(s.operationsScheduleDelayReason.id)), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)),
-    readPromotionContext(db), db.select().from(s.operationsPromotionStage).orderBy(asc(s.operationsPromotionStage.startedOn)),
+    readPromotionContext(db),
     db.select().from(s.operationsNonPromotionReviewPlan), db.select().from(s.operationsNonPromotionCustomCheckpoint),
     db.select().from(s.operationsContentPerformanceMetric),
     db.select().from(s.operationsNonPromotionCheckpointEvent).orderBy(asc(s.operationsNonPromotionCheckpointEvent.sequence)),
     db.select().from(s.operationsPublicationEvent).orderBy(asc(s.operationsPublicationEvent.revision)),
   ]);
-  const [dependencies, budgets] = await Promise.all([
-    readScheduleDependencies(db, allPosts.map(post => post.id)),
-    budgetRows(db, allPosts, daily, context, month, decisions, agreementApplies),
-  ]);
-  const {rows: delays, pendingDeliveries} = scheduleRows(allPosts, history, reasons, publications, dependencies, month, decisions, now, staffId, settlement);
-  const posts = allPosts.filter(post => !post.cancelledAt);
-  const observations = [...promotionObservations(posts, context, daily, stages, shanghaiDateKey(now)),
-    ...nonPromotionObservations(posts, plans, custom, metrics, events, context, now)];
-  const complete = earliestDistinct(observations.filter(row => row.window !== 'pending'));
-  const observed = new Set(complete.map(row => row.contentId));
-  const pending = earliestDistinct(observations.filter(row => row.window === 'pending' && !observed.has(row.contentId)));
+  const today = shanghaiDateKey(now);
   const start = month + '-01';
   const lower = adjacentMonth(month, -3) + '-01';
+  const runs = promotionRuns(allPosts, context, daily, today);
+  const [dependencies, previousReviews] = await Promise.all([
+    readScheduleDependencies(db, allPosts.map(post => post.id)),
+    priorPromotionReviews(db, allPosts, month),
+  ]);
+  const budgets = await budgetRows(db, runs, month, today, decisions, agreementApplies, previousReviews);
+  const {rows: delays, pendingDeliveries} = scheduleRows(allPosts, history, reasons, publications, dependencies, month, decisions, now, staffId, settlement);
+  const posts = allPosts.filter(post => !post.cancelledAt);
+  const promotions = runs.flatMap(run => {
+    const row = promotionObservation(run, context, lower);
+    return row ? [row] : [];
+  });
+  const complete = earliestDistinct([...promotions, ...nonPromotionObservations(posts, plans, custom, metrics, events, context, now)]);
   const freezeBefore = monthStart(month).toISOString();
   const historical = complete.filter(row => row.date >= lower && row.date < start && row.recordedAt !== '');
-  const saved = frozenBaseline ? enrichFrozenHistory(frozenBaseline, historical) : historical.filter(row => row.recordedAt < freezeBefore);
+  const beforeCutoff = historical.filter(row => row.recordedAt < freezeBefore);
+  // 旧草稿保存的是首轮效果。整段效果只与同一口径且当时已登记的数据比较。
+  const oldPromotionBasis = frozenBaseline?.some(row => row.kind === 'promotion' && !row.period);
+  const saved = frozenBaseline ? enrichFrozenHistory(oldPromotionBasis
+    ? [...frozenBaseline.filter(row => row.kind !== 'promotion'), ...beforeCutoff.filter(row => row.kind === 'promotion')]
+    : frozenBaseline, historical) : beforeCutoff;
   const strictBaseline = saved.filter(row => row.recordedAt < freezeBefore);
-  const today = shanghaiDateKey(now);
   const savedIds = new Set(saved.map(row => row.id));
   const backfills = historical.filter(row => row.recordedAt >= freezeBefore && !savedIds.has(row.id));
   const trial = !agreementApplies && month === performanceRules.trialReferenceMonth && month < today.slice(0, 7)
     ? {pool: [...saved, ...backfills].filter((row): row is NonPromotionObservation => row.kind === 'non_promotion'), freezeBefore}
     : undefined;
-  const current = [...complete, ...pending].filter(row => row.date.startsWith(month));
+  const current = complete.filter(row => row.date.startsWith(month) && (row.kind !== 'promotion' || !previousReviews.quality.has(row.contentId)));
   const quality = current.map(row => {
     const calculated = sourceObservation(row, strictBaseline, decisions[row.id], trial);
-    if (row.window === 'pending' || row.date >= today) {
+    if (row.kind === 'non_promotion' && row.date >= today) {
       calculated.missing = false;
       calculated.note = '观察节点尚未到期。';
     }

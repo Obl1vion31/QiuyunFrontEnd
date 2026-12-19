@@ -1,7 +1,7 @@
 import {reviewCheckpoints, shanghaiDateKey} from './stage-review-rules.mjs';
 import {chargedDelayDayCount} from './performance-delay-review';
 import {nonPromotionRates, performanceRangeGrade, promotionRates} from './performance-grade-rules';
-import type {PerformanceDecision, PerformanceMetric, PerformanceResult, PerformanceRow, PerformanceRules, PerformanceSource} from './performance-types';
+import type {PerformanceDecision, PerformanceMetric, PerformancePromotionPeriod, PerformanceResult, PerformanceRow, PerformanceRules, PerformanceSource} from './performance-types';
 
 export const baseFen = 400000;
 export const promotionFen = 200000;
@@ -16,7 +16,7 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 10, requiresBudgetEntry: true, delayByPublication: true,
+  ...legacyPerformanceRules, version: 11, requiresBudgetEntry: true, delayByPublication: true,
   trialReferenceMonth: '2026-11',
 };
 
@@ -37,6 +37,7 @@ interface Observation {
 export interface PromotionObservation extends Observation {
   kind: 'promotion';
   stage: 'testing' | 'scaling';
+  period?: PerformancePromotionPeriod;
   leads: number | null;
   spendFen: number | null;
   emptyRun?: boolean;
@@ -125,6 +126,7 @@ export function sourceObservation(
   const excluded = (id: string) => decision?.excludedSourceIds?.includes(id) === true;
   if (row.kind === 'promotion') {
     result.metric = '实际留资成本（元/人）';
+    result.promotionPeriod = row.period;
     if (row.leads !== null && row.spendFen !== null) {
       result.promotionFacts = {spend: yuan(row.spendFen), leads: row.leads};
       result.observed = row.leads > 0 ? result.promotionFacts.spend / row.leads : null;

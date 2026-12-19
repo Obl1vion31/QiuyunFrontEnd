@@ -89,7 +89,7 @@ const qualityObserved = (row: PerformanceRow) => exclusionReasonFor(row) === 'mi
 const oldDataIncomplete = (row: PerformanceRow) => exclusionReasonFor(row) === 'missing_history_counts';
 const needsSourceData = (row: PerformanceRow) => row.status === 'pending' &&
   (isQuality(row) && row.missing === true || row.kind === 'budget' && Boolean(row.budgetMissing) && !row.budgetOver);
-const canAdjust = (row: PerformanceRow) => !needsSourceData(row) && (needsReview(row) ||
+const canAdjust = (row: PerformanceRow) => row.budgetRun?.reviewable !== false && !needsSourceData(row) && (needsReview(row) ||
   row.kind === 'delay' || row.budgetOver || performanceWasConfirmed(row) || row.finalRate !== null ||
   (row.comparisonGroups?.length ?? 0) > 1 ||
   Boolean(row.decision?.excludedSourceIds?.length || row.emptyRunEligible));
@@ -153,10 +153,29 @@ const deductionLabels = {agreement: '本月生效的扣款约定', scope: '协�
 
 function budgetCoverageLabel(row: PerformanceRow) {
   if (row.budgetMissing) return budgetMissingLabels[row.budgetMissing];
+  if (row.budgetRun) return row.budgetRun.totalLimit === null && row.budgetRun.referenceLimit === null ? '当时未登记整帖上限' : undefined;
   if (row.budgetCoverage) return budgetCoverageLabels[row.budgetCoverage];
   if (row.budgetCheck === 'record_only' && (row.observed ?? 0) > 0) {
     return row.budgetFacts ? '部分花费无适用上限' : '没有留存适用额度';
   }
+}
+
+function budgetEndLabel(row: PerformanceRow) {
+  const {budgetRun, promotionPeriod} = row;
+  if (!budgetRun || !promotionPeriod) return;
+  if (budgetRun.previousReviewMonth) return '已在 ' + budgetRun.previousReviewMonth + ' 复盘';
+  if (!promotionPeriod.endedOn) return '推广未结束';
+  const ended = promotionPeriod.outcome?.endsWith('discarded') ? ' 淘汰' : ' 结束';
+  return promotionPeriod.endedOn + ended + (budgetRun.reviewable ? '' : ' · 计入 ' + promotionPeriod.endedOn.slice(0, 7));
+}
+
+function budgetBalance(row: PerformanceRow) {
+  const run = row.budgetRun;
+  const cap = run?.totalLimit ?? run?.referenceLimit;
+  if (!run || cap == null) return;
+  const balance = Math.round((cap - run.total) * 100) / 100;
+  return {caption: run.totalLimit === null ? (balance === 0 ? '与原约定持平' : '比原约定' + (balance < 0 ? '多花' : '少花')) :
+    balance < 0 ? '超整帖上限' : balance === 0 ? '整帖已到上限' : '整帖余额', balance};
 }
 
 function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; frozen: boolean; settled: number }) {
@@ -167,12 +186,26 @@ function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; fro
   const noDeduction = choice === 'no_deduction';
   const trial = !frozen && row.amount > 0;
   const missing = row.budgetDeductionMissing?.map(item => deductionLabels[item]).join('、');
+  const run = row.budgetRun;
+  const balance = budgetBalance(row);
+  const end = budgetEndLabel(row);
   return <>
     {row.observed !== null && <span>本月实际花费 <strong>{asMoney(row.observed)}</strong></span>}
-    {facts?.test && <span>测试上限 {asMoney(facts.test.limit)}</span>}
-    {facts?.total && <span>整帖上限 {asMoney(facts.total.limit)}</span>}
+    {run ? <>
+      <span>整帖累计 <strong>{asMoney(run.total)}</strong></span>
+      {run.totalLimit !== null ? <span>整帖上限 {asMoney(run.totalLimit)}</span> :
+        run.referenceLimit !== null && <span>原约定 {asMoney(run.referenceLimit)}</span>}
+      {balance && <span className="performance-record-status" data-attention={balance.balance < 0 || undefined}>
+        {balance.caption}{balance.balance !== 0 && ' ' + asMoney(Math.abs(balance.balance))}
+      </span>}
+      {!balance && facts?.test && <span>测试上限 {asMoney(facts.test.limit)}</span>}
+      {end && <span className="performance-record-status">{end}</span>}
+    </> : <>
+      {facts?.test && <span>测试上限 {asMoney(facts.test.limit)}</span>}
+      {facts?.total && <span>整帖上限 {asMoney(facts.total.limit)}</span>}
+      {!!facts?.overspend && <strong className="performance-record-status" data-attention>超支 {asMoney(facts.overspend)}</strong>}
+    </>}
     {coverage && <span className="performance-record-status" data-attention={!!row.budgetMissing || undefined}>{coverage}</span>}
-    {!!facts?.overspend && <strong className="performance-record-status" data-attention>超支 {asMoney(facts.overspend)}</strong>}
     {amount > 0 && <span>{frozen ? '已扣' : '上次月结已扣'} {asMoney(amount)}</span>}
     {trial && <span>试算扣款 {asMoney(row.amount)}</span>}
     {noDeduction && <span className="performance-record-status">本笔不扣</span>}
@@ -438,7 +471,7 @@ function BudgetReviewFields({row, agreementApplies, value, onChange}: {
       </label>)}
     </fieldset>
     <fieldset className="performance-budget-fields" hidden={!deduction} disabled={!deduction}>
-      <label>扣款金额（元）<input name="extraAmount" type="number" step="0.01" min="0.01" max={row.observed ?? undefined}
+      <label>扣款金额（元）<input name="extraAmount" type="number" step="0.01" min="0.01" max={row.budgetRun ? row.budgetFacts?.overspend : row.observed ?? undefined}
         required value={value.amount} onChange={event => onChange({...value, amount: event.target.value})} /></label>
       <label>告知记录<input name="budgetNotice" required maxLength={1200}
         defaultValue={recorded?.budgetNotice ?? ''} placeholder="沟通记录或存档位置" /></label>
@@ -526,7 +559,8 @@ function SourceLinks({ row, month }: { row: PerformanceRow; month: string }) {
   const promo = row.kind === 'promotion' || row.kind === 'budget';
   const through = row.kind === 'budget' ? monthWeeks(month).at(-1)!.through : row.date;
   const promoHistory = '/business/daily-promotion-review?' + new URLSearchParams({
-    view: 'history', from: month + '-01', to: through, q: row.title,
+    view: 'history', from: row.promotionPeriod?.from ?? month + '-01', to: row.promotionPeriod?.through ?? through,
+    ...(row.promotionPeriod ? {content: row.promotionPeriod.contentId} : {q: row.title}),
   }).toString();
   const promoDaily = '/business/daily-promotion-review?' + new URLSearchParams({ focus: row.scheduleId, date: row.date }) + '#daily-table';
   const nonPromotion = '/business/non-promotion-review?view=' + (row.missing ? 'pending' : 'history');
@@ -534,7 +568,7 @@ function SourceLinks({ row, month }: { row: PerformanceRow; month: string }) {
     {row.kind === 'delay' && <a href={schedule}>查看原排期</a>}
     {promo && <a href={row.missing && row.kind === 'promotion' ? promoDaily : promoHistory}>{row.missing ? '去推广复盘补数据' : '查看投放复盘'}</a>}
     {row.kind === 'non_promotion' && <a href={nonPromotion}>{row.missing ? '去非推广复盘补数据' : '查看非推广复盘'}</a>}
-    {(row.budgetMissing === 'total' || row.budgetMissing === 'both') && <a href={schedule}>去登记整帖预算</a>}
+    {(row.budgetRun?.totalLimit === null || row.budgetMissing === 'total' || row.budgetMissing === 'both') && <a href={schedule}>查看投放设置</a>}
   </div>;
 }
 
@@ -562,7 +596,10 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
   const showDecision = choice || finalAmount > 0 || row.budgetOver;
   const testingOver = facts?.test && facts.test.spent > facts.test.limit;
   const totalOver = facts?.total && facts.total.spent > facts.total.limit;
-  const overLabel = testingOver && !totalOver ? '超出测试上限' : totalOver && !testingOver ? '超出整帖上限' : '本月超出上限';
+  const run = row.budgetRun;
+  const balance = budgetBalance(row);
+  const end = budgetEndLabel(row);
+  const overLabel = run ? (run.reviewable ? '待核超支' : '截至当日累计超支') : testingOver && !totalOver ? '超出测试上限' : totalOver && !testingOver ? '超出整帖上限' : '本月超出上限';
   let message: string | null = null;
   if (frozen) {
     if (finalAmount > 0) message = '已计入 ' + Number(month.slice(5)) + ' 月终审结算。';
@@ -577,6 +614,16 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
     message = '待登记本月生效的扣款约定。';
   }
   return <div className="performance-budget-overview" data-performance-budget>
+    {run && <dl className="performance-observation-grid performance-budget-spend">
+      <div className="performance-budget-spend-total"><dt>整帖累计花费</dt><dd>{asMoney(run.total)}<small>截至 {row.promotionPeriod?.through}</small></dd></div>
+      <div><dt>累计测试花费</dt><dd>{asMoney(run.testing)}</dd></div>
+      <div><dt>累计放量花费</dt><dd>{asMoney(run.scaling)}</dd></div>
+      <div><dt>{run.referenceLimit !== null ? '补记的原约定' : '整帖上限'}</dt><dd>
+        {run.totalLimit !== null || run.referenceLimit !== null ? asMoney((run.totalLimit ?? run.referenceLimit)!) : '当时未登记'}
+      </dd></div>
+      {balance && <div><dt>{balance.caption}</dt><dd>{asMoney(Math.abs(balance.balance))}</dd></div>}
+    </dl>}
+    {end && <p className="performance-muted">{end}{!row.promotionPeriod?.endedOn && ' · 结束后计绩效'}</p>}
     {row.observed !== null && <dl className="performance-observation-grid performance-budget-spend">
       <div className="performance-budget-spend-total"><dt>本月实际花费</dt><dd>{asMoney(row.observed)}</dd></div>
       {row.budgetSpend && <>
@@ -584,26 +631,27 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
         <div><dt>本月放量花费</dt><dd>{asMoney(row.budgetSpend.scaling)}</dd></div>
       </>}
     </dl>}
-    {facts && <dl className="performance-observation-grid performance-budget-limits">
-      {facts.test && <>
+    {(facts?.test || !run && facts?.total) && <dl className="performance-observation-grid performance-budget-limits">
+      {facts?.test && <>
         <div><dt>测试上限</dt><dd>{asMoney(facts.test.limit)}<small>{asMoney(facts.test.plan)} × 120%</small><small>{facts.test.date}</small></dd></div>
-        <div><dt>累计测试花费</dt><dd>{asMoney(facts.test.spent)}</dd></div>
+        {!run && <div><dt>累计测试花费</dt><dd>{asMoney(facts.test.spent)}</dd></div>}
       </>}
-      {facts.total && <>
+      {!run && facts?.total && <>
         <div><dt>整帖上限</dt><dd>{asMoney(facts.total.limit)}<small>{facts.total.date}</small></dd></div>
         <div><dt>累计整帖花费</dt><dd>{asMoney(facts.total.spent)}</dd></div>
       </>}
     </dl>}
-    {coverage && <p className={row.budgetMissing ? 'performance-warning' : 'performance-muted'}>{coverage}</p>}
+    {coverage && (!run || row.budgetMissing) && <p className={row.budgetMissing ? 'performance-warning' : 'performance-muted'}>{coverage}</p>}
     {!!facts?.overspend && <div className="performance-budget-over">
       <span>{overLabel}</span><strong>{asMoney(facts.overspend)}</strong>
     </div>}
-    <div className="performance-budget-result">
+    {!!run?.previousDeduction && <p className="performance-muted">往月已计入扣款 {asMoney(run.previousDeduction)}</p>}
+    {run?.reviewable !== false && <div className="performance-budget-result">
       <div><span>{settled > 0 && !frozen ? '上次月结计入扣款' : '本月计入扣款'}</span>
         <strong data-budget-settled-amount>{asMoney(finalAmount)}</strong></div>
       <span className="performance-status" data-status={state === '已执行' ? 'ready' : state === '待月结' ? 'pending' : undefined}
         data-budget-execution aria-live="polite">{state}</span>
-    </div>
+    </div>}
     {showDecision && <div className="performance-budget-decision">
       <span>扣款决定</span><strong data-budget-decision aria-live="polite">{decisionLabel}</strong>
     </div>}
@@ -662,6 +710,9 @@ function RowOverview({ row, month, frozen, editing, canReview, budget, sourceLin
   const details = Boolean(row.group) || row.sources.length > 0 || Boolean(row.decision?.note) || Boolean(row.delay);
   const warning = rangeKind && row.warning?.split(' · ').filter(item => item !== '仅有一篇历史对照').join(' · ');
   return <section className="performance-observation">
+    {!budget && row.promotionPeriod?.endedOn && <p className="performance-muted">
+      整段投放 {row.promotionPeriod.from} 至 {row.promotionPeriod.endedOn}
+    </p>}
     {budget ? <BudgetOverview row={row} month={month} {...budget} /> : row.delay ? <>
       <dl className="performance-observation-grid">
         <div><dt>应发</dt><dd><RecordedTime value={row.delay.plannedAt} /></dd></div>
@@ -1119,7 +1170,10 @@ export default function BusinessPerformance({ initial, initialView, children }: 
               ? '本月试算自动纳入同类、同常规复盘节点且观察天数最多差一天的有效历史。月初锁定后的补录单独标明。'
               : '本月可核对同类、同节点且观察天数最多差一天的非推广历史。补登单独标明，前端主管选用并说明后才参与试算。'}</li>}
             <li>推广用实际留资成本，达到约定有效留资人数才加档。普通帖和成功案例用点击率 40% 与 3 秒阅读率 60%，讲义帖先看 3 秒阅读率。</li>
-            {rules.version >= 4 && <li>当日或次日安排首次开始测试时，填写实际测试预算。同一原帖恢复或重测沿用已登记的测试预算。持续复盘帖在发布登记时填写整帖总预算。{rules.version === 4 ? '单独的放量预算选填。' : '放量共用整帖预算。'}</li>}
+            {rules.version >= 11 ? <>
+              <li>首次开测填写测试预算。推广发布时可登记整帖上限，开测和进入放量前须补齐。测试、放量、复测和恢复累计使用同一个整帖上限。</li>
+              <li>整段花费与留资在推广正常结束或淘汰时合并复盘。结束日在哪个月，帖子效果和超支就归哪个月。</li>
+            </> : rules.version >= 4 && <li>当日或次日安排首次开始测试时，填写实际测试预算。同一原帖恢复或重测沿用已登记的测试预算。持续复盘帖在发布登记时填写整帖总预算。{rules.version === 4 ? '单独的放量预算选填。' : '放量共用整帖预算。'}</li>}
             {rules.promotionBudgets && (rules.requiresBudgetEntry
               ? <li>开始测试时填写实际预算。纯推广帖参考 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元，推广后持续复盘帖参考 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元。持续复盘帖在发布登记时填写整帖总预算，参考 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。</li>
               : <li>纯推广帖测试预算 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元。推广后持续复盘帖测试预算 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元、整帖预算 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。系统自动应用。</li>)}

@@ -77,9 +77,9 @@ export async function openStateBubble(owner:HTMLFormElement){
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(current.busy||current.saved||!form.reportValidity())return;
   const amounts=new FormData(form);
-  const testBudget=amounts.get('testBudget')??undefined;
+  const testBudget=amounts.get('testBudget')??undefined,totalBudget=amounts.get('totalBudget')??undefined;
   const write=beginWrite(form.querySelector<HTMLButtonElement>('[type=submit]')!);current.busy=true;updateBubble(current);message.textContent='';
-  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
+  const payload={scheduleId:current.owner.dataset.scheduleId,reviewDate:form.dataset.effectiveOn,action:'status',targetStatus:current.target,reason:current.reason,testBudget,totalBudget,requestKey:current.requestKey,fingerprint:current.fingerprint,confirmImpact:false};
   const send=()=>fetch('/api/promotion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
   try{let response=await send(),result=await response.json();if(result.contextRequired){if(!await businessConfirm(result.message,{title:'确认当日安排',confirmLabel:'确认修改当天'})){message.textContent='';return;}Object.assign(payload,{confirmDayContext:true,contextFingerprint:result.contextFingerprint});response=await send();result=await response.json();}if(result.confirmationRequired&&await businessConfirm(promotionHistoryImpactMessage(result.impact),{title:'确认历史影响',confirmLabel:'确认更正'})){payload.confirmImpact=true;response=await send();result=await response.json();}
    if(!response.ok){message.textContent=result.message??'保存失败，输入已保留。';return;}

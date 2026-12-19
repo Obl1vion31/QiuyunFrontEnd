@@ -62,6 +62,7 @@ const historyFrom = isDateKey(requestedHistoryFrom) && requestedHistoryFrom <= (
   ? requestedHistoryFrom
   : '';
 const historyQuery = (Astro.url.searchParams.get('q') ?? '').trim();
+const contentFilter = Astro.url.searchParams.get('content') ?? '';
 const historyStatus = Astro.url.searchParams.get('status') ?? '';
 const historyMode = Astro.url.searchParams.get('mode') === 'day' ? 'day' : 'post';
 const selectedCampaignId = Astro.url.searchParams.get('campaign');
@@ -199,7 +200,7 @@ const savedCount=reviewPosts.reduce((n,post)=>n+post.days.filter(day=>day.kind==
 const pendingCount=promotionReviewQueue(reviewPosts).ready.length;
 const overview=promotionOverview({posts:timelineRows,campaigns,stages,metrics,context:promotionContext,today,now,selected:selectedCampaignId}).map(row=>({...row,continuation:continuations.get(row.scheduleId)}));
 const lifecycleRows=overview.filter(row=>row.latest&&(!row.closed||row.continuation));
-const historyRows=overview.filter(row=>(!historyTo||row.startedOn<=historyTo)&&(!row.endedOn||row.endedOn>=historyFrom)&&(!historyQuery||row.post.contentName.toLocaleLowerCase().includes(historyQuery.toLocaleLowerCase()))&&(!historyStatus||row.status===historyStatus));
+const historyRows=overview.filter(row=>(!contentFilter||row.post.contentId===contentFilter)&&(!historyTo||row.startedOn<=historyTo)&&(!row.endedOn||row.endedOn>=historyFrom)&&(!historyQuery||row.post.contentName.toLocaleLowerCase().includes(historyQuery.toLocaleLowerCase()))&&(!historyStatus||row.status===historyStatus));
 const activeHistoryRows=historyRows.filter(row=>!row.closed),endedHistoryRows=historyRows.filter(row=>row.closed);
 const templateRows=overview.filter(row=>(activeView==='daily'?lifecycleRows:historyRows).includes(row)||activeView==='daily'&&reviewPosts.some(pending=>pending.row.scheduleId===row.scheduleId)||row.key===selectedCampaignId||row.metrics.some(metric=>metric.id===selectedCampaignId));
 const historyDayGroups=[...new Set(historyRows.flatMap(row=>row.metrics).filter(m=>m.metricDate>=historyFrom&&m.metricDate<=(historyTo||yesterday)).map(m=>m.metricDate))].sort().reverse().map(metricDate=>{
@@ -213,6 +214,7 @@ const historyHref = (overrides: Record<string, string>) => {
     from: historyFrom,
     to: historyTo,
     ...(historyQuery ? { q: historyQuery } : {}),
+    ...(contentFilter ? { content: contentFilter } : {}),
     ...(historyStatus ? { status: historyStatus } : {}),
     ...overrides,
   });
@@ -257,11 +259,13 @@ const historyHref = (overrides: Record<string, string>) => {
             <div class="history-head">
               <div class="promotionHistoryTitle"><BusinessPageHeader title="推广历史总览" headingId="history-title" /><form class="history-mode-switch" method="get" data-history-mode-form>
               <input type="hidden" name="view" value="history"/><input type="hidden" name="from" value={historyFrom}/><input type="hidden" name="to" value={historyTo}/><input type="hidden" name="q" value={historyQuery}/><input type="hidden" name="status" value={historyStatus}/>
+              {contentFilter&&<input type="hidden" name="content" value={contentFilter}/>}
               <BusinessViewSwitch label="历史总览粒度" name="mode" value={historyMode} items={[{label:'帖子视角',value:'post'},{label:'日视角',value:'day'}]}/>
             </form></div>
               <form class="history-filters business-filter" method="get">
                 <input type="hidden" name="view" value="history" />
                 <input type="hidden" name="mode" value={historyMode} />
+                {contentFilter&&<input type="hidden" name="content" value={contentFilter}/> }
                 <label><span>开始日期</span><input type="date" name="from" value={historyFrom} max={historyTo||today} /></label>
                 <label><span>结束日期</span><input type="date" name="to" value={historyTo} max={today} /></label>
                 <label class="history-search"><span>帖子</span><input type="search" name="q" value={historyQuery} placeholder="搜索帖子名称" /></label>
@@ -269,7 +273,7 @@ const historyHref = (overrides: Record<string, string>) => {
                   <option value="">全部状态</option>
                   {Object.entries(statusLabels).map(([value, label]) => <option value={value} selected={historyStatus === value}>{label}</option>)}
                 </select></label>
-                <BusinessToolbarActions variant="section"><button type="submit" class="primary-action">查看</button><a href={`?view=history&mode=${historyMode}`}>重置范围</a></BusinessToolbarActions>
+                <BusinessToolbarActions variant="section"><button type="submit" class="primary-action">查看</button><a href={`?view=history&mode=${historyMode}`}>{contentFilter?'查看全部帖子':'重置范围'}</a></BusinessToolbarActions>
               </form>
             </div>
 
@@ -279,7 +283,7 @@ const historyHref = (overrides: Record<string, string>) => {
                 <div class="promotion-history-active" data-history-group="unfinished">
                   {activeHistoryRows.length?activeHistoryRows.map(entry=><BusinessPromotionSummary entry={entry} href={historyHref({campaign:entry.key})}/>):<p class="promotion-group-empty">当前筛选范围内没有尚未结束的帖子。</p>}
                 </div>
-                <details class="promotion-history-group" data-history-group="ended">
+                <details class="promotion-history-group" data-history-group="ended" open={!!contentFilter}>
                   <summary><h2>已结束推广<small>{endedHistoryRows.length} 篇</small></h2></summary>
                   {endedHistoryRows.length?endedHistoryRows.map(entry=><BusinessPromotionSummary entry={entry} href={historyHref({campaign:entry.key})}/>):<p class="promotion-group-empty">当前筛选范围内没有已结束的帖子。</p>}
                 </details>

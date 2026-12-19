@@ -48,7 +48,7 @@ const historyName=unifiedHistory?await readHistoryPeople(getDb()):undefined;
  {history&&!embedded&&<h2>推广安排与状态历史</h2>}
  {renderedRows.map(({row,range,date,waiting,end,nextDue,label,editable})=><article class:list={[{"timeline-daily-row":!history}]} data-timeline-row={row.scheduleId} data-promotion-status={row.campaign?.currentStatus??row.promotionStatus} data-promotion-label={row.campaign?promotionLabels[row.campaign.currentStatus==='waiting_action'?(row.campaign.currentStage==='testing'?'test_pending':'promotion_paused'):row.campaign.currentStatus]:promotionLabels[row.promotionStatus]??row.promotionStatus}>
    {!embedded&&<header><div class="timeline-identity"><strong>{row.contentName}</strong><span>V{row.versionNumber} · {row.subjectName}</span></div><time>{date}</time><mark>{label}{waiting&&<small>{end?`至 ${end}（含当天）`:'未设截止日'}</small>}</mark></header>}
-   {!businessDate&&row.isPromoted&&<BusinessPromotionBudgetPanel scheduleId={row.scheduleId} budget={row.budget} continuous={row.operationType==='promotion_then_continuous'}/>}
+   {!businessDate&&row.isPromoted&&<BusinessPromotionBudgetPanel scheduleId={row.scheduleId} budget={row.budget} ended={['test_discarded','formal_discarded','ended'].includes(row.campaign?.currentStatus??row.promotionStatus)}/>}
    {row.plan?.plannedOn&&!row.campaign&&<p>{row.plan.plannedOn} 计划{row.plan.plannedStage==='scaling'?'放量':'测试'}，请确认当天实际状态。</p>}
    {editable&&!row.campaign&&!waiting&&!businessDate&&<details>
     <summary>选择首次安排</summary>
