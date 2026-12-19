@@ -5,7 +5,7 @@ import {type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
 import {WorkflowError,StaleWriteError} from './schedule-workflow';
 import {lockPromotionWorkflow,readPromotionContext} from './promotion-pauses';
-import {promotionBudgetIdentity,savePromotionDecisionBudget} from './promotion-budget';
+import {savePromotionDecisionBudget} from './promotion-budget';
 import {promotionSnapshot,timelineFingerprint} from './promotion-timeline';
 import {promotionMetricStatus,promotionStateOn,promotionReplayOptions} from './promotion-state.mjs';
 import {previousDateKey,nextDateKey,shanghaiDateKey,replayPromotionHistory} from './promotion-rules.mjs';
@@ -34,7 +34,7 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
   await tx.execute(sql`select id from operations_promotion_campaign where id = ${metric.campaignId} for update`);
   const [campaign]=await tx.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.id,metric.campaignId));
   if(!campaign)throw new WorkflowError('没有找到这篇帖子的推广活动。',404);
-  const signature=JSON.stringify({metricId:input.metricId,targetStatus:input.targetStatus,values:input.values??null,reason:input.reason??'',...(input.nextDecision!==undefined?{nextDecision:input.nextDecision,testBudget:input.testBudget,scaleBudget:input.scaleBudget,totalBudget:input.totalBudget}:{})});
+  const signature=JSON.stringify({metricId:input.metricId,targetStatus:input.targetStatus,values:input.values??null,reason:input.reason??'',...(input.nextDecision!==undefined?{nextDecision:input.nextDecision,testBudget:input.testBudget,scaleBudget:input.scaleBudget,totalBudget:input.totalBudget}:input.testBudget!==undefined||input.totalBudget!==undefined?{testBudget:input.testBudget,totalBudget:input.totalBudget}:{})});
   const requestKey=input.requestKey??randomUUID();
   const [repeat]=await tx.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.requestKey,requestKey));
   if(repeat){
@@ -74,6 +74,9 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    if(input.contextFingerprint!==contextFingerprint)throw new StaleWriteError('前后状态或本次输入已变化，请重新核对三天状态后确认。输入已保留。');
   }
   const targetStage=(promotionStatusStage(target)??(target==='test_discarded'?'testing':'scaling')) as 'testing'|'scaling';
+  if(!workspace&&statusChanged&&date>=previousDateKey(shanghaiDateKey(now))&&['testing','scaling'].includes(target))
+   await savePromotionDecisionBudget(tx,{scheduleId:campaign.scheduleId,action:target==='testing'?'start_testing':'start_scaling',currentStatus:current,
+     effectiveOn:date,testBudget:input.testBudget,totalBudget:input.totalBudget},actor,now);
   const bridge=workspace?input.nextDecision:statusChanged?historicalDayBridge(target,next.status,restarted(next.date)):metric.reviewDecision;
   if(!bridge)throw new WorkflowError('当天与后一天无法衔接，本次未保存。',422);
   const imported=input.values?await juguangDailyChanges(tx,metric,input.values,input.sessionId??''):{};
@@ -91,8 +94,7 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
   }
   const [saved]=await tx.update(s.operationsPromotionDailyMetric).set({...values,...(statusChanged?{actualStatusSnapshot:target,dailyStatus:['testing','scaling'].includes(target)?'active':'waiting_action',stageTypeSnapshot:targetStage}:{}),...(statusChanged||workspace?{reviewDecision:bridge}:{}),updatedAt:new Date(Math.max(now.getTime(),metric.updatedAt.getTime()+1))}).where(eq(s.operationsPromotionDailyMetric.id,metric.id)).returning();
   if(workspace&&(nextChanged||input.testBudget!==undefined||input.totalBudget!==undefined)&&!next.recorded&&next.date>=shanghaiDateKey(now)){
-   const {contentId}=await promotionBudgetIdentity(tx,campaign.scheduleId);
-   await savePromotionDecisionBudget(tx,{contentId,action:input.nextDecision!,currentStatus:target,effectiveOn:next.date,
+   await savePromotionDecisionBudget(tx,{scheduleId:campaign.scheduleId,action:input.nextDecision!,currentStatus:target,effectiveOn:next.date,
      testBudget:input.testBudget,totalBudget:input.totalBudget},actor,now);
   }
   if(statusChanged||nextChanged){

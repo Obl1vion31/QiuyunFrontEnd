@@ -3,7 +3,7 @@ import {check,integer,jsonb,pgTable,text,timestamp,uuid} from 'drizzle-orm/pg-co
 import {operationsContent,operationsContentSchedule} from './schema';
 import type {PromotionBudgetChange} from './promotion-budget-rules';
 
-type BudgetChange = PromotionBudgetChange & {actorId:string};
+type BudgetChange = PromotionBudgetChange & {actorId?:string};
 type DependencyValues = {
   requiredBy:string|null;proposedAt:string|null;followUpAt:string|null;escalatedAt:string|null;note:string;
   receivedAt?:string|null;supplements?:string[];

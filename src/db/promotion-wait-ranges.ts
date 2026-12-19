@@ -9,7 +9,8 @@ import { WorkflowError } from './schedule-workflow';
 import { lockPromotionWorkflow, readPromotionContext, guardPromotionStart } from './promotion-pauses';
 import { nextDateKey, replayPromotionHistory, shanghaiDateKey } from './promotion-rules.mjs';
 import {testingCycleOn} from './promotion-cycles.mjs';
-import {assertPromotionDecisionBudget} from './promotion-budget';
+import {savePromotionDecisionBudget} from './promotion-budget';
+import {budgetAmountInput} from './promotion-budget-rules';
 import { promotionReplayOptions, promotionStateOn } from './promotion-state.mjs';
 import { operationsPromotionWaitRange as ranges, operationsPromotionCampaign as campaigns, operationsPromotionDailyMetric as metrics, operationsPromotionStage as stages, operationsContentSchedule as schedules } from './schema';
 
@@ -18,6 +19,7 @@ export const businessDate = z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).refine(v =
   return Number.isFinite(date.getTime()) && shanghaiDateKey(date) === v;
 }, '日期无效');
 export const waitRangeSchema = z.object({
+  testBudget:budgetAmountInput,totalBudget:budgetAmountInput,
   campaignId: z.uuid(), requestKey: z.uuid(), startedOn: businessDate, endedOn: businessDate,
   stageType: z.enum(['testing','scaling']), reason: z.string().trim().min(1, '请填写原因').max(2000),
   nextDecision: z.enum(['test_continue','restart_testing','start_scaling','test_discarded','scaling_continue','formal_discarded','ended']).nullable().default(null),
@@ -76,8 +78,9 @@ export async function saveWaitRange(db: Database, input: z.infer<typeof waitRang
     const [saved] = existing ? await tx.update(ranges).set(changes).where(eq(ranges.id, existing.id)).returning() : await tx.insert(ranges).values(changes).returning();
     for(const metric of retained.filter(m=>changedFacts.some(c=>c.id===m.id)))await tx.update(metrics).set({dailyStatus:metric.dailyStatus,actualStatusSnapshot:metric.actualStatusSnapshot,sourceStageStartedOn:metric.sourceStageStartedOn,stageTypeSnapshot:metric.stageTypeSnapshot,reviewDecision:metric.reviewDecision,updatedAt:now}).where(eq(metrics.id,metric.id));
     if(input.nextDecision&&input.nextEffectiveOn&&input.nextEffectiveOn>=today&&
-      (input.nextDecision!==existing?.nextDecision||input.nextEffectiveOn!==existing.nextEffectiveOn))
-      await assertPromotionDecisionBudget(tx,campaign.scheduleId,input.nextDecision,input.nextEffectiveOn,input.stageType==='testing'?'test_pending':'scaling_paused');
+      (input.nextDecision!==existing?.nextDecision||input.nextEffectiveOn!==existing.nextEffectiveOn||input.testBudget!==undefined||input.totalBudget!==undefined))
+      await savePromotionDecisionBudget(tx,{scheduleId:campaign.scheduleId,action:input.nextDecision,effectiveOn:input.nextEffectiveOn,
+        currentStatus:input.stageType==='testing'?'test_pending':'scaling_paused',testBudget:input.testBudget,totalBudget:input.totalBudget},actor,now);
     const current = replayPromotionHistory(campaign.startedOn, retained, { ...promotionReplayOptions(campaign, rangeContext), asOf: today })!;
     await tx.delete(stages).where(eq(stages.campaignId, campaign.id));
     for (const stage of current.stages) await tx.insert(stages).values({ campaignId: campaign.id, ...stage });

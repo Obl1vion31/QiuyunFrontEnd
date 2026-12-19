@@ -4,15 +4,16 @@ import {AccessDenied,requireAdmin} from '../../auth/permissions';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {getDb} from '../../db/client';
 import {promotionBudgetIdentity,readPromotionBudget,savePromotionBudget} from '../../db/promotion-budget';
-import {budgetAmountInput,nullableBudgetAmountInput} from '../../db/promotion-budget-rules';
+import {budgetAmountInput} from '../../db/promotion-budget-rules';
 import {lockPromotionWorkflow} from '../../db/promotion-pauses';
+import {shanghaiDateKey} from '../../db/promotion-rules.mjs';
 import {WorkflowError} from '../../db/schedule-workflow';
 import {workflowErrorResponse} from '../../db/workflow-api';
 
 export const prerender=false;
 const input=z.object({scheduleId:z.uuid(),revision:z.number().int().min(0),
   action:z.enum(['set_missing','adjust','reference']).default('adjust'),
-  testBudget:nullableBudgetAmountInput,totalBudget:nullableBudgetAmountInput,referenceTotal:budgetAmountInput,
+  testBudget:budgetAmountInput,totalBudget:budgetAmountInput,referenceTotal:budgetAmountInput,
   reason:z.string().trim().max(500).optional(),
 });
 
@@ -24,25 +25,32 @@ export const POST:APIRoute=async ({request,url,locals})=>{
     const result=input.safeParse(await request.json().catch(()=>null));
     if (!result.success) return Response.json({message:result.error.issues[0]?.message || '请检查预算金额。'},{status:422});
     const data=result.data;
-    if (data.action!=='set_missing') requireAdmin(actor);
-    if (data.action!=='set_missing'&&!data.reason) throw new WorkflowError('请填写预算依据。',422);
+    if(data.action!=='set_missing') requireAdmin(actor);
+    if(data.action!=='set_missing'&&!data.reason) throw new WorkflowError('请填写预算依据。',422);
     const budget=await getDb().transaction(async tx=>{
       await lockPromotionWorkflow(tx);
       const identity=await promotionBudgetIdentity(tx,data.scheduleId);
-      if (!identity.promoted || !identity.publishedAt || identity.cancelledAt) throw new WorkflowError('只能设置已发布推广帖的额度。',422);
-      const ended=['test_discarded','formal_discarded','ended'].includes(identity.status);
-      if (data.action==='reference') {
-        if (!ended || data.referenceTotal===undefined) throw new WorkflowError('请为已结束的旧投放填写原约定上限。',422);
-        await savePromotionBudget(tx,identity.contentId,{},actor,{expectedRevision:data.revision,reason:data.reason,referenceTotalFen:data.referenceTotal});
-      } else if (data.action==='set_missing') {
-        if (ended || !(data.testBudget || data.totalBudget)) throw new WorkflowError('请填写尚未登记的预算。',422);
-        await savePromotionBudget(tx,identity.contentId,
-          {testPlanFen:data.testBudget??undefined,totalCapFen:data.totalBudget??undefined},actor,{expectedRevision:data.revision});
+      if(!identity.promoted||!identity.publishedAt||identity.cancelledAt) throw new WorkflowError('只能设置已发布推广帖的预算。',422);
+      const now=new Date(),today=shanghaiDateKey(now);
+      const current=await readPromotionBudget(tx,data.scheduleId,today,identity);
+      const options={expectedRevision:data.revision,reason:data.reason,now};
+      if(data.action==='reference') {
+        if(current.currentStage||!current.scalingOn||current.totalCapFen!==null||data.referenceTotal===undefined)
+          throw new WorkflowError('请为已结束且缺整帖预算的放量记录填写原约定。',422);
+        await savePromotionBudget(tx,identity.contentId,{referencePlanFen:data.referenceTotal},actor,options);
       } else {
-        await savePromotionBudget(tx,identity.contentId,
-          {testPlanFen:data.testBudget,totalCapFen:data.totalBudget},actor,{expectedRevision:data.revision,reason:data.reason});
+        const stage=current.currentStage;
+        const testing=stage==='testing';
+        const startedOn=testing?current.testStartedOn:current.scalingOn;
+        const existing=testing?current.testPlanFen:current.totalCapFen;
+        const planFen=testing?data.testBudget:data.totalBudget;
+        if((stage!=='testing'&&stage!=='scaling')||!startedOn||planFen===undefined|| (testing?data.totalBudget:data.testBudget)!==undefined)
+          throw new WorkflowError('请填写当前阶段的预算。',422);
+        if(data.action==='set_missing'&&existing!==null) throw new WorkflowError('当前预算已登记，请刷新后核对。',409);
+        await savePromotionBudget(tx,identity.contentId,{stageBudget:{scheduleId:data.scheduleId,stage,startedOn,planFen}},actor,
+          {...options,effectiveOn:data.action==='set_missing'?startedOn:today});
       }
-      return readPromotionBudget(tx,identity.contentId);
+      return readPromotionBudget(tx,data.scheduleId,today,identity);
     });
     return Response.json({budget});
   } catch(error) { return workflowErrorResponse(error); }

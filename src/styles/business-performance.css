@@ -413,7 +413,7 @@
 .performance-budget-spend-total { grid-column: 1 / -1; }
 .performance-budget-spend-total > dd { color: var(--console-ink); font: 650 24px/1.3 var(--console-font); }
 .performance-budget-limits small,
-.performance-budget-spend-total small {
+.performance-budget-spend small {
   display: block;
   color: var(--console-muted);
   font-weight: 400;

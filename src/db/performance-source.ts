@@ -7,14 +7,15 @@ import {promotionStateOn} from './promotion-state.mjs';
 import {requiredPromotionStage} from './promotion-review-required';
 import {anchorReviewPosts} from './non-promotion-plan';
 import {reviewNodes} from './non-promotion-nodes';
-import {nextDateKey, previousDateKey, shanghaiDateKey} from './promotion-rules.mjs';
+import {nextDateKey, shanghaiDateKey} from './promotion-rules.mjs';
 import {delayResponsibilityLabels, delayStartsAt} from './schedule-rules.mjs';
 import {performanceDelayClock, type DelaySettlement} from './performance-delay';
 import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult} from './performance-delay-review';
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
-import {calculatePromotionBudget, promotionBudgetOverrides, promotionBudgetStartsOn, promotionBudgetType, resolvePromotionBudget} from './promotion-budget-rules';
+import {legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
+import {testingCycles,testingCycleOn} from './promotion-cycles.mjs';
 import {businessDateTime} from '../scripts/business-date';
 import {readVersionNotes} from './note-identities';
 import {noteIdOn, noteLinkOn} from './note-identity-rules';
@@ -133,7 +134,7 @@ function observation(post: Post, kind: PerformanceObservation['kind'], date: str
 
 type PromotionRun = {
   post: Post;
-  periods: {campaign: Campaign; through: string | null; facts: Daily[]; scaling: boolean; outcome?: string}[];
+  periods: {campaign: Campaign; through: string | null; facts: Daily[]; scaling: boolean; scalingOn?: string; outcome?: string}[];
   dayFacts: Daily[];
   from: string;
   endedOn: string | null;
@@ -141,7 +142,6 @@ type PromotionRun = {
 };
 
 const terminal = new Set(['test_discarded', 'formal_discarded', 'ended']);
-const dayEnd = (date: string) => new Date(date + 'T23:59:59.999+08:00').toISOString();
 
 function promotionRuns(posts: Post[], context: Context, daily: Daily[], today: string) {
   const postsById = new Map(posts.map(post => [post.id, post]));
@@ -154,9 +154,10 @@ function promotionRuns(posts: Post[], context: Context, daily: Daily[], today: s
     const end = state?.endedOn ?? campaign.endedOn;
     const outcome = end && end <= today && terminal.has(status) ? status : undefined;
     const facts = metricsByCampaign.get(campaign.id) ?? [];
-    return [{campaign, post, through: outcome ? end : null, outcome, facts,
-      scaling: campaign.initialStage === 'scaling' || !!state?.stages.some(stage => stage.stageType === 'scaling') ||
-        facts.some(metric => metric.stageTypeSnapshot === 'scaling')}];
+    const firstScaleFact=facts.find(metric=>metric.stageTypeSnapshot==='scaling');
+    const scalingOn=campaign.initialStage==='scaling'?campaign.startedOn:
+      state?.stages.find(stage=>stage.stageType==='scaling')?.startedOn??firstScaleFact?.sourceStageStartedOn??firstScaleFact?.metricDate;
+    return [{campaign,post,through:outcome?end:null,outcome,facts,scaling:!!scalingOn,scalingOn}];
   });
   return [...groupBy(campaigns, item => item.post.contentId).values()].map((periods): PromotionRun => {
     periods.sort((a, b) => a.campaign.startedOn.localeCompare(b.campaign.startedOn) || a.post.versionNumber - b.post.versionNumber);
@@ -357,103 +358,108 @@ function scheduleRows(
 }
 
 async function budgetRows(
-  db: Database, runs: PromotionRun[], month: string, today: string, decisions: Record<string, PerformanceDecision>,
+  db: Database, runs: PromotionRun[], context: Context, month: string, decisions: Record<string, PerformanceDecision>,
   agreementApplies: boolean, settled: Awaited<ReturnType<typeof priorPromotionReviews>>,
 ) {
-  const candidates = runs.filter(run => run.endedOn?.startsWith(month) || run.dayFacts.some(item => item.metricDate.startsWith(month)));
-  const budgets = await readPromotionBudgetRecords(db, candidates.map(run => run.post.contentId));
-  const monthEnd = previousDateKey(adjacentMonth(month, 1) + '-01');
-  return candidates.map((run): PerformanceRow => {
-    const {post, endedOn, dayFacts} = run;
-    const previousReviewMonth = settled.budget.get(post.contentId);
-    const reviewable = endedOn?.startsWith(month) === true && !previousReviewMonth;
-    const previousDeduction = settled.paid.get(post.contentId) ?? 0;
-    const reportOn = endedOn && endedOn < monthEnd ? endedOn : today < monthEnd ? today : monthEnd;
-    const monthItems = dayFacts.filter(item => item.metricDate.startsWith(month));
-    const items = dayFacts.filter(item => item.metricDate <= reportOn ||
-      item.recordKind === 'test_residual' && (reviewable || item.metricDate <= monthEnd));
-    const history = budgetHistory(budgets.get(post.contentId));
-    const approvedHistory = history.filter(change => change.reason.trim());
-    const operationType = promotionBudgetType(post.operationType, true);
-    const newPost = shanghaiDateKey(post.actualPublishAt!) >= promotionBudgetStartsOn;
-    const totals = {testSpentFen: 0, scaleSpentFen: 0, totalSpentFen: 0};
-    const facts: PerformanceBudgetFacts = {overspend: 0};
-    let overspendFen = 0, missingTest = false, missingTotal = false;
-    for (const [date, day] of groupBy(items, item => item.metricDate)) {
-      const testSpend = day.filter(item => item.stageTypeSnapshot === 'testing').reduce((sum, item) => sum + fen(item.spend), 0);
-      const daySpend = day.reduce((sum, item) => sum + fen(item.spend), 0);
-      totals.testSpentFen += testSpend;
-      totals.scaleSpentFen += daySpend - testSpend;
-      totals.totalSpentFen += daySpend;
-      if (daySpend <= 0) continue;
-      const amounts = date < promotionBudgetStartsOn
-        ? promotionBudgetOverrides(approvedHistory, dayEnd(date), false)
-        : resolvePromotionBudget(operationType, history, dayEnd(date));
-      const budget = calculatePromotionBudget(amounts, totals);
-      if (date >= promotionBudgetStartsOn) {
-        missingTest ||= testSpend > 0 && budget.testPlanFen === null;
-        missingTotal ||= newPost && budget.totalCapFen === null;
-      }
-      const testOver = budget.testCapFen === null ? 0 : Math.min(testSpend, Math.max(0, totals.testSpentFen - budget.testCapFen));
-      const totalOver = budget.totalRemainingFen === null ? 0 : Math.min(daySpend, Math.max(0, -budget.totalRemainingFen));
-      if (testSpend > 0 && budget.testCapFen !== null && budget.testPlanFen !== null) {
-        facts.test = {date, plan: yuan(budget.testPlanFen), limit: yuan(budget.testCapFen), spent: yuan(totals.testSpentFen)};
-      }
-      // 整帖与测试同时超出时，只把当天重合的实际消耗算一次。
-      overspendFen += Math.max(testOver, totalOver);
-    }
-    const planned = resolvePromotionBudget(operationType, history, dayEnd(reportOn));
-    if (planned.totalCapFen !== null) facts.total = {date: reportOn, limit: yuan(planned.totalCapFen), spent: yuan(totals.totalSpentFen)};
-    const netOver = Math.max(0, overspendFen - previousDeduction);
-    facts.overspend = yuan(netOver);
-    const missingBudget = reviewable ? missingTest && missingTotal ? 'both' : missingTest ? 'test' : missingTotal ? 'total' : undefined : undefined;
-    const warning = reviewable ? [
-      missingTest ? '部分测试花费发生时缺测试预算' : '',
-      missingTotal ? '部分投放花费发生时缺整帖上限' : '',
-      netOver ? '整段投放超出当时适用的额度' : '',
-    ].filter(Boolean).join('。') || undefined : undefined;
-    const id = 'budget:' + post.contentId;
-    const decision = reviewable ? decisions[id] : undefined;
-    const recorded = budgetDecisionFor(decision);
-    const deductionMissing: NonNullable<PerformanceRow['budgetDeductionMissing']> = [];
-    if (reviewable && netOver && recorded !== 'no_deduction') {
-      if (!agreementApplies) deductionMissing.push('agreement');
-      if (!decision?.agreementScope) deductionMissing.push('scope');
-      if (!(decision?.budgetDecision ? decision.budgetNotice : decision?.decisionEvidence)) deductionMissing.push('notice');
-    }
-    const amount = recorded === 'deduct' && !deductionMissing.length && decision?.extraAmount
-      ? Math.min(netOver, fen(decision.extraAmount)) : 0;
-    const monthTesting = monthItems.filter(item => item.stageTypeSnapshot === 'testing').reduce((sum, item) => sum + fen(item.spend), 0);
-    const monthTotal = monthItems.reduce((sum, item) => sum + fen(item.spend), 0);
-    const reference = endedOn && endedOn <= monthEnd && planned.totalCapFen === null
-      ? history.findLast(change => change.referenceTotalFen !== undefined) : undefined;
-    const coverage = planned.totalCapFen !== null ? undefined : facts.test ? 'partial' : 'no_effective_budget';
-    const lastFactDate = items.at(-1)?.metricDate ?? reportOn;
-    return {
-      id, scheduleId: post.id, title: post.title, kind: 'budget', date: reviewable ? endedOn! : monthItems[0]?.metricDate ?? endedOn!,
-      group: postGroup(post), metric: '本月实际花费（元）', observed: yuan(monthTotal),
-      benchmark: null, proposedRate: null, finalRate: null, amount: yuan(amount),
-      status: !recorded && warning ? 'pending' : 'ready',
-      promotionPeriod: promotionPeriod(run, lastFactDate > reportOn ? lastFactDate : reportOn),
-      budgetRun: {testing: yuan(totals.testSpentFen), scaling: yuan(totals.scaleSpentFen), total: yuan(totals.totalSpentFen),
-        totalLimit: planned.totalCapFen === null ? null : yuan(planned.totalCapFen),
-        referenceLimit: reference?.referenceTotalFen === undefined ? null : yuan(reference.referenceTotalFen),
-        reviewable, previousDeduction: yuan(previousDeduction), previousReviewMonth},
-      budgetSpend: {testing: yuan(monthTesting), scaling: yuan(monthTotal - monthTesting)},
-      budgetFacts: facts.test || facts.total || netOver ? facts : undefined,
-      budgetCoverage: coverage,
-      budgetCheck: !reviewable || coverage ? 'record_only' : !warning ? 'within_budget' : undefined,
-      budgetMissing: missingBudget,
-      budgetOver: reviewable && netOver > 0 || undefined,
-      budgetDeductionMissing: deductionMissing.length > 0 ? deductionMissing : undefined,
-      note: recorded === 'no_deduction' ? '本笔不扣。' :
-        recorded === 'deduct' ? (amount > 0 ? '试算已计入扣款。' : '已记录拟扣金额。') : warning ?? '',
-      sources: reference?.referenceTotalFen === undefined ? [] : [{
-        id: 'budget:reference', label: '原约定依据', date: shanghaiDateKey(new Date(reference.at)),
-        value: yuan(reference.referenceTotalFen), detail: reference.reason,
-      }],
-      decision, warning,
+  const candidates=runs.filter(run=>run.endedOn?.startsWith(month)&&!settled.budget.has(run.post.contentId));
+  const budgets=await readPromotionBudgetRecords(db,candidates.map(run=>run.post.contentId));
+  return candidates.flatMap((run):PerformanceRow[]=>{
+    const {post,periods,dayFacts}=run;
+    const endedOn=run.endedOn!;
+    const items=dayFacts.filter(item=>item.metricDate<=endedOn||item.recordKind==='test_residual');
+    const history=budgetHistory(budgets.get(post.contentId));
+    const spendByRound=new Map<string,number>();
+    const testRounds=new Map<string,NonNullable<PerformanceBudgetFacts['test']>>();
+    const periodById=new Map(periods.map(period=>[period.campaign.id,period]));
+    let testSpent=0,scaleSpent=0,overspendFen=0;
+    const roundPlan=(campaign:Campaign,cycle:{startedOn:string;number:number},on:string)=>
+      recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'testing',startedOn:cycle.startedOn},on) ??
+      (cycle.number===1?legacyStageBudget(history,campaign.scheduleId,cycle.startedOn,on).testPlanFen:null);
+    const wholeBudget=(campaign:Campaign,startedOn:string,on:string)=>{
+      const plan=recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'scaling',startedOn},on);
+      const cap=plan!==null?promotionBudgetLimit(plan):legacyStageBudget(history,campaign.scheduleId,startedOn,on).totalCapFen;
+      return {plan,cap};
     };
+
+    for (const {campaign,through} of periods) {
+      if(campaign.initialStage!=='testing') continue;
+      for(const cycle of testingCycles(campaign,context,through??endedOn)) {
+        const on=[cycle.endedOn??endedOn,through??endedOn,endedOn].sort()[0];
+        const plan=roundPlan(campaign,cycle,on);
+        if(plan!==null) testRounds.set(campaign.id+':'+cycle.startedOn,{
+          date:cycle.startedOn,plan:yuan(plan),limit:yuan(promotionBudgetLimit(plan)),spent:0,
+        });
+      }
+    }
+
+    for(const item of items) {
+      const on=item.metricDate,spent=fen(item.spend);
+      const {campaign,through,scalingOn}=periodById.get(item.campaignId)!;
+      let testOver=0,wholeOver=0;
+      if(item.stageTypeSnapshot==='testing') {
+        testSpent+=spent;
+        const cycle=testingCycleOn(campaign,context,item.sourceStageStartedOn??item.metricDate);
+        if(cycle) {
+          const key=campaign.id+':'+cycle.startedOn,used=(spendByRound.get(key)??0)+spent;
+          spendByRound.set(key,used);
+          const plan=roundPlan(campaign,cycle,[on,cycle.endedOn??on,through??on].sort()[0]);
+          if(plan!==null) {
+            const limit=promotionBudgetLimit(plan);
+            testRounds.set(key,{date:cycle.startedOn,plan:yuan(plan),limit:yuan(limit),spent:yuan(used)});
+            testOver=Math.min(spent,Math.max(0,used-limit));
+          }
+        }
+      } else scaleSpent+=spent;
+
+      if(scalingOn&&on>=scalingOn&&item.recordKind!=='test_residual') {
+        const {cap}=wholeBudget(campaign,scalingOn,on);
+        if(cap!==null) wholeOver=Math.min(spent,Math.max(0,testSpent+scaleSpent-cap));
+      }
+      // 同一笔费用同时超两道线时，只计超出的那一段。
+      overspendFen+=Math.max(testOver,wholeOver);
+    }
+
+    const scaled=periods.filter(period=>period.scalingOn).at(-1);
+    const total=testSpent+scaleSpent;
+    const {plan,cap}=scaled?wholeBudget(scaled.campaign,scaled.scalingOn!,scaled.through??endedOn):{plan:null,cap:null};
+    const reference=scaled&&cap===null?referencePromotionBudget(history):null;
+    const testing=[...testRounds.values()].sort((a,b)=>a.date.localeCompare(b.date));
+    if(!testing.length&&cap===null&&!reference) return [];
+    const previousDeduction=settled.paid.get(post.contentId)??0;
+    const netOver=Math.max(0,overspendFen-previousDeduction);
+    const facts:PerformanceBudgetFacts={
+      overspend:yuan(netOver),test:testing.at(-1),
+      ...(cap===null?{}:{total:{date:scaled!.scalingOn!,limit:yuan(cap),spent:yuan(total)}}),
+    };
+    const id='budget:'+post.contentId;
+    const decision=decisions[id];
+    const recorded=budgetDecisionFor(decision);
+    const deductionMissing:NonNullable<PerformanceRow['budgetDeductionMissing']>=[];
+    if(netOver&&recorded!=='no_deduction') {
+      if(!agreementApplies) deductionMissing.push('agreement');
+      if(!decision?.agreementScope) deductionMissing.push('scope');
+      if(!(decision?.budgetDecision?decision.budgetNotice:decision?.decisionEvidence)) deductionMissing.push('notice');
+    }
+    const amount=recorded==='deduct'&&!deductionMissing.length&&decision?.extraAmount?Math.min(netOver,fen(decision.extraAmount)):0;
+    const warning=netOver?'整段投放超出当时适用的额度':undefined;
+    return [{
+      id,scheduleId:post.id,title:post.title,kind:'budget',date:endedOn,group:postGroup(post),
+      metric:'整段实际花费（元）',observed:yuan(total),benchmark:null,proposedRate:null,finalRate:null,
+      amount:yuan(amount),status:!recorded&&warning?'pending':'ready',
+      promotionPeriod:promotionPeriod(run,[items.at(-1)?.metricDate??endedOn,endedOn].sort().at(-1)!),
+      budgetRun:{testing:yuan(testSpent),scaling:yuan(scaleSpent),total:yuan(total),
+        totalLimit:cap===null?null:yuan(cap),totalPlan:plan===null?null:yuan(plan),
+        referenceLimit:reference?yuan(reference.limitFen):null,referencePlan:reference?.planFen!=null?yuan(reference.planFen):null,
+        testRounds:testing,reviewable:true,previousDeduction:yuan(previousDeduction)},
+      budgetFacts:facts,budgetCheck:netOver?undefined:'within_budget',
+      budgetOver:netOver>0||undefined,budgetDeductionMissing:deductionMissing.length?deductionMissing:undefined,
+      note:recorded==='no_deduction'?'本笔不扣。':recorded==='deduct'?(amount>0?'试算已计入扣款。':'已记录拟扣金额。'):warning??'',
+      sources:reference?[{
+        id:'budget:reference',label:'原约定依据',date:shanghaiDateKey(new Date(reference.entry.at)),
+        value:yuan(reference.planFen??reference.limitFen),detail:reference.entry.reason,
+      }]:[],
+      decision,warning,
+    }];
   });
 }
 
@@ -503,7 +509,7 @@ export async function readPerformanceSources(
     readScheduleDependencies(db, allPosts.map(post => post.id)),
     priorPromotionReviews(db, allPosts, month),
   ]);
-  const budgets = await budgetRows(db, runs, month, today, decisions, agreementApplies, previousReviews);
+  const budgets = await budgetRows(db, runs, context, month, decisions, agreementApplies, previousReviews);
   const {rows: delays, pendingDeliveries} = scheduleRows(allPosts, history, reasons, publications, dependencies, month, decisions, now, staffId, settlement);
   const posts = allPosts.filter(post => !post.cancelledAt);
   const promotions = runs.flatMap(run => {

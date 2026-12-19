@@ -561,14 +561,14 @@ function initialize(){
       const syncPublicationBudget = (record) => {
         const summary=publicationForm.querySelector('[data-publication-budget-summary]');
         summary.hidden=record?.totalBudgetFen==null;
-        summary.textContent=summary.hidden?'':'整帖上限 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
+        summary.textContent=summary.hidden?'':'计划总预算 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
         publicationBudgetInput.value='';
         publicationBudgetInput.removeAttribute('aria-invalid');
         publicationBudgetError.textContent='';
       };
       const updatePublicationBudget = (date) => {
-        const show=activeRecord?.isPromoted&&activeRecord.totalBudgetFen==null&&(!activeRecord.actualPublishAt||date>=promotionBudgetStartsOn);
-        const required=show&&activeRecord.operationType==='promotion_then_continuous'&&!activeRecord.actualPublishAt&&date>=promotionBudgetStartsOn;
+        const show=activeRecord?.isPromoted&&activeRecord.totalBudgetFen==null&&!activeRecord.actualPublishAt;
+        const required=show&&date>=promotionBudgetStartsOn;
         publicationBudget.hidden=!show;
         publicationBudgetInput.disabled=!show;
         publicationBudgetInput.required=required;

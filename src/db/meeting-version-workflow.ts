@@ -13,7 +13,6 @@ import {meetingDiscussionKey} from './meeting-discussion-values';
 import {meetingEffectiveOn,meetingArrangementsExpired,latestValidMeetingVersion,activeMeetingDraft,meetingVersionDraft} from './meeting-version-rules';
 import {meetingFinalizationIssue} from './meeting-finalization';
 import {readPromotionContext,lockPromotionWorkflow} from './promotion-pauses';
-import {assertPromotionDecisionBudget} from './promotion-budget';
 import {promotionStateOn} from './promotion-state.mjs';
 import {shanghaiDateKey} from './promotion-rules.mjs';
 import {meetingNextDecision} from './meeting-decision-rules.mjs';
@@ -120,7 +119,6 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
     const target=draft.promotionDecisions?.[card.campaignId]??((draft as any).arrangementsRequireConfirmation?undefined:state?.currentStatus);
     const next=target&&meetingNextDecision(state.currentStatus,target);
     if(!next)throw new WorkflowError(card.contentName+' 的下一步需要重新确认。',422);
-    if(firstPost||original[card.campaignId]!==target)await assertPromotionDecisionBudget(tx,card.scheduleId,next,effectiveOn,state.currentStatus);
     if(context.metrics.some(m=>m.campaignId===card.campaignId&&m.metricDate>=effectiveOn)||context.meetingDecisions.some(d=>d.campaignId===card.campaignId&&d.effectiveOn===effectiveOn&&d.meetingId!==meetingId))throw new WorkflowError('生效日期已有指标或其他会议决定，请核对后处理。');
     decisions.push({id:meetingId+':'+card.campaignId+':'+effectiveOn,campaignId:card.campaignId,scheduleId:card.scheduleId,effectiveOn,targetStatus:target==='restart_testing'?'testing':target,...(target==='restart_testing'?{action:'restart_testing'}:{}),stageType:state.currentStage,meetingId,versionNumber:targetNumber,label:meeting.name});
    }

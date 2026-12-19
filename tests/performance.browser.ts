@@ -425,7 +425,7 @@ try {
   await publication.locator('header h2').click();
   await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01-employee-publication-total');
   await savePublication(publicationCase.schedule.id);
-  assert.equal((await storedAmounts(publicationCase.content.id)).totalCapFen, 100_000);
+  assert.equal((await storedAmounts(publicationCase.content.id)).history[0].publicationPlanFen, 100_000);
 
   await openPublication(publicationCase.schedule.id);
   assert.equal(await totalBudget.isHidden(), true);
@@ -442,7 +442,7 @@ try {
   assert.ok(notes);
   assert.equal(noteIdOn(notes.periods, '2026-12-02'), firstNote);
   assert.equal(noteIdOn(notes.periods, '2026-12-03'), updatedNote);
-  assert.equal((await storedAmounts(publicationCase.content.id)).totalCapFen, 100_000);
+  assert.equal((await storedAmounts(publicationCase.content.id)).history[0].publicationPlanFen, 100_000);
 
   await openPublication(promotion.schedule.id);
   assert.equal(await totalBudget.isHidden(), true);
@@ -513,15 +513,16 @@ try {
     assert.equal(await testBudget.inputValue(), input);
     await captureEmployeeForm(panel, image);
     await saveArrangement(panel);
-    assert.equal((await storedAmounts(post.content.id)).testPlanFen, Number(input) * 100);
+    assert.equal((await storedAmounts(post.content.id)).history.at(-1)?.stageBudget?.planFen, Number(input) * 100);
   }
 
   const scalePanel = await openArrangement(directScale.schedule.id, 'start_scaling');
   assert.equal(await scalePanel.locator('[name=scaleBudget]').count(),0);
   assert.equal(await scalePanel.locator('[name=testBudget]').isVisible(),false);
-  await captureEmployeeForm(scalePanel, '04-employee-scale-without-budget');
+  await scalePanel.locator('[name=totalBudget]').fill('1000');
+  await captureEmployeeForm(scalePanel, '04-employee-scale');
   await saveArrangement(scalePanel);
-  assert.equal(await storedAmounts(directScale.content.id), undefined);
+  assert.equal((await storedAmounts(directScale.content.id)).history.at(-1)?.stageBudget?.planFen,100_000);
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();
