@@ -1,5 +1,5 @@
 import {preplanRequiredMessage} from './business-messages';
-import {effectiveCategoryName} from './content-config';
+import {subjectLabel, effectiveCategoryName} from './content-config';
 import {and,eq,inArray,isNull} from 'drizzle-orm';
 import type {Database} from './client';
 import type {OperationsUser} from '../auth/permissions';
@@ -13,7 +13,7 @@ import {readSchedulePlanContexts} from './schedule-history-context';
 const structure=(r:Record<string,any>)=>({id:r.id,versionId:r.versionId,name:r.name,subjectId:r.subjectId,subjectName:r.subjectName,categoryId:r.categoryId,categoryName:r.categoryName,projectDocUrl:r.projectDocUrl,operationType:r.operationType,contentRole:r.contentRole,plannedAt:r.plannedAt,cancelledAt:r.cancelledAt,syncToMoments:r.syncToMoments,isPromoted:r.isPromoted,platformNoteId:r.platformNoteId});
 async function records(db:Database,contentIds:string[]){
  if(!contentIds.length)return [];
- return db.select({platformNoteId:s.operationsContent.platformNoteId,id:s.operationsContentSchedule.id,versionId:s.operationsContentVersion.id,name:s.operationsContentVersion.contentName,subjectId:s.operationsContentVersion.subjectId,subjectName:s.operationsSubject.name,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),categoryId:s.operationsContentVersion.categoryId,projectDocUrl:s.operationsContentVersion.projectDocUrl,operationType:s.operationsContent.operationType,contentRole:s.operationsContent.contentRole,plannedAt:s.operationsContentSchedule.plannedPublishAt,cancelledAt:s.operationsContentSchedule.cancelledAt,syncToMoments:s.operationsContentSchedule.syncToMoments,isPromoted:s.operationsContentSchedule.isPromoted})
+ return db.select({platformNoteId:s.operationsContent.platformNoteId,id:s.operationsContentSchedule.id,versionId:s.operationsContentVersion.id,name:s.operationsContentVersion.contentName,subjectId:s.operationsContentVersion.subjectId,subjectName:subjectLabel(s.operationsSubject.name),categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),categoryId:s.operationsContentVersion.categoryId,projectDocUrl:s.operationsContentVersion.projectDocUrl,operationType:s.operationsContent.operationType,contentRole:s.operationsContent.contentRole,plannedAt:s.operationsContentSchedule.plannedPublishAt,cancelledAt:s.operationsContentSchedule.cancelledAt,syncToMoments:s.operationsContentSchedule.syncToMoments,isPromoted:s.operationsContentSchedule.isPromoted})
  .from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentVersion.id,s.operationsContentSchedule.contentVersionId)).innerJoin(s.operationsContent,eq(s.operationsContent.id,s.operationsContentVersion.contentId)).innerJoin(s.operationsSubject,eq(s.operationsSubject.id,s.operationsContentVersion.subjectId)).leftJoin(s.operationsCategory,eq(s.operationsCategory.id,s.operationsContentVersion.categoryId)).where(inArray(s.operationsContent.id,contentIds));
 }
 async function bodyOf(request:Request):Promise<Record<string,any>>{

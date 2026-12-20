@@ -1,3 +1,4 @@
+import { courseName, interviewCourse, legacyInterviewCourse } from '../data/course-names';
 import type {WeeklyMeetingDraft} from './schema';
 import {nextDateKey} from './promotion-rules.mjs';
 
@@ -54,7 +55,7 @@ export function sortMeetingNonPromotions<T extends DatedNon>(rows:T[]):T[]{
 }
 type NonPromotionCategoryRow={categoryId?:string|null;categoryName?:string|null;subjectName?:string;contentId?:string;scheduleId?:string;comparisonOnly?:boolean};
 /** 分类名称按会议当时保存的值识别；同名的独立分类、同ID的学科别名均不误并。 */
-export function meetingNonPromotionCategoryKey(row:NonPromotionCategoryRow){return JSON.stringify([row.categoryId??null,row.categoryName??null]);}
+export function meetingNonPromotionCategoryKey(row:NonPromotionCategoryRow){return JSON.stringify([row.categoryId??null,courseName(row.categoryName)??null]);}
 export function groupMeetingNonPromotions<T extends NonPromotionCategoryRow>(rows:T[],categoryOrder?:readonly string[]){
  const identity=(row:T)=>row.contentId||row.scheduleId,anchors=new Map<string,T>();
  for(const row of rows)if(!row.comparisonOnly&&identity(row)&&!anchors.has(identity(row)!))anchors.set(identity(row)!,row);
@@ -62,11 +63,15 @@ export function groupMeetingNonPromotions<T extends NonPromotionCategoryRow>(row
  for(const row of rows){
   // 同帖的往期对照跟随本次复盘，避免分类更正后同一张卡被拆开。
   const anchor=anchors.get(identity(row)!)??row,key=meetingNonPromotionCategoryKey(anchor);
-  if(!groups.has(key))groups.set(key,{key,label:anchor.categoryName||'未分类',subjects:[],rows:[]});
+  if(!groups.has(key))groups.set(key,{key,label:courseName(anchor.categoryName)||'未分类',subjects:[],rows:[]});
   const group=groups.get(key)!;group.rows.push(row);
-  if(row.subjectName&&!group.subjects.includes(row.subjectName))group.subjects.push(row.subjectName);
+  const subject=courseName(row.subjectName);
+  if(subject&&!group.subjects.includes(subject))group.subjects.push(subject);
  }
- const positions=new Map([...new Set(categoryOrder??[])].map((key,index)=>[key,index]));
+ const previousKey=JSON.stringify(['interview-course',legacyInterviewCourse]);
+ const currentKey=JSON.stringify(['interview-course',interviewCourse]);
+ const order=(categoryOrder??[]).map(key=>key===previousKey?currentKey:key);
+ const positions=new Map([...new Set(order)].map((key,index)=>[key,index]));
  // 旧快照没有目录顺序时，保留保存记录的首次出现顺序，不读取现有目录。
  return [...groups.values()].sort((a,b)=>(positions.get(a.key)??positions.size)-(positions.get(b.key)??positions.size));
 }

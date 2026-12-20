@@ -1,6 +1,6 @@
 import {isCurrentContinuousMetric,versionCumulativeScope} from '../../db/review-statistics';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
-import {effectiveCategoryName} from '../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import {sameNonPromotionCohort} from '../../db/content-roles';
 import {lockPromotionWorkflow} from '../../db/promotion-pauses';
 import { readNonPromotionReview } from '../../db/non-promotion-read-model';
@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         isPromoted: operationsContentSchedule.isPromoted,
         contentName: operationsContentVersion.contentName,
         subjectId: operationsContentVersion.subjectId,
-        subjectName: operationsSubject.name,
+        subjectName: subjectLabel(operationsSubject.name),
         categoryId: operationsContentVersion.categoryId,
         categoryName: effectiveCategoryName(operationsContentVersion.subjectId,operationsContentVersion.categoryId,operationsCategory.name),
       }).from(operationsContentSchedule)

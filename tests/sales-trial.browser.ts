@@ -234,7 +234,7 @@ try {
   assert.equal(await create.count(), 1);
   assert.equal(await button(page, testName).count(), 0);
   await input(create, 'wechatId').fill(testWechat);
-  assert.deepEqual(await input(create, 'subject').locator('option').allTextContents(), ['待确认', 'TMUA', '面试课', 'ESAT', 'STEP']);
+  assert.deepEqual(await input(create, 'subject').locator('option').allTextContents(), ['待确认', 'TMUA', '牛剑数学面试课', 'ESAT', 'STEP']);
   await shot(page, '03-register-1440');
   await button(create, '保存登记').click();
   await button(page, testName).waitFor();

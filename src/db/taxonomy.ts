@@ -1,7 +1,8 @@
+import { interviewCourse } from '../data/course-names';
 export const subjects = [
   { id: 'tmua', name: 'TMUA' },
   { id: 'step', name: 'STEP' },
-  { id: 'interview', name: '面试课' },
+  { id: 'interview', name: interviewCourse },
   { id: 'temporary', name: '临时学科' },
 ] as const;
 
@@ -19,7 +20,7 @@ export const postCategories = [
   { id: 'score-release-collection', name: '出分合集' },
   { id: 'exam-guide', name: '备考须知' },
   { id: 'innovation', name: '创新帖' },
-  { id: 'interview-course', name: '面试课' },
+  { id: 'interview-course', name: interviewCourse },
   { id: 'interview-information', name: '面试信息' },
   { id: 'interview-preparation-guide', name: '面试准备须知' },
   { id: 'temporary', name: '临时帖' },

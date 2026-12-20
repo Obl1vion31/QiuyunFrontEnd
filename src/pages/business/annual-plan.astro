@@ -5,7 +5,7 @@ import viewStyles from '../../styles/workspace-views.css?url';
 import '../../styles/annual-plan-order.css';
 import {annualOrderFingerprint,compareAnnualPlanOrder} from '../../db/annual-plan-order';
 import {readTaxonomy} from '../../db/taxonomy-store';
-import {effectiveCategoryName} from '../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import {effectiveBusinessPermissions} from '../../auth/business-permissions';
 import BusinessPendingChanges from '../../components/BusinessPendingChanges.astro';
 import BusinessFormDialog from '../../components/BusinessFormDialog.astro';
@@ -82,19 +82,18 @@ let links: Array<{ planId: string; label: string; url: string; sortOrder: number
 const databaseStartedAt = performance.now();
 try {
   const database = getDb();
-  const [yearRows, subjectRows, mappingRows, planRows] = await Promise.all([database.select({
+  const [yearRows, catalog, planRows] = await Promise.all([database.select({
     instructions: operationsAnnualPlanYear.instructions,
     updatedAt: operationsAnnualPlanYear.updatedAt,
   }).from(operationsAnnualPlanYear).where(eq(operationsAnnualPlanYear.year, selectedYear)).limit(1),
-  database.select().from(operationsSubject).orderBy(asc(operationsSubject.sortOrder)),
-  readTaxonomy(database).then(t=>t.subjectCategories),
+  readTaxonomy(database),
   database.select({
     id: operationsAnnualPlan.id,
     year: operationsAnnualPlan.year,
     sectionKey: operationsAnnualPlan.sectionKey,
     sectionLabel: operationsAnnualPlan.sectionLabel,
     subjectId: operationsAnnualPlan.subjectId,
-    subjectName: operationsSubject.name,
+    subjectName: subjectLabel(operationsSubject.name),
     rowName: operationsAnnualPlan.rowName,
     categoryId: operationsAnnualPlan.categoryId,
     categoryName: effectiveCategoryName(operationsAnnualPlan.subjectId,operationsAnnualPlan.categoryId,operationsCategory.name),
@@ -112,8 +111,8 @@ try {
     .orderBy(asc(operationsAnnualPlan.sectionKey), asc(operationsAnnualPlan.sortOrder), asc(operationsAnnualPlan.rowName)),
   ]);
   [yearInfo] = yearRows;
-  subjects = subjectRows;
-  categoryMappings = mappingRows;
+  subjects = catalog.subjects;
+  categoryMappings = catalog.subjectCategories;
   rows = planRows;
   const rowIds = rows.map((row) => row.id);
   if (rowIds.length) {
@@ -159,7 +158,9 @@ const sectionInfo = sectionKeys.map((key) => {
   const subject = key.startsWith('subject:') ? subjects.find((item) => item.id === key.slice(8)) : undefined;
   return {
     key,
-    label: existing?.sectionLabel ?? (subject ? `${subject.name} 细致规划` : key),
+    label: subject?.id === 'interview' && existing?.sectionLabel === '面试课 细致规划'
+      ? `${subject.name} 细致规划`
+      : existing?.sectionLabel ?? (subject ? `${subject.name} 细致规划` : key),
     subjectId: existing?.subjectId ?? subject?.id ?? null,
     sortOrder: subject ? subject.sortOrder : 9999,
     tone: subjectTones.get(subject?.id ?? '') ?? 4,

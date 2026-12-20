@@ -2,7 +2,7 @@
 import viewStyles from '../../styles/workspace-views.css?url';
 import BusinessScheduleDependency from '../../components/BusinessScheduleDependency.astro';
 import {readScheduleDependencies} from '../../db/schedule-dependency';
-import {effectiveCategoryName} from '../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import {scheduleWriteVersion} from '../../db/schedule-write-version';
 import {contentRevisionStates,type ContentVersionReference} from '../../db/content-version-rules';
 import BusinessContentRoleFields from '../../components/BusinessContentRoleFields.astro';
@@ -150,7 +150,7 @@ try {
     workType: operationsContentVersion.workType,
     contentName: operationsContentVersion.contentName,
     subjectId: operationsContentVersion.subjectId,
-    subjectName: operationsSubject.name,
+    subjectName: subjectLabel(operationsSubject.name),
     categoryId: operationsContentVersion.categoryId,
     categoryName: effectiveCategoryName(operationsContentVersion.subjectId,operationsContentVersion.categoryId,operationsCategory.name),
     revisionSummary: operationsContentVersion.revisionSummary,

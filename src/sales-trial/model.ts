@@ -1,3 +1,4 @@
+import { interviewCourse, courseName } from '../data/course-names';
 import { businessDate } from '../scripts/business-date';
 
 export const salesPath = '/business/sales';
@@ -18,7 +19,7 @@ export type SourceStatus = 'pending' | 'confirmed' | 'other' | 'unknown';
 export type Stage = 'new' | 'following' | 'closed';
 export const needs = ['课程', '讲义', '模考'] as const;
 export type Need = typeof needs[number];
-export const subjects = ['TMUA', '面试课', 'ESAT', 'STEP'] as const;
+export const subjects = ['TMUA', interviewCourse, 'ESAT', 'STEP'] as const;
 export const sources: Record<SourceStatus, string> = {
   pending: '待核对', confirmed: '已确认', other: '其他来源', unknown: '无法确认来源帖',
 };
@@ -75,7 +76,8 @@ export interface Lead extends Consultation {
 export interface Filters { q: string; month: string; stage: string; source: string; post: string }
 
 export function directionsOf({ directions, need, subject, interest }: Consultation): Direction[] {
-  return directions ?? (need || subject || interest ? [{ need, subject, interest }] : []);
+  const entries = directions ?? (need || subject || interest ? [{ need, subject, interest }] : []);
+  return entries.map(item => item.subject ? { ...item, subject: courseName(item.subject) } : item);
 }
 
 export const sourcePost = (source: Source) => source.status === 'confirmed' ? source.post : undefined;
