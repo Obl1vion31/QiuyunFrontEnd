@@ -17,7 +17,7 @@ const supervisor = {id: 'isolated-performance-admin', username: 'perf-admin', na
 const operator = {id: 'isolated-performance-staff', username: 'perf-staff', name: '验收运营', role: 'employee' as const};
 const date = (key: string) => new Date(key + '+08:00');
 
-test('隔离数据库按协议生效月份和明确条款计入超支，终审后的依据和版本保持只读', async () => {
+test('超支按保存的扣款决定计入绩效，协议资料选填，终审后的依据和版本保持只读', async () => {
   const pg = new PGlite();
   try {
     await migrateFixture(pg);
@@ -63,29 +63,42 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(automatic.canFinalize, true, '超支提示不阻止按当前试算确认');
     assert.equal(automatic.result?.overspendAmount, 0);
     assert.equal(automatic.decisions[budgetId], undefined, '系统建议不当作人工决定');
-    assert.deepEqual(new Set(automatic.rows.find(row => row.id === budgetId)?.budgetDeductionMissing),
-      new Set(['agreement', 'scope', 'notice']));
-    const pending = await settlement('preview', {decisions: decisions()});
-    assert.equal(pending.result!.total, 7000);
+    assert.equal(automatic.rows.find(row => row.id === budgetId)?.budgetDeductionMissing, undefined);
+    const simple = {[budgetId]: {note: '', confirmed: true, extraAmount: 50, budgetDecision: 'deduct'}};
+    const pending = await settlement('preview', {decisions: simple});
+    assert.equal(pending.result!.total, 6950);
+    assert.equal(pending.result!.overspendAmount, 50);
+    assert.equal((await readPerformance(db, supervisor, '2027-01', operator.id, readNow)).result!.total, 7000);
     assert.deepEqual(pending.rows.find(row => row.id === budgetId)?.budgetFacts, {
       overspend: 50, test: {date: '2027-01-04', plan: 1000, limit: 1200, spent: 1250},
     });
-    await assert.rejects(settlement('preview', {decisions: {
-      [budgetId]: {...bill, decisionEvidence: '隔离审批记录', budgetNotice: ''},
-    }}), /告知记录/);
+    for (const change of [{extraAmount: 50.01}, {extraAmount: 0}, {extraAmount: 0.001}, {confirmed: false}]) {
+      await assert.rejects(settlement('preview', {decisions: {
+        [budgetId]: {...simple[budgetId], ...change},
+      }}), /扣款/);
+    }
+    const waivedSimple = await settlement('preview', {decisions: {
+      [budgetId]: {confirmed: true, budgetDecision: 'no_deduction', note: ''},
+    }});
+    assert.equal(waivedSimple.result!.overspendAmount, 0);
+    assert.equal((await settlement('preview', {decisions: decisions()})).result!.overspendAmount, 50);
     await assert.rejects(settlement('preview', {decisions: {
       [budgetId]: {note: '沿用旧格式', confirmed: true, extraAmount: 50, decisionEvidence: '隔离审批记录'},
     }}), /选择扣款或不扣款/);
     await assert.rejects(settlement('preview', {decisions: decisions('补充协议第 2 条')}), /生效协议/);
-    const savedPending = await settlement('save', {decisions: decisions()});
-    assert.equal(savedPending.result!.overspendAmount, 0);
+    const savedPending = await settlement('save', {decisions: simple});
+    assert.equal(savedPending.result!.overspendAmount, 50);
+    const firstClose = await settlement('finalize', {revision: savedPending.revision, basis: savedPending.basis});
+    assert.equal(firstClose.result!.total, 6950);
+    assert.equal(firstClose.agreementApplies, false);
+    const correction = await settlement('reopen', {revision: firstClose.revision});
     const config = await settlement('agreement', {
-      revision: savedPending.revision, agreement: {effectiveMonth: '2027-01', reference: '隔离补充协议'},
-    }, date('2026-12-15T10:00:00'));
+      revision: correction.revision, agreement: {effectiveMonth: '2027-01', reference: '隔离补充协议'},
+    }, date('2027-01-20T10:00:00'));
     assert.equal(config.agreementApplies, true);
-    assert.equal(config.result!.overspendAmount, 0, '登记协议并不会自动采用以前没有条款的扣款决定');
+    assert.equal(config.result!.overspendAmount, 50, '登记协议不会改变已选择的扣款');
     const configured = await readPerformance(db, supervisor, '2027-01', operator.id, readNow);
-    assert.deepEqual(configured.rows.find(row => row.id === budgetId)?.budgetDeductionMissing, ['scope']);
+    assert.equal(configured.rows.find(row => row.id === budgetId)?.amount, 50);
     const prior = await readPerformance(db, supervisor, '2026-12', operator.id, readNow);
     assert.equal(prior.agreementApplies, false);
     assert.equal(prior.rules.priorFixedAmount, 7000);
@@ -93,7 +106,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(draft.rows.find(row => row.kind === 'budget')?.budgetOver, true);
     assert.equal(draft.rows.find(row => row.kind === 'budget')?.humanConfirmed, true);
     assert.equal(draft.result!.overspendAmount, 50);
-    assert.equal(draft.settledBudgetAmounts, undefined);
+    assert.equal(draft.settledBudgetAmounts?.[budgetId], 50);
     assert.equal(draft.result!.total, 6950);
     assert.equal(draft.proposedResult!.total, 7000);
     await assert.rejects(settlement('finalize', {revision: draft.revision, basis: '0'.repeat(64)}), /重新查看本月/);
@@ -126,12 +139,13 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     assert.equal(old.canFinalize, false);
     assert.equal(old.revision, 0);
     assert.equal(old.result!.total, 6950);
+    assert.equal(old.agreementApplies, false);
     assert.equal(old.rules.version, performanceRules.version);
     assert.equal(old.rules.requiresBudgetEntry, true);
     assert.equal(old.decisions['budget:' + post.id].extraAmount, 50);
     const staffHistory = await readPerformance(db, operator, '2027-01', operator.id, readNow, 1);
     assert.equal(staffHistory.result!.total, 6950);
-    assert.equal(staffHistory.history[0].version, 2);
+    assert.equal(staffHistory.history[0].version, 3);
     assert.deepEqual(staffHistory.decisions, {});
     assert.ok(staffHistory.rows.every(row => !row.decision && row.sources.length === 0));
 
@@ -179,7 +193,7 @@ test('隔离数据库按协议生效月份和明确条款计入超支，终审�
     await assert.rejects(readPerformance(db, supervisor, '2027-02', operator.id, readNow), {status:404});
 
     await assert.rejects(readPerformance(db, operator, '2027-01', supervisor.id, readNow, 1), /管理员/);
-    await assert.rejects(readPerformance(db, supervisor, '2027-01', operator.id, readNow, 3), {status: 404});
+    await assert.rejects(readPerformance(db, supervisor, '2027-01', operator.id, readNow, 4), {status: 404});
     assert.throws(() => parsePerformanceVersion('0'), {status: 422});
     assert.throws(() => parsePerformanceVersion('1.5'), {status: 422});
   } finally { await pg.close(); }

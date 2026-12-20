@@ -212,14 +212,23 @@ try {
 
   await open('&view=review');
   assert.equal(await spendGroup.getAttribute('open'), '');
-  assert.equal(await execution.innerText(), '未执行');
+  assert.equal(await execution.innerText(), '待决定是否扣款');
   assert.equal(await amount.innerText(), '¥0.00');
+  assert.ok(await choice('扣款').isVisible());
+  assert.ok(!await choice('扣款').isChecked());
+  assert.doesNotMatch(await spendGroup.innerText(),/协议|条款|告知记录|扣款约定/);
+  const initialTotal = ongoingWorkspace.result!.total;
+  assert.equal(initialTotal, 7000);
+  await disclosure.click();
+  assert.match(await panel.innerText(),/扣款协议\s+本月无生效记录/);
+  await picture('01b-协议在详情');
+  await disclosure.click();
   assert.equal(await page.getByRole('radio', {name: '月度核算', exact: true}).isChecked(), true);
   assert.equal(await page.locator('[data-performance-open="' + id + '"]').count(), 1);
   assert.match(await summary.innerText(), /整段投放花费\s+¥340.00\s+测试花费合计\s+¥276.53\s+放量花费合计\s+¥63.47\s+整帖上限\s+¥1,000.00/);
   assert.match(await summary.innerText(), /测试预算\s+¥200.00\s+2026-12-03\s+测试上限\s+¥240.00/);
   assert.doesNotMatch(await summary.innerText(),/本月.*花费/);
-  assert.match(await summary.innerText(), /待核超支\s+¥36.53/);
+  assert.match(await summary.innerText(), /测试超支\s+¥36.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
   await picture('01-实际花费和上限-1440');
   const openerUrl=page.url();
@@ -235,22 +244,40 @@ try {
   await tab.close();
   assert.equal(page.url(),openerUrl);
   assert.ok(await panel.isVisible());
-  await panel.locator('[data-performance-edit]').click();
   await choice('扣款').check();
   await panel.getByLabel('扣款金额（元）').waitFor();
   assert.equal(await panel.getByLabel('扣款金额（元）').inputValue(), '36.53');
-  assert.equal(await panel.locator('[data-budget-decision]').innerText(), '拟扣 ¥36.53');
-  await panel.getByLabel('告知记录').fill('已告知，隔离沟通记录');
-  await panel.getByLabel('扣款依据').fill('核实了当天预算与消耗');
-  assert.equal((await preview()).result?.overspendAmount, 0);
-  assert.equal(await execution.innerText(), '未执行');
-  await picture('02-拟扣未执行-1440');
+  assert.equal(await execution.innerText(), '待保存');
+  assert.equal(await amount.innerText(), '¥36.53');
+  assert.equal((await preview()).result?.overspendAmount, 36.53);
+  assert.equal(await page.locator('[data-performance-total]').innerText(), '¥7,000.00');
+  await picture('02-扣款预览');
   const proposed = await save();
-  assert.equal(proposed.decisions[id].budgetNotice, '已告知，隔离沟通记录');
+  assert.equal(proposed.result!.total, 6963.47);
+  assert.equal(proposed.decisions[id].budgetNotice, undefined);
+  assert.equal(proposed.agreementApplies, false);
+  const monthly = page.locator('.performance-surface').first();
+  const checkList = async (name: string, total: string, status: RegExp) => {
+    await settleBusinessUI(page);
+    assert.equal(await page.locator('[data-performance-total]').innerText(),total);
+    assert.match(await overBudget.innerText(),status);
+    assert.equal(await monthly.locator('.performance-summary > div').count(), 5, '超支扣款只列一次');
+    assert.doesNotMatch(await monthly.innerText(), /缺少|扣款约定|告知记录|协议条款/);
+    await monthly.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
+  };
+  await checkList('02b-保存后当月扣款', '¥6,963.47', /试算扣款 ¥36.53/);
 
   await open();
   await panel.getByRole('button', {name: '修改扣款决定'}).click();
+  assert.equal(await execution.innerText(),'已计入试算');
+  assert.equal(await amount.innerText(),'¥36.53');
   await choice('不扣款').check();
+  assert.equal(await amount.innerText(),'¥0.00');
+  assert.equal((await preview()).result!.total, initialTotal);
+  assert.equal((await save()).result!.total, initialTotal);
+  await checkList('03b-保存后当月不扣', '¥7,000.00', /本笔不扣/);
+  await open();
+  await panel.getByRole('button', {name:'修改扣款决定'}).click();
   const reason = '核实后由项目承担';
   await panel.getByLabel('不扣款原因').fill(reason);
   let respondToSave = () => {};
@@ -284,9 +311,19 @@ try {
   }
   assert.equal((await save()).result?.overspendAmount, 0);
   await open();
-  assert.equal(await panel.locator('[data-budget-decision]').innerText(), '本笔不扣');
-  assert.equal(await execution.innerText(), '无需执行');
+  assert.equal(await execution.innerText(), '本笔不扣');
+  assert.equal(await amount.innerText(), '¥0.00');
   await picture('03-本笔不扣-1440');
+
+  // 直接保存，不必先点预览。确认框展示真实月度差额。
+  await panel.getByRole('button', {name: '修改扣款决定'}).click();
+  await choice('扣款').check();
+  await panel.getByLabel('扣款金额（元）').fill('20.50');
+  const confirmSave = respondToBusinessConfirm(page, true);
+  const reduced = await save();
+  await confirmSave;
+  assert.equal(reduced.result!.total, 6979.50);
+  await checkList('03c-部分扣款', '¥6,979.50', /试算扣款 ¥20.50/);
 
   const workspace = await (await context.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
   const agreement = await context.request.post(api, {headers: {Origin: baseURL}, data: {
@@ -298,13 +335,17 @@ try {
   await open();
   await panel.getByRole('button', {name: '修改扣款决定'}).click();
   await choice('扣款').check();
+  await panel.getByLabel('扣款金额（元）').fill('36.53');
+  await panel.getByText('补充扣款记录（选填）').click();
   await panel.getByLabel('告知记录').fill('重新告知，隔离沟通记录');
-  await panel.getByLabel('扣款依据').fill('补充协议第 2 条及隔离核实记录');
+  await panel.getByLabel('协议条款').fill('补充协议第 2 条');
+  await panel.getByLabel('扣款依据').fill('隔离核实记录');
   const trial = await preview();
   assert.equal(trial.result?.overspendAmount, 36.53);
-  assert.equal(await amount.innerText(), '¥0.00');
-  assert.equal(await execution.innerText(), '待月结');
-  assert.match(await summary.innerText(), /本月试算已计入 ¥36.53/);
+  assert.equal(await amount.innerText(), '¥36.53');
+  assert.equal(await execution.innerText(), '待保存');
+  assert.equal(trial.result!.total,6963.47);
+  await panel.getByLabel('扣款依据').scrollIntoViewIfNeeded();
   await picture('04-试算计入待月结-1024');
   await save();
 
@@ -322,7 +363,10 @@ try {
   await open();
   assert.equal(await amount.innerText(), '¥36.53');
   assert.equal(await execution.innerText(), '已执行');
-  assert.match(await summary.innerText(), /已计入 12 月终审结算/);
+  await disclosure.click();
+  assert.match(await panel.innerText(), /补充协议第 2 条/);
+  assert.match(await panel.innerText(), /重新告知，隔离沟通记录/);
+  await disclosure.click();
   assert.equal(await panel.getByRole('button', {name: '修改扣款决定'}).count(), 0);
   await picture('05-已执行-1440');
   await page.setViewportSize({width: 390, height: 844});
@@ -336,6 +380,7 @@ try {
   const employeeView = await (await staff.request.get(api + '?month=2026-12')).json() as PerformanceWorkspace;
   assert.equal(employeeView.rows.find(row => row.id === id)?.amount, 36.53);
   assert.equal(employeeView.rows.find(row => row.id === id)?.decision, undefined);
+  assert.doesNotMatch(JSON.stringify(employeeView.rows),/重新告知|隔离核实记录|补充协议第 2 条/);
   assert.equal(employeeView.rows.find(row => row.id === id)?.budgetRun?.total,340);
 
   const versions = s.operationsPerformanceVersion;
@@ -354,6 +399,12 @@ try {
   assert.doesNotMatch(await summary.innerText(), /本月测试花费|本月放量花费|999/);
   assert.equal(await amount.innerText(), '¥36.53');
   await picture('06-旧版保留当时金额-1024');
+  await page.goto(baseURL + '/business/settings?view=guide#guide-budget');
+  const guide = page.locator('#guide-budget');
+  await guide.waitFor();
+  await settleBusinessUI(page);
+  assert.match(await guide.innerText(), /保存后更新当月绩效/);
+  await guide.screenshot({path:resolve(evidence,'07-使用说明.png'), animations:'disabled'});
   assert.deepEqual(errors, []);
   process.stdout.write('结束月累计花费、适用上限、历史补记、测试淘汰、月结及员工可见范围已验证。\n');
 } finally {

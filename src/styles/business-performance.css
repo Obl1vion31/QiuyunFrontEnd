@@ -384,7 +384,6 @@
   font-variant-numeric: tabular-nums;
 }
 .performance-budget-result,
-.performance-budget-decision,
 .performance-budget-over {
   display: flex;
   flex-wrap: wrap;
@@ -397,10 +396,8 @@
   border-block-start: 1px solid var(--console-line);
 }
 .performance-budget-result > div { display: grid; gap: 2px; }
-.performance-budget-result > div > span,
-.performance-budget-decision > span { color: var(--console-muted); }
+.performance-budget-result > div > span { color: var(--console-muted); }
 .performance-budget-result > div > strong { color: var(--console-ink); font: 650 26px/1.2 var(--console-font); }
-.performance-budget-decision strong,
 .performance-budget-over strong { font-weight: 650; }
 .performance-budget-over {
   padding: 6px 9px;
@@ -480,6 +477,8 @@
 }
 .performance-budget-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .performance-budget-choices label { position: relative; }
+.performance-budget-notes > summary { cursor: pointer; color: var(--console-muted); }
+.performance-budget-notes > label { margin-block-start: 10px; }
 .performance-form.performance-form .performance-budget-choices input[type="radio"] {
   position: absolute;
   inset: 0;

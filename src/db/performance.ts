@@ -179,8 +179,8 @@ function fingerprint(value: unknown) {
 }
 
 function confirmationBasis(row: PerformanceRow) {
-  // 第 13 版只调整投放预算，延期和效果沿用第 12 版的逐条确认依据。
-  const rules = performanceRules.version === 13 ? 12 : performanceRules.version;
+  // 第 13、14 版只调整预算与扣款，沿用第 12 版的延期和效果确认。
+  const rules = performanceRules.version === 13 || performanceRules.version === 14 ? 12 : performanceRules.version;
   if (row.delay) return fingerprint({delay: row.delay.basis, amount: row.amount, rules});
   return fingerprint({
     date: row.date, period: row.promotionPeriod, group: row.group, metric: row.metric, observed: row.observed, benchmark: row.benchmark,
@@ -317,13 +317,13 @@ function validateDecisions(
     if (row.kind === 'budget') {
       if (row.budgetRun?.reviewable === false) throw new WorkflowError('请在推广结束月份核对整帖预算。',422);
       if (decision.budgetDecision === 'deduct') {
-        if (!decision.confirmed || !decision.extraAmount || decision.extraAmount < 0.01 || !decision.budgetNotice ||
-          !(decision.decisionEvidence || decision.agreementScope)) {
-          throw new WorkflowError('请填写扣款金额、告知记录和扣款依据。', 422);
+        if (!decision.confirmed || !decision.extraAmount || decision.extraAmount < 0.01 ||
+          fen(decision.extraAmount) / 100 !== decision.extraAmount) {
+          throw new WorkflowError('请选择扣款并填写金额，最小为 0.01 元，最多两位小数。', 422);
         }
       } else if (decision.budgetDecision === 'no_deduction') {
-        if (!decision.confirmed || !decision.note || decision.extraAmount || decision.agreementScope || decision.budgetNotice) {
-          throw new WorkflowError('请说明本笔不扣的原因。', 422);
+        if (!decision.confirmed || decision.extraAmount || decision.agreementScope || decision.budgetNotice) {
+          throw new WorkflowError('选择不扣款后，请清空扣款金额和扣款资料。', 422);
         }
       } else if (!prior || prior.budgetDecision !== undefined || decision.budgetNotice !== undefined ||
         prior.note !== decision.note || prior.extraAmount !== decision.extraAmount || prior.confirmed !== decision.confirmed ||
@@ -338,7 +338,8 @@ function validateDecisions(
       throw new WorkflowError('只有已确认金额并适用生效协议的可控超支可引用计入条款。', 422);
     }
     const maximumDeduction = row.budgetRun ? row.budgetFacts?.overspend ?? 0 : row.observed ?? 0;
-    if (decision.extraAmount && decision.extraAmount !== prior?.extraAmount && fen(decision.extraAmount) > fen(maximumDeduction)) {
+    if (decision.extraAmount && (decision.extraAmount !== prior?.extraAmount || prior?.budgetDecision !== decision.budgetDecision) &&
+      fen(decision.extraAmount) > fen(maximumDeduction)) {
       throw new WorkflowError('扣款金额不能超过该帖尚未计入的实际超支。', 422);
     }
     if (decision.group && !row.comparisonGroups?.includes(decision.group)) {

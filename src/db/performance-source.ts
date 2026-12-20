@@ -435,13 +435,11 @@ async function budgetRows(
     const id='budget:'+post.contentId;
     const decision=decisions[id];
     const recorded=budgetDecisionFor(decision);
-    const deductionMissing:NonNullable<PerformanceRow['budgetDeductionMissing']>=[];
-    if(netOver&&recorded!=='no_deduction') {
-      if(!agreementApplies) deductionMissing.push('agreement');
-      if(!decision?.agreementScope) deductionMissing.push('scope');
-      if(!(decision?.budgetDecision?decision.budgetNotice:decision?.decisionEvidence)) deductionMissing.push('notice');
-    }
-    const amount=recorded==='deduct'&&!deductionMissing.length&&decision?.extraAmount?Math.min(netOver,fen(decision.extraAmount)):0;
+    // 旧版只存了核对金额，不能把它当成主管主动选择的扣款。
+    const approved = decision?.budgetDecision === 'deduct' ||
+      (!decision?.budgetDecision && agreementApplies && decision?.agreementScope && decision.decisionEvidence);
+    const amount = recorded === 'deduct' && approved && decision?.extraAmount
+      ? Math.min(netOver, fen(decision.extraAmount)) : 0;
     const warning=netOver?'整段投放超出当时适用的额度':undefined;
     return [{
       id,scheduleId:post.id,title:post.title,kind:'budget',date:endedOn,group:postGroup(post),
@@ -453,8 +451,8 @@ async function budgetRows(
         referenceLimit:reference?yuan(reference.limitFen):null,referencePlan:reference?.planFen!=null?yuan(reference.planFen):null,
         testRounds:testing,reviewable:true,previousDeduction:yuan(previousDeduction)},
       budgetFacts:facts,budgetCheck:netOver?undefined:'within_budget',
-      budgetOver:netOver>0||undefined,budgetDeductionMissing:deductionMissing.length?deductionMissing:undefined,
-      note:recorded==='no_deduction'?'本笔不扣。':recorded==='deduct'?(amount>0?'试算已计入扣款。':'已记录拟扣金额。'):warning??'',
+      budgetOver:netOver>0||undefined,
+      note:recorded==='no_deduction'?'本笔不扣。':recorded==='deduct'?(amount>0?'试算已计入扣款。':'本笔未计入扣款。'):warning??'',
       sources:reference?[{
         id:'budget:reference',label:'原约定依据',date:shanghaiDateKey(new Date(reference.entry.at)),
         value:yuan(reference.planFen??reference.limitFen),detail:reference.entry.reason,

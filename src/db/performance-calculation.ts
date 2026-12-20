@@ -16,7 +16,7 @@ export const legacyPerformanceRules: PerformanceRules = {
   perDelay: yuan(delayFen), promotionRates, nonPromotionRates,
 };
 export const performanceRules: PerformanceRules = {
-  ...legacyPerformanceRules, version: 13, requiresBudgetEntry: true, delayByPublication: true,
+  ...legacyPerformanceRules, version: 14, requiresBudgetEntry: true, delayByPublication: true,
   trialReferenceMonth: '2026-11',
 };
 
