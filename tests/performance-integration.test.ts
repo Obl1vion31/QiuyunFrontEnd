@@ -371,9 +371,9 @@ test('结束月只列有真实额度的投放，测试淘汰与历史原约定�
 
     assert.equal(budget(november,whole),undefined);
     assert.equal(budget(december,whole).observed,1292);
-    assert.equal(budget(december,whole).budgetRun?.referencePlan,1000);
-    assert.equal(budget(december,whole).budgetRun?.referenceLimit,1200);
-    assert.equal(budget(december,whole).budgetOver,undefined,'补记的原约定仅用于复盘差额');
+    assert.equal(budget(december,whole).budgetRun?.totalPlan,1000);
+    assert.equal(budget(december,whole).budgetRun?.totalLimit,1200);
+    assert.equal(budget(december,whole).budgetFacts?.overspend,92,'补记的原约定可在结束月判断扣款');
     assert.equal(budget(december,whole).budgetSpend,undefined);
     assert.equal(budget(december,endedWithoutSpend).observed,10);
     assert.equal(budget(december,endedWithoutSpend).budgetRun?.reviewable,true,'有预算的整帖按结束月入账，即便结束当月未花钱');

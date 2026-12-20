@@ -1,60 +1,55 @@
 ---
 import type {PromotionBudget} from '../db/promotion-budget';
-import BusinessPromotionBudgetHelp from './BusinessPromotionBudgetHelp.astro';
-const budgetHelpId='budget-adjust-help-'+crypto.randomUUID();
+import {shanghaiDateKey} from '../db/promotion-rules.mjs';
 const {scheduleId,budget,ended} = Astro.props as {scheduleId:string;budget:PromotionBudget;ended:boolean};
-const money=(value:number|null)=>value===null?'—':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
-const input=(value:number|null)=>value===null?'':(value/100).toFixed(2);
+const money=(value:number|null)=>value===null?'未登记':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
 const admin=Astro.locals.user?.role==='admin';
-const testing=budget.currentStage==='testing';
-const active=testing||(budget.wholeBudgetRequired&&budget.currentStage==='scaling');
-const currentPlan=testing?budget.testPlanFen:budget.totalPlanFen??budget.totalCapFen;
-const showEditor=!ended&&active&&(admin||currentPlan===null);
-const canReference=budget.wholeBudgetRequired&&admin&&ended&&!!budget.scalingOn&&budget.totalCapFen===null;
-const items=[
-  {label:'本轮测试预算',name:'testPlanFen',value:budget.testPlanFen},
-  {label:'测试上限',name:'testCapFen',value:budget.testCapFen},
-  {label:'本轮测试花费',name:'roundSpentFen',value:budget.testStartedOn?budget.roundSpentFen:null},
-  {label:'整帖总预算',name:'totalPlanFen',value:budget.totalPlanFen??budget.referencePlanFen},
-  {label:'整帖上限',name:'totalCapFen',value:budget.totalCapFen??budget.referenceTotalFen},
-  {label:'整段投放花费',name:'totalSpentFen',value:budget.totalSpentFen},
-];
+const {lines,scaling}=budget;
+const multiple=lines.some(line=>line.version!==lines[0].version)||scaling.some(item=>item.version!==lines[0]?.version);
+const single=lines.length===1&&lines[0].stage==='testing'&&!multiple;
+const active=(line:typeof lines[number])=>!ended&&line.scheduleId===scheduleId&&line.stage===budget.currentStage&&
+  line.startedOn===(line.stage==='testing'?budget.testStartedOn:budget.scalingOn);
+const mayEdit=(line:typeof lines[number])=>admin||active(line)&&line.planFen===null&&line.limitFen===null;
+const editable=lines.some(mayEdit);
+const current=lines.find(active);
+const action=admin?(ended?'更正':current?.planFen===null?'补填':'修改'):'补填';
+const adjustToday=admin&&current&&current.planFen!==null&&current.startedOn<shanghaiDateKey(new Date());
+const label=(line:typeof lines[number])=>{
+ const round=lines.some(l=>l.scheduleId===line.scheduleId&&l.round>1);
+ const stage=line.stage==='scaling'?'整帖':round?'测试 '+line.round:'测试';
+ return multiple?'V'+line.version+(round||lines.some(l=>l.stage==='scaling')?' · '+stage:''):stage;
+};
 ---
-<details class="promotion-budget-panel" data-promotion-budget-panel data-content-budget-schedule={scheduleId}>
-  <summary>投放预算</summary>
-  <dl>{items.map(({label,name,value})=><div hidden={value===null || name==='roundSpentFen'&&value===budget.totalSpentFen}><dt class:list={[{"promotion-budget-label":name==='testPlanFen'}]}>{label}{name==='testPlanFen'&&<BusinessPromotionBudgetHelp/>}</dt><dd data-budget-value={name}>{money(value)}</dd></div>)}</dl>
-  <p class="promotion-budget-limit" data-budget-limit hidden={!active||!(testing?budget.testRemainingFen!==null&&budget.testRemainingFen<=0:budget.totalRemainingFen!==null&&budget.totalRemainingFen<=0)}>已达到当前阶段上限，请在聚光停投。</p>
-  {showEditor&&<details class="promotion-budget-exception">
-    <summary>{currentPlan===null?'补填当前预算':'调整当前预算'}</summary>
-    <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
-      <input type="hidden" name="action" value={currentPlan===null?'set_missing':'adjust'}/>
-      <div class="promotion-budget-edit-test" data-budget-setup-field><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>{testing?'测试预算':'整帖总预算'}（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId} whole={!testing}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name={testing?'testBudget':'totalBudget'} inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(currentPlan)} required/></div>
-      {currentPlan!==null&&<label class="promotion-budget-note">调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>}
-      <button type="submit" class="business-action-primary">保存预算</button><output role="status"/>
-    </form>
-  </details>}
-  {canReference&&<details class="promotion-budget-exception">
-    <summary>补记原约定</summary>
-    <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
-      <input type="hidden" name="action" value="reference"/>
-      <label>原约定整帖预算（元）<input type="number" name="referenceTotal" inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(budget.referencePlanFen)} required/></label>
-      <p class="promotion-budget-note">按原约定预算加 20% 复盘整段花费。</p>
-      <label class="promotion-budget-note">原约定依据<textarea rows="2" name="reason" maxlength="500" required/></label>
-      <button type="submit" class="business-action-primary">保存原约定</button><output role="status"/>
-    </form>
-  </details>}
-</details>
+{(lines.length>0||scaling.length>0)&&<section class="post-budget" data-promotion-budget-panel data-content-budget-schedule={scheduleId} data-budget-content={budget.contentId}>
+  <form data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision} data-admin={admin?'yes':'no'}>
+    <div class="post-budget-heading">
+      <h3>投放预算</h3>
+      {editable&&<button type="button" data-budget-open>{action}</button>}
+    </div>
+    {lines.length>0&&<div class:list={['post-budget-grid',{single}]} role="table" aria-label="投放预算">
+      <div role="row" class="post-budget-labels">
+        {!single&&<span role="columnheader">{multiple?'版本':'阶段'}</span>}
+        <span role="columnheader">{single?'本轮测试预算':multiple&&!budget.wholeBudgetRequired?'测试预算':'预算'}<span data-edit-only>（元）</span></span>
+        <span role="columnheader">{single||multiple&&!budget.wholeBudgetRequired?'测试上限':'上限'}</span>
+        <span role="columnheader">{single?'本轮花费':multiple&&!budget.wholeBudgetRequired?'测试花费':'花费'}</span>
+      </div>
+      {lines.map(line=><div role="row" data-budget-line data-stage={line.stage} data-schedule={line.scheduleId} data-start={line.startedOn} data-current={active(line)?'yes':'no'} data-amount={line.planFen??''} data-spent={line.spentFen} data-limit={line.limitFen??''}>
+        {!single&&<span role="cell">{label(line)}</span>}
+        <span role="cell"><span data-budget-plan>{money(line.planFen)}</span>
+          {mayEdit(line)&&<input disabled data-edit-only type="text" inputmode="decimal" autocomplete="off" aria-label={label(line)+'预算（元）'} maxlength="10" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" value={line.planFen===null?'':(line.planFen/100).toFixed(2)} />}
+        </span>
+        <span role="cell" data-budget-cap>{line.limitFen===null?'—':money(line.limitFen)}</span>
+        <span role="cell" data-over={line.limitFen!==null&&line.spentFen>line.limitFen?'yes':'no'}>{money(line.spentFen)}</span>
+      </div>)}
+    </div>}
+    {scaling.map(item=><div class="post-budget-scale"><span>{multiple?'V'+item.version+' ':''}{item.only?'仅放量':'放量花费'}</span><strong>{money(item.spentFen)}</strong></div>)}
+    <div class="post-budget-diff" data-budget-limit></div>
+    {editable&&<div data-edit-only class="post-budget-actions">
+      {adjustToday&&<label data-budget-scope>生效时间<select name="scope"><option value="adjust">从今天起调整</option><option value="correct">更正原预算</option></select></label>}
+      {admin&&<input name="reason" maxlength="500" aria-label="更正原因" placeholder="填写更正原因" disabled required/>}
+      <div><button type="button" data-budget-cancel>取消</button><button class="business-action-primary" type="submit">保存</button></div>
+    </div>}
+    <output role="status"></output>
+  </form>
+</section>}
 <script>import '../scripts/promotion-budget';</script>
-<style is:global>
-  .promotion-budget-panel{margin-top:10px}
-  .promotion-budget-panel summary{cursor:pointer}
-  .promotion-budget-panel dl,.promotion-budget-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;margin:10px 0}
-  .promotion-budget-panel dl div{min-width:0}
-  .promotion-budget-panel dt{font:400 var(--console-caption)/1.4 var(--console-font);color:var(--console-muted)}
-  .promotion-budget-panel dd{margin:3px 0 0;font-variant-numeric:tabular-nums}
-  .promotion-budget-panel dd[data-budget-exceeded],.promotion-budget-limit{color:var(--console-danger,#9c372f)}
-  .promotion-budget-edit-test{display:grid;gap:4px;min-width:0}
-  .promotion-budget-edit .promotion-budget-note,.promotion-budget-edit output{grid-column:1/-1}
-  .promotion-budget-edit button{justify-self:start}
-  .promotion-budget-edit output:empty{display:none}
-</style>
