@@ -1,14 +1,15 @@
 ---
+import {operationTypeLabels,operationTypes} from '../db/operation-types';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import type {activeBookings} from '../db/schedule-bookings';
 interface Props {embedded?:boolean; nextMonth?:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
 const {embedded=false,nextMonth,confirmed,bookings,subjects}=Astro.props;
 const Container=embedded?Fragment:BusinessFormSheet;
-const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annualPlanId})=>({id,title,publishOn,subjectId,categoryId,revision,annualPlanId}));
+const data=bookings.map(({id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId})=>({id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId}));
 ---
 <Container {...embedded?{}:{id:"booking-dialog",labelledby:"booking-title"}}>
   <form id="booking-form" hidden={embedded} data-confirmed={String(confirmed&&!embedded)} data-records={JSON.stringify(data)}>
-    {!embedded&&<header class="dialog-head"><h2 id="booking-title">{confirmed?'补全即时帖排期':'即时帖占位'}</h2>
+    {!embedded&&<header class="dialog-head"><h2 id="booking-title">{confirmed?'补全排期':'提前占位'}</h2>
       <button type="button" class="close-button" data-dismiss aria-label="关闭占位">×</button></header>}
     <div class="sheet-body">
       <div class="form-grid">
@@ -16,7 +17,12 @@ const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annua
           <input id="booking-name" name="title" required maxlength="200" placeholder="例如，剑桥面试课喜报"/></div>
         <div class="field"><label for="booking-day">约定日期 <b>*</b></label><input id="booking-day" type="date" name="publishOn" min={nextMonth?nextMonth+'-01':undefined} max="2099-12-31" required/></div>
         <div class="field"><label for="booking-subject">学科 <b>*</b></label><select id="booking-subject" name="subjectId" required><option value="">请选择学科</option>{subjects.map(s=><option value={s.id}>{s.name}</option>)}</select></div>
-        <div class="field field-wide"><label for="booking-category">帖子分类 <b>*</b></label><select id="booking-category" name="categoryId" required></select></div>
+        <div class="field"><label for="booking-category">帖子分类 <b>*</b></label><select id="booking-category" name="categoryId" required></select></div>
+        <div class="field"><label for="booking-type">运营类型 <b>*</b></label>
+          <select id="booking-type" name="operationType" required>
+            <option value="" disabled selected>请先选择帖子分类</option>
+            {operationTypes.map(type=><option value={type}>{operationTypeLabels[type]}</option>)}
+          </select></div>
         <div class="field field-wide" data-annual-field><label for="booking-annual">对应年度规划</label><select id="booking-annual" name="annualPlanId"></select></div>
       </div>
       <div class="booking-preview"><strong data-book-week></strong><p data-book-hint></p></div>
@@ -29,7 +35,7 @@ const data=bookings.map(({id,title,publishOn,subjectId,categoryId,revision,annua
 </Container>
 <script>import '../scripts/schedule-bookings';</script>
 <style is:global>
- #booking-dialog{width:min(504px,100%)}
+ #booking-dialog{width:min(560px,100%)}
  #booking-form footer{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:16px 20px;border-top:1px solid var(--console-line)}
  #booking-form footer button{min-height:40px;padding:0 18px}
  #booking-form [data-release]{color:#a54436;border:0;background:none;margin-right:auto}

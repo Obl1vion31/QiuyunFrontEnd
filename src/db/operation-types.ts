@@ -4,6 +4,12 @@ export const operationTypeLabels:Record<OperationType,string>={promotion_only:'�
 export const isPromotionType=(type:OperationType)=>type==='promotion_only'||type==='promotion_then_continuous';
 export const operationMode=(type:OperationType):'standard'|'instant'|'continuous'=>type==='non_promotion_standard'?'standard':type==='non_promotion_instant'?'instant':'continuous';
 
+export type OperationCategory = {id:string; subjectId:string; defaultOperationType?:OperationType};
+
+export function configuredOperationType(categories:OperationCategory[],subjectId:string,categoryId:string) {
+ return categories.find(c=>c.subjectId===subjectId&&c.id===categoryId)?.defaultOperationType??defaultOperationType(categoryId);
+}
+
 /** 新建来源按明确分类给出默认值，人工选择及既有帖子仍保留。 */
 export function defaultOperationType(categoryId:string):OperationType {
  if(['mock-exam','promotional-handout'].includes(categoryId))return 'promotion_then_continuous';

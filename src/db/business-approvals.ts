@@ -46,7 +46,7 @@ async function describe(db:Database,request:Request):Promise<Write>{
   const parts=path.split('/').filter(Boolean);
   if(parts[1]==='schedule-bookings'){
    const parsed=bookingInput.safeParse(values);
-   if(!parsed.success)throw new WorkflowError('请核对即时帖占位信息。',422);
+   if(!parsed.success)throw new WorkflowError('请核对提前占位信息。',422);
    return {module:'schedule',target:'booking:'+parsed.data.id,operations:[parsed.data.revision===-1?'schedule.create':'schedule.edit'],values};
   }
   if(parts[1]==='monthly-plans'){const parsed=monthlyLinksSchema.safeParse(values);if(!parsed.success)throw new WorkflowError('关联信息不完整，请重新选择计划。',422);return {module:'schedule',target:'monthly:'+parts[2]+':'+digest([parsed.data.groupId,parsed.data.week]),operations:['schedule.edit'],values:{...parsed.data,monthlyPlanId:parts[2]}};}

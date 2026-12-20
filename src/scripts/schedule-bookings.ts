@@ -1,3 +1,4 @@
+import { configuredOperationType, type OperationType, type OperationCategory } from '../db/operation-types';
 import { weekOf } from '../db/monthly-plan-types';
 import { beginWrite, nextReceipt } from './business-write';
 import { businessPermissions } from './business-permissions';
@@ -12,6 +13,7 @@ type Entry = {
   subjectId: string;
   categoryId: string;
   annualPlanId: string | null;
+  operationType: OperationType | null;
 };
 type OptionRow = { id: string; subjectId: string; name: string; categoryId?: string };
 function initialize() {
@@ -27,7 +29,7 @@ function initialize() {
   const currentLabel = monthLabel?.textContent ?? '';
   const records: Entry[] = JSON.parse(form.dataset.records!);
   const permissions = businessPermissions();
-  const categories: OptionRow[] = JSON.parse(
+  const categories: (OptionRow & OperationCategory)[] = JSON.parse(
     document.querySelector('#schedule-page-config')!.textContent!,
   ).clientCategories;
   const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
@@ -36,6 +38,13 @@ function initialize() {
     subject = input('subjectId');
   const category = form.querySelector<HTMLSelectElement>('#booking-category')!,
     annual = form.querySelector<HTMLSelectElement>('#booking-annual')!;
+  const type = form.querySelector<HTMLSelectElement>('#booking-type')!;
+  let chosenType = false;
+  function syncType() {
+    type.disabled = confirmed || category.disabled || !category.value;
+    if (!chosenType)
+      type.value = category.value ? configuredOperationType(categories, subject.value, category.value) : '';
+  }
   const submit = form.querySelector<HTMLButtonElement>('[type=submit]')!,
     cancel = form.querySelector<HTMLButtonElement>('[data-release]')!;
   const error = form.querySelector<HTMLElement>('[role=alert]')!,
@@ -48,7 +57,7 @@ function initialize() {
     loaded = false,
     key = '',
     baseline = '';
-  const values = () => JSON.stringify([name.value, day.value, subject.value, category.value, annual.value]);
+  const values = () => JSON.stringify([name.value, day.value, subject.value, category.value, type.value, annual.value]);
   const updateDirty = () => {
     form.dataset.dirty = String(!confirmed && values() !== baseline);
     document.documentElement.dataset.unsaved = String(!!document.querySelector('form[data-dirty=true]'));
@@ -80,7 +89,7 @@ function initialize() {
       : '请选择约定日期';
     hint.textContent = confirmed
       ? '已计入月会数量，补全时间和运营信息后转为正式排期。'
-      : '月会将这 1 篇计入约定日期所在的月份和 Week，确认预排期后再补全发布时间。';
+      : '本篇计入当周月会名额。确认预排期后补全发布时间，运营类型仍可修改。';
   }
   async function refresh() {
     const token = ++request;
@@ -155,6 +164,7 @@ function initialize() {
         entry = booking;
         loaded = false;
         form.reset();
+        chosenType = false;
         annual.replaceChildren();
         showCategories();
         groups = [];
@@ -187,6 +197,9 @@ function initialize() {
         subject.value = String(data.get('subjectId') ?? '');
         showCategories();
         category.value = String(data.get('categoryId') ?? '');
+        chosenType = current.dataset.operationTouched === 'true';
+        if (chosenType) type.value = String(data.get('operationType') ?? '');
+        syncType();
         match(changed ? null : annual.value);
         updateDirty();
       } else {
@@ -203,6 +216,13 @@ function initialize() {
             new Event(target.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }),
           );
         }
+        if (chosenType) {
+          const target = current.elements.namedItem('operationType') as HTMLSelectElement;
+          if (target.value !== type.value || current.dataset.operationTouched !== 'true') {
+            target.value = type.value;
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        }
       }
       if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
         active.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
@@ -211,10 +231,16 @@ function initialize() {
   form.addEventListener('input', updateDirty);
   subject.addEventListener('change', () => {
     showCategories();
+    syncType();
     match();
     updateDirty();
   });
+  type.addEventListener('change', () => {
+    chosenType = true;
+    updateDirty();
+  });
   category.addEventListener('change', () => {
+    syncType();
     match();
     updateDirty();
   });
@@ -246,6 +272,9 @@ function initialize() {
       submit.disabled = permissions[confirmed || !entry ? 'schedule.create' : 'schedule.edit'] === 'disabled';
       for (const el of [name, day, subject, category])
         el.disabled = confirmed || (!confirmed && submit.disabled);
+      chosenType = !!entry?.operationType;
+      type.value = entry?.operationType ?? '';
+      syncType();
       groups = [];
       void refresh();
       baseline = values();
@@ -301,6 +330,7 @@ function initialize() {
             publishOn: day.value,
             subjectId: subject.value,
             categoryId: category.value,
+            operationType: type.value,
             annualPlanId: annual.value || null,
           }),
     };
@@ -327,7 +357,7 @@ function initialize() {
       target.searchParams.delete('row');
       feedback.saved(response.status === 202 ? '已提交' : release ? '已取消' : '已保存');
       nextReceipt(
-        response.status === 202 ? '已提交审核' : release ? '已取消占位' : '即时帖已占位',
+        response.status === 202 ? '已提交审核' : release ? '已取消占位' : '已提前占位',
         target.href,
       );
       saved = true;

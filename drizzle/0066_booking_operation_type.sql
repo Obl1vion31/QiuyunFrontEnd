@@ -1,0 +1,1 @@
+ALTER TABLE "operations_schedule_booking" ADD COLUMN "operation_type" text;

@@ -444,7 +444,7 @@ function initialize(){
         if(booking){
           field('contentName').value=booking.title;
           field('contentName').readOnly=true;
-          title.textContent='补全即时帖排期';
+          title.textContent='补全排期';
         }
         formChanges.capture();
         showView('form');document.dispatchEvent(new CustomEvent('business:schedule-form-opened',{detail:{mode:nextMode,record,selectedDate,booking}}));

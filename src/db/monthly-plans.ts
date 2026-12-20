@@ -137,7 +137,7 @@ async function claim(db:Database,input:MonthlyScheduleInput,scheduleId:string|nu
     throw new StaleWriteError('占位已变更或已转为正式排期，请刷新日历。');
   if(booking&&!booking.cancelledAt&&!booking.scheduleId){
    if(!input.bookingId||booking.publishOn!==dateKey(details.plannedAt)||booking.title!==details.name||booking.subjectId!==details.subjectId||booking.categoryId!==details.categoryId)
-    throw new WorkflowError('这个名额已有即时帖占位，请从日历打开，保留约定日期、标题和分类。',422);
+    throw new WorkflowError('这个名额已被提前占用，请从日历打开，保留约定日期、标题和分类。',422);
    if(scheduleId)await db.update(s.operationsScheduleBooking).set({scheduleId,updatedAt:now,revision:booking.revision+1,history:[...booking.history,{...booking.history.at(-1)!,actor,at:now.toISOString(),action:'convert'}]}).where(eq(s.operationsScheduleBooking.id,booking.id));
   }
  }
@@ -166,9 +166,9 @@ export async function claimMonthlySchedule(db:Database,input:MonthlyScheduleInpu
    eq(s.operationsScheduleBooking.publishOn,dateKey(row.plannedAt)),eq(s.operationsScheduleBooking.title,row.name),
    eq(s.operationsScheduleBooking.subjectId,row.subjectId),eq(s.operationsScheduleBooking.categoryId,row.categoryId),
    isNull(s.operationsScheduleBooking.cancelledAt),isNull(s.operationsScheduleBooking.scheduleId)));
-  if(duplicate)throw new WorkflowError('当天已有同名即时帖占位，请打开月历上的「待补全」继续。',409);
+  if(duplicate)throw new WorkflowError('当天已有同名占位，请打开月历上的「待补全」继续。',409);
  }
- if(input?.bookingId&&!_creating)throw new WorkflowError('请从即时帖占位新做帖。',422);
+ if(input?.bookingId&&!_creating)throw new WorkflowError('请从月历上的「待补全」新做帖。',422);
  if(input?.itemId){const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,input.planId));const item=plan&&allPlanItems(plan).find(i=>i.id===input.itemId),group=item&&allPlanGroups(plan!).find(g=>g.id===item.groupId);if(input.bookingId&&(!group||group.subjectId!==row.subjectId||group.categoryId!==row.categoryId))throw new WorkflowError('占位来源已变化，请重新核对。',422);if(group?.subjectId===row.subjectId&&group.categoryId===row.categoryId)await claim(db,input,scheduleId,proposalScope.getStore()??null,actor,row);}
 }
 export async function reserveMonthlyProposal(db:Database,proposalId:string,request:Request,actor:string){

@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
+import { operationTypes } from './operation-types';
 import type { Database } from './client';
 import {
   operationsScheduleBooking as bookings,
@@ -25,6 +26,7 @@ export const bookingInput = z.discriminatedUnion('action', [
       title: z.string().trim().min(1).max(200),
       subjectId: z.string().min(1),
       categoryId: z.string().min(1),
+      operationType: z.enum(operationTypes).optional(),
       annualPlanId: z.uuid().nullable(),
     })
     .strict(),
@@ -111,7 +113,7 @@ export async function bookingSources(
       annualVersion: null,
       quantity: null,
       note: '来自排期日历',
-      reason: '有约定日期的即时帖',
+      reason: '排期日历提前占位',
     };
     return {
       id,
@@ -153,7 +155,7 @@ export async function checkBookings(
       );
     })
   )
-    throw new StaleWriteError('即时帖占位有变化，请更新月会材料，核对数量和分周后再保存。');
+    throw new StaleWriteError('提前占位有变化，请更新月会材料，核对数量和分周后再保存。');
   const unresolved = rows.find((r) => r.ambiguous);
   if (finalizing && unresolved)
     throw new WorkflowError('请先在排期日历为「' + unresolved.title + '」选定对应的年度规划。', 422);
@@ -174,7 +176,9 @@ export async function saveBooking(db: Database, input: z.infer<typeof bookingInp
       throw new WorkflowError('该月已经确认预排期，请在日历中补全已有占位或直接新做帖。', 409);
   }
   const { title, publishOn, subjectId, categoryId, annualPlanId } = input.action === 'save' ? input : old!;
-  const values = { title, publishOn, subjectId, categoryId, annualPlanId };
+  // 旧页面或待审批的旧申请可能未带运营类型，不能清掉已保存的选择。
+  const operationType = (input.action === 'save' ? input.operationType : undefined) ?? old?.operationType ?? null;
+  const values = { title, publishOn, subjectId, categoryId, annualPlanId, operationType };
   if (input.action === 'save') {
     const { subjectCategories } = await readTaxonomy(db);
     if (!subjectCategories.some((c) => c.id === categoryId && c.subjectId === subjectId))

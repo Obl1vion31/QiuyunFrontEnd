@@ -56,10 +56,13 @@ try {
     annualPlanId: null,
     revision: -1,
   };
+  assert.equal((await book({ ...entry, operationType: 'other' })).status, 422);
   const simultaneous = await Promise.all([book(entry), book({ ...entry, id: randomUUID() })]);
   assert.deepEqual(simultaneous.map((r) => r.status).sort(), [200, 409], JSON.stringify(simultaneous));
   const [created] = await db.select().from(s.operationsScheduleBooking);
   const id = created.id;
+  assert.equal(created.operationType, null); // 兼容旧版没有运营类型的占位
+  assert.equal((await book({ ...entry, id: randomUUID(), operationType: 'promotion_only' })).status, 409);
   const rows = await bookingSources(db, month);
   assert.equal(rows[0].group.annualPlanId, null);
   const draft = withBookings(
@@ -81,7 +84,7 @@ try {
   await db
     .insert(s.operationsAnnualPlanBlock)
     .values({ planId: annual.id, startMonth: 12, endMonth: 12, label: '测试' });
-  assert.equal((await book({ ...entry, id, revision: 0, publishOn: month + '-09' })).status, 200);
+  assert.equal((await book({ ...entry, id, revision: 0, operationType: 'promotion_only', publishOn: month + '-09' })).status, 200);
   assert.equal((await book({ action: 'cancel', id, revision: 0 })).status, 409);
   await assert.rejects(checkBookings(db, month, draft, true), /占位有变化/);
   const moved = withBookings(draft, await bookingSources(db, month));
@@ -94,10 +97,14 @@ try {
   group.quantity = 3;
   for (const week of [1, 3])
     current.content.items.push({ id: randomUUID(), groupId: group.id, kind: 'new', scheduleId: null, week });
-  const other = { ...entry, id: randomUUID(), title: '另一个约定', publishOn: month + '-01' };
+  const other = { ...entry, id: randomUUID(), title: '另一个约定', operationType: 'non_promotion_instant', publishOn: month + '-01' };
   assert.equal((await book(other)).status, 200);
   const two = withBookings(current, await bookingSources(db, month));
   assert.equal(two.content.items.length, 3);
+  assert.equal(two.content.groups.length, 1);
+  assert.equal(two.content.groups[0].quantity, 3);
+  assert.deepEqual(new Set((await db.select().from(s.operationsScheduleBooking)).map(b=>b.operationType)),
+    new Set(['promotion_only','non_promotion_instant']));
   assert.equal(two.content.items.filter((i) => i.booking).length, 2);
   assert.equal((await book({ action: 'cancel', id: other.id, revision: 0 })).status, 200);
   const released = withBookings(two, await bookingSources(db, month));
@@ -142,6 +149,8 @@ try {
     .from(s.operationsScheduleBooking)
     .where(eq(s.operationsScheduleBooking.id, id));
   assert(used.scheduleId);
+  assert.equal(used.operationType, 'promotion_only');
+  assert.equal((await db.select().from(s.operationsContent))[0].operationType, 'non_promotion_instant');
   const [assignment] = await db
     .select()
     .from(s.operationsMonthlyPlanAssignment)
@@ -149,7 +158,7 @@ try {
   assert.equal(assignment.scheduleId, used.scheduleId);
   assert.equal((await bookingSources(db, month)).length, 0);
   assert.equal((await book({ action: 'cancel', id, revision: used.revision })).status, 409);
-  console.log('PASS 即时帖占位、年度匹配、改周、取消、过期草稿、名额保护、并发转排期');
+  console.log('PASS 提前占位、跨类型共用名额、旧记录兼容、年度匹配、改周、取消、过期草稿、名额保护、并发转排期');
 } finally {
   await f.stop();
 }
