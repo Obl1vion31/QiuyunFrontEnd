@@ -8,6 +8,7 @@ const administrator=isAdmin(Astro.locals.user);
 const sections=[
  {id:'guide-actions',label:'操作与权限速查'},
  {id:'guide-versions',label:'排期、发布与改帖'},
+ {id:'guide-budget',label:'投放预算'},
  {id:'guide-reviews',label:'日常复盘与保存'},
  {id:'guide-monthly',label:'年度规划与月会排期'},
  {id:'guide-types',label:'运营类型与内容职能'},
@@ -90,9 +91,24 @@ const categoryNames={'score-release-collection':'出分合集','first-analysis-s
      <h3>改版后的复盘如何衔接</h3>
      <div class="guide-table"><table><thead><tr><th>帖子类型</th><th>改版后如何处理</th></tr></thead><tbody>
       <tr><th scope="row">普通非推广</th><td>继承运营类型、职能和笔记ID，继续V0未完成节点，不另建样本或重复入样。</td></tr>
-      <tr><th scope="row">推广后持续复盘</th><td>新草稿／排期不停止旧版；新版实发时间生效后，旧版退出待办，已录只读保留、未录停止追填。新版继承最终日期，过期须重选；测试或直接放量正常结束后，再开启本版持续复盘。</td></tr>
+      <tr><th scope="row">推广后持续复盘</th><td>新草稿／排期不停止旧版；新版实发时间生效后，旧版退出待办，已录只读保留、未录停止追填。新版继承最终日期，过期须重选；测试转放量并正常结束后，再开启本版持续复盘。</td></tr>
      </tbody></table></div>
      <p class="guide-note">暂停、待定、淘汰均不触发持续复盘。旧版未完成节点不迁给新版。</p>
+    </section>
+    <section id="guide-budget" data-guide-section>
+     <h2 tabindex="-1">投放预算</h2>
+     <p class="guide-lead">发布登记时不用填预算。推广帖先测试，保存本轮测试复盘时就能安排次日转放量。</p>
+     <div class="guide-table"><table>
+      <thead><tr><th>帖子类型</th><th>开始测试或重新测试</th><th>测试转放量</th></tr></thead>
+      <tbody>
+       <tr><th scope="row">纯推广</th><td>填本轮测试预算</td><td>无需填预算</td></tr>
+       <tr><th scope="row">推广后持续复盘帖</th><td>填本轮测试预算</td><td>填整帖总预算，包含已花的测试费和后续放量费</td></tr>
+       <tr><th scope="row">非推广常规、非推广即时</th><td colspan="2">无需投放预算</td></tr>
+      </tbody>
+     </table></div>
+     <p>暂停后恢复原阶段，沿用已填额度。选择「重新开始测试」会开启新一轮，按上表重新填预算。</p>
+     <p>测试上限为本轮测试预算的 120%。有整帖总预算时，测试和放量的累计花费最多为整帖总预算的 120%。达到适用上限时，请在聚光停投。超过上限的部分计为超支。</p>
+     <p>推广结束或淘汰后，整段花费归入结束当月。测试淘汰只核对测试预算。</p>
     </section>
     <section id="guide-reviews" data-guide-section>
      <h2 tabindex="-1">日常复盘与保存</h2>

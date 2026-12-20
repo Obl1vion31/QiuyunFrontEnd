@@ -6,3 +6,14 @@ export function testingCycles(campaign,context,through='9999-12-31'){
 }
 export const testingCycleOn=(campaign,context,date)=>testingCycles(campaign,context,date).at(-1);
 export const meetingDecisionSelection=decision=>decision.action==='restart_testing'?'restart_testing':decision.targetStatus;
+
+/** 放量只能用同一活动、本轮、生效日前实际测试的日度记录。 */
+export function hasReviewedTest(campaign, context, effectiveOn) {
+  const cycle = testingCycleOn(campaign, context, effectiveOn);
+  if (!cycle) return false;
+  return context.metrics?.some(metric =>
+    metric.campaignId === campaign.id && metric.metricDate >= cycle.startedOn && metric.metricDate < effectiveOn &&
+    metric.recordKind !== 'test_residual' && metric.stageTypeSnapshot === 'testing' &&
+    metric.dailyStatus === 'active' && (!metric.actualStatusSnapshot || metric.actualStatusSnapshot === 'testing')
+  ) ?? false;
+}

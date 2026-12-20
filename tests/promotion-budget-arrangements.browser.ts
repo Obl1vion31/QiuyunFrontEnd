@@ -276,20 +276,19 @@ try {
   await fillBusinessDateTime(publishForm,'actualPublishAt',today+'T10:00');
   await publishForm.locator('#publicationUrl').fill(publication.schedule.publicationUrl!);
   await publishForm.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
-  assert.equal(await publishForm.locator('#publicationTotalBudget').inputValue(),'');
-  assert.equal(await publishForm.locator('#publicationTotalBudget').evaluate((field:HTMLInputElement)=>field.required),true);
-  await publishForm.locator('#publicationTotalBudget').fill('1000');
-  await screenshot(publishForm.locator('[data-publication-budget]'),'01-publish',publishForm.locator('.dialog-head'));
+  assert.equal(await publishForm.locator('[name=totalBudget],[name=testBudget]').count(),0);
+  await publishForm.screenshot({path:resolve(folder,'01-publish.png'),animations:'disabled'});
   const published=page.waitForResponse((response:any)=>response.url().endsWith('/publication')&&response.request().method()==='PATCH');
   await publishForm.getByRole('button',{name:'保存发布登记',exact:true}).click();
   assert.equal((await published).status(),200);
-  assert.equal((await budget(publication)).publicationPlanFen,100_000);
+  assert.equal((await budget(publication)).publicationPlanFen,null);
   assert.equal((await budget(publication)).totalCapFen,null);
 
   const sameDayFirst=await post('示例 · 当日开始测试');
   await openWorkspace();
   await initialRow(sameDayFirst).locator('[data-initial-toggle]').click();
   const actualStart=page.locator('[data-initial-panel]:visible');
+  assert.equal(await actualStart.locator('option[value=start_scaling]').count(),0);
   await actualStart.locator('[name=action]').selectOption('start_testing');
   await checkTest(actualStart,'250','当日开始测试');
   await screenshot(actualStart,'02-testing');
@@ -335,19 +334,32 @@ try {
   assert.equal((await budget(waitTest)).testPlanFen,72_500);
   assert.equal((await budget(waitTest)).history[0].effectiveOn,today);
   const initialScale=initialRow(waitScale).locator('form.review-initial-next');
-  await initialScale.locator('[name=nextDecision]').selectOption('start_scaling');
-  await checkNoEntry(initialScale,true);
-  await checkWhole(initialScale,'1000','次日直接放量只填整帖上限');
-  await initialScale.locator('[type=submit]').scrollIntoViewIfNeeded();
-  await screenshot(initialScale.locator('.review-budget-decision'),'06-initial-next-scaling',initialScale.locator('[type=submit]'));
-  await save(initialScale,'/api/promotion-timeline');
-  assert.equal((await budget(waitScale)).totalCapFen,120_000);
+  assert.equal(await initialScale.locator('option[value=start_scaling]').count(),0);
+  const skip=await worker.request.post(baseURL+'/api/promotion-timeline',{headers:{Origin:baseURL},data:{
+    fingerprint:await initialScale.getAttribute('data-fingerprint'),
+    scheduleId:waitScale.schedule.id,reviewDate:yesterday,action:'plan',nextDecision:'start_scaling',totalBudget:'1000',requestKey:crypto.randomUUID(),
+  }});
+  assert.equal(skip.status(),422);
+  assert.match(await skip.text(),/先开始测试/);
+  const pureForm=normalForm(sameDayFirst);
+  await fillDaily(pureForm,{spend:'80'});
+  await pureForm.locator('[name=reviewDecision]').selectOption('start_scaling');
+  await checkNoEntry(pureForm);
+  await screenshot(pureForm.locator('.review-decision'),'04-pure-scale',pureForm.locator('[type=submit]'));
+  await save(pureForm,'/api/promotion-daily',[201]);
+  assert.equal((await budget(sameDayFirst)).totalCapFen,null);
+  const blocked=await worker.request.post(baseURL+'/api/promotion-budget',{headers:{Origin:baseURL},data:{
+    scheduleId:sameDayFirst.schedule.id,action:'set_missing',revision:1,totalBudget:'1000',
+  }});
+  assert.equal(blocked.status(),422);
 
   const retry=await dailyCase('示例 · 测试结束待定后重测','test_pending',true);
   const resume=await dailyCase('示例 · 暂停后恢复测试','test_paused');
   const active=await dailyCase('示例 · 测试转放量','testing',true);
   const saved=await dailyCase('示例 · 更正已保存次日安排','testing',false,true);
   await saveFixtureBudget(saved,74_000,38_000);
+  for (const row of [retry,active,saved])
+    await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'}).where(eq(schema.operationsContent.id,row.content.id));
   const savedRetest=await dailyCase('示例 · 更正已保存次日为重测','test_pending',false,true);
   const scaleResume=await dailyCase('示例 · 放量暂停后恢复','scaling_paused');
   await openWorkspace();
@@ -359,7 +371,7 @@ try {
   await retryForm.locator('[name=reviewDecision]').selectOption('restart_testing');
   await checkTest(retryForm,'610','复盘次日重新开始测试');
   assert.equal((await retryForm.boundingBox())!.height,retryHeight);
-  await screenshot(retryForm.locator('.review-decision'),'05-retest');
+  await screenshot(retryForm.locator('.review-decision'),'05-retest',retryForm.locator('[type=submit]'));
 
   const resumed=normalForm(resume);
   await fillDaily(resumed);
@@ -414,12 +426,9 @@ try {
   assert.equal((await budget(retry)).testPlanFen,61_000);
   assert.equal((await budget(retry)).history.at(-1)?.effectiveOn,today);
   assert.equal((await budget(retry)).history[0].after.testPlanFen,74_000);
-  const startedEarlier=normalForm(sameDayFirst);
-  await startedEarlier.locator('[name=reviewDecision]').selectOption('test_continue');
-  await checkNoEntry(startedEarlier);
   const filledOnce=normalForm(fillOnce);
   await filledOnce.locator('[name=reviewDecision]').selectOption('test_continue');
-  for (const form of [resumed,resumable,startedEarlier,filledOnce]) await fillDaily(form);
+  for (const form of [resumed,resumable,filledOnce]) await fillDaily(form);
   const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
   const batch=await lastRes;
@@ -469,7 +478,8 @@ try {
   assert.equal((await budget(held)).testPlanFen,81_000);
   await page.locator('[data-inspector] [data-close-inspector]:visible').click();
 
-  const fromMeeting=await dailyCase('示例 · 更正例会次日放量','testing',true);
+  const fromMeeting=await dailyCase('示例 · 更正例会次日放量','test_paused',true);
+  await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'}).where(eq(schema.operationsContent.id,fromMeeting.content.id));
   const meetingRetest=await dailyCase('示例 · 更正例会次日重测','test_pending');
   const [meeting]=await db.insert(schema.operationsReviewMeeting).values({
     name:'示例周例会',periodStart:'2026-11-24',periodEnd:'2026-11-30',meetingAt:time(yesterday),
@@ -536,9 +546,54 @@ try {
   const rescaled=await readPromotionBudget(db,retry.schedule.id,'2026-12-04');
   assert.equal(rescaled.totalPlanFen,110_000);
   assert.equal(rescaled.testPlanFen,61_000);
+  const historical=await dailyCase('示例 · 更正历史测试日','test_paused',true,true);
+  await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'})
+    .where(eq(schema.operationsContent.id,historical.content.id));
+  // 原复盘记为次日转放量。改成当日已放量时，前一天有测试复盘，后一天仍保留放量。
+  await db.update(schema.operationsPromotionDailyMetric).set({reviewDecision:'start_scaling'})
+    .where(and(eq(schema.operationsPromotionDailyMetric.campaignId,historical.campaign.id),
+      eq(schema.operationsPromotionDailyMetric.metricDate,yesterday)));
+  const recorded=await db.select().from(schema.operationsPromotionDailyMetric)
+    .where(eq(schema.operationsPromotionDailyMetric.campaignId,historical.campaign.id));
+  for (const metric of recorded.sort((a,b)=>a.metricDate.localeCompare(b.metricDate))) {
+    await page.goto(baseURL+'/business/daily-promotion-review?view=history&from='+before+'&to='+today+'&campaign='+metric.id);
+    await page.locator('[data-edit-trigger="'+metric.id+'"]').click();
+    const edit=page.locator('dialog[open] [data-history-edit-form]');
+    await edit.waitFor({state:'visible'});
+    const status=edit.locator('[name=dayStatus]');
+    if (metric.metricDate===before) {
+      assert.equal(await status.locator('option[value=scaling]').count(),0);
+    } else {
+      await status.selectOption('scaling');
+      await whole(edit).waitFor({state:'visible'});
+      assert.equal(await whole(edit).inputValue(),'');
+      assert.equal(await whole(edit).evaluate((field:HTMLInputElement)=>field.required),true);
+      await whole(edit).fill('1000');
+      await screenshot(edit.locator('.promotion-budget-pair'),'19-history',edit.locator('header'));
+      await status.selectOption('test_paused');
+      await checkNoEntry(edit);
+      await status.selectOption('scaling');
+      await whole(edit).fill('1000');
+      const patched=page.waitForResponse((response:any)=>response.url().endsWith('/api/promotion-daily/'+metric.id)&&response.request().method()==='PATCH'&&response.status()!==409);
+      await edit.locator('[type=submit]').click();
+      await respondToBusinessConfirm(page,true);
+      const result=await patched;
+      assert.equal(result.status(),200,await result.text());
+      assert.equal((await budget(historical)).totalPlanFen,100_000);
+      await page.waitForLoadState('networkidle');
+    }
+  }
+
+  await page.goto(baseURL+'/business/settings?view=guide#guide-budget');
+  const guide=page.locator('#guide-budget');
+  await guide.waitFor({state:'visible'});
+  await settleBusinessUI(page);
+  assert.match(await guide.innerText(),/纯推广[\s\S]+推广后持续复盘帖[\s\S]+整帖总预算/);
+  await guide.locator('h2').evaluate((el:HTMLElement)=>el.blur());
+  await guide.screenshot({path:resolve(folder,'20-guide.png'),animations:'disabled'});
   assert.deepEqual(errors,[]);
   await writeFile(resolve(folder,'layout.json'),JSON.stringify(geometry,null,2)+'\n');
-  console.log('员工推广安排验收通过：发布计划、首次测试、重新测试、转放量、恢复、例会与批量。');
+  console.log('员工推广安排验收通过：无预算发布、首次测试、重新测试、转放量、恢复、例会与批量。');
 } catch(error) {
   await page.screenshot({path:resolve(folder,'debug.png')}).catch(()=>{});
   console.error(fixture.logs().slice(-2600));

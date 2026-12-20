@@ -21,6 +21,9 @@ try{
  const staffCookie=await login(employee),adminCookie=await login(admin);
  const call=async(path:string,body?:any,cookie=staffCookie,status=200,method=body?'POST':'GET')=>{if(path==='/api/promotion-timeline'&&body){const rows=await (await fetch(baseURL+`/api/promotion-timeline?schedule=${body.scheduleId}`,{headers:{Cookie:cookie}})).json();body={...body,fingerprint:rows[0].fingerprint};}const r=await fetch(baseURL+path,{method,headers:{Origin:baseURL,Cookie:cookie,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const result=await r.json();assert.equal(r.status,status,JSON.stringify(result));return result};
  const pending=await seed('虚构首次安排帖'),draft=await seed('虚构草稿保留帖'),direct=await seed('虚构直接放量帖'),paused=await seed('虚构当日暂停帖');
+ // 历史直接放量记录仅用于复现旧数据更正。
+ await db.insert(s.operationsPromotionCampaign).values({scheduleId:direct.id,startedOn:published,initialStage:'scaling',currentStage:'scaling',currentStatus:'scaling'});
+ await db.update(s.operationsContentSchedule).set({promotionStatus:'scaling'}).where(eq(s.operationsContentSchedule.id,direct.id));
  const legacyEnded=await seed('虚构历史结束无明细帖',{publishedOn:'2026-04-18'}),legacyDiscarded=await seed('虚构历史淘汰无明细帖',{publishedOn:'2026-06-11'});
  await db.update(s.operationsContentSchedule).set({promotionStatus:'ended'}).where(eq(s.operationsContentSchedule.id,legacyEnded.id));
  await db.update(s.operationsContentSchedule).set({promotionStatus:'test_discarded'}).where(eq(s.operationsContentSchedule.id,legacyDiscarded.id));
@@ -54,8 +57,9 @@ try{
  await pauseBubble.locator('button[type=submit]').press('Enter');await pauseForm.locator('[data-day-status]').getByText('测试暂停',{exact:true}).waitFor();assert.equal(await pauseForm.locator('[name=spend]').inputValue(),'18');await page.keyboard.press('Escape');
  assert.equal(await metric(draft.id).locator('[name=spend]').inputValue(),'37');assert.equal(await page.evaluate((id:string)=>(window as any).__toolbar===document.querySelector('[data-promotion-toolbar]')&&(window as any).__draft===document.querySelector(`[data-metric-form][data-schedule-id="${id}"]`),draft.id),true);
  assert.equal((await db.select().from(s.operationsPromotionDailyMetric)).length,0);
- // 直接放量后，首次指标行仍是发布日期，不生成测试阶段。
- await article(direct.id).locator('[data-initial-toggle]').click();const directForm=article(direct.id).locator('[data-initial-panel]');await directForm.locator('[name=action]').selectOption('start_scaling');await directForm.getByRole('button',{name:'保存安排',exact:true}).click();await metric(direct.id).waitFor();assert.equal(await metric(direct.id).locator('[name=metricDate]').inputValue(),published);assert.equal(await metric(direct.id).locator('[name=stageTypeSnapshot]').inputValue(),'scaling');
+ assert.equal(await article(pending.id).locator('option[value=start_scaling]').count(),0);
+ await metric(direct.id).waitFor();
+ assert.equal(await metric(direct.id).locator('[name=stageTypeSnapshot]').inputValue(),'scaling');
  // 保存末日下一步后，次日直接进入数据队列，不增加一次开始确认。
  const next=article(waiting.id).locator('.timeline-next-form').first();await next.locator('[name=nextDecision]').selectOption('start_testing');await next.getByRole('button',{name:'保存',exact:true}).click();await article(waiting.id).waitFor({state:'detached'});await page.waitForLoadState('networkidle');const [planned]=await db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,waiting.id));assert.equal(planned.startedOn,today);assert.equal(await metric(waiting.id).count(),0);
  // Inspector 接入同一历史编辑器；取消关闭保留更正草稿。

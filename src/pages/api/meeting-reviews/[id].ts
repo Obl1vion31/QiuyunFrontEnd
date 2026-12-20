@@ -17,7 +17,7 @@ import {lockPromotionWorkflow} from '../../../db/promotion-pauses';
 import {shanghaiDateKey} from '../../../db/promotion-rules.mjs';
 import {nextDateKey} from '../../../db/promotion-rules.mjs';
 import {promotionStateOn} from '../../../db/promotion-state.mjs';
-import {readPromotionContext} from '../../../db/promotion-pauses';
+import {readPromotionContext,requireTestReview} from '../../../db/promotion-pauses';
 import {meetingNextDecision} from '../../../db/meeting-decision-rules.mjs';
 import type {MeetingDecision} from '../../../db/meeting-decisions';
 import {businessDate} from '../../../db/promotion-wait-ranges';
@@ -135,6 +135,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
           const targetStatus=draft.promotionDecisions?.[card.campaignId]??state.currentStatus;
           const next=meetingNextDecision(state.currentStatus,targetStatus);
           if(!next)throw new WorkflowError(card.contentName+' 的下一步与当前状态不匹配，请刷新核对。',422);
+          if(next==='start_scaling') requireTestReview(campaign,context,effectiveOn);
           if(context.metrics.some(m=>m.campaignId===card.campaignId&&m.metricDate>=effectiveOn))throw new WorkflowError('生效日期已有指标，请通过历史更正入口处理。');
           const conflict=context.meetingDecisions.find(d=>d.campaignId===card.campaignId&&d.effectiveOn===effectiveOn&&d.meetingId!==meeting.id);
           if(conflict)throw new WorkflowError('该日已有其他例会决定，请核对来源后更正。');

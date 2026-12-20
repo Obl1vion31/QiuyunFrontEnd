@@ -32,8 +32,9 @@ test('首次待办锚定发布日期，待定末日保留空下一步；晚处�
  const row=await seed();let [view]=await readPromotionTimeline(db,now,row.id);assert.equal(view.date,'2026-10-17');
  await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-20'}),staff,now);
  [view]=await readPromotionTimeline(db,new Date('2026-10-25T12:00:00+08:00'),row.id);assert.equal(view.date,'2026-10-20');assert.equal(view.plan?.plannedOn,null);assert.equal(view.campaign,null);
- await changePromotionTimeline(db,await input(row.id,{action:'plan',reviewDate:'2026-10-20',nextDecision:'start_scaling'}),staff,now);
- [view]=await readPromotionTimeline(db,now,row.id);assert.equal(view.plan?.plannedOn,'2026-10-21');assert.equal(view.campaign?.startedOn,'2026-10-21');assert.equal(view.campaign?.initialStage,'scaling');assert.equal(view.date,'2026-10-21');assert.equal((await promotionSnapshot(db,row.id)).metrics.length,0);
+ await assert.rejects(changePromotionTimeline(db,await input(row.id,{action:'plan',reviewDate:'2026-10-20',nextDecision:'start_scaling'}),staff,now),/先开始测试/);
+ await changePromotionTimeline(db,await input(row.id,{action:'plan',reviewDate:'2026-10-20',nextDecision:'start_testing'}),staff,now);
+ [view]=await readPromotionTimeline(db,now,row.id);assert.equal(view.plan?.plannedOn,'2026-10-21');assert.equal(view.campaign?.startedOn,'2026-10-21');assert.equal(view.campaign?.initialStage,'testing');assert.equal(view.date,'2026-10-21');assert.equal((await promotionSnapshot(db,row.id)).metrics.length,0);
 });
 test('首次待定形成连续区间，包含中间日期且不产生指标；到期只保留原末日',async()=>{
  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-20'}),staff,now);
@@ -46,7 +47,9 @@ test('首次待定形成连续区间，包含中间日期且不产生指标；�
 });
 test('测试待定与放量暂停保留各自阶段，缩短截止日与提前恢复同步连续记录',async()=>{
  for(const stage of ['testing','scaling']){
-  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:stage==='testing'?'start_testing':'start_scaling'}),staff,now);
+  const row=await seed();
+  if(stage==='testing') await changePromotionTimeline(db,await input(row.id,{action:'start_testing'}),staff,now);
+  else await db.insert(s.operationsPromotionCampaign).values({scheduleId:row.id,startedOn:'2026-10-17',initialStage:'scaling',currentStage:'scaling',currentStatus:'scaling'});
   await changePromotionTimeline(db,await input(row.id,{action:'pause',waitingThrough:'2026-10-20',reason:'临时暂停'}),staff,now);
   let [view]=await readPromotionTimeline(db,now,row.id),period=pendingPromotionPeriod(view,now)!;
   assert.equal(period.status,stage==='testing'?'测试待定中':'推广暂停中');assert.equal(period.days,4);assert.equal((await promotionSnapshot(db,row.id)).metrics.length,0);
@@ -59,7 +62,9 @@ test('测试待定与放量暂停保留各自阶段，缩短截止日与提前�
 test('未来截止日可调整，实际恢复与到期下一步仍不能提前确认',async()=>{
  assert.equal(inclusiveDays('2028-02-28','2028-03-01'),3);
  for(const stage of ['testing','scaling']){
-  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:stage==='testing'?'start_testing':'start_scaling'}),staff,now);
+  const row=await seed();
+  if(stage==='testing') await changePromotionTimeline(db,await input(row.id,{action:'start_testing'}),staff,now);
+  else await db.insert(s.operationsPromotionCampaign).values({scheduleId:row.id,startedOn:'2026-10-17',initialStage:'scaling',currentStage:'scaling',currentStatus:'scaling'});
   await changePromotionTimeline(db,await input(row.id,{action:'pause',waitingThrough:'2026-10-25',reason:'暂停至未来日期'}),staff,now);
   let [view]=await readPromotionTimeline(db,now,row.id);const range=pendingPromotionPeriod(view,now)!.range!;
   await changePromotionTimeline(db,await input(row.id,{action:'next',reviewDate:range.endedOn,rangeId:range.id,nextDecision:'wait_continue',waitingThrough:'2026-10-24',reason:'调整未来截止日'}),staff,now);
@@ -68,16 +73,23 @@ test('未来截止日可调整，实际恢复与到期下一步仍不能提前�
   await assert.rejects(changePromotionTimeline(db,await input(row.id,{action:stage==='testing'?'start_testing':'start_scaling',reviewDate:'2026-10-24',reason:'未来日期不是实际投放'}),staff,now),/未来日期/);
  }
 });
-test('直接放量不生成测试阶段或指标；重复请求仅创建一次',async()=>{
- const row=await seed(),body=await input(row.id,{action:'start_scaling'});
- await changePromotionTimeline(db,body,staff,now);await changePromotionTimeline(db,body,staff,now);
- const snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.campaigns.length,1);assert.equal(snapshot.campaigns[0].initialStage,'scaling');assert.deepEqual(snapshot.stages.map(stage=>stage.stageType),['scaling']);assert.equal(snapshot.metrics.length,0);
+test('首次放量与未做复盘就转放量均被拒绝，开测重复请求只保存一次',async()=>{
+ const row=await seed();
+ await assert.rejects(changePromotionTimeline(db,await input(row.id,{action:'start_scaling'}),staff,now),/先开始测试/);
+ const body=await input(row.id,{action:'start_testing'});
+ await changePromotionTimeline(db,body,staff,now);
+ await changePromotionTimeline(db,body,staff,now);
+ const bypass=await input(row.id,{action:'start_scaling',reviewDate:'2026-10-18',reason:'跳过复盘'});
+ await assert.rejects(changePromotionTimeline(db,bypass,staff,now),/本轮测试复盘/);
+ const snapshot=await promotionSnapshot(db,row.id);
+ assert.equal(snapshot.campaigns.length,1);
+ assert.deepEqual(snapshot.stages.map(stage=>stage.stageType),['testing']);
 });
 test('区间内提前开始，保留前面的待定，取消余下待定',async()=>{
  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-20'}),staff,now);
  const stale=await input(row.id,{action:'start_testing',reviewDate:'2026-10-18',reason:'实际提前开始'});
  await changePromotionTimeline(db,stale,staff,now);const snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.plan?.waitingThrough,'2026-10-17');assert.equal(snapshot.campaigns[0].startedOn,'2026-10-18');
- await assert.rejects(changePromotionTimeline(db,{...stale,requestKey:randomUUID()},staff,now),/已变化/);
+ await assert.rejects(changePromotionTimeline(db,{...stale,requestKey:randomUUID()},staff,now),/推广记录已更新/);
 });
 const metric=(campaignId:string,date:string)=>({campaignId,metricDate:date,dailyStatus:'active',stageTypeSnapshot:'testing',spend:'20.00',platformOpenCount:2,actualOpenCount:1,platformLeadCount:1,actualLeadCount:1,reviewDecision:'test_continue'});
 test('历史开始日提前，保留兼容的18日数据，重新开放17日缺口',async()=>{
@@ -106,16 +118,18 @@ test('当日阶段覆盖后暂停保留原阶段，不能把已测试的前一�
  await changePromotionTimeline(db,await input(row.id,{reviewDate:'2026-10-18',action:'pause',reason:'当日放量临时暂停'}),staff,now);
  snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.ranges[0].stageType,'scaling');assert.equal(snapshot.metrics.length,1);assert.equal(snapshot.decisions.length,1);
 });
-test('冲突指标先预览不落库，确认后保留原事实审计，员工与管理员均需影响确认',async()=>{
+test('首日有指标时员工和管理员都不能改成首次放量',async()=>{
  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'start_testing'}),staff,now);let snapshot=await promotionSnapshot(db,row.id);await db.insert(s.operationsPromotionDailyMetric).values(metric(snapshot.campaigns[0].id,'2026-10-17'));
- const body=await input(row.id,{action:'start_scaling',reason:'历史阶段更正'});const staffPreview=await changePromotionTimeline(db,body,staff,now);assert.ok('confirmationRequired' in staffPreview);
- const preview=await changePromotionTimeline(db,body,admin,now);assert.ok('confirmationRequired' in preview);assert.equal((await promotionSnapshot(db,row.id)).campaigns[0].initialStage,'testing');
- await changePromotionTimeline(db,{...body,confirmImpact:true},staff,now);snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.metrics.length,0);assert.equal(snapshot.campaigns[0].initialStage,'scaling');
- const audits=await db.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.requestKey,body.requestKey));assert.equal((audits[0].before.metrics as unknown[]).length,1);assert.equal(audits[0].changedById,staff.id);
+ const body=await input(row.id,{action:'start_scaling',reason:'历史阶段更正'});
+ for(const actor of [staff,admin])await assert.rejects(changePromotionTimeline(db,{...body,confirmImpact:true},actor,now),/先开始测试/);
+ snapshot=await promotionSnapshot(db,row.id);
+ assert.equal(snapshot.metrics.length,1);
+ assert.equal(snapshot.campaigns[0].initialStage,'testing');
 });
 test('更正发布时间也须确认首次待定影响，确认后清理计划并保留原始审计',async()=>{
  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-20'}),staff,now);
- const body=publicationSchema.parse({actualPublishAt:'2026-10-17T19:00',publicationUrl:'https://www.xiaohongshu.com/explore/'+'a'.repeat(24),expectedPlanRevision:0,expectedPublicationRevision:0,correctionReason:'核对原发布时间'});
+ const [timeline]=await readPromotionTimeline(db,now,row.id);
+ const body=publicationSchema.parse({expectedNoteIdFingerprint:timeline.noteIdFingerprint,actualPublishAt:'2026-10-17T19:00',publicationUrl:'https://www.xiaohongshu.com/explore/'+'a'.repeat(24),expectedPlanRevision:0,expectedPublicationRevision:0,linkScope:'version',correctionReason:'核对原发布时间'});
  const preview=await registerPublication(db,row.id,body,[],false,admin,now);assert.equal(preview.kind,'reset-required');assert.ok((await promotionSnapshot(db,row.id)).plan);
  await registerPublication(db,row.id,body,[],true,admin,now);const snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.plan,null);assert.equal(snapshot.schedule.promotionDeferredThrough,null);assert.equal(snapshot.schedule.promotionStatus,'awaiting_promotion');
  const audit=await db.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.scheduleId,row.id));assert.ok(audit.some(row=>row.action==='publication_reset'&&row.before.plan));

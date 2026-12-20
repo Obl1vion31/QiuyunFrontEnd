@@ -313,6 +313,7 @@ const historyHref = (overrides: Record<string, string>) => {
       import {promotionHistoryImpactMessage} from '../../scripts/promotion-history-impact';
       const cleanInspector = (form:HTMLFormElement) => { const pane=form.closest<HTMLElement>('[data-inspector]'); if(pane)getInspector(pane).setClean(); };
       import '../../scripts/promotion-daily-form';
+      import {syncPromotionBudgetChoice} from '../../scripts/promotion-budget';
       const initializeHistoryEditors = () => {
         document.querySelectorAll<HTMLButtonElement>('[data-edit-trigger]:not([data-history-edit-ready])').forEach((trigger) => {
           const dialog = document.querySelector<HTMLDialogElement>(`[data-edit-dialog="${trigger.dataset.editTrigger}"]`);
@@ -326,6 +327,8 @@ const historyHref = (overrides: Record<string, string>) => {
           const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
           if (!message || !submit) return;
           form.dataset.historyEditReady = 'true';
+          form.addEventListener('change',()=>syncPromotionBudgetChoice(form));
+          syncPromotionBudgetChoice(form);
           form.addEventListener('input',()=>{delete form.dataset.requestKey;});
           form.addEventListener('submit', async (event) => {
             event.preventDefault();

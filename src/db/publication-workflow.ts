@@ -1,6 +1,4 @@
 import {dailyDelayPeriods} from './schedule-delay-periods';
-import {budgetHistory,readPromotionBudgetRecords,savePromotionBudget} from './promotion-budget';
-import {promotionBudgetStartsOn,publicationBudgetPlan} from './promotion-budget-rules';
 import {staleRecordMessage} from './business-messages';
 import {StaleWriteError} from './schedule-workflow';
 import {lockPerformanceClose} from './performance-delay';
@@ -82,19 +80,6 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     const previousConfirmation=workflow.publicationHistory[0]?.after.momentsConfirmation;
     const momentsConfirmation=requiresMomentsConfirmation?{momentsSent:true as const,requestSent:true as const}:previousConfirmation;
     const before={actualPublishAt:schedule.actualPublishAt?.toISOString()??null,publicationUrl:schedule.publicationUrl,projectDocUrl:version.projectDocUrl,...(previousConfirmation?{momentsConfirmation:previousConfirmation}:{})};
-    if(schedule.isPromoted){
-      const publishedOn=shanghaiDateKey(actual);
-      const records=await readPromotionBudgetRecords(tx,[content.id]);
-      const plan=publicationBudgetPlan(budgetHistory(records.get(content.id)),schedule.actualPublishAt?shanghaiDateKey(schedule.actualPublishAt):undefined);
-      if(!schedule.actualPublishAt&&publishedOn>=promotionBudgetStartsOn&&plan===null&&input.totalBudget===undefined)
-        throw new WorkflowError('请填写计划总预算。',422);
-      if(input.totalBudget!==undefined&&input.totalBudget!==plan){
-        if(plan!==null)throw new WorkflowError('计划总预算已登记，请刷新后核对。',409);
-        await savePromotionBudget(tx,content.id,{publicationPlanFen:input.totalBudget},actor,{now,effectiveOn:publishedOn});
-      }
-    }else if(input.totalBudget!==undefined){
-      throw new WorkflowError('计划总预算只适用于推广帖。',422);
-    }
     const noteLink=await confirmPublicationNote(tx,id,actual,input,resolved);
     const after={actualPublishAt:actual.toISOString(),publicationUrl,projectDocUrl,...(momentsConfirmation?{momentsConfirmation}:{}),...(noteLink?{noteLink}:{})};
     if(JSON.stringify(before)===JSON.stringify(after)){

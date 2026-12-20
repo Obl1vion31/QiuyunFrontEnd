@@ -1,3 +1,4 @@
+import '../styles/business-record-disclosure.css';
 import { beginSubmission, beginWrite, showReceipt } from '../scripts/business-write';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -570,7 +571,9 @@ function SourceLinks({ row, month }: { row: PerformanceRow; month: string }) {
   const nonPromotion = '/business/non-promotion-review?view=' + (row.missing ? 'pending' : 'history');
   return <div className="performance-source-links">
     {row.kind === 'delay' && <a href={schedule}>查看原排期</a>}
-    {promo && <a href={row.missing && row.kind === 'promotion' ? promoDaily : promoHistory}>{row.missing ? '去推广复盘补数据' : '查看投放复盘'}</a>}
+    {promo && (row.missing && row.kind === 'promotion'
+      ? <a href={promoDaily}>去推广复盘补数据</a>
+      : <a href={promoHistory} target="_blank" rel="noopener noreferrer" title="在新标签页查看投放复盘">查看投放复盘 <span aria-hidden="true">↗</span></a>)}
     {row.kind === 'non_promotion' && <a href={nonPromotion}>{row.missing ? '去非推广复盘补数据' : '查看非推广复盘'}</a>}
     {(row.budgetMissing === 'total' || row.budgetMissing === 'both') && <a href={schedule}>查看投放设置</a>}
   </div>;
@@ -603,7 +606,9 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
   const run = row.budgetRun;
   const balance = budgetBalance(row);
   const end = budgetEndLabel(row);
-  const overLabel = run ? (run.reviewable ? '待核超支' : '截至当日累计超支') : testingOver && !totalOver ? '超出测试上限' : totalOver && !testingOver ? '超出整帖上限' : '超出上限';
+  const overLabel = run?.reviewable && balance?.balance===-suggested ? balance.caption :
+    run ? (run.reviewable ? '待核超支' : '截至当日累计超支') :
+    testingOver && !totalOver ? '超出测试上限' : totalOver && !testingOver ? '超出整帖上限' : '超出上限';
   let message: string | null = null;
   if (frozen) {
     if (finalAmount > 0) message = '已计入 ' + Number(month.slice(5)) + ' 月终审结算。';
@@ -621,13 +626,13 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
     {run && <dl className="performance-observation-grid performance-budget-spend">
       <div className="performance-budget-spend-total"><dt>整段投放花费</dt><dd>{asMoney(run.total)}</dd></div>
       {run.scaling>0 && run.testing>0 && <div><dt>测试花费合计</dt><dd>{asMoney(run.testing)}</dd></div>}
-      {run.scaling>0 && <div><dt>放量花费合计</dt><dd>{asMoney(run.scaling)}</dd></div>}
+      {run.scaling>0 && run.testing>0 && <div><dt>放量花费合计</dt><dd>{asMoney(run.scaling)}</dd></div>}
       {(run.totalPlan??run.referencePlan)!=null && <div><dt>{run.referencePlan!=null?'原约定整帖预算':'整帖预算'}</dt>
         <dd>{asMoney((run.totalPlan??run.referencePlan)!)}</dd></div>}
       {(run.totalLimit??run.referenceLimit)!=null && <div><dt>整帖上限</dt><dd>
-        {asMoney((run.totalLimit??run.referenceLimit)!)}{(run.totalPlan??run.referencePlan)!=null&&<small>{asMoney((run.totalPlan??run.referencePlan)!)} × 120%</small>}
+        {asMoney((run.totalLimit??run.referenceLimit)!)}
       </dd></div>}
-      {balance && <div><dt>{balance.caption}</dt><dd>{asMoney(Math.abs(balance.balance))}</dd></div>}
+      {balance && !(suggested>0 && balance.balance===-suggested) && <div><dt>{balance.caption}</dt><dd>{asMoney(Math.abs(balance.balance))}</dd></div>}
     </dl>}
     {end && <p className="performance-muted">{end}</p>}
     {!run && row.observed !== null && <p>原记录花费 <strong>{asMoney(row.observed)}</strong></p>}
@@ -635,7 +640,7 @@ function BudgetOverview({row, preview, draft, month, frozen, settled, agreementA
       <dl key={item.date+':'+index} className="performance-observation-grid performance-budget-limits">
         <div><dt>{rounds.length>1?'第 '+(index+1)+' 轮测试预算':'测试预算'}</dt><dd>{asMoney(item.plan)}<small>{item.date}</small></dd></div>
         <div><dt>测试上限</dt><dd>{asMoney(item.limit)}</dd></div>
-        {(!run||rounds.length>1||item.spent!==run.total) && <div><dt>本轮测试花费</dt><dd>{asMoney(item.spent)}</dd></div>}
+        {(!run||rounds.length>1||item.spent!==run.testing) && <div><dt>本轮测试花费</dt><dd>{asMoney(item.spent)}</dd></div>}
       </dl>
     )}
     {!run && facts?.total && <dl className="performance-observation-grid performance-budget-limits">
@@ -735,9 +740,10 @@ function RowOverview({ row, month, frozen, editing, canReview, budget, sourceLin
     {!budget && status && <p>{oldDataIncomplete(row) && '旧帖 · '}{status}</p>}
     {canReview && rangeKind && (warning || row.missing && row.note) && <p className="performance-warning">{warning || row.note}</p>}
     <div className={budget ? "performance-budget-sources" : undefined}>
-      <SourceLinks row={row} month={month} />
-      {details && (!editing || !isQuality(row)) && <details className="performance-raw">
+      {!budget && <SourceLinks row={row} month={month} />}
+      {details && (!editing || !isQuality(row)) && <details className={budget ? "business-record-disclosure performance-budget-record" : "performance-raw"}>
         <summary>原始记录</summary>
+        <div className="performance-record-body">
         <dl className="performance-observation-grid">
           {row.group && <div className="performance-observation-context"><dt>帖子分类</dt><dd>{row.group}</dd></div>}
           {row.kind === 'non_promotion' && observed !== null && <div className="performance-observation-context">
@@ -751,7 +757,11 @@ function RowOverview({ row, month, frozen, editing, canReview, budget, sourceLin
           </>}
         </dl>
         {row.observationDetail && <p>{row.observationDetail}</p>}
-        {!rangeKind && row.sources.length > 0 && <ul>{row.sources.map(source => <li key={source.id}>
+        {!rangeKind && row.sources.length > 0 && <ul>{row.sources.map(source =>
+          budget && source.id==='budget:reference' ? <li key={source.id} className="performance-agreement">
+            <div><strong>预算约定</strong>{source.date && <time dateTime={source.date}>{source.date}</time>}</div>
+            {source.detail && <small>{source.detail}</small>}
+          </li> : <li key={source.id}>
           {source.label}{source.date && ' · ' + source.date}
           {source.unavailable ? ' · ' + unavailableLabels[source.unavailable] : source.value === null ? '' : ' · ' + formatMetric(row, source.value)}
           {source.excluded && ' · 已排除'}
@@ -763,7 +773,9 @@ function RowOverview({ row, month, frozen, editing, canReview, budget, sourceLin
         {row.decision?.agreementScope && <p>{row.decision.budgetDecision ? '扣款依据' : '协议条款'}　{row.decision.agreementScope}</p>}
         {!editing && canReview && !!row.delay?.dayItems?.length && (row.delay.chargedDays !== undefined || row.decision?.delayDayReviews) &&
           <DelayDayReviewFields key={row.id} row={row} readOnly />}
+        </div>
       </details>}
+      {budget && <SourceLinks row={row} month={month} />}
     </div>
   </section>;
 }
@@ -1171,14 +1183,18 @@ export default function BusinessPerformance({ initial, initialView, children }: 
               ? '本月试算自动纳入同类、同常规复盘节点且观察天数最多差一天的有效历史。月初锁定后的补录单独标明。'
               : '本月可核对同类、同节点且观察天数最多差一天的非推广历史。补登单独标明，前端主管选用并说明后才参与试算。'}</li>}
             <li>推广用实际留资成本，达到约定有效留资人数才加档。普通帖和成功案例用点击率 40% 与 3 秒阅读率 60%，讲义帖先看 3 秒阅读率。</li>
-            {rules.version >= 12 ? <>
+            {rules.version >= 13 ? <>
+              <li>所有推广帖先测试。每轮开测填测试预算，恢复原阶段沿用已填额度。只有推广后持续复盘帖在转放量时填整帖总预算，覆盖测试和放量。</li>
+              <li>按推广结束或淘汰的月份核算整段花费和留资。投放花费只列已登记预算的帖子。</li>
+            </> : rules.version === 12 ? <>
               <li>发布时确认计划总预算。首次开测或重新开测填写本轮测试预算，转放量时填写整帖预算。恢复原阶段沿用已登记预算。</li>
               <li>投放结束或淘汰后，花费和留资按整段复盘。有测试或放量预算的帖子进入投放花费，按结束日期归月。</li>
             </> : rules.version === 11 ? <li>首次开测填写测试预算，测试和放量累计使用已登记的整帖上限。整段花费和留资按推广结束月复盘。</li> : rules.version >= 4 && <li>当日或次日安排首次开始测试时，填写实际测试预算。同一原帖恢复或重测沿用已登记的测试预算。持续复盘帖在发布登记时填写整帖总预算。{rules.version === 4 ? '单独的放量预算选填。' : '放量共用整帖预算。'}</li>}
             {rules.promotionBudgets && (rules.requiresBudgetEntry
               ? <li>开始测试时填写实际预算。纯推广帖参考 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元，推广后持续复盘帖参考 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元。持续复盘帖在发布登记时填写整帖总预算，参考 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。</li>
               : <li>纯推广帖测试预算 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元。推广后持续复盘帖测试预算 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元、整帖预算 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。系统自动应用。</li>)}
-            <li>测试消耗最多可比已填预算高 20%。{rules.version >= 12 ? '放量后测试和放量共用整帖预算，上限为填报金额的 120%。' : rules.version >= 5 ? '已设整帖预算的帖子受整帖余额约束。' : '同时有整帖总额或独立放量额度时，受相应余额约束。'}</li>
+            {rules.version >= 13 ? <li>本轮测试上限和整帖上限分别为对应预算的 120%。</li> :
+            <li>测试消耗最多可比已填预算高 20%。{rules.version >= 12 ? '放量后测试和放量共用整帖预算，上限为填报金额的 120%。' : rules.version >= 5 ? '已设整帖预算的帖子受整帖余额约束。' : '同时有整帖总额或独立放量额度时，受相应余额约束。'}</li>}
             {rules.version >= 9 && <li>超支按投放当天的额度核算。前端主管保存扣款决定和告知记录，有生效协议及条款才计入试算。终审计入后显示已执行。</li>}
           </ul>
         </section>

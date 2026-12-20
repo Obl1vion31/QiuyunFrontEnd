@@ -8,14 +8,14 @@ import {meetingDecisionOn,meetingNextDecision,meetingReviewDecision} from './mee
 import type {MeetingDecision} from './meeting-decisions';
 import {requiredPromotionStage} from './promotion-review-required';
 import type {operationsPromotionDailyMetric} from './schema';
-import {testingCycleOn} from './promotion-cycles.mjs';
+import {testingCycleOn,hasReviewedTest} from './promotion-cycles.mjs';
 export type SavedReviewMetric=Pick<typeof operationsPromotionDailyMetric.$inferSelect,'id'|'campaignId'|'metricDate'|'updatedAt'|'dailyStatus'|'actualStatusSnapshot'|'recordKind'|'stageTypeSnapshot'|'spend'|'platformOpenCount'|'actualOpenCount'|'platformLeadCount'|'actualLeadCount'|'reviewDecision'|'note'>&Partial<Pick<typeof operationsPromotionDailyMetric.$inferSelect,'impressionCount'|'clickCount'|'juguangSource'>>;
 export function retainsDailyReview(metric:Pick<SavedReviewMetric,'metricDate'|'recordKind'>,now=new Date()){
  return metric.recordKind!=='test_residual'&&metric.metricDate===previousDateKey(shanghaiDateKey(now));
 }
 
 export interface ReviewDay {
- meetingDecision?:MeetingDecision;meetingNext?:string|null;
+ canStartScaling?:boolean;meetingDecision?:MeetingDecision;meetingNext?:string|null;
  savedMetric?:SavedReviewMetric;
  date:string;campaignId?:string;kind:'metric'|'arrangement'|'preview'|'saved';stage:string|null;status:string;
  actualStatus?:string;statusEditOptions?:Array<{value:string;label:string}>;defaultZero?:boolean;initialWaiting?:boolean;waitingThrough?:string;editable:boolean;blockedBy:string|null;opensAt:string;due:boolean;
@@ -49,6 +49,8 @@ export function promotionReviewDays<T extends PromotionQueueRow>(rows:T[],contex
   days.sort((a,b)=>a.date.localeCompare(b.date));
   const firstDue=days.find(day=>day.due)?.date;
   for(const day of days)if(day.kind==='metric'||day.kind==='saved'){
+   const activeCampaign=owned.find(c=>c.id===day.campaignId)??campaign;
+   day.canStartScaling=day.actualStatus==='testing'||Boolean(activeCampaign&&hasReviewedTest(activeCampaign,context,nextDateKey(day.date)));
    const nextDate=nextDateKey(day.date),decision=meetingDecisionOn(context.meetingDecisions??[],day.campaignId,nextDate);
    if(decision){day.meetingDecision=decision;day.meetingNext=meetingReviewDecision(day.actualStatus??'testing',decision.action==='restart_testing'?'restart_testing':decision.targetStatus);}
    else if(day.savedMetric){

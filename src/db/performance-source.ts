@@ -14,7 +14,7 @@ import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
-import {legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
+import {requiresWholeBudget,legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
 import {testingCycles,testingCycleOn} from './promotion-cycles.mjs';
 import {businessDateTime} from '../scripts/business-date';
 import {readVersionNotes} from './note-identities';
@@ -376,6 +376,7 @@ async function budgetRows(
       recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'testing',startedOn:cycle.startedOn},on) ??
       (cycle.number===1?legacyStageBudget(history,campaign.scheduleId,cycle.startedOn,on).testPlanFen:null);
     const wholeBudget=(campaign:Campaign,startedOn:string,on:string)=>{
+      if (!requiresWholeBudget(post.operationType)) return {plan:null,cap:null};
       const plan=recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'scaling',startedOn},on);
       const cap=plan!==null?promotionBudgetLimit(plan):legacyStageBudget(history,campaign.scheduleId,startedOn,on).totalCapFen;
       return {plan,cap};

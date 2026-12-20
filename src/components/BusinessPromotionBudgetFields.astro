@@ -8,7 +8,7 @@ const totalBudgetId=testBudgetId+'-total';
 const totalHelpId=totalBudgetId+'-help';
 ---
 <div class="promotion-budget-choice" data-promotion-budget-choice hidden
-  data-budget-entries={JSON.stringify(budget.entries)}>
+  data-whole-budget={String(budget.wholeBudgetRequired)} data-budget-entries={JSON.stringify(budget.entries)}>
   <div class="promotion-budget-inputs">
   <div data-budget-testing hidden>
     <div class="promotion-budget-label">
@@ -18,7 +18,7 @@ const totalHelpId=totalBudgetId+'-help';
     <input id={testBudgetId} type="number" name="testBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby={testHelpId} disabled/>
   </div>
   <div data-budget-total hidden>
-    <div class="promotion-budget-label"><label for={totalBudgetId}>整帖预算<span class="promotion-budget-unit">（元）</span><b class="promotion-budget-required" aria-hidden="true">*</b></label><BusinessPromotionBudgetHelp id={totalHelpId} whole/></div>
+    <div class="promotion-budget-label"><label for={totalBudgetId}>整帖总预算<span class="promotion-budget-unit">（元）</span><b class="promotion-budget-required" aria-hidden="true">*</b></label><BusinessPromotionBudgetHelp id={totalHelpId} whole/></div>
     <input id={totalBudgetId} type="number" name="totalBudget" inputmode="decimal" min=".01" max="9999999.99" step=".01" aria-describedby={totalHelpId} disabled/>
   </div>
   </div>
@@ -39,6 +39,9 @@ const totalHelpId=totalBudgetId+'-help';
   .business-form .promotion-budget-choice .promotion-budget-label label{display:inline}
   .promotion-budget-choice{min-width:0}
   .promotion-budget-choice .promotion-budget-label{gap:2px;min-height:18px;white-space:nowrap}
+  .promotion-budget-inputs .promotion-budget-label > label{flex:none;width:auto}
+  .promotion-budget-inputs .promotion-budget-label > .business-field-help{flex:none}
+  .review-state-bubble .promotion-budget-inputs .promotion-budget-unit{display:none}
   .promotion-budget-choice .business-field-help .business-reference-trigger{width:18px;height:18px;padding:1px}
   .promotion-budget-inputs input{box-sizing:border-box;width:100%;height:40px;font-variant-numeric:tabular-nums;appearance:textfield;min-width:0}
   .promotion-budget-inputs input::-webkit-inner-spin-button,.promotion-budget-inputs input::-webkit-outer-spin-button{appearance:none;margin:0}

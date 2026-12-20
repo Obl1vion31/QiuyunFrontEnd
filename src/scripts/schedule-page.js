@@ -1,7 +1,6 @@
 import { beginWrite, showReceipt } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {scheduleDisplayMonth} from './schedule-display';
-import {promotionBudgetStartsOn} from '../db/promotion-budget-rules';
 import {trackFormChanges} from './form-changes';
 import {resetPublicationNote,updatePublicationNote} from './publication-note-identity';
 import {canCreateRevision} from '../db/content-version-rules';
@@ -555,30 +554,6 @@ function initialize(){
         publicationStatus.value = actual ? delayed ? '延期发布' : '按时发布' : '待登记';
         publicationStatus.className = `status-preview ${delayed ? 'completion-delayed' : ''}`;
       };
-      const publicationBudget=publicationForm.querySelector('[data-publication-budget]');
-      const publicationBudgetInput=publicationControl('totalBudget');
-      const publicationBudgetError=publicationBudget.querySelector('[data-publication-error]');
-      const syncPublicationBudget = (record) => {
-        const summary=publicationForm.querySelector('[data-publication-budget-summary]');
-        summary.hidden=record?.totalBudgetFen==null;
-        summary.textContent=summary.hidden?'':'计划总预算 ¥'+(record.totalBudgetFen/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
-        publicationBudgetInput.value='';
-        publicationBudgetInput.removeAttribute('aria-invalid');
-        publicationBudgetError.textContent='';
-      };
-      const updatePublicationBudget = (date) => {
-        const show=activeRecord?.isPromoted&&activeRecord.totalBudgetFen==null&&!activeRecord.actualPublishAt;
-        const required=show&&date>=promotionBudgetStartsOn;
-        publicationBudget.hidden=!show;
-        publicationBudgetInput.disabled=!show;
-        publicationBudgetInput.required=required;
-        publicationBudget.querySelector('[data-publication-budget-required]').hidden=!required;
-        publicationBudget.querySelector('[data-publication-budget-supplement]').hidden=required;
-      };
-      publicationBudgetInput.addEventListener('input',()=>{
-        publicationBudgetInput.removeAttribute('aria-invalid');
-        publicationBudgetError.textContent='';
-      });
       const updatePublicationFields = () => {
         const requiresMomentsConfirmation=Boolean(activeRecord?.syncToMoments&&!activeRecord?.actualPublishAt);
         const moments=publicationForm.querySelector('[data-publication-moments]');moments.hidden=!requiresMomentsConfirmation;
@@ -586,7 +561,6 @@ function initialize(){
         if(!requiresMomentsConfirmation||publicationControl('momentsSentConfirmed').checked&&publicationControl('momentsRequestSentConfirmed').checked)publicationForm.querySelector('[data-publication-moments-error]').textContent='';
         const correcting=Boolean(activeRecord?.actualPublishAt)&&mayOperate('schedule.correctPublication')&&publicationControl('correctTime').checked;
         const actual=publicationControl('actualPublishAt');configureDateTime(actual,{disabled:Boolean(activeRecord?.actualPublishAt)&&!correcting,required:!activeRecord?.actualPublishAt||correcting});
-        updatePublicationBudget((actual.value||activeRecord?.plannedPublishAt||'').slice(0,10));
         const keepEmpty=Boolean(activeRecord?.allowEmptyPublicationLink)&&actual.value<'2026-10-17T00:00';
         publicationControl('publicationUrl').required=!keepEmpty;
         document.querySelector('[data-publication-link-required]').hidden=keepEmpty;
@@ -611,7 +585,6 @@ function initialize(){
         configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});
         publicationControl('projectDocUrl').value=record.projectDocUrl||'';publicationControl('publicationUrl').value=record.publicationUrl||'';
         publicationControl('expectedWriteVersion').value=record.writeVersion;publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;
-        syncPublicationBudget(record);
         resetPublicationNote(publicationForm,record.isPromoted&&record.workType==='revision'&&!record.actualPublishAt);
         updatePublicationFields();publicationChanges.capture();showView('publication');
         publicationControl(record.actualPublishAt?'publicationUrl':'actualPublishDate').focus({preventScroll:true});
@@ -623,7 +596,7 @@ function initialize(){
         const fresh=new DOMParser().parseFromString(await response.text(),'text/html');const record=JSON.parse(fresh.querySelector('[data-schedule-records]').textContent).find(row=>row.id===activeRecord?.id);if(!record)throw new Error('记录已变化，请重新打开。');
         if((dirty||publicationDirty)&&(record.planRevision!==activeRecord.planRevision||record.publicationRevision!==activeRecord.publicationRevision))throw new Error('排期已有新的保存内容，当前输入已保留。请核对后重新打开该记录。');
         Object.assign(activeRecord,record);if(event.target===form&&!dirty){setRecordValues(activeRecord);for(const [name] of dependencyPairs)configureDateTime(field(name),{value:field(name).value});loadSupplements(activeRecord.dependencySupplements??[],mayOperate('schedule.edit'));}
-        if(event.target===publicationForm&&!publicationDirty){publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;publicationControl('publicationUrl').value=record.publicationUrl||'';configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});publicationControl('projectDocUrl').value=record.projectDocUrl||'';syncPublicationBudget(record);updatePublicationFields();}
+        if(event.target===publicationForm&&!publicationDirty){publicationControl('expectedPlanRevision').value=record.planRevision;publicationControl('expectedPublicationRevision').value=record.publicationRevision;publicationControl('publicationUrl').value=record.publicationUrl||'';configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});publicationControl('projectDocUrl').value=record.projectDocUrl||'';updatePublicationFields();}
       })());
       form.addEventListener('business:edit-reclaimed',refreshReclaimed);publicationForm.addEventListener('business:edit-reclaimed',refreshReclaimed);
       inspectorPublication?.addEventListener('click', () => openPublication(activeRecord));
@@ -633,12 +606,6 @@ function initialize(){
       publicationForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         if(savedTarget)return;
-        if (!publicationBudgetInput.disabled&&!publicationBudgetInput.checkValidity()) {
-          publicationBudgetError.textContent=publicationBudgetInput.validity.valueMissing?'请填写整帖总预算。':'请填写大于 0 的金额，最多保留两位小数。';
-          publicationBudgetInput.setAttribute('aria-invalid','true');
-          publicationBudgetInput.focus();
-          return;
-        }
         publicationMessage.textContent='';
         const submit = publicationForm.querySelector('button[type="submit"]');
         const write = beginWrite(submit);

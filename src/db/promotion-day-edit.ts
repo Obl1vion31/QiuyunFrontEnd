@@ -4,7 +4,7 @@ import {asc,eq,sql} from 'drizzle-orm';
 import {type OperationsUser} from '../auth/permissions';
 import type {Database} from './client';
 import {WorkflowError,StaleWriteError} from './schedule-workflow';
-import {lockPromotionWorkflow,readPromotionContext} from './promotion-pauses';
+import {lockPromotionWorkflow,readPromotionContext,requireTestReview} from './promotion-pauses';
 import {savePromotionDecisionBudget} from './promotion-budget';
 import {promotionSnapshot,timelineFingerprint} from './promotion-timeline';
 import {promotionMetricStatus,promotionStateOn,promotionReplayOptions} from './promotion-state.mjs';
@@ -74,7 +74,15 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    if(input.contextFingerprint!==contextFingerprint)throw new StaleWriteError('前后状态或本次输入已变化，请重新核对三天状态后确认。输入已保留。');
   }
   const targetStage=(promotionStatusStage(target)??(target==='test_discarded'?'testing':'scaling')) as 'testing'|'scaling';
-  if(!workspace&&statusChanged&&date>=previousDateKey(shanghaiDateKey(now))&&['testing','scaling'].includes(target))
+  const enteringScale=statusChanged && target==='scaling' && promotionStatusStage(current)!=='scaling';
+  if (enteringScale) requireTestReview(campaign,context,date);
+  // 更正不能抹掉后续放量所依赖的唯一测试日。
+  if (statusChanged && current==='testing' && target!=='testing' && !enteringScale) {
+   const scaleDate=promotionStatusStage(nextTarget)==='scaling' ? next.date :
+     rows.find(m=>m.metricDate>date && m.stageTypeSnapshot==='scaling')?.metricDate;
+   if (scaleDate) requireTestReview(campaign,{...context,metrics:rows.filter(m=>m.id!==metric.id)},scaleDate);
+  }
+  if(enteringScale || !workspace&&statusChanged&&target==='testing')
    await savePromotionDecisionBudget(tx,{scheduleId:campaign.scheduleId,action:target==='testing'?'start_testing':'start_scaling',currentStatus:current,
      effectiveOn:date,testBudget:input.testBudget,totalBudget:input.totalBudget},actor,now);
   const bridge=workspace?input.nextDecision:statusChanged?historicalDayBridge(target,next.status,restarted(next.date)):metric.reviewDecision;
@@ -93,7 +101,9 @@ export async function saveHistoricalPromotionDay(db:Database,input:HistoricalDay
    }
   }
   const [saved]=await tx.update(s.operationsPromotionDailyMetric).set({...values,...(statusChanged?{actualStatusSnapshot:target,dailyStatus:['testing','scaling'].includes(target)?'active':'waiting_action',stageTypeSnapshot:targetStage}:{}),...(statusChanged||workspace?{reviewDecision:bridge}:{}),updatedAt:new Date(Math.max(now.getTime(),metric.updatedAt.getTime()+1))}).where(eq(s.operationsPromotionDailyMetric.id,metric.id)).returning();
-  if(workspace&&(nextChanged||input.testBudget!==undefined||input.totalBudget!==undefined)&&!next.recorded&&next.date>=shanghaiDateKey(now)){
+  if (nextChanged && input.nextDecision==='start_scaling' && target!=='testing')
+    requireTestReview(campaign,context,next.date);
+  if(workspace&&(nextChanged||input.testBudget!==undefined||input.totalBudget!==undefined)&&!next.recorded){
    await savePromotionDecisionBudget(tx,{scheduleId:campaign.scheduleId,action:input.nextDecision!,currentStatus:target,effectiveOn:next.date,
      testBudget:input.testBudget,totalBudget:input.totalBudget},actor,now);
   }

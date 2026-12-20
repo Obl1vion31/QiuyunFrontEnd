@@ -4,7 +4,7 @@ import {StaleWriteError} from '../../db/schedule-workflow';
 import type {APIRoute} from 'astro';
 import {z} from 'zod';
 import {getDb} from '../../db/client';
-import {lockPromotionWorkflow,readPromotionContext} from '../../db/promotion-pauses';
+import {lockPromotionWorkflow,readPromotionContext,requireTestReview} from '../../db/promotion-pauses';
 import {promotionStateOn,promotionReplayOptions} from '../../db/promotion-state.mjs';
 import {meetingNextDecision} from '../../db/meeting-decision-rules.mjs';
 import {savePromotionDecisionBudget} from '../../db/promotion-budget';
@@ -51,6 +51,8 @@ export const POST:APIRoute=async({request,url,locals})=>{
   const currentStatus=state?.currentStatus;
   const next=currentStatus&&meetingNextDecision(currentStatus,targetStatus);
   if(!next)throw new WorkflowError('请选择当前阶段允许的下一步。',422);
+  if(next==='start_scaling' && targetStatus!==expectedTargetStatus)
+    requireTestReview(campaign,context,decision.effectiveOn);
   if(decision.effectiveOn>=promotionBudgetStartsOn && promotionDecisionBudget(next,currentStatus) &&
      (targetStatus!==expectedTargetStatus || testBudget!==undefined || totalBudget!==undefined)){
    await savePromotionDecisionBudget(tx,{scheduleId:decision.scheduleId,action:next,currentStatus,effectiveOn:decision.effectiveOn,testBudget,totalBudget},locals.user!,now);

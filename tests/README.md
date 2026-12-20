@@ -4,7 +4,7 @@
 
 `tests/note-identities-migration.postgres.ts`保留0055迁移入口；新增链接来源迁移由`publication-note-links.integration.ts`在本机隔离PostgreSQL验证。`publication-note-links.test.ts`覆盖长短链接、允许域名及故障；接口专项覆盖日期分段、历史手填补链、归属、并发、审批与聚光空报表／超时。`note-identities.integration.ts`验证历史缺链接的手填、范围、幂等与并发。
 
-`note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。 `publication.browser.ts` 可用 `PUBLICATION_SERVER_ENTRY` 复用实际运行包。发布登记的同排预算、紧凑笔记 ID 与相关条件状态由 `performance.browser.ts` 的员工发布场景覆盖。
+`note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。 `publication.browser.ts` 可用 `PUBLICATION_SERVER_ENTRY` 复用实际运行包。发布登记免填预算、紧凑笔记 ID 与相关条件状态由 `performance.browser.ts` 的员工发布场景覆盖。
 
 ## 提前占位、周会候选与持续复盘
 
@@ -82,6 +82,8 @@
 | `test:weekly` | 已含`test:meeting-discussion`；只改版本讨论可直接选后者 |
 
 ### 绩效与预算
+
+`promotion-budget-arrangements.browser.ts` 覆盖员工发布、待定、开测、重测、转放量、恢复、批量和历史更正，用 `PROMOTION_BUDGET_ARRANGEMENTS_DIR` 指定截图目录。`performance-budget.browser.ts` 检查结束月花费、原始记录开合、新标签页和扣款决定。两项使用隔离 PostgreSQL 和 Vercel 运行包。
 
 从独立工作树运行绩效与预算的相关规则测试，再用实际发布包执行 `node --import tsx tests/performance.browser.ts`。用 `PERFORMANCE_SERVER_ENTRY` 指定包的本机入口，并用 `TEST_POSTGRES_URL` 接入本机隔离 PostgreSQL 检查并发写入。通过 `PERFORMANCE_EVIDENCE_DIR` 把截图写入本轮任务目录，并用 `PLAYWRIGHT_MODULE` 指定项目已有浏览器工具。浏览器使用隔离库与测试账号，验证员工仅能查看本人确认结果，以及管理端的按档豁免、待交付、金额、归月和更正。另查管理员能从内容首页和销售首页分别直达排期与销售台账。0058 迁移测试重建上一版结构后实际执行新 SQL，核对新表为空和既有事实保持。延期按档、跨月实发、封存后补登、提前顺延、尚未交付与更正版本用规则和隔离库核对。正式 11 月数据仅作只读试算。`tests/performance-history.browser.ts` 用同一实际运行包检查分组折叠、单条确认、失败重试、核算依据变化、真实并发、旧链接及员工可见范围。投放花费与扣款用 `tests/performance-budget.browser.ts` 检查当月分项、全月复盘入口、超支、月结和缺分项的旧版。预算覆盖整帖余额、测试超额提示和历史缺预算无须核对，并用员工账号实际填写发布总额与测试预算，验证漏填校验、两类信息图标和放量无需独立预算。`tests/promotion-budget-arrangements.browser.ts` 使用隔离 PostgreSQL 验证当日与次日的紧凑同行布局、复盘里的恢复与重测、放量及结束无新预算、单条和一键保存以及已保存后更正。
 
@@ -282,7 +284,7 @@ Inspector 验收检查左侧列表节点持续存在、无文档请求、滚动�
 
 非推广计划专项：pnpm test:non-promotion-plans使用正式HTTP和隔离PGlite，验证三方式、原帖跨版本身份、即时可选15天、累计截止与T+1、服务端计算、调整／取消／跳过恢复、员工审批和真实PDF。五档截图分别记录历史、原始量Inspector、持续计划、7天／15天合卡；失败重试与桌面／手机录像独立检查。TEST_POSTGRES_URL指向本机隔离服务后运行node --import tsx tests/non-promotion-plans.postgres.ts，按0042真实结构执行0043并核对旧事实、原唯一键和并发追加。自定义不计7／15基准，旧改版事实只读，不再沿用把每版作为独立新样本的旧断言。
 
-运营类型专项：`pnpm test:operation-types`使用真实HTTP、隔离库和浏览器，覆盖四类建帖、草案／发布校验、直接放量正常结束、淘汰不衔接、结束撤销、原帖累计、待安排气泡、原位新增与审批。五档分别记录四类建帖、结束前／后、待安排、浮层、录入及发布摘要，另验失败重试与手机追加。`tests/operation-types.postgres.ts`使用本机真实PostgreSQL从0043执行0044并核对旧事实与真实并发，不连接共享库。检查帮助文案的实际颜色、父级容器布局和新增记录是否进入排序集合，不能只看保存接口成功。
+运营类型专项：`pnpm test:operation-types`使用真实HTTP、隔离库和浏览器，覆盖四类建帖、草案／发布校验、先测试后放量正常结束、淘汰不衔接、结束撤销、原帖累计、待安排气泡、原位新增与审批。五档分别记录四类建帖、结束前／后、待安排、浮层、录入及发布摘要，另验失败重试与手机追加。`tests/operation-types.postgres.ts`使用本机真实PostgreSQL从0043执行0044并核对旧事实与真实并发，不连接共享库。检查帮助文案的实际颜色、父级容器布局和新增记录是否进入排序集合，不能只看保存接口成功。
 
 非推广结果专项：`node --import tsx tests/non-promotion-results.browser.ts`使用隔离PGlite，覆盖三方式、双轮阅读均值和独立有效分母、共享即时标准样本、旧版本排除、分类／平铺节点保持、真实保存失败重试、方式旧链接及日期追加。五档分别检查分类及展开、即时、持续及断点趋势、后续安排与Inspector；手机触屏、员工减少动态效果另验。`RESULTS_EVIDENCE_DIR`可指定产物目录，截图与完整过程需实际查看后按验收规则清理。`non-promotion-groups.test.ts`及`non-promotion-trend.test.ts`约束缺失、零、独立分母和真实时间间距。
 

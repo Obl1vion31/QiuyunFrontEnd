@@ -1,4 +1,5 @@
 ---
+import {hasReviewedTest} from '../db/promotion-cycles.mjs';
 import { nextDateKey, shanghaiDateKey } from '../db/promotion-rules.mjs';
 import { promotionStateOn, type PromotionContext } from '../db/promotion-state.mjs';
 import type { operationsPromotionWaitRange } from '../db/schema';
@@ -31,7 +32,7 @@ const visibleRanges = ranges.filter(r => campaigns.some(c => c.id === r.campaign
         <input name="stageType" type="hidden" value={range.stageType}/>
         <div class="wait-dates"><label>开始日期<input name="startedOn" type="date" value={range.startedOn} required/></label><label>待定至（含当天）<input name="endedOn" type="date" value={range.endedOn} required/></label></div>
         <label>原因<textarea name="reason" maxlength="2000" rows="2" required>{range.reason}</textarea></label>
-        <div class="wait-dates"><label>下一步（所选日期生效）<select name="nextDecision"><option value="">继续待定／延长区间</option>{options(range.stageType).map(([key,label]) => <option value={key} selected={range.nextDecision === key}>{label}</option>)}</select></label><label>生效日期<input type="date" name="nextEffectiveOn" value={range.nextEffectiveOn ?? nextDateKey(range.endedOn >= today ? range.endedOn : today)} min={nextDateKey(range.endedOn)}/></label></div>
+        <div class="wait-dates"><label>下一步（所选日期生效）<select name="nextDecision"><option value="">继续待定／延长区间</option>{options(range.stageType).filter(([value])=>value!=='start_scaling'||range.nextDecision===value||hasReviewedTest(campaign,context,range.startedOn)).map(([key,label]) => <option value={key} selected={range.nextDecision === key}>{label}</option>)}</select></label><label>生效日期<input type="date" name="nextEffectiveOn" value={range.nextEffectiveOn ?? nextDateKey(range.endedOn >= today ? range.endedOn : today)} min={nextDateKey(range.endedOn)}/></label></div>
         <BusinessPromotionBudgetFields budget={budget}/>
         <button>保存区间与计划</button><output role="status"></output>
       </form>}

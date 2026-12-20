@@ -46,7 +46,7 @@ test('未来区间按日生效；到期不自动恢复，无未来指标或逐�
   assert.equal(effectivePromotionStatus('testing','testing',campaign.id,resumed,last),'test_pending');
   assert.equal(effectivePromotionStatus('testing','testing',campaign.id,resumed,new Date('2026-10-21T00:00:00+08:00')),'testing');
   assert.equal(nextReviewDate('2026-10-16',campaign.startedOn,campaignWaitWindows(campaign,resumed)),'2026-10-21');
-  await assert.rejects(saveWaitRange(db,{...input,expectedRevision:0},employee,saved.id,last),/已被更新/);
+  await assert.rejects(saveWaitRange(db,{...input,expectedRevision:0},employee,saved.id,last),/推广日期已更新/);
 });
 test('推广暂停可延期并转结束，双方更正历史均需预览影响并确认',async()=>{
   const {campaign}=await seed('scaling');await db.insert(schema.operationsPromotionDailyMetric).values([metricValues(campaign.id,'2026-10-15','scaling_continue','scaling'),metricValues(campaign.id,'2026-10-16','scaling_continue','scaling')]);
@@ -97,7 +97,7 @@ test('V0/V1 阶段快照不可变；例会引用具体版本且非推广缺指�
   const revised=await saveStageSnapshot(db,{...input,expectedVersion:0},employee.username,created.id);assert.equal(revised.versionNumber,1);
   assert.deepEqual((await db.select().from(schema.operationsPromotionStageReviewVersion).where(eq(schema.operationsPromotionStageReviewVersion.id,created.snapshotId!)))[0].snapshot,v0.snapshot);
   assert.deepEqual((await assembleMeetingSnapshot(db,meeting,draft)).generated.promotionSnapshots[0].snapshot,v0.snapshot);
-  await assert.rejects(saveStageSnapshot(db,{...input,expectedVersion:0},employee.username,created.id),/版本已更新/);
+  await assert.rejects(saveStageSnapshot(db,{...input,expectedVersion:0},employee.username,created.id),/阶段复盘已更新/);
   const outsider=await db.insert(schema.operationsReviewMeeting).values({name:'虚构另一会议',periodStart:'2026-10-01',periodEnd:'2026-10-15',meetingAt:now,createdByLabel:employee.username}).returning();
   const [image]=await db.insert(schema.operationsMeetingAttachment).values({meetingId:outsider[0].id,name:'虚构.png',mimeType:'image/png',byteLength:1,base64:'AA==',createdByLabel:employee.username}).returning();
   await assert.rejects(assembleMeetingSnapshot(db,meeting,{...draft,attachmentIds:[image.id]}),/图片与当前会议不匹配/);

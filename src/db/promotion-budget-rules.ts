@@ -7,6 +7,9 @@ const optionalPositiveYuan = z.string().trim().regex(/^\d{1,7}(?:\.\d{1,2})?$/, 
 
 export const budgetAmountInput = z.preprocess(value => value === '' ? undefined : value, optionalPositiveYuan.optional());
 
+export const requiresWholeBudget = (operationType: string | null) =>
+  operationType === 'promotion_then_continuous';
+
 export type BudgetStage = 'testing' | 'scaling';
 
 export function promotionDecisionBudget(action: string | undefined, currentStatus?: string) {

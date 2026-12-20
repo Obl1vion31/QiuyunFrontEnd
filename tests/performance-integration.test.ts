@@ -401,7 +401,6 @@ test('跨月整笔归账、封存后补登、未交付跟进和终审更正', as
       await registerPublication(db,id,{
         actualPublishAt:date(actual),publicationUrl:'https://www.xiaohongshu.com/explore/'+id.replaceAll('-','').slice(0,24),projectDocUrl:'https://fictional.example.test/project',
         expectedPlanRevision:0,expectedPublicationRevision:correction ? 1 : 0,
-        ...(workflow.schedule.isPromoted&&!correction?{totalBudget:100_000}:{}),
         ...(correction ? {correctionReason:'平台实发日期已核实'} : {}),
       },dailyReasons,false,correction ? supervisor : operator,date(recorded));
     }

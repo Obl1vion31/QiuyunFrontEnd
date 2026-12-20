@@ -15,7 +15,7 @@ import { promotionDailySchema } from './promotion-validation';
 import { normalizePromotionActualStatus, promotionNextOptions, promotionActualLabels } from './promotion-successors.mjs';
 import { promotionSnapshot, timelineFingerprint } from './promotion-timeline';
 import { operationsContent, operationsContentSchedule, operationsContentVersion, operationsPromotionCampaign, operationsPromotionDailyMetric, operationsPromotionStage, operationsPromotionTimelineAudit } from './schema';
-import { readPromotionContext } from './promotion-pauses';
+import { readPromotionContext, requireTestReview } from './promotion-pauses';
 import { campaignPauseWindows, campaignWaitWindows, promotionStateOn, firstMissingPromotionDate, promotionReplayOptions } from './promotion-state.mjs';
 import { nextDateKey, replayPromotionHistory, shanghaiDateKey } from './promotion-rules.mjs';
 import {requiredPromotionStage} from './promotion-review-required';
@@ -131,7 +131,9 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
         reviewedAt:now,updatedAt:now,
     }).returning({ id: operationsPromotionDailyMetric.id });
     const effectiveOn=nextDateKey(data.metricDate);
-    if (!residual && effectiveOn >= today) {
+    if (!residual && data.reviewDecision==='start_scaling' && actualStatus!=='testing')
+        requireTestReview(campaign,context,effectiveOn);
+    if (!residual && (effectiveOn >= today || ['start_scaling','restart_testing'].includes(data.reviewDecision))) {
         await savePromotionDecisionBudget(transaction,{
             scheduleId:campaign.scheduleId,action:data.reviewDecision,currentStatus:actualStatus??undefined,
             effectiveOn,testBudget:data.testBudget,totalBudget:data.totalBudget,

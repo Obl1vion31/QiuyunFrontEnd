@@ -7,29 +7,28 @@ const money=(value:number|null)=>value===null?'—':'¥'+(value/100).toLocaleStr
 const input=(value:number|null)=>value===null?'':(value/100).toFixed(2);
 const admin=Astro.locals.user?.role==='admin';
 const testing=budget.currentStage==='testing';
-const active=testing||budget.currentStage==='scaling';
+const active=testing||(budget.wholeBudgetRequired&&budget.currentStage==='scaling');
 const currentPlan=testing?budget.testPlanFen:budget.totalPlanFen??budget.totalCapFen;
 const showEditor=!ended&&active&&(admin||currentPlan===null);
-const canReference=admin&&ended&&!!budget.scalingOn&&budget.totalCapFen===null;
+const canReference=budget.wholeBudgetRequired&&admin&&ended&&!!budget.scalingOn&&budget.totalCapFen===null;
 const items=[
-  {label:'发布计划总预算',name:'publicationPlanFen',value:budget.publicationPlanFen},
   {label:'本轮测试预算',name:'testPlanFen',value:budget.testPlanFen},
   {label:'测试上限',name:'testCapFen',value:budget.testCapFen},
   {label:'本轮测试花费',name:'roundSpentFen',value:budget.testStartedOn?budget.roundSpentFen:null},
-  {label:'整帖预算',name:'totalPlanFen',value:budget.totalPlanFen??budget.referencePlanFen},
+  {label:'整帖总预算',name:'totalPlanFen',value:budget.totalPlanFen??budget.referencePlanFen},
   {label:'整帖上限',name:'totalCapFen',value:budget.totalCapFen??budget.referenceTotalFen},
   {label:'整段投放花费',name:'totalSpentFen',value:budget.totalSpentFen},
 ];
 ---
 <details class="promotion-budget-panel" data-promotion-budget-panel data-content-budget-schedule={scheduleId}>
   <summary>投放预算</summary>
-  <dl>{items.map(({label,name,value})=><div hidden={value===null}><dt class:list={[{"promotion-budget-label":name==='testPlanFen'}]}>{label}{name==='testPlanFen'&&<BusinessPromotionBudgetHelp/>}</dt><dd data-budget-value={name}>{money(value)}</dd></div>)}</dl>
+  <dl>{items.map(({label,name,value})=><div hidden={value===null || name==='roundSpentFen'&&value===budget.totalSpentFen}><dt class:list={[{"promotion-budget-label":name==='testPlanFen'}]}>{label}{name==='testPlanFen'&&<BusinessPromotionBudgetHelp/>}</dt><dd data-budget-value={name}>{money(value)}</dd></div>)}</dl>
   <p class="promotion-budget-limit" data-budget-limit hidden={!active||!(testing?budget.testRemainingFen!==null&&budget.testRemainingFen<=0:budget.totalRemainingFen!==null&&budget.totalRemainingFen<=0)}>已达到当前阶段上限，请在聚光停投。</p>
   {showEditor&&<details class="promotion-budget-exception">
     <summary>{currentPlan===null?'补填当前预算':'调整当前预算'}</summary>
     <form class="business-form promotion-budget-edit" data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
       <input type="hidden" name="action" value={currentPlan===null?'set_missing':'adjust'}/>
-      <div class="promotion-budget-edit-test" data-budget-setup-field><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>{testing?'测试预算':'整帖预算'}（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId} whole={!testing}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name={testing?'testBudget':'totalBudget'} inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(currentPlan)} required/></div>
+      <div class="promotion-budget-edit-test" data-budget-setup-field><div class="promotion-budget-label"><label for={budgetHelpId+'-input'}>{testing?'测试预算':'整帖总预算'}（元）</label><BusinessPromotionBudgetHelp id={budgetHelpId} whole={!testing}/></div><input id={budgetHelpId+'-input'} aria-describedby={budgetHelpId} type="number" name={testing?'testBudget':'totalBudget'} inputmode="decimal" min=".01" max="9999999.99" step=".01" value={input(currentPlan)} required/></div>
       {currentPlan!==null&&<label class="promotion-budget-note">调整原因<textarea rows="2" name="reason" maxlength="500" required/></label>}
       <button type="submit" class="business-action-primary">保存预算</button><output role="status"/>
     </form>

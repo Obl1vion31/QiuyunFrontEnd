@@ -44,7 +44,8 @@ function initialize(){
    if(form.querySelector('[data-meeting-change]'))return;
    let select=form.elements.namedItem('reviewDecision') as HTMLInputElement|HTMLSelectElement;
    if(!(select instanceof HTMLSelectElement)){const replacement=document.createElement('select');replacement.name='reviewDecision';replacement.dataset.reviewDecision='';replacement.setAttribute('aria-label','次日安排');select.replaceWith(replacement);select=replacement;form.querySelector('.review-no-next')?.remove();}
-   const options=promotionNextOptions(day.value);select.replaceChildren();if(options.length){select.add(new Option('请选择',''));for(const o of options)select.add(new Option(o.label,o.value));}else select.add(new Option('无需后续动作',day.value));
+   const options=promotionNextOptions(day.value).filter(option=>option.value!=='start_scaling'||form.dataset.canScale==='true'||baseline.reviewDecision==='start_scaling');
+   select.replaceChildren();if(options.length){select.add(new Option('请选择',''));for(const o of options)select.add(new Option(o.label,o.value));}else select.add(new Option('无需后续动作',day.value));
    select.value=[...select.options].some(o=>o.value===wanted)?wanted:options.length?'':day.value;select.required=true;
   };
   const changed=()=>{const current=promotionBudgetSubmission(form,values(form));form.dataset.dirty=String(form.dataset.editing==='true'&&(metricNames.some(name=>current[name]===''||Number(current[name])!==Number(baseline[name]))||current.dayStatus!==baseline.dayStatus||current.reviewDecision!==baseline.reviewDecision||!!current.testBudget||!!current.totalBudget||(form.hasAttribute('data-juguang-pilot')&&['impressionCount','clickCount','juguangOverrideReason'].some(name=>current[name]!==baseline[name]))));cost();unsaved();};
@@ -64,7 +65,7 @@ function initialize(){
   dayTrigger.addEventListener('click',()=>void openStateBubble(form));
   form.addEventListener('business:saved-context-updated',event=>{
    const source=(event as CustomEvent).detail.form as HTMLFormElement,currentDecision=(form.elements.namedItem('reviewDecision') as HTMLSelectElement).value;
-   for(const key of ['actualStatus','currentStage','statusEditOptions','defaultZero'])form.dataset[key]=source.dataset[key];
+   for(const key of ['actualStatus','currentStage','statusEditOptions','defaultZero','canScale'])form.dataset[key]=source.dataset[key];
    form.className=source.className;syncPromotionBudgetData(form,source);
    const fresh=values(source);for(const key of ['dayStatus','actualStatusSnapshot','dailyStatus','stageTypeSnapshot']){baseline[key]=fresh[key];(form.elements.namedItem(key) as HTMLInputElement).value=fresh[key];}
    baseline.reviewDecision=fresh.reviewDecision;nextChoices(currentDecision);if(!(form.elements.namedItem('reviewDecision') as HTMLInputElement).value)output.textContent='当日状态已更新，请重新选择次日安排。';

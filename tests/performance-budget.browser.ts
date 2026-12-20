@@ -11,7 +11,7 @@ import {respondToBusinessConfirm, settleBusinessUI} from './business-confirm.hel
 const evidence = resolve(process.env.PERFORMANCE_EVIDENCE_DIR ?? '.tools/test-artifacts/performance-budget');
 await mkdir(evidence, {recursive: true});
 const clockFile = resolve(evidence, 'clock.txt');
-await writeFile(clockFile, '2026-12-10T10:00:00+08:00');
+await writeFile(clockFile, '2026-12-19T10:00:00+08:00');
 const {chromium} = await import('./playwright.mjs');
 const fixture = await startPostgresFixture({clockFile, entry: 'tests/vercel-server.fixture.mjs', accounts: [admin, employee]});
 const {db, baseURL} = fixture;
@@ -91,10 +91,14 @@ try {
     })));
     return {content,schedule};
   };
+  await db.insert(s.operationsCategory).values({id:'interview-exam',name:'面试课真题',sortOrder:100});
+  await db.insert(s.operationsSubjectCategory).values({subjectId:'interview',categoryId:'interview-exam'});
   const referencePost=await addHistory('面试课真题 · 核对示例','2026-11-29','2026-12-02',[
     ['2026-11-29','206.15','testing','start_scaling'],['2026-11-30','868.34','scaling','scaling_continue'],
     ['2026-12-01','115.25','scaling','scaling_continue'],['2026-12-02','102.26','scaling','ended'],
   ]);
+  await db.update(s.operationsContentVersion).set({subjectId:'interview',categoryId:'interview-exam'})
+    .where(eq(s.operationsContentVersion.contentId,referencePost.content.id));
   const tested=await addHistory('TMUA 模考与变式训练 · 测试淘汰','2026-12-03','2026-12-06',[
     ['2026-12-03','143.70','testing','test_discarded'],
   ],20_000);
@@ -107,7 +111,7 @@ try {
   };
   await login(context, admin);
   const referenceSaved=await context.request.post(baseURL+'/api/promotion-budget',{headers:{Origin:baseURL},data:{
-    scheduleId:referencePost.schedule.id,revision:0,action:'reference',referenceTotal:'1000',reason:'隔离验收原约定',
+    scheduleId:referencePost.schedule.id,revision:0,action:'reference',referenceTotal:'1000',reason:'负责人确认整帖预算为 1,000 元，覆盖测试和放量。',
   }});
   assert.equal(referenceSaved.status(),200,await referenceSaved.text());
   assert.equal((await referenceSaved.json()).budget.referenceTotalFen,120_000);
@@ -166,9 +170,28 @@ try {
   await spendGroup.screenshot({path:resolve(evidence,'09-performance-list.png'),animations:'disabled'});
   await referenceRow.getByRole('button',{name:'查看详情'}).click();
   await panel.waitFor({state:'visible'});
-  assert.match(await summary.innerText(),/¥1,000.00 × 120%/);
+  assert.match(await summary.innerText(),/原约定整帖预算\s+¥1,000.00\s+整帖上限\s+¥1,200.00/);
   assert.match(await summary.innerText(),/超出整帖上限\s+¥92.00/);
   await picture('10-reference-92');
+  const disclosure=panel.locator('.performance-budget-record > summary');
+  const link=panel.getByRole('link',{name:'查看投放复盘'});
+  assert.equal((await disclosure.innerText()).trim(),'原始记录');
+  const before=await disclosure.boundingBox(),beforeLink=await link.boundingBox();
+  assert.ok(before && beforeLink && Math.abs(before.y+before.height/2-beforeLink.y-beforeLink.height/2)<2);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await disclosure.click();
+  await panel.getByText('预算约定',{exact:true}).waitFor();
+  await panel.evaluate(async (node:HTMLElement)=>{await Promise.allSettled(node.getAnimations({subtree:true}).map(animation=>animation.finished));});
+  assert.deepEqual(await disclosure.boundingBox(),before);
+  assert.deepEqual(await link.boundingBox(),beforeLink);
+  await picture('10b-reference-expanded');
+  await disclosure.press('Space');
+  await panel.locator('.performance-budget-record[open]').waitFor({state:'detached'});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:390,height:844});
+  await disclosure.press('Enter');
+  await picture('10c-reference-narrow');
+  await page.setViewportSize({width:1440,height:900});
   await panel.getByRole('button',{name:'关闭详情'}).click();
   await panel.waitFor({state:'hidden'});
   await testedRow.getByRole('button',{name:'查看详情'}).click();
@@ -199,12 +222,19 @@ try {
   assert.match(await summary.innerText(), /待核超支\s+¥36.53/);
   assert.equal(await panel.getByLabel('扣款金额（元）').isVisible(), false);
   await picture('01-实际花费和上限-1440');
-  await panel.getByRole('link', {name: '查看投放复盘'}).click();
-  await page.waitForURL((url: URL) => url.pathname === '/business/daily-promotion-review' &&
+  const openerUrl=page.url();
+  const tabPromise=page.waitForEvent('popup');
+  await link.click();
+  const tab=await tabPromise;
+  await tab.waitForURL((url: URL) => url.pathname === '/business/daily-promotion-review' &&
     url.searchParams.get('from') === '2026-12-03' && url.searchParams.get('to') === '2026-12-09' && url.searchParams.get('content') === content.id);
-  assert.equal(await page.locator('.history-filters [name=from]').inputValue(), '2026-12-03');
-  assert.equal(await page.locator('.history-filters [name=to]').inputValue(), '2026-12-09');
-  await open('&view=review');
+  assert.equal(await tab.locator('.history-filters [name=from]').inputValue(), '2026-12-03');
+  assert.equal(await tab.locator('.history-filters [name=to]').inputValue(), '2026-12-09');
+  await settleBusinessUI(tab);
+  await tab.screenshot({path:resolve(evidence,'12-new-tab.png'),animations:'disabled'});
+  await tab.close();
+  assert.equal(page.url(),openerUrl);
+  assert.ok(await panel.isVisible());
   await panel.locator('[data-performance-edit]').click();
   await choice('扣款').check();
   await panel.getByLabel('扣款金额（元）').waitFor();

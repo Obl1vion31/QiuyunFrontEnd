@@ -1,3 +1,4 @@
+import {hasReviewedTest} from './promotion-cycles.mjs';
 import {normalizePromotionActualStatus,promotionStatusEditOptions} from './promotion-successors.mjs';
 /** 排期、日度、历史共用的推广状态与整日暂停规则；日期均为上海时间。 */
 import { nextDateKey, previousDateKey, shanghaiDateKey, replayPromotionHistory } from './promotion-rules.mjs';
@@ -57,7 +58,10 @@ export function promotionDayStatusEdit(campaign,context,date){
  const original=saved?promotionStateOn(campaign,{...context,stateChanges:context.stateChanges.filter(change=>change!==saved)},date):actual;
  const currentStatus=normalizePromotionActualStatus(actual.currentStatus,actual.currentStage);
  const originalStatus=original?normalizePromotionActualStatus(original.currentStatus,original.currentStage):currentStatus;
- return {currentStatus,originalStatus,originalStage:original?.currentStage??null,options:original?.currentStage?promotionStatusEditOptions(currentStatus,saved?originalStatus:undefined):[]};
+ const choices=original?.currentStage?promotionStatusEditOptions(currentStatus,saved?originalStatus:undefined):[];
+ const options=actual.currentStage==='testing' && !hasReviewedTest(campaign,context,date)
+   ? choices.filter(option=>option.value!=='scaling') : choices;
+ return {currentStatus,originalStatus,originalStage:original?.currentStage??null,options};
 }
 export const dateInWindows = (date, windows) => windows.some(window => window.startedOn <= date && date <= window.endedOn);
 export function nextReviewDate(latestDate, startedOn, windows = []) {

@@ -1,3 +1,4 @@
+import {saveResultUnknownMessage} from '../src/db/business-messages';
 import { resolve as resolvePath } from 'node:path';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -27,7 +28,7 @@ async function openMetric(page:any,c:any,index=2){
 async function edit(page:any,card:any){await card.locator('[data-edit-trigger]').click();const e=page.locator('[data-edit-dialog][open]');await e.waitFor();await settleBusinessUI(page);return e;}
 const save=(page:any,editor:any)=>Promise.all([page.waitForResponse((r:any)=>r.url().includes('/api/promotion-daily/')&&r.request().method()==='PATCH'),editor.locator('[type=submit]').click()]).then(([r])=>r);
 try{
- const boss=await cookies(admin),staff=await cookies(employee);browser=await chromium.launch({headless:true});
+ const boss=await cookies(admin),staff=await cookies(employee);browser=await chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});
  for(const width of [1440,1920,1024]){
   const c=await seedHistoricalDay(db,'面试课 · 单日安排核对 · '+width,Array(6).fill('testing'));
   const ctx=await browser.newContext({viewport:{width,height:1000},...(width===1440?{recordVideo:{dir:dir+'/video',size:{width:1440,height:1000}}}:{reducedMotion:'reduce'})});await ctx.addCookies(boss);const page=await ctx.newPage();debug=page;page.on('pageerror',(e:Error)=>errors.push(e.message));
@@ -61,9 +62,9 @@ try{
  // Employee compatible edit plus network failure and no unsaved-input loss.
  const c=await seedHistoricalDay(db,'员工 · 暂停与待定单日更正',Array(6).fill('test_paused'));
  const sc=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});await sc.addCookies(staff);const sp=await sc.newPage();debug=sp;
- const card=await openMetric(sp,c);const e=await edit(sp,card);const opts=await e.locator('[name=dayStatus] option:enabled').evaluateAll((items:HTMLOptionElement[])=>items.map(n=>n.value));assert(opts.includes('testing')&&opts.includes('scaling')&&opts.includes('ended'));
+ const card=await openMetric(sp,c);const e=await edit(sp,card);const opts=await e.locator('[name=dayStatus] option:enabled').evaluateAll((items:HTMLOptionElement[])=>items.map(n=>n.value));assert(opts.includes('testing')&&!opts.includes('scaling')&&!opts.includes('ended'));
  await e.locator('[name=dayStatus]').selectOption('test_pending');await e.locator('[name=spend]').fill('66.50');
- await sp.route('**/api/promotion-daily/*',(r:any)=>r.abort('internetdisconnected'));await e.locator('[type=submit]').click();await e.locator('[data-edit-message]').filter({hasText:'无法连接'}).waitFor();assert.equal(await e.locator('[name=spend]').inputValue(),'66.50');await shot(sp,'employee-1440-01-network-preserved',e);await sp.unroute('**/api/promotion-daily/*');
+ await sp.route('**/api/promotion-daily/*',(r:any)=>r.abort('internetdisconnected'));await e.locator('[type=submit]').click();await e.locator('[data-edit-message]').filter({hasText:saveResultUnknownMessage}).waitFor();assert.equal(await e.locator('[name=spend]').inputValue(),'66.50');await shot(sp,'employee-1440-01-network-preserved',e);await sp.unroute('**/api/promotion-daily/*');
  assert.equal((await save(sp,e)).status(),409);await shot(sp,'employee-1440-02-context',sp.locator('[data-business-confirm][open]'));const sn=sp.waitForNavigation({waitUntil:'networkidle'});await respondToBusinessConfirm(sp,true);await sn;const after=await promotionSnapshot(db,c.post.schedule.id);assert.deepEqual(after.metrics.map(m=>m.actualStatusSnapshot),['test_paused','test_paused','test_pending','test_paused','test_paused','test_paused']);assert.equal(after.metrics[2].spend,'66.50');checks.push('员工与管理员同权：历史单日更正需三日确认；断网保留金额和选择，重试只改当天');await sc.close();
  // Both roles see exactly the same public instructions, desktop widths only.
  let publicText='';

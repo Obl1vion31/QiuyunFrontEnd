@@ -179,10 +179,12 @@ function fingerprint(value: unknown) {
 }
 
 function confirmationBasis(row: PerformanceRow) {
-  if (row.delay) return fingerprint({delay: row.delay.basis, amount: row.amount, rules: performanceRules.version});
+  // 第 13 版只调整投放预算，延期和效果沿用第 12 版的逐条确认依据。
+  const rules = performanceRules.version === 13 ? 12 : performanceRules.version;
+  if (row.delay) return fingerprint({delay: row.delay.basis, amount: row.amount, rules});
   return fingerprint({
     date: row.date, period: row.promotionPeriod, group: row.group, metric: row.metric, observed: row.observed, benchmark: row.benchmark,
-    rate: row.finalRate, facts: row.promotionFacts, observation: row.observationDetail, rules: performanceRules.version,
+    rate: row.finalRate, facts: row.promotionFacts, observation: row.observationDetail, rules,
     sources: row.sources.filter(source => !source.excluded && !source.unavailable).sort((a, b) => a.id.localeCompare(b.id)),
   });
 }

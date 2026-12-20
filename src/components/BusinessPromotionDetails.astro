@@ -4,6 +4,7 @@ import BusinessNoteIdentity from './BusinessNoteIdentity.astro';
 import {businessDateTime} from '../scripts/business-date';
 import {noteIdOn,noteLinkOn} from '../db/note-identity-rules';
 import {shanghaiDateKey} from '../db/promotion-rules.mjs';
+import {hasReviewedTest} from '../db/promotion-cycles.mjs';
 import BusinessPromotionMetric from './BusinessPromotionMetric.astro';
 import BusinessPromotionTimeline from './BusinessPromotionTimeline.astro';
 import BusinessPromotionWaitRanges from './BusinessPromotionWaitRanges.astro';
@@ -31,7 +32,8 @@ const holds=context.holds.filter(r=>entry.campaigns.some(c=>c.id===r.campaignId)
   </form>}
  </BusinessNoteIdentity>
  </details>
- {metric&&<BusinessPromotionMetric metric={metric} entry={entry}/>}
+ {metric&&<BusinessPromotionMetric metric={metric} entry={entry}
+   tested={hasReviewedTest(entry.campaigns.find(c=>c.id===metric.campaignId)!,context,metric.metricDate)}/>}
  {(ranges.length>0||holds.length>0||!entry.closed&&entry.latest)&&<details class="promotion-detail-extra"><summary>待定与暂停记录</summary><BusinessPromotionWaitRanges campaigns={entry.campaigns.map(c=>({...c,contentName:entry.post.contentName,versionNumber:entry.post.versionNumber}))} ranges={ranges} context={context} budget={entry.post.budget} historical readOnly={!!metric}/>{holds.map(hold=><p>{hold.stageType==='testing'?'测试待定':'推广暂停'}：{hold.startedOn} 至 {hold.endedOn??'尚未恢复'}</p>)}</details>}
  {metric&&<a class="promotion-all-business" data-inspector-key={entry.key} href={`?${new URLSearchParams({...Object.fromEntries(Astro.url.searchParams),campaign:entry.key})}`}>查看整篇推广安排与业务历史</a>}
  <BusinessPromotionTimeline history embedded rows={[entry.post]} audits={audits} businessDate={metric?.metricDate}/>

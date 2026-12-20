@@ -34,6 +34,8 @@ export const POST:APIRoute=async ({request,url,locals})=>{
       const now=new Date(),today=shanghaiDateKey(now);
       const current=await readPromotionBudget(tx,data.scheduleId,today,identity);
       const options={expectedRevision:data.revision,reason:data.reason,now};
+      if (!current.wholeBudgetRequired && (data.action==='reference' || current.currentStage==='scaling' || data.totalBudget!==undefined))
+        throw new WorkflowError('纯推广只填写测试预算。',422);
       if(data.action==='reference') {
         if(current.currentStage||!current.scalingOn||current.totalCapFen!==null||data.referenceTotal===undefined)
           throw new WorkflowError('请为已结束且缺整帖预算的放量记录填写原约定。',422);

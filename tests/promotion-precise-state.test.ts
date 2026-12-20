@@ -95,7 +95,7 @@ test('实际状态变更按固定日期保存原因与审计，幂等、指纹�
  const {schedule}=await seed();const body=timelineSchema.parse({scheduleId:schedule.id,reviewDate:'2026-10-17',action:'status',targetStatus:'test_paused',reason:'中途暂停',requestKey:randomUUID(),fingerprint:timelineFingerprint(await promotionSnapshot(db,schedule.id))});
  await changePromotionTimeline(db,body,actor,new Date('2026-10-21'));assert.equal((await promotionSnapshot(db,schedule.id)).campaigns[0].currentStatus,'test_paused');
  await changePromotionTimeline(db,body,actor,new Date('2026-10-21'));assert.equal((await promotionSnapshot(db,schedule.id)).decisions.length,1);
- await assert.rejects(changePromotionTimeline(db,{...body,requestKey:randomUUID()},actor,new Date('2026-10-21')),/已变化/);
+ await assert.rejects(changePromotionTimeline(db,{...body,requestKey:randomUUID()},actor,new Date('2026-10-21')),/推广记录已更新/);
  await change(schedule.id,'2026-10-18','test_pending');await assert.rejects(change(schedule.id,'2026-10-19','testing'),/后继/);
  const snapshot=await promotionSnapshot(db,schedule.id);assert.equal(snapshot.decisions[1].actualStatus,'test_pending');assert.equal(snapshot.decisions[1].reason,'隔离测试原因');
  const rows=await readPromotionTimeline(db,new Date('2026-10-21T12:00:00+08:00'),schedule.id),context=await readPromotionContext(db);const queue=promotionReviewQueue(promotionReviewDays(rows,context,new Date('2026-10-21T12:00:00+08:00')));
@@ -130,7 +130,7 @@ test('更正选项刷新后仍可恢复原状态，不允许借更正重启历�
  await assert.rejects(change(schedule.id,'2026-10-19','testing'),/后继/);
  const body=timelineSchema.parse({scheduleId:schedule.id,reviewDate:'2026-10-18',action:'status',targetStatus:'test_pending',reason:'更正误选',fingerprint:timelineFingerprint(await promotionSnapshot(db,schedule.id))});
  await changePromotionTimeline(db,body,actor,new Date('2026-10-21'));await changePromotionTimeline(db,body,actor,new Date('2026-10-21'));
- await assert.rejects(changePromotionTimeline(db,{...body,requestKey:randomUUID()},actor,new Date('2026-10-21')),/已变化/);
+ await assert.rejects(changePromotionTimeline(db,{...body,requestKey:randomUUID()},actor,new Date('2026-10-21')),/推广记录已更新/);
  const snapshot=await promotionSnapshot(db,schedule.id);assert.equal(snapshot.campaigns[0].currentStatus,'test_pending');assert.equal(snapshot.campaigns[0].endedOn,null);
 });
 test('追加兼容迁移保留旧事实与冻结快照，解除等待零值限制且不补造历史零值',async()=>{

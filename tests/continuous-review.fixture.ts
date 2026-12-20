@@ -6,6 +6,16 @@ import {seedLinkPost} from './monthly-plan-links.fixture';
 import {syncContinuousCheckpoints} from '../src/db/continuous-schedule';
 import {lockPromotionWorkflow} from '../src/db/promotion-pauses';
 
+export async function recordTestDay(db:Database,scheduleId:string) {
+  const [campaign]=await db.select().from(s.operationsPromotionCampaign)
+    .where(eq(s.operationsPromotionCampaign.scheduleId,scheduleId));
+  await db.insert(s.operationsPromotionDailyMetric).values({
+    campaignId:campaign.id,metricDate:campaign.startedOn,stageTypeSnapshot:'testing',dailyStatus:'active',
+    actualStatusSnapshot:'testing',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,
+    reviewDecision:'test_continue',
+  });
+}
+
 export async function seedContinuousReview(db:Database,{recordLatest=false}={}){
  const post=await seedLinkPost(db,'TMUA 推广后持续复盘 · 隔离验收样例','2026-11-06T10:00');
  const note=randomUUID().replaceAll('-','').slice(0,24);

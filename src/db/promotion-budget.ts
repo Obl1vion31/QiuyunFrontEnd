@@ -5,7 +5,7 @@ import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
 import {
   legacyStageBudget, promotionBudgetLimit, promotionBudgetOverrides, promotionBudgetStartsOn,
-  promotionDecisionBudget, publicationBudgetPlan, recordedStageBudget, referencePromotionBudget,
+  requiresWholeBudget, promotionDecisionBudget, publicationBudgetPlan, recordedStageBudget, referencePromotionBudget,
   type PromotionBudgetChange, type PromotionSpend, type StageBudget,
 } from './promotion-budget-rules';
 import {readPromotionContext} from './promotion-pauses';
@@ -69,7 +69,7 @@ export async function readPromotionBudgets(db: Reader, contentIds: string[], on:
   return ledgers;
 }
 
-export function promotionBudgetForSchedule(ledger:BudgetLedger,scheduleId:string,campaign:Campaign|undefined,context:Context,on:string,publishedOn?:string) {
+export function promotionBudgetForSchedule(ledger:BudgetLedger,scheduleId:string,campaign:Campaign|undefined,context:Context,on:string,operationType:string|null,publishedOn?:string) {
   const {history,revision,spend}=ledger;
   const state=campaign&&promotionStateOn(campaign,context,on);
   const reportOn=state?.endedOn && state.endedOn<on?state.endedOn:on;
@@ -79,9 +79,10 @@ export function promotionBudgetForSchedule(ledger:BudgetLedger,scheduleId:string
     state?.stages.find(stage=>stage.stageType==='scaling')?.startedOn??scaledFact?.sourceStageStartedOn??scaledFact?.metricDate;
   const testPlanFen=testCycle ? recordedStageBudget(history,{scheduleId,stage:'testing',startedOn:testCycle.startedOn},reportOn) ??
     (testCycle.number===1?legacyStageBudget(history,scheduleId,testCycle.startedOn,reportOn).testPlanFen:null) : null;
-  const totalPlanFen=scalingOn?recordedStageBudget(history,{scheduleId,stage:'scaling',startedOn:scalingOn},reportOn):null;
+  const checkWhole=requiresWholeBudget(operationType) && !!scalingOn;
+  const totalPlanFen=checkWhole?recordedStageBudget(history,{scheduleId,stage:'scaling',startedOn:scalingOn},reportOn):null;
   const totalCapFen=totalPlanFen!==null?promotionBudgetLimit(totalPlanFen):
-    scalingOn?legacyStageBudget(history,scheduleId,scalingOn,reportOn).totalCapFen:null;
+    checkWhole?legacyStageBudget(history,scheduleId,scalingOn,reportOn).totalCapFen:null;
   const testCapFen=testPlanFen===null?null:promotionBudgetLimit(testPlanFen);
   const roundSpentFen=testCycle?ledger.testRounds.filter(round=>round.scheduleId===scheduleId && round.startedOn===testCycle.startedOn)
     .reduce((total,round)=>total+round.spentFen,0):0;
@@ -91,7 +92,7 @@ export function promotionBudgetForSchedule(ledger:BudgetLedger,scheduleId:string
     if(budget?.scheduleId===scheduleId) entries[budget.stage+':'+budget.startedOn]=budget.planFen;
   }
   const reference=scalingOn?referencePromotionBudget(history):null;
-  return {...spend,revision,entries,currentStage:state?.currentStage??null,testStartedOn:testCycle?.startedOn??null,scalingOn,
+  return {...spend,revision,entries,wholeBudgetRequired:requiresWholeBudget(operationType),currentStage:state?.currentStage??null,testStartedOn:testCycle?.startedOn??null,scalingOn,
     publicationPlanFen:publicationBudgetPlan(history,publishedOn),
     testPlanFen,testCapFen,roundSpentFen,testRemainingFen:testCapFen===null?null:testCapFen-roundSpentFen,
     totalPlanFen,totalCapFen,totalRemainingFen:totalCapFen===null?null:totalCapFen-spend.totalSpentFen,
@@ -114,14 +115,14 @@ export async function promotionBudgetIdentity(db:Reader,scheduleId:string) {
 }
 
 export async function readPromotionBudget(db: Reader,scheduleId:string,on=shanghaiDateKey(new Date()),identity?:Awaited<ReturnType<typeof promotionBudgetIdentity>>) {
-  const {contentId,publishedAt}=identity??await promotionBudgetIdentity(db,scheduleId);
+  const {contentId,publishedAt,operationType}=identity??await promotionBudgetIdentity(db,scheduleId);
   const [ledgers,context]=await Promise.all([readPromotionBudgets(db,[contentId],on),readPromotionContext(db)]);
   const campaign=context.campaigns.filter(row=>row.scheduleId===scheduleId && row.startedOn<=on)
     .sort((a,b)=>a.startedOn.localeCompare(b.startedOn)).at(-1);
-  return promotionBudgetForSchedule(ledgers.get(contentId)!,scheduleId,campaign,context,on,publishedAt?shanghaiDateKey(publishedAt):undefined);
+  return promotionBudgetForSchedule(ledgers.get(contentId)!,scheduleId,campaign,context,on,operationType,publishedAt?shanghaiDateKey(publishedAt):undefined);
 }
 
-type BudgetEdit = {publicationPlanFen?:number;stageBudget?:StageBudget;referencePlanFen?:number};
+type BudgetEdit = {stageBudget?:StageBudget;referencePlanFen?:number};
 /** 新预算写进同一份历史，旧的金额和来源继续可读。调用方已持有推广写入锁。 */
 export async function savePromotionBudget(db: Transaction,contentId:string,edit:BudgetEdit,actor:OperationsUser,
   {expectedRevision,reason='',now=new Date(),effectiveOn}: {expectedRevision?:number;reason?:string;now?:Date;effectiveOn?:string}={}) {
@@ -131,14 +132,13 @@ export async function savePromotionBudget(db: Transaction,contentId:string,edit:
 
   const history=budgetHistory(row);
   const previous=promotionBudgetOverrides(history);
-  const {publicationPlanFen,stageBudget,referencePlanFen}=edit;
+  const {stageBudget,referencePlanFen}=edit;
   const asOf=effectiveOn??shanghaiDateKey(now);
   const priorStage=stageBudget && recordedStageBudget(history,stageBudget,asOf);
-  if(publicationPlanFen!==undefined && publicationPlanFen===publicationBudgetPlan(history) ||
-     stageBudget && stageBudget.planFen===priorStage ||
+  if(stageBudget && stageBudget.planFen===priorStage ||
      referencePlanFen!==undefined && referencePlanFen===referencePromotionBudget(history)?.planFen) return;
 
-  if(referencePlanFen!==undefined || priorStage!=null || publicationPlanFen!==undefined && publicationBudgetPlan(history)!==null) {
+  if(referencePlanFen!==undefined || priorStage!=null) {
     requireAdmin(actor);
     if(!reason.trim() || expectedRevision===undefined) throw new WorkflowError('请核对原预算并填写更正依据。',422);
   }
@@ -159,6 +159,10 @@ export async function savePromotionDecisionBudget(db:Transaction,input:{
   const decision=promotionDecisionBudget(action,currentStatus);
   if(effectiveOn<promotionBudgetStartsOn || !decision) return;
   const identity=await promotionBudgetIdentity(db,scheduleId);
+  if (decision.stage === 'scaling' && !requiresWholeBudget(identity.operationType)) {
+    if (totalBudget !== undefined) throw new WorkflowError('纯推广只填写测试预算。',422);
+    return;
+  }
   const budget=await readPromotionBudget(db,scheduleId,effectiveOn,identity);
   const {stage,startsStage}=decision;
   const testing=stage==='testing';
@@ -166,7 +170,7 @@ export async function savePromotionDecisionBudget(db:Transaction,input:{
   if(startsStage) {
     const savedPlan=budget.entries[stage+':'+effectiveOn];
     const planFen=(testing?testBudget:totalBudget)??savedPlan;
-    if(planFen===undefined) throw new WorkflowError(testing?'请填写本轮测试预算。':'请填写放量后的整帖预算。',422);
+    if(planFen===undefined) throw new WorkflowError(testing?'请填写本轮测试预算。':'请填写整帖总预算，包含测试和放量花费。',422);
     const used=testing?(budget.testStartedOn===effectiveOn?budget.roundSpentFen:0):budget.totalSpentFen;
     remaining=promotionBudgetLimit(planFen)-used;
     if(planFen!==savedPlan)

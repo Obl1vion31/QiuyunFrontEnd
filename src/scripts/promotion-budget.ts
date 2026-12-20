@@ -1,7 +1,7 @@
 import { beginWrite } from './business-write';
 import type {PromotionBudget} from '../db/promotion-budget';
 import {promotionDecisionBudget,promotionBudgetStartsOn} from '../db/promotion-budget-rules';
-import {nextDateKey,previousDateKey,shanghaiDateKey} from '../db/promotion-rules.mjs';
+import {nextDateKey} from '../db/promotion-rules.mjs';
 import {meetingNextDecision} from '../db/meeting-decision-rules.mjs';
 import {businessConfirm} from './business-dialog';
 import {saveResultUnknownMessage} from '../db/business-messages';
@@ -17,29 +17,26 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const next=metricDate?value('reviewDecision'):value('nextDecision');
   const timelineDecision=action==='start_testing'||action==='start_scaling'?action:next;
   const meeting=form.hasAttribute('data-meeting-change-form');
-  const dayState=form.hasAttribute('data-day-state-form');
+  const history=form.hasAttribute('data-history-edit-form');
+  const dayState=history||form.hasAttribute('data-day-state-form');
   const correction=meeting||dayState;
   const waitRange=form.hasAttribute('data-wait-range-form');
   const rowStatus=form.closest<HTMLElement>('[data-timeline-row]')?.dataset.promotionStatus;
-  const currentStatus=correction||waitRange?form.dataset.actualStatus:value('actualStatusSnapshot')??
+  const currentStatus=history?form.dataset.originalDayStatus:correction||waitRange?form.dataset.actualStatus:value('actualStatusSnapshot')??
     (action==='next'&&next==='scaling_continue'?'scaling_paused':rowStatus);
-  const target=value('targetStatus');
+  const target=value(history?'dayStatus':'targetStatus');
   let decision=timelineDecision;
   if(meeting) decision=currentStatus&&target&&target!==form.dataset.expectedTarget?meetingNextDecision(currentStatus,target)??undefined:undefined;
   if(dayState) decision=target===currentStatus?undefined:target==='testing'?'start_testing':target==='scaling'?'start_scaling':undefined;
   const nextDay=!!metricDate||action==='next'||action==='plan';
   const effectiveOn=waitRange?value('nextEffectiveOn'):correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
-  const now=form.dataset.serverNow??form.closest<HTMLElement>('[data-promotion-pending-body]')?.dataset.serverNow;
-  const today=shanghaiDateKey(now?new Date(now):new Date());
-  const firstEditableDay=dayState?previousDateKey(today):today;
-  const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn&&
-    (!(metricDate||correction||waitRange)||effectiveOn>=firstEditableDay)&&(!dayState||effectiveOn>=promotionBudgetStartsOn);
+  const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn;
   const transition=active?promotionDecisionBudget(decision,currentStatus):null;
   const starting=transition?.startsStage===true&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
   const entries:Record<string,number>=JSON.parse(panel.dataset.budgetEntries??'{}');
   const stored=starting?entries[transition.stage+':'+effectiveOn]:undefined;
   const testing=starting&&transition.stage==='testing';
-  const scaling=starting&&transition.stage==='scaling';
+  const scaling=starting&&transition.stage==='scaling'&&panel.dataset.wholeBudget==='true';
   const showTesting=testing&&stored===undefined;
   const showTotal=scaling&&stored===undefined;
   for (const [name,selector,show] of [
@@ -57,7 +54,7 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   savedTest.hidden=!testing||stored===undefined;
   savedTotal.hidden=!scaling||stored===undefined;
   savedTest.querySelector('[data-budget-saved-test-value]')!.textContent=savedTest.hidden?'':'测试预算 '+showMoney(stored!);
-  savedTotal.querySelector('[data-budget-current-facts]')!.textContent=savedTotal.hidden?'':'整帖预算 '+showMoney(stored!);
+  savedTotal.querySelector('[data-budget-current-facts]')!.textContent=savedTotal.hidden?'':'整帖总预算 '+showMoney(stored!);
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
   current.hidden=savedTest.hidden&&savedTotal.hidden;
   panel.hidden=!showTesting&&!showTotal&&current.hidden;
@@ -98,7 +95,8 @@ export function clonePromotionBudgetChoice(source:HTMLFormElement) {
 export function syncPromotionBudgetData(form:HTMLFormElement, source:ParentNode) {
   const current=budgetChoice(form),fresh=budgetChoice(source);
   if (!current||!fresh) return false;
-  if(current.dataset.budgetEntries===fresh.dataset.budgetEntries)return false;
+  if(current.dataset.budgetEntries===fresh.dataset.budgetEntries && current.dataset.wholeBudget===fresh.dataset.wholeBudget)return false;
+  current.dataset.wholeBudget=fresh.dataset.wholeBudget;
   current.dataset.budgetEntries=fresh.dataset.budgetEntries??'{}';
   return true;
 }
@@ -136,9 +134,10 @@ function initializeBudgetEditors() {
           const value=budget[key]??(key==='totalPlanFen'?budget.referencePlanFen:key==='totalCapFen'?budget.referenceTotalFen:null);
           node.textContent=typeof value==='number'?showMoney(value):'—';
           const item=node.closest('div')!;
-          if(key!=='roundSpentFen')item.hidden=typeof value!=='number';
+          item.hidden=typeof value!=='number'||(key==='roundSpentFen'&&(!budget.testStartedOn||value===budget.totalSpentFen));
         });
-        panel.querySelector<HTMLElement>('[data-budget-limit]')!.hidden=![budget.testRemainingFen,budget.totalRemainingFen].some(value=>value!==null&&value<=0);
+        const remaining=budget.currentStage==='testing'?budget.testRemainingFen:budget.totalRemainingFen;
+        panel.querySelector<HTMLElement>('[data-budget-limit]')!.hidden=remaining===null||remaining>0;
         for (const [name,key] of [['testBudget','testPlanFen'],['totalBudget','totalPlanFen']] as const) {
           const control=form.elements.namedItem(name) as HTMLInputElement|null;
           if (!control) continue;

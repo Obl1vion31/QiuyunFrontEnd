@@ -342,7 +342,6 @@ try {
   }
   const publicationCase = await promotionPost('promotion_then_continuous', '示例 · 推广后持续复盘');
   const promotion = await promotionPost('promotion_only', '示例 · 纯推广帖');
-  const directScale = await promotionPost('promotion_only', '示例 · 直接放量');
   const storedAmounts = async (id: string) => (await db.select().from(s.operationsPromotionBudget).where(eq(s.operationsPromotionBudget.contentId, id)))[0];
   const captureEmployeeForm = async (locator: any, name: string) => {
     await settleBusinessUI(employeePage);
@@ -365,7 +364,7 @@ try {
     await settleBusinessUI(employeePage);
   };
   const publicationLayout = () => publication.evaluate((form: HTMLFormElement) => Object.fromEntries(Object.entries({
-    status: '[data-publication-status]', budget: '[name=totalBudget]',
+    status: '[data-publication-status]',
     link: '#publicationUrl', project: '#publicationProjectDocUrl', note: '[data-publication-note-value]',
   }).map(([name, selector]) => [name, form.querySelector(selector)!.getBoundingClientRect().toJSON()])));
   const savePublication = async (scheduleId: string) => {
@@ -376,10 +375,7 @@ try {
     await publication.waitFor({state: 'hidden'});
   };
   await openPublication(publicationCase.schedule.id);
-  await totalBudget.waitFor();
-  assert.equal(await totalBudget.inputValue(), '');
-  assert.equal(await totalBudget.evaluate((element: HTMLInputElement) => element.validity.valueMissing), true);
-  assert.doesNotMatch(await publication.locator('[data-publication-budget]').innerText(), /参考金额/);
+  assert.equal(await totalBudget.count(),0);
   assert.equal(await note.isHidden(), true);
   assert.equal(await preview.isHidden(), true);
   await fillBusinessDateTime(employeePage, 'actualPublishAt', '2026-12-02T10:00');
@@ -402,12 +398,10 @@ try {
   assert.equal(await scope.isHidden(), true);
   await publication.locator('#publicationProjectDocUrl').fill('https://fixture.example.test/project');
   await employeePage.locator('#publication-form[data-publication-ready=true]').waitFor({state: 'attached'});
-  await totalBudget.fill('1000');
   for (const width of [1440, 1024]) {
     await employeePage.setViewportSize({width, height: 920});
     const layout = await publicationLayout();
-    assert.ok(layout.status.bottom < layout.budget.top, '完成情况独占一行，预算位于下方');
-    assert.ok(layout.status.width>=layout.budget.width && layout.budget.width>0, '完成情况整行，预算可见');
+    assert.equal(layout.status.width,layout.link.width);
     assert.equal(layout.link.width, layout.project.width, '两个链接保留同一整行宽度');
     assert.ok(layout.note.left >= layout.link.left && layout.note.top >= layout.link.bottom && layout.note.top - layout.link.bottom <= 12
       && layout.note.bottom < layout.project.top && layout.note.height <= 22, '笔记 ID 紧贴帖子链接、保持一行 ' + JSON.stringify({width, layout}));
@@ -415,7 +409,7 @@ try {
   }
   await employeePage.setViewportSize({width: 390, height: 844});
   const mobile = await publicationLayout();
-  assert.ok(mobile.status.bottom < mobile.budget.top && mobile.budget.bottom < mobile.link.top, '窄屏按完整字段组换行');
+  assert.ok(mobile.status.bottom < mobile.link.top, '窄屏按完整字段组换行');
   assert.ok(mobile.note.right <= mobile.link.right && mobile.project.right <= 390);
   await publication.locator('header [data-close-publication]').focus();
   assert.equal(await publication.locator('header [data-close-publication]').evaluate((node: HTMLElement) => node === document.activeElement), true);
@@ -425,7 +419,7 @@ try {
   await publication.locator('header h2').click();
   await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01-employee-publication-total');
   await savePublication(publicationCase.schedule.id);
-  assert.equal((await storedAmounts(publicationCase.content.id)).history[0].publicationPlanFen, 100_000);
+  assert.equal(await storedAmounts(publicationCase.content.id), undefined);
 
   await openPublication(publicationCase.schedule.id);
   assert.equal(await totalBudget.isHidden(), true);
@@ -442,11 +436,11 @@ try {
   assert.ok(notes);
   assert.equal(noteIdOn(notes.periods, '2026-12-02'), firstNote);
   assert.equal(noteIdOn(notes.periods, '2026-12-03'), updatedNote);
-  assert.equal((await storedAmounts(publicationCase.content.id)).history[0].publicationPlanFen, 100_000);
+  assert.equal(await storedAmounts(publicationCase.content.id), undefined);
 
   await openPublication(promotion.schedule.id);
   assert.equal(await totalBudget.isHidden(), true);
-  assert.equal(await totalBudget.isDisabled(), true);
+  assert.equal(await totalBudget.count(), 0);
   const pureLayout = await publicationLayout();
   assert.equal(pureLayout.status.width, pureLayout.link.width, '无预算时完成情况占满整行');
 
@@ -461,6 +455,7 @@ try {
     assert.match(await toggle.innerText(),/尚未开始/);
     await toggle.click();
     const panel = row.locator('[data-initial-panel]');
+    assert.equal(await panel.locator('option[value=start_scaling]').count(),0);
     await panel.getByLabel('当日安排', {exact: true}).selectOption(action);
     return panel;
   };
@@ -516,13 +511,6 @@ try {
     assert.equal((await storedAmounts(post.content.id)).history.at(-1)?.stageBudget?.planFen, Number(input) * 100);
   }
 
-  const scalePanel = await openArrangement(directScale.schedule.id, 'start_scaling');
-  assert.equal(await scalePanel.locator('[name=scaleBudget]').count(),0);
-  assert.equal(await scalePanel.locator('[name=testBudget]').isVisible(),false);
-  await scalePanel.locator('[name=totalBudget]').fill('1000');
-  await captureEmployeeForm(scalePanel, '04-employee-scale');
-  await saveArrangement(scalePanel);
-  assert.equal((await storedAmounts(directScale.content.id)).history.at(-1)?.stageBudget?.planFen,100_000);
   assert.deepEqual(errors, []);
   await adminContext.close();
   await employeeContext.close();

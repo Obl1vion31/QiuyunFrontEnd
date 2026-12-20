@@ -123,7 +123,7 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
   } finally { await pg.close(); }
 });
 
-test('两类推广发布确认计划金额，首次测试单独登记预算并原子保存', async () => {
+test('两类推广发布时均无预算，首次测试单独登记预算并原子保存', async () => {
   const pg=new PGlite();
   try {
     await migrateFixture(pg);
@@ -142,13 +142,13 @@ test('两类推广发布确认计划金额，首次测试单独登记预算并�
       }).returning();
       const publication={expectedPlanRevision:0,expectedPublicationRevision:0,actualPublishAt:'2026-12-06T10:00',
         projectDocUrl:'https://example.test/doc',publicationUrl:'https://www.xiaohongshu.com/explore/'+(continuous?'a':'b').repeat(24)};
-      await assert.rejects(registerPublication(db,schedule.id,publicationSchema.parse(publication),[],false,employee,now),/计划总预算/);
-      assert.equal((await promotionSnapshot(db,schedule.id)).schedule.actualPublishAt,null);
-      await registerPublication(db,schedule.id,publicationSchema.parse({...publication,totalBudget:'1250'}),[],false,employee,now);
+      await registerPublication(db,schedule.id,publicationSchema.parse(continuous ? publication : {...publication,totalBudget:'1250'}),[],false,employee,now);
       const plannedBudget=await readPromotionBudget(db,schedule.id,'2026-12-07');
-      assert.equal(plannedBudget.publicationPlanFen,125_000);
+      assert.equal(plannedBudget.publicationPlanFen,null);
       assert.equal(plannedBudget.totalCapFen,null);
       const input={scheduleId:schedule.id,reviewDate:'2026-12-06',action:'start_testing'};
+      const bypass=timelineSchema.parse({...input,action:'start_scaling',totalBudget:'1000'});
+      await assert.rejects(changePromotionTimeline(db,bypass,employee,now),/先开始测试/);
       await assert.rejects(changePromotionTimeline(db,timelineSchema.parse(input),employee,now),/填写本轮测试预算/);
       assert.equal((await promotionSnapshot(db,schedule.id)).campaigns.length,0);
       const start=timelineSchema.parse({...input,testBudget:continuous?'250':'900'});
@@ -161,7 +161,7 @@ test('两类推广发布确认计划金额，首次测试单独登记预算并�
       assert.equal(budget.testCapFen,continuous?30_000:108_000);
       assert.equal((await promotionSnapshot(db,schedule.id)).campaigns.length,1);
       const [official]=await db.select().from(schema.operationsPromotionBudget).where(eq(schema.operationsPromotionBudget.contentId,content.id));
-      assert.equal(official.history.length,2);
+      assert.equal(official.history.length,1);
       assert.equal(official.history.at(-1)?.effectiveOn,'2026-12-06');
       assert.equal(official.history.at(-1)?.at,now.toISOString());
     }
@@ -293,9 +293,18 @@ test('首次待定的次日开始与日度次日安排共用实填预算，缺�
     await single(await values(used,'test_continue'));
     assert.equal((await budget(used)).revision,1);
 
+    const pure=await seed('testing');
+    await single(await values(pure,'start_scaling'));
+    assert.equal((await budget(pure)).totalCapFen,null);
+    assert.equal((await snapshot(pure)).campaigns[0].currentStatus,'scaling');
+    const emptyRound=await seed('test_pending');
+    await assert.rejects(single(await values(emptyRound,'start_scaling')),/本轮测试复盘/);
+    assert.equal((await snapshot(emptyRound)).metrics.length,0);
+
     const testing=await seed('testing');
+    await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'}).where(eq(schema.operationsContent.id,testing.content.id));
     const oldScale=await values(testing,'start_scaling',{scaleBudget:'103.08'});
-    await assert.rejects(single(oldScale),/整帖预算/);
+    await assert.rejects(single(oldScale),/整帖总预算/);
     assert.equal((await snapshot(testing)).metrics.length,0);
     const forScale={...oldScale,totalBudget:'1000'};
     await single(forScale);
