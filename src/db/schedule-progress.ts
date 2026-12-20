@@ -40,6 +40,7 @@ export async function scheduleProgress(db:Database,id:string,published:Post[],pl
  const segmented=post.operationType==='promotion_then_continuous';
  const [anchor]=anchorReviewPosts(segmented?[post]:published,plan?[plan]:[],context,today,now);
  const result={historical,promotion,publishedOn:shanghaiDateKey(post.actualPublishAt),
+  originalPublishedOn:anchor?shanghaiDateKey(anchor.actualPublishAt):null,
   original:anchor?.id!==id&&!segmented,activatedOn:anchor?.activatedOn??null};
  if(!anchor||(!anchor.reviewActive&&!segmented))return {...result,nodes:[]};
  const [saved,events]=await Promise.all([

@@ -42,8 +42,9 @@ function initialize(){
   view=data;panel.hidden=!current?.actualPublishAt||!data.progress;if(panel.hidden)return;
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
   renderProgress(progress,data,mode);
+  const canAdjust=!data.finalReviewOn&&data.nodes.some(n=>!n.cancelledAt&&!n.completed);
   managementGroup.hidden=!!data.progress?.historical||!data.reviewActive||
-    (!!data.operationType&&(mode!=='continuous'||!!data.finalReviewOn));
+    (!!data.operationType&&!canAdjust&&(mode!=='continuous'||!!data.finalReviewOn));
   form.setAttribute('action',`/api/operations-content/${owner}`);form.dataset.collaborationResource=`schedule:${owner}`;form.dataset.collaborationLabel=current!.contentName;
   const management=form.closest('details') as HTMLDetailsElement;management.dataset.businessEligible=String(!data.operationType&&data.reviewActive);management.hidden=management.dataset.businessEligible==='false';
   if(form.dataset.dirty!=='true')fill(form.querySelector('[data-review-plan-fields]')!,data);

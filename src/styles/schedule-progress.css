@@ -10,6 +10,7 @@
 }
 :is(#schedule-panel,#booking-dialog) .schedule-task-head:where(:not(:has([data-task-name]:not(:empty)))) {align-items:center}
 .schedule-task-head>div{min-width:0}
+.schedule-task-head:has([data-task-name]:not(:empty)){min-height:105px}
 .schedule-task-head .schedule-task-meta{display:flex;align-items:center;gap:9px}
 :is(#schedule-panel,#booking-dialog) .schedule-task-head [data-task-version]{
   padding:0 7px;border:0;border-radius:7px;background:var(--console-blue);color:white;
@@ -27,8 +28,8 @@
 #schedule-panel .business-inspector>header [data-close-inspector]:hover{background:#dce8fc;color:#2452a6}
 :is(#schedule-panel,#booking-dialog) .sheet-body{padding:22px 24px}
 :is(#schedule-panel,#booking-dialog) :is(.dialog-actions,#booking-form footer){padding:16px 24px;background:var(--console-surface-subtle)}
-#schedule-panel .inspector-version .schedule-section-heading{display:contents}
-#schedule-panel .inspector-version h3,#schedule-panel .progress-heading h3{font:600 14px/22px var(--console-font);margin:0;color:var(--console-ink)}
+#schedule-panel .inspector-version .schedule-section-heading{display:flex;flex-wrap:nowrap;min-width:0}
+#schedule-panel .inspector-version h3{flex:none}
 #schedule-panel .inspector-version .version-path{position:relative;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:7px;min-width:0;padding:3px}
 #schedule-panel .version-path>span{background:none;color:var(--console-muted);padding:0;font:400 15px/1 var(--console-font)}
 #schedule-panel .version-path button{flex:none;min-width:35px;padding:0 8px;font:600 12px/26px var(--console-font);color:#39578a;background:#eef3fa;border:0;border-radius:7px;cursor:pointer}

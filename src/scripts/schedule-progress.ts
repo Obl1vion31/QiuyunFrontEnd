@@ -73,7 +73,8 @@ export function renderProgress(host: HTMLElement, data: View, mode: ReviewMode) 
     heading.append(link);
   }
   host.append(heading);
-  const steps: Step[] = [{date:p.publishedOn,label:'已发布',kind:'published'}];
+  const inherited=!promoted && p.original && p.originalPublishedOn;
+  const steps: Step[] = [{date:inherited||p.publishedOn,label:inherited?'原帖发布':'已发布',kind:'published'}];
   for (const event of promotion?.events ?? []) steps.push({
     date:event.effectiveOn,label:event.label,kind:event.kind,
     current:event.isCurrent && !p.activatedOn && !historical
@@ -82,10 +83,15 @@ export function renderProgress(host: HTMLElement, data: View, mode: ReviewMode) 
   const summary=element('div');
   summary.dataset.reviewPlanSummary='';
   const line=(text:string)=>summary.append(element('p',text));
-  if (historical) line('历史版本 · 只读');
-  if (promotion) line(promotion.currentLabel);
-  else if (promoted) line('待安排推广');
-  if (!promoted && p.original) line('复盘日期沿用原帖');
+  if (historical) line('历史版本 · 复盘只读');
+  if (promotion) {
+    if (!promotion.closed) line(promotion.currentLabel);
+  } else if (promoted) {
+    const state=host.closest('[data-inspector]')?.querySelector('[data-inspector-promotion]');
+    if (state && state.textContent==='待发布') state.textContent='待安排推广';
+    line('已发布 · 待安排推广');
+  }
+  if (inherited) line('复盘日期沿用原帖');
   if (!continuous && (data.reviewActive || historical)) {
     const next = nodes.find(n=>n.status==='待复盘') ?? nodes.find(n=>n.status==='未到期');
     for (const n of nodes) {
