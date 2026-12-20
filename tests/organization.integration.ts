@@ -24,11 +24,18 @@ try {
     .where(inArray(organizationPosition.key, ['mathLead', 'academicAffairs']));
   assert.equal(updatedRoles.length, 2);
   for (const row of updatedRoles) assert.match(row.collaboration, /中端主管/);
-  assert.equal(companyPositions.length, 15);
+  assert.equal(companyPositions.length, 20);
+  assert.deepEqual(
+    (await db.select({ key: organizationPosition.key }).from(organizationPosition)).map(r => r.key).sort(),
+    [...companyPositions].sort(),
+  );
+  const support = ['hrDirector', 'recruiter', 'itDirector', 'itDeveloper', 'itOperations'] as const;
+  assert.deepEqual(accessForJobs([...support]), accessForJobs([]));
+  assert.deepEqual(accessForJobs([...support, 'firstSales']), accessForJobs(['firstSales']));
   assert.equal(manager.mathLead, 'deliveryAdmin');
   assert.equal(manager.academicAffairs, 'deliveryAdmin');
   assert.equal(accessForJobs(['academicAffairs']).delivery, null);
-  assert.equal(relations.report.length, 16);
+  assert.equal(relations.report.length, 21);
   assert.ok(relations.assign.some(([from,to]) => from === 'deliveryAdmin' && to === 'academicAffairs'));
   const workspace = await readOrganization(db);
   assert.equal(workspace.members.length, 3);
@@ -102,6 +109,9 @@ try {
     notes: '仅供总台',
   };
   assert.equal((await submit(admin, create)).status, 200);
+  const technical = { ...create, id: randomUUID(), name: '隔离技术岗位', grade: null, jobs: ['itDeveloper', 'itOperations'] };
+  assert.equal((await submit(admin, technical)).status, 200);
+  assert.equal((await submit(admin, { personId: technical.id, revision: 1, username: 'tech_isolated', password: 'test-technical-account' }, '/api/admin/accounts')).status, 422);
   const personId = create.id;
   const credentials = { username: 'isolated_sales', password: 'fixture-person-only' };
   const signup = (revision: number) => submit(admin, { personId, revision, ...credentials }, '/api/admin/accounts');
@@ -162,7 +172,7 @@ try {
     422,
   );
   console.log(
-    'PASS: 0051 → 0064、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
+    'PASS: 0051 → 0067、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
   );
 } catch (error) {
   console.error(f.logs().slice(-1400));

@@ -61,7 +61,7 @@ try {
     page
       .locator('.level-band:visible')
       .evaluateAll((rows: HTMLElement[]) => rows.map((row) => row.dataset.rank));
-  assert.deepEqual(await ranks(), ['P4', 'P3', 'P2', 'P1', 'P0']);
+  assert.deepEqual(await ranks(), ['待定', 'P4', 'P3', 'P2', 'P1', 'P0']);
   const verifyRanks = async () => {
     assert.ok(
       await page.evaluate(() => {
@@ -80,7 +80,7 @@ try {
     );
   };
   await verifyRanks();
-  // 主管到总管理员的三组端口要分开，斜线不能在箭头前突然转成竖直。
+  // 主管到总管理员的五组端口要分开，斜线不能在箭头前突然转成竖直。
   const incoming: { x: number; dx: number; dy: number }[] = await page
     .locator('[data-kind=report][data-pair$=" executive"]')
     .evaluateAll((wires: SVGPathElement[]) =>
@@ -91,19 +91,19 @@ try {
         return { x: end.x, dx: end.x - near.x, dy: end.y - near.y };
       }),
     );
-  assert.equal(incoming.length, 3);
+  assert.equal(incoming.length, 5);
   for (const point of incoming)
     assert.ok(Math.abs(point.dx) > 1 && point.dy < -1, '箭头沿斜线向上进入总管理员');
   const ports = incoming.map((p) => p.x).sort((a, b) => a - b);
-  assert.ok(ports[1] - ports[0] > 80 && ports[2] - ports[1] > 80);
+  assert.ok(ports.slice(1).every((x, i) => x - ports[i] >= 50));
   await page.locator('[data-mode=all] path[data-pair]').first().waitFor({ state: 'attached' });
-  assert.equal(await page.locator('.position-node:visible').count(), 17);
+  assert.equal(await page.locator('.position-node:visible').count(), 22);
   assert.equal(await page.locator('[data-job=deliveryAdmin] strong').innerText(), '中端主管');
   assert.equal(await page.locator('[data-job=deliveryLead]').count(), 0);
-  assert.equal(await lines.count(), 48);
+  assert.equal(await lines.count(), 58);
   for (const [kind, total] of [
-    ['report', 16],
-    ['assign', 18],
+    ['report', 21],
+    ['assign', 23],
     ['collaborate', 7],
     ['career', 7],
   ] as const) {
@@ -176,7 +176,7 @@ try {
   const edges = await lines.evaluateAll((paths: SVGPathElement[]) =>
     paths.map((p) => p.dataset.kind + ' ' + p.dataset.pair),
   );
-  for (const a of ['supervisor', 'salesAdmin', 'deliveryAdmin']) {
+  for (const a of ['supervisor', 'salesAdmin', 'deliveryAdmin', 'hrDirector', 'itDirector']) {
     assert(edges.includes('report ' + a + ' executive'));
     assert(edges.includes('assign executive ' + a));
     assert(!edges.some((e: string) => e.startsWith('career ') && e.split(' ').includes(a)));
@@ -280,6 +280,25 @@ try {
   assert.deepEqual(await ranks(), ['P2', 'P1']);
   await verifyRanks();
   await verifyWires();
+  for (const [department, lead, jobs] of [
+    ['hr', 'hrDirector', ['recruiter']],
+    ['it', 'itDirector', ['itDeveloper', 'itOperations']],
+  ] as const) {
+    await click('[data-group=' + department + ']');
+    await settle();
+    assert.deepEqual(await ranks(), ['待定']);
+    assert.equal(await page.locator('.position-node:visible').count(), jobs.length + 2);
+    assert.equal(await page.locator('.team-manager:visible').count(), 1);
+    assert.equal(await lines.count(), 2 * (jobs.length + 1));
+    for (const job of jobs) {
+      assert(edges.includes('report ' + job + ' ' + lead));
+      assert(edges.includes('assign ' + lead + ' ' + job));
+      assert.equal(await page.locator('[data-detail=' + job + '] dd').nth(2).textContent(), '职级待定');
+    }
+    await verifyRanks();
+    await verifyWires();
+    await shot('chart-' + department);
+  }
   await click('[data-group=content]');
   await settle();
   assert.deepEqual(await ranks(), ['P2', 'P1']);
@@ -289,7 +308,7 @@ try {
   await click('[data-group=sales]');
   await click('[data-group=all]');
   await settle();
-  assert.equal(await lines.count(), 48);
+  assert.equal(await lines.count(), 58);
   assert.equal(await page.locator('[data-departing]:visible').count(), 0);
   await verifyWires();
   await page.locator('[data-spot]').selectOption('academicAffairs');
@@ -303,12 +322,13 @@ try {
   await settle();
   await click('[data-levels]');
   await settle();
+  await shot('chart-compact');
   await checkViews();
   await click('[data-levels]');
   await settle();
   await click('[data-chart-mode=report]');
   await settle();
-  assert.equal(await lines.count(), 16);
+  assert.equal(await lines.count(), 21);
   await verifyWires();
 
   await click('[data-group=delivery]');
@@ -367,6 +387,44 @@ try {
   await page.keyboard.press('Enter');
   await page.locator('[data-directory][data-view=people]').waitFor();
   await shot('people');
+  const executive = page.locator('tr[data-person]').filter({ hasText: organizationAccounts[0].name });
+  await executive.locator('[data-edit-person]').click();
+  const priorJobs = await person.locator('[name=jobs]:checked').count();
+  await click('[data-dept=hr]');
+  await person.locator('[value=hrDirector]').check();
+  await click('[data-dept=it]');
+  await person.locator('[value=itDirector]').check();
+  assert.equal(await person.locator('[name=jobs]:checked').count(), priorJobs + 2);
+  await shot('directors');
+  await click('#person-editor button[type=submit]');
+  await save('[data-confirm-accept]');
+  for (const job of ['总管理员', '人事总监', 'IT 总监']) {
+    await executive.getByText(job, { exact: true }).waitFor();
+  }
+  await click('[data-new]');
+  await person.locator('[name=name]').fill('测试技术兼岗');
+  await click('[data-dept=it]');
+  await person.locator('[value=itDeveloper]').check();
+  await person.locator('[value=itOperations]').check();
+  assert.equal(await person.locator('[data-continue]').isVisible(), false);
+  await save('#person-editor button[type=submit]');
+  await page.locator('[data-department-filter]').selectOption('it');
+  assert.equal(await page.locator('tr[data-person]:visible').count(), 2);
+  const technician = page.locator('tr[data-person]').filter({ hasText: '测试技术兼岗' });
+  assert.equal(await technician.locator('[data-open-account]').count(), 0);
+  for (const job of ['itDeveloper', 'itOperations']) {
+    await page.locator('[data-job-filter]').selectOption(job);
+    assert.equal(await page.locator('tr[data-person]:visible').count(), 1);
+    assert.ok(await technician.isVisible());
+  }
+  await page.goto(manage + '?group=it');
+  await shot('chart-assigned');
+  for (const job of ['itDeveloper', 'itOperations']) {
+    await click('[data-job=' + job + ']');
+    await page.locator('[data-detail=' + job + ']').getByText('测试技术兼岗').waitFor();
+    await page.keyboard.press('Escape');
+  }
+  await page.goto(manage + '?view=people');
   await click('[data-new]');
   await person.locator('[name=name]').fill('测试兼岗同事');
   await click('[data-dept=sales]');

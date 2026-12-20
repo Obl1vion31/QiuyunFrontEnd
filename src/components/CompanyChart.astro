@@ -88,12 +88,12 @@ const cards=keys.map(key=>{
         <dl class="detail-list">
          <div><dt>任职人员</dt><dd>{list.join('、')||'暂无人任职'}{grade&&pending.length>0&&<small>等级待补充 · {pending.map(p=>p.name).join('、')}</small>}</dd></div>
          <div><dt>直属负责人</dt><dd>{role==='executive'?'无':nodeNames[manager[role]]}</dd></div>
-         <div><dt>岗位职级</dt><dd>{level??'管理层'}</dd></div>
+         <div><dt>岗位职级</dt><dd>{level==='待定'?'职级待定':level??'管理层'}</dd></div>
         </dl>
         <h3>核心职责</h3>
         <p>{role==='executive'?'统筹公司经营方向、资源分配和组织任职。':entry?.responsibilities||'暂无'}</p>
         <h3>协作关系</h3>
-        <p>{role==='executive'?'两位总管理员平级，共同协调三个部门主管。':entry?.collaboration||'暂无'}</p>
+        <p>{role==='executive'?'两位总管理员平级，共同协调五个部门的负责人。':entry?.collaboration||'暂无'}</p>
         {editable && entry && <button type="button" class="company-link" data-edit-job={role}>编辑职责</button>}
        </div>
       </article>)}

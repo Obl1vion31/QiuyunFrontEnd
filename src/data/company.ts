@@ -1,12 +1,16 @@
 import { positionKeys, positionNames, type PositionContent } from './organization';
 
 export const departments = {
+  hr: '人事部',
   content: '前端部',
   sales: '销售部',
   delivery: '中端部',
+  it: 'IT 部',
 } as const;
 export type Department = keyof typeof departments;
 export const departmentKeys = Object.keys(departments) as Department[];
+// 组织归属不等于工作台权限。人事部和 IT 部仅维护岗位和任职。
+export const workspaceDepartments = ['content', 'sales', 'delivery'] as const;
 export const departmentPositions = {
   content: positionKeys,
   sales: ['salesAdmin', 'firstSales', 'secondSales'],
@@ -20,11 +24,15 @@ export const departmentPositions = {
     'assistant',
     'research',
   ],
+  hr: ['hrDirector', 'recruiter'],
+  it: ['itDirector', 'itDeveloper', 'itOperations'],
 } as const;
 export const companyPositions = [
   ...positionKeys,
   ...departmentPositions.sales,
   ...departmentPositions.delivery,
+  ...departmentPositions.hr,
+  ...departmentPositions.it,
 ] as const;
 export type Job = (typeof companyPositions)[number];
 export const jobNames: Record<Job, string> = {
@@ -40,11 +48,16 @@ export const jobNames: Record<Job, string> = {
   teacher: '教师',
   assistant: '助教',
   classAdvisor: '班主任',
+  hrDirector: '人事总监',
+  recruiter: '招聘专员',
+  itDirector: 'IT 总监',
+  itDeveloper: 'IT 开发',
+  itOperations: 'IT 运维',
 };
 export const teacherGrades = ['基础教师', '特级教师'] as const;
 export type Grade = (typeof teacherGrades)[number];
 export type SiteAccess = 'admin' | 'member' | null;
-export type Access = Record<Department, SiteAccess> & {
+export type Access = Record<(typeof workspaceDepartments)[number], SiteAccess> & {
   company: boolean;
   ledger: boolean;
 };
@@ -109,7 +122,7 @@ export function accessLabels(access: Access) {
     sales: '销售工作台',
     delivery: '中端工作台',
   };
-  const labels = departmentKeys.flatMap((key) => {
+  const labels = workspaceDepartments.flatMap((key) => {
     if (!access[key]) return [];
     return [
       sites[key] + (access[key] === 'admin' ? '（' + jobNames[departmentPositions[key][0]] + '）' : ''),
@@ -144,6 +157,11 @@ export const manager: Record<Job, Job | 'executive'> = {
   research: 'researchLead',
   classAdvisor: 'academicAffairs',
   assistant: 'academicAffairs',
+  hrDirector: 'executive',
+  recruiter: 'hrDirector',
+  itDirector: 'executive',
+  itDeveloper: 'itDirector',
+  itOperations: 'itDirector',
 };
 export const nodeNames = {
   ...jobNames,
@@ -154,7 +172,7 @@ export const nodeNames = {
 export type MatrixKey = Exclude<Job, 'teacher'> | 'executive' | 'basic' | 'advanced';
 export const jobFor = (key: MatrixKey): Job | 'executive' =>
   key === 'basic' || key === 'advanced' ? 'teacher' : key;
-export const levels = ['P4', 'P3', 'P2', 'P1', 'P0'] as const;
+export const levels = ['待定', 'P4', 'P3', 'P2', 'P1', 'P0'] as const;
 export type Level = (typeof levels)[number];
 export const jobLevels: Partial<Record<MatrixKey, Level>> = {
   mathLead: 'P4',
@@ -170,6 +188,9 @@ export const jobLevels: Partial<Record<MatrixKey, Level>> = {
   firstSales: 'P1',
   basic: 'P1',
   assistant: 'P0',
+  recruiter: '待定',
+  itDeveloper: '待定',
+  itOperations: '待定',
 };
 export const relationLabels = {
   report: '汇报关系',
@@ -204,6 +225,11 @@ export const relations: Record<Relation, Edge[]> = {
     ['executive', 'supervisor'],
     ['executive', 'salesAdmin'],
     ['executive', 'deliveryAdmin'],
+    ['executive', 'hrDirector'],
+    ['executive', 'itDirector'],
+    ['hrDirector', 'recruiter'],
+    ['itDirector', 'itDeveloper'],
+    ['itDirector', 'itOperations'],
     ['supervisor', 'media'],
     ['supervisor', 'design'],
     ['supervisor', 'touchpoint'],

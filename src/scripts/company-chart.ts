@@ -43,6 +43,11 @@ const tree: Record<MatrixKey, Point> = {
   advanced: [1500, 562],
   researchLead: [1688, 562],
   research: [1688, 728],
+  hrDirector: [-196, 190],
+  recruiter: [-196, 376],
+  itDirector: [1970, 190],
+  itDeveloper: [1876, 376],
+  itOperations: [2064, 376],
 };
 const ranks: Record<MatrixKey, number> = {
   executive: 675,
@@ -62,6 +67,11 @@ const ranks: Record<MatrixKey, number> = {
   researchLead: 1350,
   classAdvisor: 710,
   assistant: 907,
+  hrDirector: -205,
+  recruiter: -205,
+  itDirector: 1620,
+  itDeveloper: 1526,
+  itOperations: 1714,
 };
 type View = Relation | 'all';
 type Wire = [MatrixKey, MatrixKey, Relation];
@@ -174,18 +184,21 @@ function route([from, to, kind]: Wire, boxes: Map<MatrixKey, Box>, aligned: bool
       ]);
     }
   }
-  const slots: Partial<Record<MatrixKey, number>> = { supervisor: -92, salesAdmin: 0, deliveryAdmin: 92 };
+  // 五个部门各占一组端口，组内为汇报和指派保留独立落点。
+  const slots: Partial<Record<MatrixKey, number>> = {
+    hrDirector: -104, supervisor: -52, salesAdmin: 0, deliveryAdmin: 52, itDirector: 104,
+  };
   const port =
     u === 'executive'
       ? dir === 0
         ? 0
         : (slots[l] ?? 0)
       : dir * (u === 'supervisor' ? 72 : hi.r - hi.l > 160 ? 52 : 44);
-  const offset = u === 'executive' ? lane * 2.3 : lane;
+  const offset = u === 'executive' ? lane * 1.3 : lane;
   const start = hi.x + port + offset;
   const end = lo.x + (u === 'executive' && dir ? lane * 3 : offset);
   const dy = (lo.t - hi.b) * 0.52;
-  const bend = -dir * offset * (u === 'executive' ? 0.68 : 0.44);
+  const bend = -dir * offset * (u === 'executive' ? 0.24 : 0.44);
   // 保持斜向曲线的末端切向。限制横向偏移，避免宽跨度时箭头贴着边框滑入。
   const inset = (distance: number) =>
     Math.sign(end - start) * Math.min(Math.abs(end - start) * 0.32, distance * 0.92);

@@ -77,7 +77,7 @@ const roster='/business/overview/manage?from='+from+'&view=people';
       {departmentKeys.map(d=><button type="button" data-dept={d}>{departments[d]}<span></span></button>)}
      </div>
      <h3>选择岗位 <small>可多选</small></h3>
-     {departmentKeys.map(d=><div class="job-map" data-jobs-for={d} hidden>{departmentPositions[d].map(job=><label class="job-choice"><input type="checkbox" name="jobs" value={job}/><span><strong>{jobNames[job]}</strong><small>由{nodeNames[manager[job]]}负责{job==='teacher'?'':jobLevels[job]?' · '+jobLevels[job]:''}</small></span></label>)}</div>)}
+     {departmentKeys.map(d=><div class="job-map" data-jobs-for={d} hidden>{departmentPositions[d].map(job=><label class="job-choice"><input type="checkbox" name="jobs" value={job}/><span><strong>{jobNames[job]}</strong><small>由{nodeNames[manager[job]]}负责{job==='teacher'?'':jobLevels[job]==='待定'?' · 职级待定':jobLevels[job]?' · '+jobLevels[job]:''}</small></span></label>)}</div>)}
      <label data-grade hidden>教师等级<select name="grade"><option value="">未设置</option>{teacherGrades.map(grade=><option>{grade}</option>)}</select></label>
      <section class="company-effects" aria-live="polite">
       <h3 data-count-jobs></h3><p data-projected></p>

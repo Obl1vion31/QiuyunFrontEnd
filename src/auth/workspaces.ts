@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { currentAccess, departmentKeys, departments, departmentRoutes, type Access } from '../data/company';
+import { currentAccess, workspaceDepartments, departments, departmentRoutes, type Access } from '../data/company';
 import { organizationPerson, authUser } from '../db/schema';
 import type { Database } from '../db/client';
 import { canOpenOverview } from './overview';
@@ -40,7 +40,7 @@ export function canVisit(path: string, rights: Access) {
 }
 
 export function availableWorkspaces(access: Access) {
-  const links = departmentKeys
+  const links = workspaceDepartments
     .filter((key) => access[key])
     .map((key) => ({
       label: departments[key],

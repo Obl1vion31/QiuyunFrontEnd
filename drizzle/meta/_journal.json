@@ -470,6 +470,13 @@
       "when": 1797735201022,
       "tag": "0066_booking_operation_type",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797788210090,
+      "tag": "0067_organization_hr_it",
+      "breakpoints": true
     }
   ]
 }

@@ -104,8 +104,8 @@
 #person-editor h3{font-size:16px;font-weight:600;color:#16344b}
 #person-editor h3 small{margin-left:8px;font-weight:450;color:var(--muted)}
 #person-editor .company-pair:has([hidden]){grid-template-columns:1fr}
-.job-tabs{display:flex;gap:8px;margin:10px 0 20px}
-.job-tabs button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px}
+.job-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 20px}
+.job-tabs button{flex:1 0 82px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px}
 .job-tabs span:not(:empty){font-size:12px}
 .job-map{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .job-choice{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid #b2c6da;border-radius:9px;cursor:pointer}
