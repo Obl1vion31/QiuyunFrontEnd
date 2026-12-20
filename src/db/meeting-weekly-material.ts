@@ -1,5 +1,5 @@
 import {isCurrentContinuousMetric} from './review-statistics';
-import {effectiveCategoryName,readContentConfigurations} from './content-config';
+import {subjectLabel, effectiveCategoryName,readContentConfigurations} from './content-config';
 import {readScheduleComparison,type ScheduleComparison} from './schedule-baseline';
 import type {LeadCostPoint} from './meeting-lead-trend';
 import {promotionMeetingHistories,promotionMeetingHistoryTrend,type PromotionMeetingHistoryEntry} from './meeting-promotion-history';
@@ -196,7 +196,7 @@ export async function readWeeklyMaterial(db: Database, meeting: MeetingRecord, n
 
     const [context, facts, content, performanceRows, reviewRows, events, allMeetings, allVersionsIncludingInvalid, stageRows, categoryCatalog] = await Promise.all([
         readPromotionContext(db), db.select().from(daily).orderBy(asc(daily.metricDate), asc(daily.id)),
-        db.select({ scheduleId: schedules.id, contentId: versions.contentId, contentName: versions.contentName, versionNumber: versions.versionNumber, subjectId: versions.subjectId, subjectName: subjects.name, categoryId: versions.categoryId, categoryName: effectiveCategoryName(versions.subjectId,versions.categoryId,categories.name), contentRole:contents.contentRole,operationType:contents.operationType,isPromoted: schedules.isPromoted, actualPublishAt: schedules.actualPublishAt }).from(schedules).innerJoin(versions, eq(schedules.contentVersionId, versions.id)).innerJoin(contents,eq(versions.contentId,contents.id)).innerJoin(subjects, eq(versions.subjectId, subjects.id)).leftJoin(categories, eq(versions.categoryId, categories.id)),
+        db.select({ scheduleId: schedules.id, contentId: versions.contentId, contentName: versions.contentName, versionNumber: versions.versionNumber, subjectId: versions.subjectId, subjectName: subjectLabel(subjects.name), categoryId: versions.categoryId, categoryName: effectiveCategoryName(versions.subjectId,versions.categoryId,categories.name), contentRole:contents.contentRole,operationType:contents.operationType,isPromoted: schedules.isPromoted, actualPublishAt: schedules.actualPublishAt }).from(schedules).innerJoin(versions, eq(schedules.contentVersionId, versions.id)).innerJoin(contents,eq(versions.contentId,contents.id)).innerJoin(subjects, eq(versions.subjectId, subjects.id)).leftJoin(categories, eq(versions.categoryId, categories.id)),
         db.select().from(performance), db.select().from(reviews), readCheckpointEvents(db),
         db.select({id:meetings.id,meetingType:meetings.meetingType,status:meetings.status,periodStart:meetings.periodStart,periodEnd:meetings.periodEnd,meetingAt:meetings.meetingAt,createdAt:meetings.createdAt,currentVersionNumber:meetings.currentVersionNumber,name:meetings.name}).from(meetings).orderBy(desc(meetings.periodEnd)),
         db.select({id:meetingVersions.id,meetingId:meetingVersions.meetingId,versionNumber:meetingVersions.versionNumber,createdAt:meetingVersions.createdAt,finalizedAt:meetingVersions.finalizedAt,lifecycleStatus:meetingVersions.lifecycleStatus,invalidatedAt:meetingVersions.invalidatedAt,snapshot:weeklyHistorySnapshot})

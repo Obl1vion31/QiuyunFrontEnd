@@ -1,5 +1,5 @@
 import {unsafeSubmissionMessage} from '../../../../db/business-messages';
-import {effectiveCategoryName} from '../../../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../../../db/content-config';
 import type { APIRoute } from 'astro';
 import {appendedAnnualPosition} from '../../../../db/annual-plan-order';
 import { lockAnnualPlanWrites } from '../../../../db/annual-plan-storage';
@@ -85,7 +85,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
       let subjectName: string | null = null;
       let categoryName: string | null = null;
       if (validated.data.subjectId) {
-        const [subject] = await transaction.select({ name: operationsSubject.name })
+        const [subject] = await transaction.select({ name: subjectLabel(operationsSubject.name) })
           .from(operationsSubject).where(eq(operationsSubject.id, validated.data.subjectId)).limit(1);
         if (!subject) return { kind: 'invalid-context' as const };
         subjectName = subject.name;

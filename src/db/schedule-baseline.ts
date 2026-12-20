@@ -1,4 +1,4 @@
-import {effectiveCategoryName} from './content-config';
+import {subjectLabel, effectiveCategoryName} from './content-config';
 import {and,eq,inArray,or,sql,gte,lt} from 'drizzle-orm';
 import type {Database} from './client';
 import * as s from './schema';
@@ -127,7 +127,7 @@ export async function readScheduleComparison(db:Database,from:string,through:str
  const baselines=await readScheduleBaselines(db,monthsInRange(from,through));
  const start=new Date(from+'T00:00:00+08:00'),end=new Date(through+'T23:59:59.999+08:00'),ids=baselines.flatMap(b=>b.items.map(i=>i.id));
  const rows=await db.select({id:s.operationsContentSchedule.id,contentId:s.operationsContentVersion.contentId,versionId:s.operationsContentVersion.id,versionNumber:s.operationsContentVersion.versionNumber,
-  name:s.operationsContentVersion.contentName,subjectId:s.operationsContentVersion.subjectId,subjectName:s.operationsSubject.name,categoryId:s.operationsContentVersion.categoryId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),
+  name:s.operationsContentVersion.contentName,subjectId:s.operationsContentVersion.subjectId,subjectName:subjectLabel(s.operationsSubject.name),categoryId:s.operationsContentVersion.categoryId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),
   operationType:s.operationsContent.operationType,contentRole:s.operationsContent.contentRole,projectDocUrl:s.operationsContentVersion.projectDocUrl,
   isPromoted:s.operationsContentSchedule.isPromoted,syncToMoments:s.operationsContentSchedule.syncToMoments,plannedAt:s.operationsContentSchedule.plannedPublishAt,
   actualAt:s.operationsContentSchedule.actualPublishAt,cancelledAt:s.operationsContentSchedule.cancelledAt,createdAt:s.operationsContentSchedule.createdAt,history:s.operationsContentSchedule.executionHistory,

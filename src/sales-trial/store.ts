@@ -1,3 +1,4 @@
+import { courseName } from '../data/course-names';
 import { businessDateTime } from '../scripts/business-date';
 import { activePayments, directionsOf, labelSource, needs, salesToday, sourcePost, sourceStatus, sources, stages, subjects } from './model';
 import type { Direction, Filters, Lead, Need, Post, Role, Source, Stage } from './model';
@@ -131,7 +132,7 @@ function consultationFields(form: FormData, previous: Direction[] = []) {
   for (const item of previous) if (item.subject) options.add(item.subject);
   const directions = kinds.map((kind, index) => {
     const need = bounded(kind, 20) as Need;
-    const subject = bounded(topics[index], 40);
+    const subject = courseName(bounded(topics[index], 40));
     const interest = bounded(products[index], 70);
     if (need && !needs.includes(need)) throw new Error('请选择咨询类别。');
     if (subject && !options.has(subject)) throw new Error('请选择科目。');

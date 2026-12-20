@@ -1,3 +1,4 @@
+import { subjectLabel } from './content-config';
 import {desc,eq} from 'drizzle-orm';
 import {pendingScheduleRequestScope} from './schedule-pending-requests';
 import type {Database} from './client';
@@ -14,7 +15,7 @@ export async function readScheduleApprovals(db:Database,user:OperationsUser,sche
  const [proposals,legacy,current,context]=await Promise.all([
   db.select().from(operationsChangeProposal).where(scope.proposals).orderBy(desc(operationsChangeProposal.createdAt)),
   db.select().from(operationsScheduleChangeRequest).where(scope.legacy),
-  db.select({id:operationsContentSchedule.id,name:operationsContentVersion.contentName,version:operationsContentVersion.versionNumber,workType:operationsContentVersion.workType,subjectName:operationsSubject.name,projectDocUrl:operationsContentVersion.projectDocUrl,planned:operationsContentSchedule.plannedPublishAt,actual:operationsContentSchedule.actualPublishAt,status:operationsContentSchedule.promotionStatus,isPromoted:operationsContentSchedule.isPromoted}).from(operationsContentSchedule).innerJoin(operationsContentVersion,eq(operationsContentVersion.id,operationsContentSchedule.contentVersionId)).innerJoin(operationsSubject,eq(operationsSubject.id,operationsContentVersion.subjectId)),
+  db.select({id:operationsContentSchedule.id,name:operationsContentVersion.contentName,version:operationsContentVersion.versionNumber,workType:operationsContentVersion.workType,subjectName:subjectLabel(operationsSubject.name),projectDocUrl:operationsContentVersion.projectDocUrl,planned:operationsContentSchedule.plannedPublishAt,actual:operationsContentSchedule.actualPublishAt,status:operationsContentSchedule.promotionStatus,isPromoted:operationsContentSchedule.isPromoted}).from(operationsContentSchedule).innerJoin(operationsContentVersion,eq(operationsContentVersion.id,operationsContentSchedule.contentVersionId)).innerJoin(operationsSubject,eq(operationsSubject.id,operationsContentVersion.subjectId)),
   readPromotionContext(db),
  ]);
  const summary=(item:typeof current[number]|undefined,values:Record<string,unknown>={})=>{

@@ -12,7 +12,7 @@ import {delayResponsibilityLabels, delayStartsAt} from './schedule-rules.mjs';
 import {performanceDelayClock, type DelaySettlement} from './performance-delay';
 import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult} from './performance-delay-review';
 import {adjacentMonth} from './monthly-plan-types';
-import {effectiveCategoryName} from './content-config';
+import {subjectLabel, effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
 import {requiresWholeBudget,legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
 import {testingCycles,testingCycleOn} from './promotion-cycles.mjs';
@@ -51,7 +51,7 @@ function readPosts(db: Database) {
     id: s.operationsContentSchedule.id, contentId: s.operationsContentVersion.contentId,
     title: s.operationsContentVersion.contentName, versionNumber: s.operationsContentVersion.versionNumber,
     subjectId: s.operationsContentVersion.subjectId, categoryId: s.operationsContentVersion.categoryId,
-    subjectName: s.operationsSubject.name,
+    subjectName: subjectLabel(s.operationsSubject.name),
     categoryName: effectiveCategoryName(s.operationsContentVersion.subjectId, s.operationsContentVersion.categoryId, s.operationsCategory.name),
     role: s.operationsContent.contentRole, operationType: s.operationsContent.operationType,
     actualPublishAt: s.operationsContentSchedule.actualPublishAt,

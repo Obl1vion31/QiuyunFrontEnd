@@ -1,6 +1,6 @@
 ---
 import viewStyles from '../../styles/workspace-views.css?url';
-import {effectiveCategoryName} from '../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
 import BusinessPromotionDataTable from '../../components/BusinessPromotionDataTable.astro';
 import BusinessPromotionSummary from '../../components/BusinessPromotionSummary.astro';
@@ -133,7 +133,7 @@ try {
     currentStatus: operationsPromotionCampaign.currentStatus,
     contentName: operationsContentVersion.contentName,
     versionNumber: operationsContentVersion.versionNumber,
-    subjectName: operationsSubject.name,
+    subjectName: subjectLabel(operationsSubject.name),
     categoryName: effectiveCategoryName(operationsContentVersion.subjectId,operationsContentVersion.categoryId,operationsCategory.name),
     contentId: operationsContent.id,
     platformNoteId: operationsContent.platformNoteId,

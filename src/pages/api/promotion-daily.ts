@@ -1,7 +1,7 @@
 import {validationMessage} from '../../db/validation-messages';
 import {permissionErrorResponse} from '../../auth/permissions';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
-import {effectiveCategoryName} from '../../db/content-config';
+import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import {writePromotionDaily} from '../../db/promotion-daily-write';
 import {platformNoteIdSchema} from '../../db/platform-note-id';
 import {readVersionNotes} from '../../db/note-identities';
@@ -65,7 +65,7 @@ export const GET: APIRoute = async ({ url }) => {
       scheduleId: operationsContentSchedule.id,
       contentName: operationsContentVersion.contentName,
       versionNumber: operationsContentVersion.versionNumber,
-      subjectName: operationsSubject.name,
+      subjectName: subjectLabel(operationsSubject.name),
       categoryName: effectiveCategoryName(operationsContentVersion.subjectId,operationsContentVersion.categoryId,operationsCategory.name),
       currentStatus: operationsPromotionCampaign.currentStatus,
       currentStage: operationsPromotionCampaign.currentStage,

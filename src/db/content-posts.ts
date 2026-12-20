@@ -1,5 +1,5 @@
 import { eq, ilike, sql } from 'drizzle-orm';
-import { effectiveCategoryName } from './content-config';
+import { subjectLabel, effectiveCategoryName } from './content-config';
 import { getDb } from './client';
 import * as s from './schema';
 
@@ -10,7 +10,7 @@ const selection = {
   contentId: s.operationsContent.id,
   name: s.operationsContentVersion.contentName,
   version: s.operationsContentVersion.versionNumber,
-  subject: s.operationsSubject.name,
+  subject: subjectLabel(s.operationsSubject.name),
   category: effectiveCategoryName(s.operationsContentVersion.subjectId, s.operationsContentVersion.categoryId, s.operationsCategory.name),
   planned: s.operationsContentSchedule.plannedPublishAt,
   actual: s.operationsContentSchedule.actualPublishAt,

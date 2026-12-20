@@ -1,3 +1,4 @@
+import { courseName } from '../data/course-names';
 import type {ScheduleComparison} from '../db/schedule-baseline';
 import {businessDateTime,businessDate} from '../scripts/business-date';
 import {weekOf} from '../db/monthly-plan-types';
@@ -11,7 +12,7 @@ export function ScheduleComparisonTable({value,groupByWeek=false}:{value:Pick<Sc
 function Rows({row,showWeek}:{row:ScheduleComparison['rows'][number];showWeek:boolean}){
  const name=<>{row.name}{row.versionNumber!=null&&<small> V{row.versionNumber}</small>}</>;
  return <>{showWeek&&<tr className="plan-comparison-week"><th colSpan={5}>Week {weekOf(businessDate(row.originalAt??row.plannedAt??row.actualAt!))}</th></tr>}<tr data-schedule-comparison-row={row.id}>
-  <td>{row.cancelled?<span>{name}</span>:<a href={'/business/operations-schedule?display=ledger&row='+row.id} target="_blank" rel="noreferrer" data-surface-press="directional">{name}</a>}{row.subjectName&&<span className="plan-comparison-meta">{row.subjectName}{row.categoryName?' · '+row.categoryName:''}</span>}</td>
+  <td>{row.cancelled?<span>{name}</span>:<a href={'/business/operations-schedule?display=ledger&row='+row.id} target="_blank" rel="noreferrer" data-surface-press="directional">{name}</a>}{row.subjectName&&<span className="plan-comparison-meta">{courseName(row.subjectName)}{row.categoryName?' · '+courseName(row.categoryName):''}</span>}</td>
   <td>{time(row.originalAt)}</td><td>{row.cancelled?'已取消':time(row.plannedAt)}</td><td>{time(row.actualAt)}</td>
   <td><span className={row.missing?'plan-comparison-warning':undefined}>{row.flags.join(' · ')}</span>{row.history.length>0&&<details className="plan-comparison-changes"><summary>调整记录 ({row.history.length})</summary>{row.history.map((h,index)=><p key={index}><span>{businessDateTime(h.at)} · {h.actor}</span>{h.before?.plannedAt!==h.after?.plannedAt&&<span>{time(h.before?.plannedAt as string|null)} → {time(h.after?.plannedAt as string|null)}</span>}{h.reason&&<span>{h.reason}</span>}</p>)}</details>}</td>
  </tr></>;

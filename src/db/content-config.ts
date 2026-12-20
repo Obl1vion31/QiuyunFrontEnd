@@ -1,3 +1,4 @@
+import { courseName, namedCourse } from '../data/course-names';
 import {asc,eq,sql,type SQLWrapper} from 'drizzle-orm';
 import {z} from 'zod';
 import type {Database} from './client';
@@ -15,13 +16,15 @@ export const contentConfigurationInput=z.object({
 }).strict();
 export async function readContentConfigurations(db:Database) {
  const [subjectRows,categoryRows,mappingRows,rows,legacy]=await Promise.all([db.select().from(subjects).orderBy(asc(subjects.sortOrder),asc(subjects.name)),db.select().from(categories).orderBy(asc(categories.sortOrder),asc(categories.name)),db.select().from(mappings),db.select({subjectId:configs.subjectId,config:configs.config,revision:configs.revision,updatedAt:configs.updatedAt}).from(configs),db.select({entries:legacyMapping.entries}).from(legacyMapping).where(eq(legacyMapping.id,'global'))]);
- return {subjects:subjectRows,postCategories:categoryRows,subjectCategoryMappings:mappingRows,configurations:subjectRows.map(subject=>{
+ return {subjects:subjectRows.map(namedCourse),postCategories:categoryRows.map(namedCourse),subjectCategoryMappings:mappingRows,configurations:subjectRows.map(subject=>{
   const row=rows.find(r=>r.subjectId===subject.id);
-  return {subjectId:subject.id,revision:row?.revision??-1,config:withCorePromotionPurposes(row?.config??initialContentConfiguration(subject.id,categoryRows,mappingRows,legacy[0]?.entries)),updatedAt:row?.updatedAt.toISOString()??null};
+  const config=withCorePromotionPurposes(row?.config??initialContentConfiguration(subject.id,categoryRows,mappingRows,legacy[0]?.entries));
+  return {subjectId:subject.id,revision:row?.revision??-1,config:{...config,types:config.types.map(namedCourse)},updatedAt:row?.updatedAt.toISOString()??null};
  })};
 }
 /** SQL读取与表单字典共用同一份按学科配置；冻结JSON从不调用此入口重写。 */
-export const effectiveCategoryName=(subject:SQLWrapper,category:SQLWrapper,fallback:SQLWrapper)=>sql<string>`coalesce((select t.value->>'name' from operations_content_config c cross join lateral jsonb_array_elements(c.config->'types') t(value) where c.subject_id=${subject} and t.value->>'id'=${category}),${fallback})`;
+export const subjectLabel = (column: SQLWrapper) => sql<string>`${column}`.mapWith((name: string) => courseName(name));
+export const effectiveCategoryName=(subject:SQLWrapper,category:SQLWrapper,fallback:SQLWrapper)=>sql<string>`coalesce((select t.value->>'name' from operations_content_config c cross join lateral jsonb_array_elements(c.config->'types') t(value) where c.subject_id=${subject} and t.value->>'id'=${category}),${fallback})`.mapWith((name: string) => courseName(name));
 
 export async function saveContentConfiguration(db:Database,input:z.infer<typeof contentConfigurationInput>,actor:OperationsUser) {
  requireAdmin(actor);
@@ -30,7 +33,7 @@ export async function saveContentConfiguration(db:Database,input:z.infer<typeof 
   const current=await readContentConfigurations(tx),existing=current.configurations.find(c=>c.subjectId===input.subjectId);
   if(!existing)throw new WorkflowError('学科不存在，请重新选择。',422);
   if(existing.revision!==input.expectedRevision)throw new StaleWriteError('此学科配置已更新，请重新载入后核对；当前输入已保留。');
-  const {config}=input,unique=(rows:Array<{id:string;name:string}>)=>new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.name.toLocaleLowerCase())).size===rows.length;
+  const config={...input.config,types:input.config.types.map(namedCourse)},unique=(rows:Array<{id:string;name:string}>)=>new Set(rows.map(r=>r.id)).size===rows.length&&new Set(rows.map(r=>r.name.toLocaleLowerCase())).size===rows.length;
   if(!unique(config.types)||!unique(config.purposes))throw new WorkflowError('同一学科内的名称或标识不能重复。',422);
   const purposeIds=new Set(config.purposes.map(p=>p.id));
   if(config.types.some(t=>t.purposeId&&!purposeIds.has(t.purposeId)))throw new WorkflowError('请选择本学科的有效推广大类。',422);
