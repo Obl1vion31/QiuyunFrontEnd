@@ -1,0 +1,17 @@
+---
+interface Props { kind: 'form' | 'publication' | 'placement' | 'booking'; label: string }
+const {kind,label}=Astro.props;
+const id=kind==='form'?'dialog-title':kind+'-title';
+const close={form:'data-close',publication:'data-close-publication',placement:'data-placement-close',booking:'data-dismiss'}[kind];
+---
+<header class="dialog-head schedule-task-head">
+  <div>
+    <div class="schedule-task-meta">
+      {kind!=='booking'&&<span class={kind==='form'?'dialog-version':undefined} data-task-version>V0</span>}
+      <h2 id={id}>{label}</h2>
+    </div>
+    {kind==='form'&&<span id="dialog-context" hidden></span>}
+    {kind!=='booking'&&<strong data-task-name data-publication-name={kind==='publication'?'':undefined}></strong>}
+  </div>
+  <button type="button" class="close-button" {...{[close]:''}} aria-label="关闭">×</button>
+</header>

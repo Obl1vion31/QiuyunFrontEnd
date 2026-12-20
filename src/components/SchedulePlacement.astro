@@ -1,10 +1,11 @@
 ---
+import SchedulePanelHeader from './SchedulePanelHeader.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import BusinessDateTimeFields from './BusinessDateTimeFields.astro';
 ---
 <BusinessFormSheet embedded id="placement-dialog" labelledby="placement-title">
  <form id="placement-form" class="business-form">
-  <header class="dialog-head"><h2 id="placement-title">移动／对换排期</h2><button type="button" class="close-button" data-placement-close aria-label="关闭">×</button></header>
+  <SchedulePanelHeader kind="placement" label="移动／对换排期"/>
   <div class="sheet-body">
    <div data-placement-fields>
    <p class="placement-source" data-placement-source></p>

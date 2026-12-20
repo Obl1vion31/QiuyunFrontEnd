@@ -25,6 +25,8 @@ import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
 import BusinessFormSheet from '../../components/BusinessFormSheet.astro';
 import BusinessSheet from '../../components/BusinessSheet.astro';
 import '../../styles/schedule-panel.css';
+import '../../styles/schedule-progress.css';
+import SchedulePanelHeader from '../../components/SchedulePanelHeader.astro';
 import BusinessConsoleFonts from '../../components/BusinessConsoleFonts.astro';
 import {operationsContent} from '../../db/schema';
 import BusinessReviewDateAdd from '../../components/BusinessReviewDateAdd.astro';
@@ -392,17 +394,19 @@ const clientCategories=subjectCategories;
                 <details class="schedule-detail-section" data-inspector-dependency hidden><summary>需求记录</summary><dl class="detail-list" data-dependency-facts></dl><p data-dependency-note></p></details>
                 <section class="inspector-section schedule-workflow-panel" data-schedule-workflow aria-label="当前待处理" hidden></section>
                 <BusinessResourceLinks dynamic name="当前帖子"/>
-                <section class="non-plan-panel schedule-detail-section" data-review-plan-panel hidden aria-label="复盘计划">
-                  <h3>复盘计划</h3><p data-review-plan-summary></p>
+                <section class="non-plan-panel schedule-detail-section" data-review-plan-panel hidden aria-label="生命周期与复盘">
+                  <div data-progress-view></div>
+                  <details data-review-management hidden><summary>管理复盘</summary>
                   <details data-business-operation="schedule.edit"><summary>管理复盘方式</summary><form class="business-form" data-review-plan-form><input type="hidden" name="action" value="reviewPlan"/><BusinessNonPromotionPlanFields prefix="inspector-review"/>
                     <label hidden={arrangementState.stage!=='confirmed'} data-review-plan-reason>本次调整原因<textarea name="changeReason" maxlength="2000" rows="2" required={arrangementState.stage==='confirmed'}></textarea></label>
                     <output role="status"></output><button type="submit" class="business-action-primary">保存复盘计划</button></form></details>
                   <BusinessReviewDateAdd hidden/>
                   <div class="non-plan-nodes" data-review-node-list></div>
+                  </details>
                 </section>
-                <section class="schedule-detail-section inspector-version">
-                  <div class="schedule-section-heading"><h3>版本与改帖</h3><div class="version-path" data-inspector-path aria-label="版本关系"></div></div>
-                  <div class="inspector-revision" data-inspector-revision-section><p data-inspector-revision-summary></p></div>
+                <section class="schedule-detail-section inspector-version" hidden>
+                  <div class="schedule-section-heading"><h3>版本记录</h3><div class="version-path" data-inspector-path aria-label="版本关系"></div></div>
+                  <div class="inspector-revision" data-inspector-revision-section><p><b>本次改动</b> <span data-inspector-revision-summary></span></p></div>
                 </section>
                 <section data-schedule-delay aria-label="延期说明" hidden></section>
                 <section class="inspector-section schedule-workflow-history schedule-detail-section" data-schedule-workflow-history aria-label="历史记录" hidden></section>
@@ -428,10 +432,7 @@ const clientCategories=subjectCategories;
               <footer class="inspector-actions business-inspector-actions"><button type="button" class="business-action-primary" data-inspector-publication data-business-operation="schedule.publish schedule.correctPublication" data-business-any hidden={permissions['schedule.publish']==='disabled'&&permissions['schedule.correctPublication']==='disabled'}>发布登记</button><div><button type="button" class="business-action-secondary" data-inspector-edit data-business-operation="schedule.edit schedule.reschedule schedule.overdueReschedule schedule.endPromotion" data-business-any hidden={['schedule.edit','schedule.reschedule','schedule.overdueReschedule','schedule.endPromotion'].every(key=>permissions[key as keyof typeof permissions]==='disabled')}>编辑排期</button><button type="button" class="business-action-secondary" data-inspector-placement hidden>移动／对换</button><button type="button" class="business-action-secondary" data-inspector-revise data-business-operation="schedule.revise" hidden={permissions['schedule.revise']==='disabled'}>创建改帖</button></div><span data-inspector-derived hidden></span></footer>
             </BusinessInspector>
     <BusinessFormSheet embedded id="schedule-dialog" labelledby="dialog-title">
-        <header class="dialog-head">
-          <div><span id="dialog-context" hidden>新建内容</span><h2 id="dialog-title">新做帖</h2></div>
-          <div class="dialog-head-actions"><span class="dialog-version">V0</span><button type="button" class="close-button" data-close aria-label="关闭">×</button></div>
-        </header>
+        <SchedulePanelHeader kind="form" label="新做帖"/>
         {showCreateChoice&&<div class="schedule-create-options" data-create-options hidden>
           <BusinessViewSwitch label="新做帖方式" name="createMode" value="current" items={[{value:'current',label:'加到本月'},{value:'booking',label:'提前占位'}]}/>
           <span data-create-month>{selectedYear} 年 {selectedMonthNumber} 月</span>
@@ -482,10 +483,10 @@ const clientCategories=subjectCategories;
     <script type="application/json" data-schedule-records set:html={JSON.stringify(clientRows).replace(/</g,'\\u003c')}/>
     <BusinessFormSheet embedded id="publication-dialog" labelledby="publication-title">
       <form class="business-form" id="publication-form" novalidate>
-        <header class="dialog-head"><div><h2 id="publication-title">发布登记</h2></div><button type="button" class="close-button" data-close-publication aria-label="关闭">×</button></header>
+        <SchedulePanelHeader kind="publication" label="发布登记"/>
         <input type="hidden" name="plannedPublishAt" />
         <div class="sheet-body">
-        <div class="publication-context" data-publication-context><strong data-publication-name></strong><span data-publication-planned></span><button type="button" class="business-action-secondary" data-publication-retry hidden>重试读取</button></div>
+        <div class="publication-context" data-publication-context><span data-publication-planned></span><button type="button" class="business-action-secondary" data-publication-retry hidden>重试读取</button></div>
         <div class="form-grid">
           <input type="hidden" name="expectedPublicationRevision"/><input type="hidden" name="expectedPlanRevision"/><input type="hidden" name="expectedWriteVersion"/>
           <BusinessDateTimeFields name="actualPublishAt" id="publicationActualPublishAt" dateName="actualPublishDate" timeName="actualPublishTime" dateLabel="发布日期" timeLabel="发布时间" label="发布时间" required><small data-publication-error="actualPublishAt"></small><div class="datetime-followup" data-correction-toggle hidden><label class="time-correction-toggle"><input type="checkbox" name="correctTime"/>更正已有实发时间</label></div></BusinessDateTimeFields>

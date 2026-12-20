@@ -1,0 +1,81 @@
+@import './promotion-stage-nodes.css';
+
+:is(#schedule-panel,#booking-dialog) .schedule-task-head {
+  align-items:flex-start;
+  min-height:86px;
+  padding:20px 24px;
+  background:var(--console-surface-subtle);
+  color:var(--console-ink);
+  border-bottom:1px solid var(--console-line);
+}
+:is(#schedule-panel,#booking-dialog) .schedule-task-head:where(:not(:has([data-task-name]:not(:empty)))) {align-items:center}
+.schedule-task-head>div{min-width:0}
+.schedule-task-head .schedule-task-meta{display:flex;align-items:center;gap:9px}
+:is(#schedule-panel,#booking-dialog) .schedule-task-head [data-task-version]{
+  padding:0 7px;border:0;border-radius:7px;background:var(--console-blue);color:white;
+  font:700 12px/24px var(--console-font);white-space:nowrap;
+}
+.schedule-task-head [data-task-name]:empty{display:none}
+.schedule-task-head [data-task-name]:not(:empty){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:9px;font:600 18px/24px var(--console-font)}
+#schedule-panel .schedule-task-head:has([data-task-name]:not(:empty)) h2{font:500 12px/18px var(--console-font);color:var(--console-muted)}
+:is(#schedule-panel,#booking-dialog) .schedule-task-head .close-button,
+#schedule-panel .business-inspector>header [data-close-inspector]{
+  display:grid;place-items:center;flex:none;width:30px;height:30px;min-height:30px;
+  padding:0;border:0;border-radius:50%;background:#e8eff4;color:#536d80;font:500 20px/1 var(--console-font);cursor:pointer;
+}
+:is(#schedule-panel,#booking-dialog) .schedule-task-head .close-button:hover,
+#schedule-panel .business-inspector>header [data-close-inspector]:hover{background:#dce8fc;color:#2452a6}
+:is(#schedule-panel,#booking-dialog) .sheet-body{padding:22px 24px}
+:is(#schedule-panel,#booking-dialog) :is(.dialog-actions,#booking-form footer){padding:16px 24px;background:var(--console-surface-subtle)}
+#schedule-panel .inspector-version .schedule-section-heading{display:contents}
+#schedule-panel .inspector-version h3,#schedule-panel .progress-heading h3{font:600 14px/22px var(--console-font);margin:0;color:var(--console-ink)}
+#schedule-panel .inspector-version .version-path{position:relative;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:7px;min-width:0;padding:3px}
+#schedule-panel .version-path>span{background:none;color:var(--console-muted);padding:0;font:400 15px/1 var(--console-font)}
+#schedule-panel .version-path button{flex:none;min-width:35px;padding:0 8px;font:600 12px/26px var(--console-font);color:#39578a;background:#eef3fa;border:0;border-radius:7px;cursor:pointer}
+#schedule-panel .version-path button:hover{background:#dde8ff}
+#schedule-panel .version-path button[aria-current]{color:white;background:var(--console-blue);cursor:default}
+#schedule-panel .inspector-revision b{font-size:12px;color:var(--console-muted);margin-right:8px}
+#schedule-panel :is(.inspector-version,[data-review-plan-panel],[data-progress-view],[data-review-management]){min-width:0}
+#schedule-panel [data-review-plan-panel]{grid-template-columns:minmax(0,1fr)}
+#schedule-panel [data-review-plan-panel]:has([data-progress-view]:empty):not([aria-busy=true]){margin:0;gap:0}
+#schedule-panel [data-review-plan-panel]>.business-read-feedback{position:static;justify-self:start}
+#schedule-panel [data-progress-view]{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+#schedule-panel .progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#schedule-panel .progress-heading a{color:var(--console-blue);font:500 12px/20px var(--console-font);text-decoration:none}
+#schedule-panel .progress-heading a:hover{text-decoration:underline}
+#schedule-panel .promotion-stage-nodes{position:relative;align-items:start;gap:5px}
+#schedule-panel .promotion-stage-connector{margin:26px 4px 0 0;min-width:13px}
+#schedule-panel .promotion-stage-node{grid-auto-rows:20px}
+#schedule-panel .promotion-stage-node small{font:500 12px/20px var(--console-font);color:var(--console-muted);white-space:nowrap}
+#schedule-panel .promotion-stage-node:is(.published,.complete){--node-color:#26936d}
+#schedule-panel .promotion-stage-node.upcoming{--node-color:#9cabb9}
+#schedule-panel .promotion-stage-node.continuous{--node-color:var(--console-blue)}
+#schedule-panel .promotion-stage-node.is-current small{color:var(--console-blue)}
+#schedule-panel [data-review-plan-summary]{display:grid;gap:5px;font:500 13px/21px var(--console-font);color:#415971}
+#schedule-panel [data-review-plan-summary]:empty{display:none}
+#schedule-panel [data-review-plan-summary] :is(p,dd){margin:0}
+#schedule-panel [data-review-plan-summary] dl{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:4px 0}
+#schedule-panel [data-review-plan-summary] dt{color:var(--console-muted)}
+#schedule-panel [data-review-plan-summary] .progress-warning{color:#a54d1c}
+#schedule-panel .progress-warning button{margin-left:10px}
+#schedule-panel [data-review-management]>summary{cursor:pointer}
+#schedule-panel [data-review-management]>:not(summary){margin-top:12px}
+#schedule-panel [data-review-management]:not(:has([data-business-operation]:not([hidden]))){display:none}
+@media(min-width:901px){
+  #booking-dialog.business-form-sheet{width:min(744px,78vw)}
+}
+@media(max-width:900px){
+ :is(#schedule-panel,#booking-dialog) .schedule-task-head,:is(#schedule-panel,#booking-dialog) .sheet-body,:is(#schedule-panel,#booking-dialog) :is(.dialog-actions,#booking-form footer){padding:16px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #schedule-panel[open]{transition:width 240ms cubic-bezier(.2,.75,.25,1)}
+ #schedule-panel [data-progress-view]:not(:empty){animation:schedule-progress-in .18s ease-out}
+ @supports (interpolate-size:allow-keywords){
+  #schedule-panel :is([data-business-history-timeline],[data-review-management])::details-content{
+   interpolate-size:allow-keywords;height:0;overflow:clip;opacity:0;
+   transition:height .2s ease-out,opacity .16s ease-out,content-visibility .2s allow-discrete;
+  }
+  #schedule-panel :is([data-business-history-timeline],[data-review-management])[open]::details-content{height:auto;opacity:1}
+ }
+}
+@keyframes schedule-progress-in{from{opacity:0}to{opacity:1}}

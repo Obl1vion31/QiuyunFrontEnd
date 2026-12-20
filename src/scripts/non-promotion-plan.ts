@@ -1,12 +1,14 @@
 import { beginWrite, readAgain } from './business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
-import {contentRoleLabel,type ContentRole} from '../db/content-roles';
-import {operationTypeLabels,type OperationType} from '../db/operation-types';
+import {type ContentRole} from '../db/content-roles';
+import {renderProgress} from "./schedule-progress";
+import type {ScheduleProgress} from "../db/schedule-progress";
+import {type OperationType} from '../db/operation-types';
 import {readBusiness} from './business-read';
 import {getInspector} from './business-inspector';
-import {cumulativeDays,reviewModeLabels,type ReviewMode} from '../db/non-promotion-nodes';
+import {cumulativeDays,type ReviewMode} from '../db/non-promotion-nodes';
 type Change={at:string;actor:string;before?:{dueOn?:string};after?:{dueOn?:string;action?:string};reason?:string};
-type View={finalReviewOn:string|null;pendingCycle?:boolean;historicalCycle?:boolean;contentRole:ContentRole|null;statisticsFrom:string|null;operationType:OperationType|null;reviewActive:boolean;activatedOn:string|null;defaults?:{mode:ReviewMode;day7:boolean;day15:boolean};plan:{mode:ReviewMode;day7:boolean;day15:boolean;revision:number;draftDueOn:string|null;history:Array<{at:string;actor:string;before?:{operationType?:OperationType};after?:{operationType?:OperationType}}>}|null;anchorScheduleId:string;publishedOn:string|null;isPromoted:boolean;nodes:Array<{id:string;dueOn:string;revision:number;cancelledAt:string|null;completed:boolean;history:Change[]}>};
+type View={progress:ScheduleProgress;finalReviewOn:string|null;pendingCycle?:boolean;historicalCycle?:boolean;contentRole:ContentRole|null;statisticsFrom:string|null;operationType:OperationType|null;reviewActive:boolean;activatedOn:string|null;defaults?:{mode:ReviewMode;day7:boolean;day15:boolean};plan:{mode:ReviewMode;day7:boolean;day15:boolean;revision:number;draftDueOn:string|null;history:Array<{at:string;actor:string;before?:{operationType?:OperationType};after?:{operationType?:OperationType}}>}|null;anchorScheduleId:string;publishedOn:string|null;isPromoted:boolean;nodes:Array<{id:string;dueOn:string;revision:number;cancelledAt:string|null;completed:boolean;history:Change[]}>};
 type RecordView={id:string;actualPublishAt:string;isPromoted:boolean;contentName:string};
 const input=(host:HTMLElement,name:string)=>host.querySelector<HTMLInputElement|HTMLSelectElement>(`[name="${name}"]`)!;
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
@@ -15,6 +17,8 @@ function initialize(){
  if(!panel||!publication||panel.dataset.ready)return;panel.dataset.ready='true';
  const events=new AbortController();document.addEventListener('astro:before-swap',()=>events.abort(),{once:true});const listen=(name:string,handler:(event:Event)=>void)=>document.addEventListener(name,handler,{signal:events.signal});
  const inspector=panel.closest<HTMLElement>('[data-inspector]')!,form=panel.querySelector<HTMLFormElement>('[data-review-plan-form]')!,add=panel.querySelector<HTMLFormElement>('[data-review-node-add]')!,list=panel.querySelector<HTMLElement>('[data-review-node-list]')!;
+ const progress=panel.querySelector<HTMLElement>('[data-progress-view]')!;
+ const managementGroup=panel.querySelector<HTMLDetailsElement>('[data-review-management]')!;
  const pubFields=publication.querySelector<HTMLElement>('[data-review-plan-fields]')!;
  let current:RecordView|undefined,view:View|undefined,publicationView:View|undefined,publicationRecordId='',publicationReadToken=0;
  const updateFields=(fields:HTMLElement,published:string|null)=>{
@@ -33,16 +37,13 @@ function initialize(){
   input(fields,'reviewDueOn').value=data.plan?.draftDueOn||data.nodes.find(n=>!n.cancelledAt)?.dueOn||'';
   (fields as HTMLFieldSetElement).disabled=disabled;updateFields(fields,data.publishedOn);
  };
- const read=async(record:RecordView,target:HTMLElement,isCurrent?:()=>boolean)=>readBusiness(target,async context=>{const response=await fetch('/api/non-promotion-checkpoints?'+new URLSearchParams({scheduleId:record.id}),{signal:context.signal});const result=await response.json();if(!response.ok)throw new Error(result.message||'读取复盘计划失败');return result as View;},{signal:events.signal,isCurrent});
+ const read=async(record:RecordView,target:HTMLElement,isCurrent?:()=>boolean)=>readBusiness(target,async context=>{const response=await fetch('/api/non-promotion-checkpoints?'+new URLSearchParams({scheduleId:record.id,...(target===panel?{progress:"1"}:{})}),{signal:context.signal});const result=await response.json();if(!response.ok)throw new Error(result.message||'读取复盘计划失败');return result as View;},{signal:events.signal,isCurrent});
  const render=(data:View)=>{
-  view=data;panel.hidden=!current?.actualPublishAt;if(panel.hidden)return;
+  view=data;panel.hidden=!current?.actualPublishAt||!data.progress;if(panel.hidden)return;
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
-  panel.querySelector('[data-review-plan-summary]')!.textContent=`${data.operationType?operationTypeLabels[data.operationType]:reviewModeLabels[mode]} · ${data.reviewActive?(data.activatedOn?'持续复盘自 '+data.activatedOn+' 启用':'已启用'):data.pendingCycle?'实发时间尚未生效':data.historicalCycle?'历史周期 · 只读保留':data.operationType==='promotion_then_continuous'?'持续复盘尚未启用':'推广日度复盘'}${data.contentRole?' · '+contentRoleLabel(data.contentRole):''} · 统计起点 ${data.statisticsFrom??data.publishedOn??'未记录'}`;
-  if(data.finalReviewOn){const summary=panel.querySelector('[data-review-plan-summary]')!;summary.textContent=`最终复盘 ${data.finalReviewOn} · 每7天一次`;summary.append(el('br'),document.createTextNode(data.historicalCycle?'历史周期 · 只读保留':data.statisticsFrom?'统计起点 '+data.statisticsFrom:'推广正常结束后自动安排'));if(data.activatedOn&&data.finalReviewOn<data.activatedOn){
-    summary.append(el('br'),document.createTextNode('原截止日早于持续复盘开始日 '+data.activatedOn+'，未生成任务。'));
-    const edit=panel.closest('[data-inspector]')?.querySelector<HTMLButtonElement>('[data-inspector-edit]');
-    if(edit&&!edit.hidden&&!edit.disabled){const button=el('button','修改截止日');button.setAttribute('type','button');button.className='business-action-secondary';button.addEventListener('click',()=>{edit.click();requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#operation-final')?.focus());});summary.append(button);}
-   }}
+  renderProgress(progress,data,mode);
+  managementGroup.hidden=!!data.progress?.historical||!data.reviewActive||
+    (!!data.operationType&&(mode!=='continuous'||!!data.finalReviewOn));
   form.setAttribute('action',`/api/operations-content/${owner}`);form.dataset.collaborationResource=`schedule:${owner}`;form.dataset.collaborationLabel=current!.contentName;
   const management=form.closest('details') as HTMLDetailsElement;management.dataset.businessEligible=String(!data.operationType&&data.reviewActive);management.hidden=management.dataset.businessEligible==='false';
   if(form.dataset.dirty!=='true')fill(form.querySelector('[data-review-plan-fields]')!,data);
@@ -62,6 +63,20 @@ function initialize(){
    const save=el('button','保存调整');save.type='submit';save.className='business-action-secondary';edit.append(save);details.append(edit);block.append(details);list.append(block);
   }
  };
+ const loadDetail=async(record:RecordView)=>{
+  if(!record.actualPublishAt)return;
+  panel.hidden=false;
+  progress.replaceChildren();
+  try{
+   const data=await read(record,panel,()=>current?.id===record.id);
+   if(data)render(data);
+  }catch(error){
+   if(current?.id!==record.id)return;
+   const retry=el('button','重新读取');retry.type='button';retry.className='business-action-secondary';
+   retry.addEventListener('click',()=>void loadDetail(record));
+   progress.replaceChildren(el('p',readableOperationError(error,'复盘进度读取失败')),retry);
+  }
+ };
  listen('business:schedule-selected',async event=>{
   const record=(event as CustomEvent<RecordView>).detail;
   if(current?.id!==record.id){
@@ -71,10 +86,13 @@ function initialize(){
    delete form.dataset.dirty;
   }
   current=record;view=undefined;panel.hidden=true;(form.querySelector('[data-review-plan-fields]') as HTMLFieldSetElement).disabled=true;add.hidden=true;add.dataset.businessEligible='false';form.closest<HTMLDetailsElement>('details')!.dataset.businessEligible='false';list.replaceChildren();
-  if(!record.actualPublishAt)return;
-  try{const data=await read(record,panel);if(data&&current?.id===record.id)render(data);}catch(error){if(current?.id===record.id){panel.hidden=false;panel.querySelector('[data-review-plan-summary]')!.textContent=readableOperationError(error,'读取失败，请重试');}}
+  managementGroup.hidden=true;
+  managementGroup.open=false;
+  form.closest('details')!.open=false;
+  progress.replaceChildren();
+  await loadDetail(record);
  });
- listen('business:schedule-detail-resumed',async()=>{if(current&&!view&&current.actualPublishAt){const data=await read(current,panel);if(data)render(data);}});
+ listen('business:schedule-detail-resumed',()=>{if(current&&!view)void loadDetail(current);});
  listen('business:review-date-saved',async event=>{if(current&&current.id===(event as CustomEvent).detail.scheduleId){const data=await read(current,panel);if(data)render(data);document.dispatchEvent(new CustomEvent('business:review-plan-history-updated',{detail:{id:current.id}}));}});
  listen('business:publication-opened',async event=>{
   const record=(event as CustomEvent<RecordView>).detail,host=pubFields.parentElement!,token=++publicationReadToken;publicationRecordId=record.id;publicationView=undefined;host.hidden=!!record.actualPublishAt;pubFields.hidden=true;pubFields.dataset.loaded='false';(pubFields as HTMLFieldSetElement).disabled=true;

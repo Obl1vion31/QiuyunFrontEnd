@@ -1,5 +1,6 @@
 import {lockPromotionWorkflow} from '../../db/promotion-pauses';
-import {readReviewPlanning} from '../../db/non-promotion-plan';
+import {readPromotionContext} from '../../db/promotion-pauses';
+import {scheduleProgress} from '../../db/schedule-progress';
 import type { APIRoute } from 'astro';
 import { getDb } from '../../db/client';
 import { changeCheckpointState, checkpointActionSchema } from '../../db/non-promotion-workflow';
@@ -20,13 +21,15 @@ export const GET:APIRoute=async({url})=>{
   const [plan]=await db.select().from(s.operationsNonPromotionReviewPlan).where(eq(s.operationsNonPromotionReviewPlan.contentId,target.contentId));
   const custom=await db.select().from(s.operationsNonPromotionCustomCheckpoint).where(eq(s.operationsNonPromotionCustomCheckpoint.contentId,target.contentId));
   const published=await db.select({actualPublishAt:s.operationsContentSchedule.actualPublishAt,id:s.operationsContentSchedule.id,contentId:s.operationsContentVersion.contentId,operationType:s.operationsContent.operationType,versionNumber:s.operationsContentVersion.versionNumber,isPromoted:s.operationsContentSchedule.isPromoted}).from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsContent,eq(s.operationsContentVersion.contentId,s.operationsContent.id)).where(eq(s.operationsContentVersion.contentId,target.contentId));
-  const first=anchorReviewPosts(published,plan?[plan]:[],(await readReviewPlanning(db)).context)[0];
+  const context=await readPromotionContext(db),now=new Date();
+  const first=anchorReviewPosts(published,plan?[plan]:[],context,undefined,now)[0];
+  const progress=url.searchParams.get('progress')==='1'?await scheduleProgress(db,id,published,plan,custom,context,now):undefined;
   const otherCycle=target.operationType==='promotion_then_continuous'&&id!==first?.id,pendingCycle=otherCycle&&!!target.actualPublishAt&&target.actualPublishAt.getTime()>Date.now(),historicalCycle=otherCycle&&!pendingCycle&&!!target.actualPublishAt;
   const owner=otherCycle?id:first?.id??id,displayPost=otherCycle?published.find(p=>p.id===id):first;
   const previewConversion=first?.isPromoted&&!target.isPromoted;
   const defaults=previewConversion?{mode:'continuous',day7:false,day15:false}:first?.enabledPlan??plan??{mode:'standard',day7:true,day15:true};
   const metrics=await db.select({customId:s.operationsContentPerformanceMetric.customCheckpointId,statisticsFrom:s.operationsContentPerformanceMetric.statisticsFrom}).from(s.operationsContentPerformanceMetric).where(eq(s.operationsContentPerformanceMetric.scheduleId,owner));
-  return Response.json({finalReviewOn:target.operationType==='promotion_then_continuous'?target.finalReviewOn:null,contentRole:target.contentRole,statisticsFrom:otherCycle?metrics.find(m=>m.statisticsFrom)?.statisticsFrom??null:first?.statisticsFrom??null,operationType:target.operationType,historicalCycle,pendingCycle,reviewActive:!otherCycle&&(first?.reviewActive??false),activatedOn:otherCycle?null:first?.activatedOn??null,plan:plan??null,defaults,anchorScheduleId:owner,publishedOn:displayPost?.actualPublishAt?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(displayPost.actualPublishAt):null,isPromoted:displayPost?.isPromoted??target.isPromoted,nodes:custom.filter(n=>target.operationType!=='promotion_then_continuous'||n.scheduleId===owner).map(n=>({...n,completed:metrics.some(m=>m.customId===n.id)}))},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({progress,finalReviewOn:target.operationType==='promotion_then_continuous'?target.finalReviewOn:null,contentRole:target.contentRole,statisticsFrom:otherCycle?metrics.find(m=>m.statisticsFrom)?.statisticsFrom??null:first?.statisticsFrom??null,operationType:target.operationType,historicalCycle,pendingCycle,reviewActive:!otherCycle&&(first?.reviewActive??false),activatedOn:otherCycle?null:first?.activatedOn??null,plan:plan??null,defaults,anchorScheduleId:owner,publishedOn:displayPost?.actualPublishAt?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(displayPost.actualPublishAt):null,isPromoted:displayPost?.isPromoted??target.isPromoted,nodes:custom.filter(n=>target.operationType!=='promotion_then_continuous'||n.scheduleId===owner).map(n=>({...n,completed:metrics.some(m=>m.customId===n.id)}))},{headers:{'Cache-Control':'no-store'}});
  }catch(error){return workflowErrorResponse(error);}
 };
 export const POST: APIRoute = async ({ request, url, locals }) => {

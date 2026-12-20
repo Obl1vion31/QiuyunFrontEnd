@@ -1,5 +1,6 @@
 ---
 import {operationTypeLabels,operationTypes} from '../db/operation-types';
+import SchedulePanelHeader from './SchedulePanelHeader.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import type {activeBookings} from '../db/schedule-bookings';
 interface Props {embedded?:boolean; nextMonth?:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
@@ -9,8 +10,7 @@ const data=bookings.map(({id,title,publishOn,subjectId,categoryId,operationType,
 ---
 <Container {...embedded?{}:{id:"booking-dialog",labelledby:"booking-title"}}>
   <form id="booking-form" hidden={embedded} data-confirmed={String(confirmed&&!embedded)} data-records={JSON.stringify(data)}>
-    {!embedded&&<header class="dialog-head"><h2 id="booking-title">{confirmed?'补全排期':'提前占位'}</h2>
-      <button type="button" class="close-button" data-dismiss aria-label="关闭占位">×</button></header>}
+    {!embedded&&<SchedulePanelHeader kind="booking" label={confirmed?'补全排期':'提前占位'}/>}
     <div class="sheet-body">
       <div class="form-grid">
         <div class="field field-wide"><label for="booking-name">内容名称 <b>*</b></label>

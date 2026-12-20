@@ -1,3 +1,4 @@
+import {navigate} from 'astro:transitions/client';
 import { beginWrite, showReceipt } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {scheduleDisplayMonth} from './schedule-display';
@@ -18,7 +19,7 @@ function initialize(){
       const form = document.querySelector('#schedule-form');
       const title = document.querySelector('#dialog-title');
       const context = document.querySelector('#dialog-context');
-      const version = document.querySelector('.dialog-version');
+      const version = dialog.querySelector('.dialog-version');
       const revisionOnly = document.querySelector('[data-revision-only]');
       const sourcePreview = document.querySelector('[data-source-preview]');
       const promotionHelp = document.querySelector('[data-promotion-help]');
@@ -83,6 +84,7 @@ function initialize(){
         leaving=businessConfirm('有尚未保存的修改，是否放弃？').then(accepted=>{if(accepted)markClean();return accepted;}).finally(()=>leaving=undefined);
         return leaving;
       }
+      let panelTransition,returnFocus='[data-inspector-edit]';
       function showView(name,resume=true){
         viewGeneration++;
         if(sheet.dataset.view==='detail')detailScroll=inspector.querySelector('[data-inspector-body],.inspector-body')?.scrollTop??0;
@@ -93,7 +95,16 @@ function initialize(){
         sheet.setAttribute('aria-labelledby',name==='placement'?'placement-title':name==='detail'?'schedule-detail-title':name==='form'?'dialog-title':'publication-title');
         const target=name==='placement'?document.querySelector('#placement-dialog'):name==='detail'?inspector:name==='form'?dialog:publicationDialog;
         target.querySelector('footer')?.prepend(result);
-        if(!matchMedia('(prefers-reduced-motion:reduce)').matches)target.animate([{opacity:.6},{opacity:1}],{duration:120,easing:'ease-out'});
+        if(name!=='detail'){
+          returnFocus=name==='publication'?'[data-inspector-publication]':name==='placement'?'[data-inspector-placement]':mode==='revision'?'[data-inspector-revise]':'[data-inspector-edit]';
+          const post=target.querySelector('[data-task-name]');
+          const editing=name!=='form'||mode!=='new';
+          post.textContent=editing&&activeRecord?activeRecord.contentName:field('bookingId').value?field('contentName').value:'';
+          if(name!=='form'&&activeRecord)target.querySelector('[data-task-version]').textContent='V'+activeRecord.versionNumber;
+        }
+        panelTransition?.cancel();
+        if(!matchMedia('(prefers-reduced-motion:reduce)').matches)
+          panelTransition=target.animate([{opacity:.25},{opacity:1}],{duration:190,easing:'ease-out'});
         document.dispatchEvent(new CustomEvent('business:schedule-panel-view',{detail:{view:name,id:activeRecord?.id}}));
         if(name==='detail'){const body=inspector.querySelector('[data-inspector-body],.inspector-body');if(body)body.scrollTop=detailScroll;if(resume)document.dispatchEvent(new CustomEvent('business:schedule-detail-resumed'));}
       }
@@ -108,7 +119,7 @@ function initialize(){
         if(controller.selected)controller.close();
         else{await closeBusinessDialog(sheet);if(!sheet.open)delete document.documentElement.dataset.schedulePanelOpen;priorFocus?.isConnected&&priorFocus.focus({preventScroll:true});}
       }
-      async function returnToDetail(){if(!await mayLeavePanel())return;if(!activeRecord){await closePanel();return;}showView('detail');inspector.querySelector('[data-inspector-edit]')?.focus({preventScroll:true});}
+      async function returnToDetail(){if(!await mayLeavePanel())return;if(!activeRecord){await closePanel();return;}showView('detail');inspector.querySelector(returnFocus)?.focus({preventScroll:true});}
       sheet.addEventListener('cancel',event=>{event.preventDefault();void closePanel();});
       bindBusinessBackdrop(sheet,()=>void closePanel(),pageLife.signal);
       sheet.addEventListener('close',()=>{delete document.documentElement.dataset.schedulePanelOpen;});
@@ -262,20 +273,39 @@ function initialize(){
         }
         dependency.open=false;dependency.hidden=!facts.childElementCount&&!record.dependencyNote;
         const note=dependency.querySelector('[data-dependency-note]');note.textContent=record.dependencyNote??'';note.hidden=!record.dependencyNote;
-        setInspectorText('[data-inspector-revision-summary]', record.revisionSummary);
-        const revisionSection = inspector.querySelector('[data-inspector-revision-section]');
-        revisionSection.hidden = record.workType !== 'revision';
-        const path = inspector.querySelector('[data-inspector-path]');
+        const chain=rows.filter(row=>row.contentId===record.contentId).sort((a,b)=>a.versionNumber-b.versionNumber);
+        const path=inspector.querySelector('[data-inspector-path]');
+        path.closest('.inspector-version').hidden=chain.length<2;
+        setInspectorText('[data-inspector-revision-summary]',record.revisionSummary);
+        inspector.querySelector('[data-inspector-revision-section]').hidden=!record.revisionSummary;
         path.replaceChildren();
-        const versions = record.sourceVersionNumber == null
-          ? [`V${record.versionNumber}`]
-          : [`V${record.sourceVersionNumber}`, `V${record.versionNumber}`];
-        if (record.childVersionNumber != null) versions.push(`V${record.childVersionNumber}`);
-        versions.forEach((label, index) => {
-          const chip = document.createElement('span');
-          chip.textContent = label;
+        for(const item of chain){
+          if(path.childElementCount){
+            const arrow=document.createElement('span');
+            arrow.setAttribute('aria-hidden','true');arrow.textContent='→';path.append(arrow);
+          }
+          const chip=document.createElement('button');
+          chip.type='button';chip.textContent='V'+item.versionNumber;
+          chip.title=item.contentName+' · '+item.plannedDisplay;
+          chip.setAttribute('aria-label','查看 V'+item.versionNumber+' '+item.contentName);
+          if(item.id===record.id)chip.setAttribute('aria-current','step');
+          else chip.addEventListener('click',async()=>{
+            if(!await mayLeavePanel()||activeRecord?.id!==record.id||!sheet.open)return;
+            const month=scheduleDisplayMonth(item);
+            if(month!==selectedMonth){
+              const url=new URL(monthHref(month,item.id),location.href);
+              url.searchParams.delete('editReview');
+              await navigate(url.pathname+url.search);
+            }else{
+              openInspector(item);
+              path.querySelector('[aria-current]')?.focus({preventScroll:true});
+            }
+          });
           path.append(chip);
-          if (index < versions.length - 1) path.append(document.createTextNode('→'));
+        }
+        requestAnimationFrame(()=>{
+          const current=path.querySelector('[aria-current]');
+          if(current)path.scrollLeft=Math.max(0,current.offsetLeft-path.clientWidth/2+current.offsetWidth/2);
         });
         inspectorRevise.dataset.businessEligible=String(canCreateRevision(record));
         inspectorRevise.hidden = inspectorRevise.dataset.businessEligible!=='true'||!mayOperate('schedule.revise');
@@ -579,7 +609,6 @@ function initialize(){
         document.querySelector('[data-publication-link-preview]').textContent='';
         publicationMessage.textContent='';document.querySelectorAll('[data-publication-error]').forEach(node=>node.textContent='');
         document.querySelector('#publication-title').textContent=record.actualPublishAt?'查看／编辑发布登记':'发布登记';
-        document.querySelector('[data-publication-name]').textContent=record.contentName;
         document.querySelector('[data-publication-planned]').textContent=`应发 ${record.plannedDisplay}`;
         publicationControl('plannedPublishAt').value=record.plannedPublishAt;
         configureDateTime(publicationControl('actualPublishAt'),{value:record.actualPublishAt||''});

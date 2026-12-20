@@ -1,3 +1,4 @@
+@import './promotion-stage-nodes.css';
 /* 两个推广视图共用阶段节点、逐日数据表和 Inspector。 */
 .lifecycle-list{display:block;min-width:0}
 .promotion-summary{container:promotion-summary/inline-size;min-width:0;padding:12px 16px;border-top:1px solid var(--console-line);background:var(--console-surface)}
@@ -48,12 +49,6 @@
 .promotion-summary{position:relative;min-height:64px;box-sizing:border-box;container-type:normal}
 .promotion-summary>header{grid-column:1;grid-row:1;display:grid;align-content:center;gap:2px;margin:0;padding:0;min-width:0}.promotion-summary>header a{display:block;min-width:0}.promotion-summary>header a strong{display:block;font:500 15px/22px var(--console-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.promotion-summary>header>span{font:400 12px/18px var(--console-font);color:var(--console-muted)}
 .promotion-stage-overview{grid-column:2;grid-row:1;display:flex;align-items:center;min-width:0;min-height:63px}
-.promotion-stage-nodes{display:flex;align-items:center;list-style:none;padding:4px 0;margin:0;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
-.promotion-stage-node{position:relative;display:grid;grid-template-rows:17px 20px;padding-left:14px;flex:none;min-width:76px;--node-color:#d49a12;--node-soft:#fff1bf}
-.promotion-stage-node>time{font:400 12px/17px var(--console-font);color:var(--console-muted)}.promotion-stage-node>span{font:400 13px/20px var(--console-font);white-space:nowrap;color:#5d6674}
-.promotion-stage-node>i{position:absolute;left:0;top:23px;width:7px;height:7px;background:var(--node-color);border-radius:50%;opacity:.55}.promotion-stage-node.is-current>i{width:9px;height:9px;top:22px;opacity:1}.promotion-stage-node.is-current>span{color:var(--console-ink);font-weight:500}
-.promotion-stage-node.scaling{--node-color:#3f9272;--node-soft:#ddf2e8}.promotion-stage-node:is(.test_paused,.scaling_paused,.ended,.test_discarded,.formal_discarded){--node-color:#99a1ad;--node-soft:#f1f3f6}.promotion-stage-node.test_pending>i{background:#fff;border:2px solid #d49a12;opacity:1;box-sizing:border-box}
-.promotion-stage-connector{transform-origin:left center;height:1px;width:22px;margin:12px 10px 0 0;background:#d8dfe8;flex:none}
 .lifecycle-overview-totals{grid-column:3;grid-row:1;font-variant-numeric:tabular-nums}.lifecycle-overview-totals>div{display:flex;flex-wrap:wrap;align-content:start;align-items:baseline;column-gap:2px;min-width:0}.lifecycle-total-label{display:none;width:100%;font:400 12px/18px var(--console-font);color:var(--console-muted);margin-bottom:2px;white-space:nowrap}.lifecycle-overview-totals strong{font:500 14px/22px var(--console-font);white-space:nowrap}.lifecycle-overview-totals small{font:400 12px/18px var(--console-font);color:var(--console-muted)}
 .promotion-current-state{grid-column:4;grid-row:1;font:400 13px/20px var(--console-font);min-width:0}.promotion-current-state>strong{font-weight:500}.promotion-current-state>small,.promotion-current-state>span{display:block;font:400 12px/18px var(--console-font);color:var(--console-muted)}.promotion-current-state>small:empty{display:none}
 .promotion-summary>.promotion-data-disclosure{grid-column:1/-1}.promotion-summary .lifecycle-expand{position:absolute;right:16px;top:14px;width:auto;min-height:36px}.promotion-summary .lifecycle-data-action{font-size:13px;font-weight:400}.promotion-summary .promotion-expanded-data{padding:12px 0 16px}.promotion-empty-detail-link{display:block;margin:0 0 16px;color:var(--console-blue);font:400 13px/20px var(--console-font)}

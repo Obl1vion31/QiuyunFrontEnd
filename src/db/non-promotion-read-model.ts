@@ -17,7 +17,7 @@ import {reviewNodes,reviewNodeWindow,nextEnabledNode,nodeCanRecord,type ReviewNo
 type PlannedReviewPost=ReturnType<typeof anchorReviewPosts>[number];
 type ReviewPlanning=Awaited<ReturnType<typeof readReviewPlanning>>;
 
-function buildReviewQueueRow<T extends PlannedReviewPost>(post:T,custom:ReviewPlanning['custom'],
+export function buildReviewQueueRow<T extends PlannedReviewPost>(post:T,custom:ReviewPlanning['custom'],
  hasReview:(key:string)=>boolean,events:ReadonlyMap<string,{action:string}>,today:string,legacy=false) {
   const enabled=reviewNodes(post.actualPublishAt,post.enabledPlan,custom.filter(c=>c.contentId===post.contentId&&(post.operationType!=='promotion_then_continuous'||c.scheduleId===post.id))).filter(n=>!post.activatedOn||n.dueOn>=post.activatedOn);
   const all=reviewNodes(post.actualPublishAt,undefined,custom.filter(c=>c.scheduleId===post.id).map(c=>hasReview(`${post.id}:custom:${c.id}`)?{...c,cancelledAt:null}:c));

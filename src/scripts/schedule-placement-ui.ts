@@ -45,7 +45,7 @@ export function initializePlacement(hooks:Hooks){
  }
  function render(keepChoice='move'){
   if(!current)return;
-  view.querySelector('[data-placement-source]')!.textContent=current.source.name+' · V'+current.source.version+' · 原应发 '+businessDateTime(current.source.at);
+  view.querySelector('[data-placement-source]')!.textContent='原应发 '+businessDateTime(current.source.at);
   options.replaceChildren();
   for(const item of [{id:'move',name:'加入当天',caption:current.items.length?'保留当天已有帖子，新增这一篇。':'当天没有可对换的未发布排期。',disabled:false},...current.items.map(row=>({id:row.id,name:'与「'+row.name+'」对换',caption:'V'+row.version+' · '+businessDateTime(row.at)+(row.unavailableReason?' · '+row.unavailableReason:''),disabled:!!row.unavailableReason}))]){
    const label=document.createElement('label'),radio=document.createElement('input'),text=document.createElement('span'),caption=document.createElement('small');
@@ -72,7 +72,7 @@ export function initializePlacement(hooks:Hooks){
   form.reset();current=undefined;options.replaceChildren();previewHost.replaceChildren();
   const initialChoice=document.createElement('input');initialChoice.type='radio';initialChoice.name='placementChoice';initialChoice.value='move';initialChoice.checked=true;initialChoice.hidden=true;options.append(initialChoice);
   record=row;fromDetail=detail;written=false;body.inert=false;requestKey=crypto.randomUUID();control('destination').value=day;control('reason').value='';message.textContent='';recheck.textContent='重新核对';recheck.hidden=true;
-  view.querySelector('[data-placement-source]')!.textContent=row.contentName+' · 原应发 '+row.plannedPublishAt.replace('T',' ');
+  view.querySelector('[data-placement-source]')!.textContent='原应发 '+row.plannedPublishAt.replace('T',' ');
   tracker.capture();
   hooks.show(row);
   if(value){current=value;render();tracker.capture();}else await read(day,true);
