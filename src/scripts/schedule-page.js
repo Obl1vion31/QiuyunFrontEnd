@@ -84,7 +84,7 @@ function initialize(){
         leaving=businessConfirm('有尚未保存的修改，是否放弃？').then(accepted=>{if(accepted)markClean();return accepted;}).finally(()=>leaving=undefined);
         return leaving;
       }
-      // 先显示内容再收窄面板时，按实际可见宽度重新定位当前版本及阶段。
+      // 窗口尺寸变化时，让当前版本和阶段保持可见。
       const fitTracks=new ResizeObserver(()=>{
         for(const selected of inspector.querySelectorAll('[data-inspector-path] [aria-current],.promotion-stage-node.is-current')){
           const track=selected.parentElement;

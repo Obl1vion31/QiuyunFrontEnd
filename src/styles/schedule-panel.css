@@ -1,4 +1,7 @@
 /* One modal surface; the calendar never participates in the panel animation. */
+@media(min-width:901px){
+  :is(#schedule-panel,#booking-dialog).business-sheet{width:744px}
+}
 #schedule-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--console-surface);border:1px solid #fff;isolation:isolate}
 #schedule-panel::backdrop{background:#173c532c;backdrop-filter:blur(3px)}
 #schedule-panel :is(.business-inspector,header,footer,.business-form-sheet,.surface-resource){backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
