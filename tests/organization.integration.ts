@@ -71,6 +71,17 @@ try {
     assert.equal(html.includes('qiuyun-glass-cloud'), cookie !== employee);
     assert.equal((await get(cookie, '/business/overview/manage')).status, cookie === employee ? 403 : 200);
   }
+  for (const key of support) {
+    const [position] = await db.select().from(organizationPosition).where(eq(organizationPosition.key, key));
+    const { responsibilities, deliverables, collaboration, references } = position;
+    const expected = { responsibilities, deliverables, collaboration, references };
+    const edit = { kind: 'position', key, expected, ...expected, responsibilities: responsibilities + '（隔离核对）' };
+    assert.equal((await submit(employee, edit)).status, 403);
+    assert.equal((await submit(admin, edit)).status, 200);
+    const [saved] = await db.select().from(organizationPosition).where(eq(organizationPosition.key, key));
+    assert.deepEqual(saved, { ...position, responsibilities: edit.responsibilities });
+    assert.equal((await submit(second, edit)).status, 409);
+  }
   const [existing] = await db
     .select()
     .from(organizationPerson)
@@ -172,7 +183,7 @@ try {
     422,
   );
   console.log(
-    'PASS: 0051 → 0067、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
+    'PASS: 0051 → 0068、身份与凭据保持、旧权限、无账号教师、并发确认和开户、跨部门兼任、独立管理员、离职撤权',
   );
 } catch (error) {
   console.error(f.logs().slice(-1400));
