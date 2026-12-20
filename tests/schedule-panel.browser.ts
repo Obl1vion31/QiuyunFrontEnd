@@ -78,6 +78,14 @@ try{
  await fillBusinessDateTime(p,'plannedPublishAt','2026-11-12T10:00');
  const revised=await save('#schedule-form','/api/operations-content/versions/'+waiting.version.id+'/revisions');assert.equal(revised.status(),201);const newId=(await revised.json()).id;
  await p.locator('#schedule-panel[data-view=detail] [data-inspector-version]').filter({hasText:'V1'}).waitFor();assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),newId);assert.equal(await p.locator('[data-inspector-revise]').isVisible(),false);await shot('revision-saved-1440');assert.equal(navigations,navBefore);
+ const versions=p.locator('[data-inspector-path]');
+ assert.deepEqual(await versions.locator('button').allTextContents(),['V0','V1']);
+ await versions.locator('button').first().press('Enter');
+ await versions.locator('button[aria-current=step]').filter({hasText:'V0'}).waitFor();
+ assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),waiting.schedule.id);
+ await versions.locator('button').last().click();await versions.locator('[aria-current=step]').filter({hasText:'V1'}).waitFor();
+ assert.equal(await p.locator('[data-inspector]').getAttribute('data-selected-id'),newId);
+ assert.equal(navigations,navBefore);
  await p.locator('[data-close-inspector]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});await detail(sent.schedule.id);
  await p.locator('[data-inspector-edit]').click();await p.locator('#contentName').fill('保存成功后读取失败的测试标题');
  let failRead=true;await p.route('**/business/operations-schedule?**',(r:any)=>failRead&&r.request().resourceType()==='fetch'?r.fulfill({status:503,body:'test read failed'}):r.continue());

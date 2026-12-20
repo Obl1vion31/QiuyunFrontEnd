@@ -14,7 +14,7 @@ import * as s from '../src/db/schema';
 
 const dir=process.env.BUSINESS_HISTORY_DIR??'.tools/test-artifacts/business-history-inspector';
 for(const name of ['screenshots','video'])await mkdir(dir+'/'+name,{recursive:true});
-const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-16T12:00:00+08:00');
+const clock=resolvePath(dir, 'clock.txt');const now='2026-11-16T12:00:00+08:00';await writeFile(clock,now);
 const f=await startPostgresFixture({clockFile:clock,entry:'.tools/serve-vercel.mjs',accounts:[{...admin,name:'Obl1vion Shi'},{...employee,name:'jennifer qiao'}]}),{db,baseURL}=f;
 const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
 const contexts:any[]=[],errors:string[]=[],checks:string[]=[],shots:string[]=[],releases:Array<()=>void>=[];
@@ -40,7 +40,7 @@ try{
  let originalRaw=structuredClone(workflow.schedule.executionHistory);
  checks.push('真实新建、跨周改期及10次内容保存；一次改期只显示一个事件，详情与查帖JSON逐值一致');
  page=await boss.newPage();const videoStarted=Date.now();let clipStart=0,clipEnd=0;page.on('pageerror',(e:Error)=>errors.push(e.message));
- const worker=await staff.newPage();worker.on('pageerror',(e:Error)=>errors.push(e.message));
+ const worker=await staff.newPage();await Promise.all([page,worker].map(p=>p.clock.setFixedTime(new Date(now))));worker.on('pageerror',(e:Error)=>errors.push(e.message));
  const root=(p=page)=>p.locator('#schedule-panel [data-business-history-timeline]');
  async function open(p=page,id=first.id){await p.goto(baseURL+'/business/operations-schedule?month=2026-11&row='+id);await p.locator(`[data-schedule-workflow][data-schedule-id="${id}"][data-ready=true]`).waitFor({state:'attached'});await settleBusinessUI(p);}
  async function close(p=page){await p.locator('[data-close-inspector]').click();await p.locator('#schedule-panel').waitFor({state:'hidden'});}
@@ -83,46 +83,49 @@ try{
  assert(await delay().evaluate((node:HTMLElement)=>node.nextElementSibling?.hasAttribute('data-schedule-workflow-history')));
  assert(Math.abs((await root().locator(':scope>summary').boundingBox()).y-((await delay().locator('[data-schedule-delay-fold]>summary').boundingBox()).y+(await delay().locator('[data-schedule-delay-fold]>summary').boundingBox()).height))<=1,'两条折叠标题连续排列');
  await delay().locator('[data-schedule-delay-fold]>summary').click();
- const pendingReason=delay().locator('.delay-day form').first();
- await pendingReason.locator('[name=responsibility][value=self]').check();await pendingReason.locator('textarea').fill('讲义仍在核对');
+ await delay().getByRole('button',{name:'填写说明'}).click();
+ const pendingReason=delay().locator('form:visible');
+ await pendingReason.locator('input[type=radio][value=self]').check();await pendingReason.locator('textarea').fill('讲义仍在核对');
  const savedReason=page.waitForResponse((r:any)=>r.url().endsWith('/delay-reasons')&&r.request().method()==='POST');await pendingReason.locator('button[type=submit]').click();assert.equal((await savedReason).status(),200);
- await delay().getByRole('button',{name:'更正',exact:true}).waitFor();assert.equal(await root().getByText('填写延期说明',{exact:true}).count(),0);
- assert.match(await delay().innerText(),/原因归属.*运营原因.*延期说明.*讲义仍在核对.*Obl1vion Shi/s);
+ await delay().getByRole('button',{name:'编辑说明',exact:true}).waitFor();assert.equal(await root().getByText('填写延期说明',{exact:true}).count(),0);
+ assert.match(await delay().innerText(),/运营原因.*讲义仍在核对.*Obl1vion Shi/s);
  assert(!await delay().innerText().then((t:string)=>t.includes('test_admin')));
  for(const width of [1920,1440,1024]){
   await page.setViewportSize({width,height:1000});await delay().scrollIntoViewIfNeeded();await delay().locator('[data-schedule-delay-fold]>summary').click();await shot('records-collapsed-'+width);await delay().locator('[data-schedule-delay-fold]>summary').click();await shot('delay-read-'+width);
  }
  await page.setViewportSize({width:1440,height:1000});clipStart=(Date.now()-videoStarted)/1000;
- await delay().getByRole('button',{name:'更正',exact:true}).click();
+ await delay().getByRole('button',{name:'编辑说明',exact:true}).click();
  const correction=delay().locator('form:visible');await correction.locator('textarea').fill('讲义已进入二次校对');
  await page.locator('[data-close-inspector]').click();await respondToBusinessConfirm(page,false);assert.equal(await correction.locator('textarea').inputValue(),'讲义已进入二次校对');
  await correction.getByRole('button',{name:'取消',exact:true}).click();await respondToBusinessConfirm(page,false);assert.equal(await correction.locator('textarea').inputValue(),'讲义已进入二次校对');
  for(const width of [1440,1024]){
   await page.setViewportSize({width,height:1000});await delay().scrollIntoViewIfNeeded();await shot('delay-edit-'+width);if(width===1440)clipEnd=(Date.now()-videoStarted)/1000;
-  const fields=correction.locator('fieldset'),text=correction.locator('textarea');assert((await fields.boundingBox()).y<(await text.boundingBox()).y);
-  assert((await correction.getByRole('button',{name:'保存更正'}).boundingBox()).width<180);
+  assert(await correction.locator('input[value=self]').isChecked());
+  assert((await correction.getByRole('button',{name:'保存说明'}).boundingBox()).width<180);
  }
  await correction.getByRole('button',{name:'取消',exact:true}).click();await respondToBusinessConfirm(page,true);
- await delay().getByRole('button',{name:'更正',exact:true}).click();
- assert.equal(await correction.locator('textarea').inputValue(),'讲义仍在核对');assert(await correction.locator('[name=responsibility][value=self]').isChecked());await correction.locator('textarea').fill('讲义已进入二次校对');
+ await delay().getByRole('button',{name:'编辑说明',exact:true}).click();
+ assert.equal(await correction.locator('textarea').inputValue(),'讲义仍在核对');assert(await correction.locator('input[type=radio][value=self]').isChecked());await correction.locator('textarea').fill('讲义已进入二次校对');
  await page.route('**/delay-reasons',(route:any)=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'隔离保存失败'})}));
  await correction.locator('button[type=submit]').click();await correction.locator('output').getByText('隔离保存失败',{exact:true}).waitFor();assert.equal(await correction.locator('textarea').inputValue(),'讲义已进入二次校对');await shot('delay-save-failed-1024');await page.unroute('**/delay-reasons');
  const correctedReason=page.waitForResponse((r:any)=>r.url().endsWith('/delay-reasons')&&r.request().method()==='POST');await correction.locator('button[type=submit]').click();assert.equal((await correctedReason).status(),200);
- await delay().getByRole('button',{name:'更正',exact:true}).waitFor();assert.equal(await delay().locator('.delay-records').count(),0);assert.equal(await delay().getByText('讲义仍在核对',{exact:true}).count(),0);assert.match(await delay().innerText(),/讲义已进入二次校对/);await shot('delay-latest-1024');
+ await delay().getByRole('button',{name:'编辑说明',exact:true}).waitFor();assert.equal(await delay().locator('.delay-records').count(),0);assert.equal(await delay().getByText('讲义仍在核对',{exact:true}).count(),0);assert.match(await delay().innerText(),/讲义已进入二次校对/);await shot('delay-latest-1024');
  const data=await api('/api/operations-content/'+delayed.schedule.id+'/workflow');assert.equal(data.historyEvents.filter((e:any)=>e.id.startsWith('reason:')).length,0);assert.equal(data.days[0].saved.changedByLabel,'test_admin');assert.equal(data.days[0].saved.changedByName,'Obl1vion Shi');
  const lookupData=await api('/api/content-search?id='+delayed.schedule.id);assert.deepEqual(lookupData.delayDays,data.days);
  await close();await page.setViewportSize({width:1440,height:1000});await openPostLookup(page);await page.locator('[data-post-lookup] [name=q]').fill('延期说明独立区验收');await page.locator('[data-post-lookup] button[type=submit]').click();await page.locator('[data-post-id="'+delayed.schedule.id+'"]').click();await page.locator('[data-lookup-detail] .schedule-delay').waitFor();assert.equal(await page.locator('[data-lookup-detail] .delay-edit').count(),0);assert.equal(await page.locator('[data-lookup-detail] [data-schedule-delay-fold]').getAttribute('open'),null);await shot('lookup-records-collapsed-1440');await page.locator('[data-lookup-detail] [data-schedule-delay-fold]>summary').click();assert.equal(await page.locator('[data-lookup-detail] .delay-records').count(),0);await shot('lookup-delay-1440');await page.locator('[data-lookup-close]').click();
- await open(worker,delayed.schedule.id);const staffDelay=worker.locator('[data-schedule-delay]');await staffDelay.locator('[data-schedule-delay-fold]>summary').click();await staffDelay.getByRole('button',{name:'更正',exact:true}).click();await staffDelay.locator('form:visible textarea').fill('员工更正说明');
+ await open(worker,delayed.schedule.id);const staffDelay=worker.locator('[data-schedule-delay]');await staffDelay.locator('[data-schedule-delay-fold]>summary').click();await staffDelay.getByRole('button',{name:'编辑说明',exact:true}).click();await staffDelay.locator('form:visible textarea').fill('员工更正说明');
  const staffSave=worker.waitForResponse((r:any)=>r.url().endsWith('/delay-reasons')&&r.request().method()==='POST');await staffDelay.locator('form:visible button[type=submit]').click();assert.equal((await staffSave).status(),200);await staffDelay.getByText('jennifer qiao',{exact:false}).first().waitFor();await shot('employee-delay-saved-1440',worker);
 
  await close(worker);await page.setViewportSize({width:390,height:844});await open(page,delayed.schedule.id);await delay().scrollIntoViewIfNeeded();await shot('delay-obvious-mobile-390');assert(await page.locator('[data-close-inspector]').isVisible());await close();await page.setViewportSize({width:1440,height:1000});
  const multi=await seedLinkPost(db,'多日延期草稿验收','2026-11-13T18:00');await open(page,multi.schedule.id);await delay().locator('[data-schedule-delay-fold]>summary').click();
- assert.equal(await delay().locator('.delay-day').count(),3);
- const second=delay().locator('.delay-day').nth(1);await second.locator('summary').click();await second.locator('[name=responsibility][value=external]').check();await second.locator('textarea').fill('第二日草稿必须保留');
- const firstPending=delay().locator('.delay-day').first();await firstPending.locator('[name=responsibility][value=self]').check();await firstPending.locator('textarea').fill('首日已完成说明');
- const oneSaved=page.waitForResponse((r:any)=>r.url().endsWith('/delay-reasons')&&r.request().method()==='POST');await firstPending.locator('button[type=submit]').click();assert.equal((await oneSaved).status(),200);
- await delay().getByRole('button',{name:'更正',exact:true}).waitFor();assert.equal(await delay().locator('[data-delay-key="0:2"] textarea').inputValue(),'第二日草稿必须保留');
- await delay().locator('[data-delay-key="0:2"]').getByRole('button',{name:'取消',exact:true}).click();await respondToBusinessConfirm(page,true);
+ await delay().getByRole('button',{name:'填写说明'}).click();
+ const rows=delay().locator('form:visible tbody tr');assert.equal(await rows.count(),3);
+ await rows.nth(1).locator('input[value=external]').check();await rows.nth(1).locator('textarea').fill('第二日草稿必须保留');
+ await rows.first().locator('input[value=self]').check();await rows.first().locator('textarea').fill('首日已完成说明');
+ await correction.locator('button[type=submit]').click();
+ assert.equal(await rows.nth(1).locator('textarea').inputValue(),'第二日草稿必须保留');
+ assert.equal(await rows.first().locator('textarea').inputValue(),'首日已完成说明');
+ await correction.getByRole('button',{name:'取消',exact:true}).click();await respondToBusinessConfirm(page,true);
  await close();await open();checks.push('延期与业务历史相邻且默认收起，延期仅最新说明：三档只读、两档编辑、取消保护、503输入保留、双角色真实更正和姓名、助手同源只读，业务历史不重复延期；原审计账号保留');
  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:390,height:844});await open();assert(await page.locator('[data-close-inspector]').isVisible());if(await root().getAttribute('open')===null)await root().locator(':scope>summary').click();await shot('schedule-obvious-mobile-390');await close();
  assert.deepEqual((await api(`/api/operations-content/${first.id}/workflow`)).schedule.executionHistory,originalRaw);checks.push('慢读、失败重试、空历史与减少动态效果；390仅检查遮挡/关闭/页面溢出；读取前后原始排期历史不变');
