@@ -166,6 +166,7 @@ function budgetEndLabel(row: PerformanceRow) {
   if (budgetRun.previousReviewMonth) return '已在 ' + budgetRun.previousReviewMonth + ' 复盘';
   if (!promotionPeriod.endedOn) return '推广未结束';
   const ended = promotionPeriod.outcome?.endsWith('discarded') ? ' 淘汰' : ' 结束';
+  if(!budgetRun.reviewable&&row.budgetCheck==='record_only')return promotionPeriod.endedOn+ended+' · 历史月份不扣款';
   return promotionPeriod.endedOn + ended + (budgetRun.reviewable ? '' : ' · 计入 ' + promotionPeriod.endedOn.slice(0, 7));
 }
 
@@ -183,7 +184,7 @@ function overspendLabel(row: PerformanceRow) {
   const {test, total} = facts;
   if (test && (!total || total.spent <= total.limit) &&
     Math.round((test.spent - test.limit) * 100) === Math.round(facts.overspend * 100)) return '测试超支';
-  return total && (!test || test.spent <= test.limit) && total.spent > total.limit ? '整帖超支' : '超支';
+  return total && (!test || test.spent <= test.limit) && total.spent > total.limit ? '超出整帖上限' : '超支';
 }
 
 function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; frozen: boolean; settled: number }) {

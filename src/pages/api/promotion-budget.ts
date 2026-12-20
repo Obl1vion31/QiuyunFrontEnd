@@ -12,8 +12,9 @@ import {workflowErrorResponse} from '../../db/workflow-api';
 
 export const prerender=false;
 const input=z.object({scheduleId:z.uuid(),revision:z.number().int().min(0),
-  action:z.enum(['set_missing','adjust','reference']).default('adjust'),
+  action:z.enum(['set_missing','adjust','correct','reference']).default('adjust'),
   testBudget:budgetAmountInput,totalBudget:budgetAmountInput,referenceTotal:budgetAmountInput,
+  changes:z.array(z.object({scheduleId:z.uuid(),stage:z.enum(['testing','scaling']),startedOn:z.iso.date(),amount:budgetAmountInput})).min(1).max(100).optional(),
   reason:z.string().trim().max(500).optional(),
 });
 
@@ -33,14 +34,29 @@ export const POST:APIRoute=async ({request,url,locals})=>{
       if(!identity.promoted||!identity.publishedAt||identity.cancelledAt) throw new WorkflowError('只能设置已发布推广帖的预算。',422);
       const now=new Date(),today=shanghaiDateKey(now);
       const current=await readPromotionBudget(tx,data.scheduleId,today,identity);
+      if(current.revision!==data.revision)throw new WorkflowError('预算已被更新，请重新打开并核对最新金额。',409);
       const options={expectedRevision:data.revision,reason:data.reason,now};
-      if (!current.wholeBudgetRequired && (data.action==='reference' || current.currentStage==='scaling' || data.totalBudget!==undefined))
-        throw new WorkflowError('纯推广只填写测试预算。',422);
-      if(data.action==='reference') {
-        if(current.currentStage||!current.scalingOn||current.totalCapFen!==null||data.referenceTotal===undefined)
-          throw new WorkflowError('请为已结束且缺整帖预算的放量记录填写原约定。',422);
-        await savePromotionBudget(tx,identity.contentId,{referencePlanFen:data.referenceTotal},actor,options);
+      if(data.action==='correct'||data.action==='reference') {
+        // 旧标签页提交的整帖约定也写成正常的放量阶段预算。
+        const changes=data.action==='reference'&&current.scalingOn&&!current.currentStage&&current.totalCapFen===null?
+          [{scheduleId:data.scheduleId,stage:'scaling' as const,startedOn:current.scalingOn,amount:data.referenceTotal}]:
+          data.action==='correct'?data.changes:undefined;
+        if(!changes?.length)throw new WorkflowError('请核对要更正的预算。',422);
+        const seen=new Set<number>();
+        let revision=data.revision;
+        for(const change of changes) {
+          const {amount:planFen,...slot}=change;
+          const index=current.lines.findIndex(line=>line.scheduleId===slot.scheduleId&&line.stage===slot.stage&&line.startedOn===slot.startedOn);
+          if(index<0||seen.has(index)||planFen===undefined) throw new WorkflowError('请核对预算所属的帖子和轮次。',422);
+          seen.add(index);
+          if(current.lines[index].planFen===planFen)continue;
+          await savePromotionBudget(tx,identity.contentId,{stageBudget:{...slot,planFen}},actor,
+            {...options,expectedRevision:revision++,effectiveOn:slot.startedOn});
+        }
+        if(revision===data.revision)throw new WorkflowError('请先修改预算金额。',422);
       } else {
+        if(!current.wholeBudgetRequired&&(current.currentStage==='scaling'||data.totalBudget!==undefined))
+          throw new WorkflowError('纯推广只填写测试预算。',422);
         const stage=current.currentStage;
         const testing=stage==='testing';
         const startedOn=testing?current.testStartedOn:current.scalingOn;

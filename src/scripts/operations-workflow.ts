@@ -130,7 +130,9 @@ function initialize() {
       if(timelineHost){
         timelineHost.replaceChildren();
         const timeline=timelineDocument.querySelector('.promotion-timeline');
-        if(timeline?.querySelector('form')){timelineHost.append(element('h3','推广安排'),timeline);}
+        const budget=timeline?.querySelector('[data-promotion-budget-panel]');
+        if(budget)timelineHost.append(budget);
+        if(timeline?.querySelector('form'))timelineHost.append(element('h3','推广安排'),timeline);
         timelineHost.hidden=!timelineHost.childElementCount;
         document.dispatchEvent(new CustomEvent('business:promotion-fragment-updated'));
       }

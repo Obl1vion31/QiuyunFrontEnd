@@ -14,7 +14,7 @@ import {performanceDelayDayItems, performanceDelayReviewBasis, delayReviewResult
 import {adjacentMonth} from './monthly-plan-types';
 import {effectiveCategoryName} from './content-config';
 import {budgetHistory, readPromotionBudgetRecords} from './promotion-budget';
-import {requiresWholeBudget,legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
+import {promotionBudgetStartsOn,requiresWholeBudget,legacyStageBudget,promotionBudgetLimit,recordedStageBudget,referencePromotionBudget} from './promotion-budget-rules';
 import {testingCycles,testingCycleOn} from './promotion-cycles.mjs';
 import {businessDateTime} from '../scripts/business-date';
 import {readVersionNotes} from './note-identities';
@@ -375,10 +375,16 @@ async function budgetRows(
     const roundPlan=(campaign:Campaign,cycle:{startedOn:string;number:number},on:string)=>
       recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'testing',startedOn:cycle.startedOn},on) ??
       (cycle.number===1?legacyStageBudget(history,campaign.scheduleId,cycle.startedOn,on).testPlanFen:null);
+    const scaled=periods.filter(period=>period.scalingOn).at(-1);
+    const priorAgreement=requiresWholeBudget(post.operationType)&&scaled?referencePromotionBudget(history):null;
     const wholeBudget=(campaign:Campaign,startedOn:string,on:string)=>{
       if (!requiresWholeBudget(post.operationType)) return {plan:null,cap:null};
       const plan=recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'scaling',startedOn},on);
       const cap=plan!==null?promotionBudgetLimit(plan):legacyStageBudget(history,campaign.scheduleId,startedOn,on).totalCapFen;
+      // 老版补记只关联当时已经结束的那段放量，不能套给另一轮。
+      if(cap===null&&priorAgreement&&campaign.id===scaled?.campaign.id&&
+        shanghaiDateKey(new Date(priorAgreement.entry.at))>=endedOn)
+        return {plan:priorAgreement.planFen,cap:priorAgreement.limitFen};
       return {plan,cap};
     };
 
@@ -420,12 +426,12 @@ async function budgetRows(
       overspendFen+=Math.max(testOver,wholeOver);
     }
 
-    const scaled=periods.filter(period=>period.scalingOn).at(-1);
     const total=testSpent+scaleSpent;
     const {plan,cap}=scaled?wholeBudget(scaled.campaign,scaled.scalingOn!,scaled.through??endedOn):{plan:null,cap:null};
-    const reference=scaled&&cap===null?referencePromotionBudget(history):null;
+    const agreement=scaled&&history.findLast(change=>change.stageBudget?.scheduleId===scaled.campaign.scheduleId&&
+      change.stageBudget.stage==='scaling'&&change.stageBudget.startedOn===scaled.scalingOn&&change.reason.trim()) || priorAgreement?.entry;
     const testing=[...testRounds.values()].sort((a,b)=>a.date.localeCompare(b.date));
-    if(!testing.length&&cap===null&&!reference) return [];
+    if(!testing.length&&cap===null) return [];
     const previousDeduction=settled.paid.get(post.contentId)??0;
     const netOver=Math.max(0,overspendFen-previousDeduction);
     const facts:PerformanceBudgetFacts={
@@ -438,9 +444,12 @@ async function budgetRows(
     // 旧版只存了核对金额，不能把它当成主管主动选择的扣款。
     const approved = decision?.budgetDecision === 'deduct' ||
       (!decision?.budgetDecision && agreementApplies && decision?.agreementScope && decision.decisionEvidence);
-    const amount = recorded === 'deduct' && approved && decision?.extraAmount
+    // 旧月只补历史事实。原本就已核准的额度继续按当时的规则处理。
+    const reviewable=endedOn>=promotionBudgetStartsOn||history.some(h=>
+      h.reason.trim()&&shanghaiDateKey(new Date(h.at))<=endedOn);
+    const amount = reviewable && recorded === 'deduct' && approved && decision?.extraAmount
       ? Math.min(netOver, fen(decision.extraAmount)) : 0;
-    const warning=netOver?'整段投放超出当时适用的额度':undefined;
+    const warning=reviewable && netOver?'整段投放超出当时适用的额度':undefined;
     return [{
       id,scheduleId:post.id,title:post.title,kind:'budget',date:endedOn,group:postGroup(post),
       metric:'整段实际花费（元）',observed:yuan(total),benchmark:null,proposedRate:null,finalRate:null,
@@ -448,14 +457,13 @@ async function budgetRows(
       promotionPeriod:promotionPeriod(run,[items.at(-1)?.metricDate??endedOn,endedOn].sort().at(-1)!),
       budgetRun:{testing:yuan(testSpent),scaling:yuan(scaleSpent),total:yuan(total),
         totalLimit:cap===null?null:yuan(cap),totalPlan:plan===null?null:yuan(plan),
-        referenceLimit:reference?yuan(reference.limitFen):null,referencePlan:reference?.planFen!=null?yuan(reference.planFen):null,
-        testRounds:testing,reviewable:true,previousDeduction:yuan(previousDeduction)},
-      budgetFacts:facts,budgetCheck:netOver?undefined:'within_budget',
-      budgetOver:netOver>0||undefined,
-      note:recorded==='no_deduction'?'本笔不扣。':recorded==='deduct'?(amount>0?'试算已计入扣款。':'本笔未计入扣款。'):warning??'',
-      sources:reference?[{
-        id:'budget:reference',label:'原约定依据',date:shanghaiDateKey(new Date(reference.entry.at)),
-        value:yuan(reference.planFen??reference.limitFen),detail:reference.entry.reason,
+        testRounds:testing,reviewable,previousDeduction:yuan(previousDeduction)},
+      budgetFacts:facts,budgetCheck:!reviewable?'record_only':netOver?undefined:'within_budget',
+      budgetOver:reviewable && netOver>0||undefined,
+      note:!reviewable?'历史月份不扣款。':recorded==='no_deduction'?'本笔不扣。':recorded==='deduct'?(amount>0?'试算已计入扣款。':'本笔未计入扣款。'):warning??'',
+      sources:agreement&&cap!==null?[{
+        id:'budget:reference',label:'原约定依据',date:shanghaiDateKey(new Date(agreement.at)),
+        value:yuan(plan??cap),detail:agreement.reason,
       }]:[],
       decision,warning,
     }];
