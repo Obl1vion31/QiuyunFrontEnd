@@ -116,10 +116,20 @@ try{
  const video=p.video();await c.close();c=null;await copyFile(await video.path(),dir+'/video/admin-1440.webm');
  for(const role of ['admin','employee'])for(const width of [1920,1440,1024]){
   const cc=await browser.newContext({viewport:{width,height:1000},locale:'zh-CN'});await login(cc,role==='admin'?admin:employee);p=await cc.newPage();p.on('pageerror',(e:any)=>errors.push(e.message));await p.goto(baseURL+'/business/operations-schedule?month=2026-11');await settleBusinessUI(p);await detail(sent.schedule.id);await p.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});await p.waitForLoadState('networkidle');const headings=await p.locator('.progress-heading>h3,.schedule-detail-section>.schedule-section-heading>h3').evaluateAll((nodes:HTMLElement[])=>nodes.map(n=>{const s=getComputedStyle(n);return[s.fontSize,s.lineHeight,s.fontWeight,s.color].join('|')}));assert.equal(await p.locator('[data-review-plan-panel] .progress-heading>h3').textContent(),'复盘进度');assert.equal(await p.locator('.inspector-version>.schedule-section-heading>h3').textContent(),'版本记录');assert.equal(await p.locator('.inspector-version').isVisible(),false);assert(headings.length>=2);assert.equal(new Set(headings).size,1,'同级区块标题一致');
- await shot(role+'-detail-'+width);await p.locator('[data-inspector-edit]').click();await p.locator('#schedule-panel[data-view=form]').waitFor();await shot(role+'-edit-'+width);await p.locator('#schedule-form [data-close]').filter({hasText:'取消'}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();
+  const panel=p.locator('#schedule-panel[open]');
+  const fixedFrame=async()=>panel.evaluate((el:HTMLDialogElement)=>{
+   const rect=el.getBoundingClientRect();
+   const head=el.querySelector<HTMLElement>('[data-panel-view]:not([hidden]) header')!;
+   const title=head.querySelector<HTMLElement>('[data-inspector-name],[data-task-name]')!.getBoundingClientRect();
+   const close=head.querySelector('button')!.getBoundingClientRect();
+   return [rect.width,rect.left,head.offsetHeight,title.left,title.top,close.left,close.top];
+  });
+  const detailFrame=await fixedFrame();
+  assert.equal(detailFrame[0],744);
+  await shot(role+'-detail-'+width);await p.locator('[data-inspector-edit]').click();await p.locator('#schedule-panel[data-view=form]').waitFor();await shot(role+'-edit-'+width);assert.deepEqual(await fixedFrame(),detailFrame);await p.locator('#schedule-form [data-close]').filter({hasText:'取消'}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();
  for(const [action,view,formId]of [['publication','publication','#publication-form'],['revise','form','#schedule-form']]){
-  await p.locator('[data-inspector-'+action+']').click();await p.locator('#schedule-panel[data-view='+view+']').waitFor();await shot(role+'-'+action+'-'+width);
-  assert.equal(await p.locator('dialog[open]').count(),1);await p.locator(formId+' footer [type=button]').filter({hasText:'取消'}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();
+  await p.locator('[data-inspector-'+action+']').click();await p.locator('#schedule-panel[data-view='+view+']').waitFor();await shot(role+'-'+action+'-'+width);assert.deepEqual(await fixedFrame(),detailFrame);
+  assert.equal(await p.locator('dialog[open]').count(),1);await p.locator(formId+' footer [type=button]').filter({hasText:'取消'}).click();await p.locator('#schedule-panel[data-view=detail]').waitFor();assert.deepEqual(await fixedFrame(),detailFrame);
  }
  await p.keyboard.press('Escape');await p.locator('#schedule-panel').waitFor({state:'hidden'});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await cc.close();
  }

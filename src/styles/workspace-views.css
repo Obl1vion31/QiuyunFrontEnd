@@ -27,8 +27,6 @@ body .meetingChoices button:focus-visible,body .planLinks button:focus-visible{o
 
 @media(min-width:901px){
 body[data-workspace-view] .business-console-frame .business-inspector[data-inspector-overlay].is-open{width:clamp(385px,31vw,484px)}
-body[data-workspace-view] #schedule-panel[data-view=detail]{width:min(574px,62vw);max-width:none}
-body[data-workspace-view] #schedule-panel:not([data-view=detail]){width:min(744px,78vw);max-width:none}
 }
 body[data-workspace-view=annual-plan] .business-inspector .inspector-body{background:var(--console-surface);padding:18px 21px 26px}
 body[data-workspace-view] .business-inspector .inspector-identity{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px;padding:0}

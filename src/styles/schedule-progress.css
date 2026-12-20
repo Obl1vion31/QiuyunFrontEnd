@@ -10,14 +10,13 @@
 }
 :is(#schedule-panel,#booking-dialog) .schedule-task-head:where(:not(:has([data-task-name]:not(:empty)))) {align-items:center}
 .schedule-task-head>div{min-width:0}
-.schedule-task-head:has([data-task-name]:not(:empty)){min-height:105px}
 .schedule-task-head .schedule-task-meta{display:flex;align-items:center;gap:9px}
 :is(#schedule-panel,#booking-dialog) .schedule-task-head [data-task-version]{
   padding:0 7px;border:0;border-radius:7px;background:var(--console-blue);color:white;
   font:700 12px/24px var(--console-font);white-space:nowrap;
 }
 .schedule-task-head [data-task-name]:empty{display:none}
-.schedule-task-head [data-task-name]:not(:empty){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin-top:9px;font:600 18px/24px var(--console-font)}
+.schedule-task-head [data-task-name]:not(:empty){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:9px 0 5px;font:600 18px/26px var(--console-font)}
 #schedule-panel .schedule-task-head:has([data-task-name]:not(:empty)) h2{font:500 12px/18px var(--console-font);color:var(--console-muted)}
 :is(#schedule-panel,#booking-dialog) .schedule-task-head .close-button,
 #schedule-panel .business-inspector>header [data-close-inspector]{
@@ -62,14 +61,10 @@
 #schedule-panel [data-review-management]>summary{cursor:pointer}
 #schedule-panel [data-review-management]>:not(summary){margin-top:12px}
 #schedule-panel [data-review-management]:not(:has([data-business-operation]:not([hidden]))){display:none}
-@media(min-width:901px){
-  #booking-dialog.business-form-sheet{width:min(744px,78vw)}
-}
 @media(max-width:900px){
- :is(#schedule-panel,#booking-dialog) .schedule-task-head,:is(#schedule-panel,#booking-dialog) .sheet-body,:is(#schedule-panel,#booking-dialog) :is(.dialog-actions,#booking-form footer){padding:16px}
+ #schedule-panel .business-inspector>header,:is(#schedule-panel,#booking-dialog) .schedule-task-head,:is(#schedule-panel,#booking-dialog) .sheet-body,:is(#schedule-panel,#booking-dialog) :is(.dialog-actions,#booking-form footer){padding:16px}
 }
 @media(prefers-reduced-motion:no-preference){
- #schedule-panel[open]{transition:width 240ms cubic-bezier(.2,.75,.25,1)}
  #schedule-panel [data-progress-view]:not(:empty){animation:schedule-progress-in .18s ease-out}
  @supports (interpolate-size:allow-keywords){
   #schedule-panel :is([data-business-history-timeline],[data-review-management])::details-content{
