@@ -6,9 +6,9 @@
 
 `note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。 `publication.browser.ts` 可用 `PUBLICATION_SERVER_ENTRY` 复用实际运行包。发布登记的同排预算、紧凑笔记 ID 与相关条件状态由 `performance.browser.ts` 的员工发布场景覆盖。
 
-## 即时帖、周会候选与持续复盘
+## 提前占位、周会候选与持续复盘
 
-在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月占位、未确认月份直接占位和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
+在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖四种运营类型、旧请求兼容、跨类型共用名额、占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月占位、未确认月份直接占位和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
 
 ## 本轮如何选择检查
 
