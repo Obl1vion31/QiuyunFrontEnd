@@ -215,7 +215,7 @@ function BudgetRecordResult({ row }: { row: PerformanceRow }) {
       const within = excess === 0 && item.spent <= item.limit;
       return <div className="performance-budget-line" key={index}>
         <span data-label={budgetColumns[0]}>{item.label}</span>
-        <span data-label={budgetColumns[1]}>{item.plan == null ? '—' : asMoney(item.plan)}</span>
+        <span data-label={budgetColumns[1]}>{item.plan == null ? '未留存' : asMoney(item.plan)}</span>
         <span data-label={budgetColumns[2]}>{asMoney(item.limit)}</span>
         <strong data-label={budgetColumns[3]}>{asMoney(item.spent)}</strong>
         <span className="performance-budget-verdict" data-label={budgetColumns[4]} data-tone={above ? 'over' : within ? 'within' : undefined}>

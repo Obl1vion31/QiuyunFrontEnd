@@ -450,8 +450,8 @@ try {
   assert.ok(aligned.length>=3&&aligned.every(row=>row.every((x,i)=>x==null||Math.abs(x-aligned[0][i]!)<1)),JSON.stringify(aligned));
   await wholeTable.screenshot({path:resolve(folder,'17-daily-table-1920.png'),animations:'disabled'});
   await page.screenshot({path:resolve(folder,'17b-daily-page-1920.png'),animations:'disabled'});
-  for (const width of [1440,1024]) {
-    await page.setViewportSize({width,height:1000});
+  for (const width of [1440,1024,390]) {
+    await page.setViewportSize({width,height:width===390?844:1000});
     await decision(retryForm).scrollIntoViewIfNeeded();
     await checkAligned(retryForm,testing(retryForm),'复盘同排 '+width);
     await page.screenshot({path:resolve(folder,'retest-'+width+'.png'),animations:'disabled'});

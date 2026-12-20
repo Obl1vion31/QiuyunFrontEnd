@@ -34,7 +34,7 @@ export function openDailyBudget(form:HTMLFormElement, batch?:HTMLButtonElement) 
 export function syncDailyBudget(form:HTMLFormElement,box:HTMLElement,field:string,locked:boolean) {
   const trigger=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
   if(!box.dataset.submitLabel) {
-    box.dataset.submitLabel=trigger.textContent!.trim();
+    box.dataset.submitLabel=form.matches('.review-initial-next')?'保存安排':trigger.textContent!.trim();
     trigger.addEventListener('click',event=>{
       if(!box.dataset.field||trigger.disabled)return;
       event.preventDefault();
@@ -66,7 +66,7 @@ export function syncDailyBudget(form:HTMLFormElement,box:HTMLElement,field:strin
   }
   if((locked||field!==box.dataset.field)&&box.matches(':popover-open'))box.hidePopover();
   box.dataset.field=field;
-  if(!locked&&!trigger.hasAttribute('data-success'))trigger.textContent=field?'添加预算':box.dataset.submitLabel;
+  if(!locked&&!trigger.hasAttribute('data-success'))trigger.textContent=field?'添加预算':form.matches('.review-initial-next')?'保存':box.dataset.submitLabel;
   if(field){
     trigger.setAttribute('aria-haspopup','dialog');
     trigger.setAttribute('aria-controls',box.id);
