@@ -454,6 +454,11 @@ try {
     await page.setViewportSize({width,height:width===390?844:1000});
     await decision(retryForm).scrollIntoViewIfNeeded();
     await checkAligned(retryForm,testing(retryForm),'复盘同排 '+width);
+    const visibleLeft=await decision(retryForm).evaluate((el:Element)=>{
+      const rect=el.getBoundingClientRect();
+      return document.elementFromPoint(rect.left+4,rect.top+8)===el;
+    });
+    assert.ok(visibleLeft,'窄屏日期列不能盖住次日安排 '+width);
     await page.screenshot({path:resolve(folder,'retest-'+width+'.png'),animations:'disabled'});
     await testing(retryForm).press('Escape');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);

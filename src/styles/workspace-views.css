@@ -162,7 +162,7 @@ body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :
 body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid:has([data-success]) [data-form-message]{color:#156441}
 body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-submit[data-success]{cursor:default;background:#ecf9f0;border-color:#91d2a5;color:#156441;opacity:1}
 @media(max-width:600px){
-body[data-workspace-view] #daily-table .review-pilot-grid :is(.review-pilot-identity,.review-entry-identity){position:static}
+body[data-workspace-view] #daily-table .review-pilot-grid :is(.review-pilot-date,.review-date-block,.review-pilot-identity,.review-entry-identity){position:static}
 }
 @media(max-width:730px){
 body[data-workspace-view] #daily-table [data-residual-candidates]>label:first-child{flex:1 0 100%;width:100%}
