@@ -114,7 +114,7 @@ try {
     scheduleId:referencePost.schedule.id,revision:0,action:'reference',referenceTotal:'1000',reason:'负责人确认整帖预算为 1,000 元，覆盖测试和放量。',
   }});
   assert.equal(referenceSaved.status(),200,await referenceSaved.text());
-  assert.equal((await referenceSaved.json()).budget.referenceTotalFen,120_000);
+  assert.equal((await referenceSaved.json()).budget.totalCapFen,120_000);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -170,7 +170,7 @@ try {
   await spendGroup.screenshot({path:resolve(evidence,'09-performance-list.png'),animations:'disabled'});
   await referenceRow.getByRole('button',{name:'查看详情'}).click();
   await panel.waitFor({state:'visible'});
-  assert.match(await summary.innerText(),/原约定整帖预算\s+¥1,000.00\s+整帖上限\s+¥1,200.00/);
+  assert.match(await summary.innerText(),/整帖预算\s+¥1,000.00\s+整帖上限\s+¥1,200.00/);
   assert.match(await summary.innerText(),/超出整帖上限\s+¥92.00/);
   await picture('10-reference-92');
   const disclosure=panel.locator('.performance-budget-record > summary');
@@ -192,8 +192,16 @@ try {
   await disclosure.press('Enter');
   await picture('10c-reference-narrow');
   await page.setViewportSize({width:1440,height:900});
-  await panel.getByRole('button',{name:'关闭详情'}).click();
-  await panel.waitFor({state:'hidden'});
+  await choice('扣款').check();
+  assert.equal(Number(await panel.getByLabel('扣款金额（元）').inputValue()),92);
+  assert.equal((await preview()).result!.total,6908);
+  await picture('10d-deduct-92');
+  assert.equal((await save()).result!.total,6908);
+  await referenceRow.getByRole('button',{name:'查看详情'}).click();
+  await panel.getByRole('button',{name:'修改扣款决定'}).click();
+  await choice('不扣款').check();
+  assert.equal((await preview()).result!.total,7000);
+  assert.equal((await save()).result!.total,7000);
   await testedRow.getByRole('button',{name:'查看详情'}).click();
   await panel.waitFor({state:'visible'});
   assert.doesNotMatch(await summary.innerText(),/整帖预算|整帖上限/);

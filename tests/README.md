@@ -10,6 +10,8 @@
 
 在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖四种运营类型、旧请求兼容、跨类型共用名额、占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月占位、未确认月份直接占位和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
 
+预算详情沿用 `tests/promotion-budget-arrangements.browser.ts` 与 `tests/performance-budget.browser.ts`。前者验证员工填写、主管改额、历史生效日期、两处详情同步及保存重试，后者验证整帖补录、超支决定、月结和旧版本。使用隔离 PostgreSQL 和实际 Vercel 运行包。
+
 ## 本轮如何选择检查
 
 手动写入反馈变更用 `schedule-panel.browser.ts` 验证真实发布、超过 3 秒提示、按钮位置、重复提交、断网和保存后只读重试。通过 `SCHEDULE_PANEL_ENTRY=tests/vercel-server.fixture.mjs`、`SCHEDULE_PANEL_DIR` 与隔离 `TEST_POSTGRES_URL` 指定运行包和证据位置。多按钮操作还需检查实际提交者、同组锁定、目标页结果及角色差异。批量操作核对数量与失败后保留输入。
