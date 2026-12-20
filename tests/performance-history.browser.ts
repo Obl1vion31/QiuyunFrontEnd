@@ -48,18 +48,22 @@ async function promotionPost(title: string, date: string, enteredOn: string, spe
   }).returning();
   const [schedule] = await db.insert(schema.operationsContentSchedule).values({
     contentVersionId: version.id, plannedPublishAt: new Date(published.getTime() - delayHours * 3600000), actualPublishAt: published,
-    createdAt: published, isPromoted: true, completionStatus: delayHours ? 'delayed' : 'on_time', promotionStatus: 'testing',
+    createdAt: published, isPromoted: true, completionStatus: delayHours ? 'delayed' : 'on_time', promotionStatus: 'ended',
   }).returning();
   const [campaign] = await db.insert(schema.operationsPromotionCampaign).values({
     scheduleId: schedule.id, startedOn: date, initialStage: 'testing',
-    currentStage: 'testing', currentStatus: 'testing', dailyReviewEnabledOn: date,
+    currentStage: null, currentStatus: 'ended', endedOn:date, dailyReviewEnabledOn: date,
   }).returning();
   await db.insert(schema.operationsPromotionDailyMetric).values({
     campaignId: campaign.id, metricDate: date, dailyStatus: 'active', stageTypeSnapshot: 'testing',
     sourceStageStartedOn: date, spend, platformOpenCount: leads, actualOpenCount: leads,
-    platformLeadCount: leads, actualLeadCount: leads, reviewDecision: 'start_scaling',
+    platformLeadCount: leads, actualLeadCount: leads, reviewDecision: 'ended',
     createdAt: stamp(enteredOn), updatedAt: stamp(enteredOn),
   });
+  const before = {testPlanFen:null,scaleCapFen:null,totalCapFen:null};
+  await db.insert(schema.operationsPromotionBudget).values({contentId:content.id, testPlanFen:70_000,updatedAt:published,
+    history:[{at:published.toISOString(),effectiveOn:date,reason:'本轮已确认测试预算',before,after:{...before,testPlanFen:70_000},
+      stageBudget:{scheduleId:schedule.id,stage:'testing',startedOn:date,planFen:70_000}}]});
   return {quality: 'promotion:' + schedule.id, budget: 'budget:' + content.id, schedule};
 }
 
@@ -170,7 +174,7 @@ try {
   const received = (action: string) => page.waitForResponse((response: any) => response.url() === baseURL + '/api/performance' &&
     response.request().method() === 'POST' && response.request().postDataJSON()?.action === action);
   assert.match(await group('delay').locator('summary').innerText(), /延期核对 \(2\).*待确认 \(1\)/s);
-  assert.match(await group('spend').locator('summary').innerText(), /^投放花费 \(2\)$/);
+  assert.match(await group('spend').locator('summary').innerText(), /^投放预算核对 \(2\)$/);
   assert.match(await group('quality').locator('summary').innerText(), /帖子数据.*待确认/);
   await snapshot('01-monthly');
   await page.setViewportSize({width: 1024, height: 900});
@@ -236,13 +240,13 @@ try {
 
   await openGroup('spend');
   const budget = page.locator('[data-performance-row="' + promoted.budget + '"]:visible');
-  assert.match(await budget.innerText(), /本月实际花费 ¥303.49[\s\S]*当时无生效预算/);
+  assert.match(await budget.innerText(), /测试\s+¥700.00\s+¥840.00\s+¥303.49\s+上限内，无需处理/);
   await budget.getByRole('button', {name: '查看详情', exact: true}).click();
   await inspector.waitFor({state: 'visible'});
-  assert.match(await inspector.innerText(), /本月测试花费\s+¥303.49\s+本月放量花费\s+¥0.00/);
+  assert.match(await inspector.innerText(), /整段投放花费\s+¥303.49/);
   const spendingReview = new URL((await inspector.getByRole('link', {name: '查看投放复盘'}).getAttribute('href'))!, web);
-  assert.equal(spendingReview.searchParams.get('from'), '2026-11-01');
-  assert.equal(spendingReview.searchParams.get('to'), '2026-11-30');
+  assert.equal(spendingReview.searchParams.get('from'), '2026-11-09');
+  assert.equal(spendingReview.searchParams.get('to'), '2026-11-09');
   await page.keyboard.press('Escape');
   await inspector.waitFor({state: 'hidden'});
   const promotion = page.locator('[data-performance-row="' + promoted.quality + '"]:visible');

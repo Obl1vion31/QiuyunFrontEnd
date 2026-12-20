@@ -123,24 +123,46 @@ async function screenshot(target:any, filename:string, related?:any) {
   await page.screenshot({path:resolve(folder,filename+'.png'),clip:{x,y,width:right-x,height:bottom-y},animations:'disabled'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
 }
+async function revealDailyBudget(form:any) {
+  if(!await form.locator('[data-daily-budget]').count())return;
+  if(!await form.locator('[data-daily-budget]').isVisible()){
+    const button=form.locator('button[type=submit]');
+    assert.equal(await button.innerText(),'添加预算');
+    await button.click();
+  }
+  assert.ok(await form.locator('[data-daily-budget] input:focus').isVisible());
+}
+async function submitReview(form:any) {
+  const button=form.locator('button[type=submit]:visible');
+  if(await button.innerText()==='添加预算'){
+    await revealDailyBudget(form);
+    await form.locator('[data-budget-complete]').click();
+  }else await button.click();
+}
 async function checkAligned(form:any, field:any, caseName:string) {
+  const daily=await form.locator('[data-daily-budget]').count();
+  if(daily&&!await field.isVisible())await revealDailyBudget(form);
   const select = await decision(form).boundingBox();
   const budget = await field.boundingBox();
   assert.ok(select && budget, caseName + ' 安排和预算须同时可见');
+  if(daily){
+    const button=await form.locator('button[type=submit]').boundingBox(),box=await form.locator('[data-daily-budget]').boundingBox();
+    assert.ok(Math.abs(button.y-select.y)<=1 && button.height===select.height,caseName+' 操作和安排上下对齐');
+    assert.ok(Math.abs(box.x+box.width-button.x-button.width)<2,caseName+' 输入框右侧对齐');
+    assert.ok(box.y>=button.y+button.height || box.y+box.height<=button.y,caseName+' 不挡当前行');
+    geometry.push({caseName,select,budget});
+    return;
+  }
   assert.ok(budget.x >= select.x + select.width+3, caseName + ' 预算在安排右侧');
   assert.ok(Math.abs((select.y+select.height/2)-(budget.y+budget.height/2)) <= 2, caseName + ' 安排与预算中线对齐');
   assert.ok(budget.x+budget.width-select.x <= 306, caseName + ' 安排与预算保持紧凑');
   const dual=await testing(form).isVisible()&&await whole(form).isVisible();
   assert.ok(select.width>=(dual?84:100) && budget.width>=64, caseName + ' 控件保留可填宽度 ' + JSON.stringify({select,budget}));
-  if(await form.evaluate((node:HTMLElement)=>node.matches('[data-metric-form],[data-saved-review],.review-initial-next'))){
-    const inDecisionCell=await field.evaluate((node:HTMLElement)=>!!node.closest('.review-decision')
-      ?.querySelector('select:is([name=nextDecision],[name=reviewDecision])'));
-    assert.equal(inDecisionCell,true,caseName+' 预算仍属于原安排列');
-  }
   geometry.push({caseName,select,budget});
 }
 async function checkTest(form:any, amount:string, caseName:string) {
   const field=testing(form);
+  await revealDailyBudget(form);
   await field.waitFor({state:'visible'});
   assert.equal(await field.inputValue(),'');
   assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
@@ -151,6 +173,7 @@ async function checkTest(form:any, amount:string, caseName:string) {
 }
 async function checkWhole(form:any,amount:string,caseName:string) {
   const field=whole(form);
+  await revealDailyBudget(form);
   await field.waitFor({state:'visible'});
   assert.equal(await field.inputValue(),'');
   assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.valueMissing),true);
@@ -159,7 +182,11 @@ async function checkWhole(form:any,amount:string,caseName:string) {
 }
 async function checkNoEntry(form:any,needsWhole=false) {
   assert.equal(await testing(form).isVisible(),false);
-  assert.equal(await whole(form).isVisible(),needsWhole);
+  if(await form.locator('[data-daily-budget]').count()){
+    assert.equal(await whole(form).isVisible(),false);
+    assert.equal(await whole(form).isEnabled(),needsWhole);
+    assert.equal(await form.locator('[type=submit]').innerText()==='添加预算',needsWhole);
+  }else assert.equal(await whole(form).isVisible(),needsWhole);
   assert.equal(await form.locator('[name=scaleBudget]').count(),0);
   assert.doesNotMatch(await form.innerText(),/放量预算/);
 }
@@ -237,7 +264,7 @@ async function checkMeetingHelp() {
 }
 async function save(form:any, target:string, codes:number[]= [200]) {
   const response=page.waitForResponse((r:any)=>r.url().endsWith(target)&&['POST','PATCH'].includes(r.request().method()));
-  await form.locator('[type=submit]:visible').click();
+  await submitReview(form);
   const received=await response;
   assert.ok(codes.includes(received.status()),await received.text());
   return received;
@@ -246,7 +273,7 @@ async function saveCorrection(form:any,campaignId:string,reasonText:string) {
   const [record]=await db.select({id:schema.operationsPromotionDailyMetric.id}).from(schema.operationsPromotionDailyMetric)
     .where(and(eq(schema.operationsPromotionDailyMetric.campaignId,campaignId),eq(schema.operationsPromotionDailyMetric.metricDate,yesterday)));
   const request=(r:any)=>r.url().endsWith('/api/promotion-daily/'+record.id)&&r.request().method()==='PATCH';
-  await form.locator('[data-save-saved]').click();
+  await submitReview(form);
   const reason=page.locator('[data-saved-reason]:visible');
   await reason.locator('[name=reason]').fill(reasonText);
   const first=page.waitForResponse(request);
@@ -310,7 +337,7 @@ try {
   assert.equal(forbidden.status(),403,'员工只可首次填写，改额度由管理员确认');
 
   const waitTest=await post('示例 · 待定后首次开始测试');
-  const waitScale=await post('示例 · 次日直接放量');
+  const waitScale=await post('示例 · 次日待安排');
   for (const item of [waitTest,waitScale]) await db.insert(schema.operationsPromotionStartPlan).values({scheduleId:item.schedule.id});
   await openWorkspace();
   await page.reload({waitUntil:'load'});
@@ -389,7 +416,15 @@ try {
   await scales.locator('[name=reviewDecision]').selectOption('start_scaling');
   await checkNoEntry(scales,true);
   await checkWhole(scales,'1000','测试转放量只补整帖上限');
-  await screenshot(scales.locator('.review-decision'),'04-scale',scales.locator('[type=submit]'));
+  await whole(scales).press('Escape');
+  assert.ok(!await whole(scales).isVisible());
+  await revealDailyBudget(scales);
+  assert.equal(await whole(scales).inputValue(),'1000');
+  await whole(scales).fill('');
+  await scales.evaluate((row:Element)=>row.scrollIntoView({block:'center'}));
+  await settleBusinessUI(page);
+  await page.screenshot({path:resolve(folder,'04-scale.png'),animations:'disabled'});
+  await whole(scales).press('Escape');
 
   const resumable=normalForm(scaleResume);
   for(const action of ['wait_continue','formal_discarded','ended']) {
@@ -409,19 +444,30 @@ try {
   const originalMetrics=['spend','impressionCount','clickCount','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'];
   for(const name of originalMetrics) assert.equal(await scales.locator('[name='+name+']').isVisible(),true);
   await wholeTable.evaluate((node:HTMLElement)=>{node.scrollLeft=0;});
-  await retryForm.scrollIntoViewIfNeeded();
+  await wholeTable.evaluate((node:Element)=>window.scrollBy(0,node.getBoundingClientRect().top-156));
   await settleBusinessUI(page);
+  const aligned:Array<Array<number|null>>=await wholeTable.locator('.review-pilot-grid.review-metric-row').evaluateAll((rows:Element[])=>rows.map(row=>['.review-entry-identity','.review-calculated','.review-decision select','.review-submit:not([hidden])'].map(sel=>row.querySelector(sel)?.getBoundingClientRect().left)));
+  assert.ok(aligned.length>=3&&aligned.every(row=>row.every((x,i)=>x==null||Math.abs(x-aligned[0][i]!)<1)),JSON.stringify(aligned));
   await wholeTable.screenshot({path:resolve(folder,'17-daily-table-1920.png'),animations:'disabled'});
   await page.screenshot({path:resolve(folder,'17b-daily-page-1920.png'),animations:'disabled'});
   for (const width of [1440,1024]) {
     await page.setViewportSize({width,height:1000});
     await decision(retryForm).scrollIntoViewIfNeeded();
     await checkAligned(retryForm,testing(retryForm),'复盘同排 '+width);
+    await page.screenshot({path:resolve(folder,'retest-'+width+'.png'),animations:'disabled'});
+    await testing(retryForm).press('Escape');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
   }
   await page.setViewportSize({width:1920,height:1000});
   await settleBusinessUI(page);
 
+  await page.route('**/api/promotion-daily',(route:{abort:()=>Promise<void>})=>route.abort(),{times:1});
+  await revealDailyBudget(retryForm);
+  await testing(retryForm).press('Enter');
+  await retryForm.locator('[data-form-message]:not(:empty)').waitFor();
+  await revealDailyBudget(retryForm);
+  assert.equal(await testing(retryForm).inputValue(),'610');
+  await page.screenshot({path:resolve(folder,'retry-draft.png'),animations:'disabled'});
   await save(retryForm,'/api/promotion-daily',[201]);
   assert.equal((await budget(retry)).testPlanFen,61_000);
   assert.equal((await budget(retry)).history.at(-1)?.effectiveOn,today);
@@ -431,6 +477,11 @@ try {
   for (const form of [resumed,resumable,filledOnce]) await fillDaily(form);
   const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
+  await whole(scales).waitFor({state:'visible'});
+  assert.equal(await scales.locator('[data-budget-complete]').innerText(),'继续一键保存');
+  await page.screenshot({path:resolve(folder,'batch-budget.png'),animations:'disabled'});
+  await whole(scales).fill('1000');
+  await whole(scales).press('Enter');
   const batch=await lastRes;
   assert.equal(batch.status(),201,await batch.text());
   assert.equal((await budget(resume)).revision,0);
@@ -578,7 +629,7 @@ try {
       await edit.locator('[type=submit]').click();
       await respondToBusinessConfirm(page,true);
       const result=await patched;
-      assert.equal(result.status(),200,await result.text());
+      assert.equal(result.status(),200);
       assert.equal((await budget(historical)).totalPlanFen,100_000);
       await page.waitForLoadState('networkidle');
     }

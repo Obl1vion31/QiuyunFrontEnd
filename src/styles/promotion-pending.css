@@ -2,7 +2,7 @@
 #daily-table [hidden],.review-state-bubble[hidden]{display:none!important}
 .promotion-pending-content{container:review-queue/inline-size;min-width:0;background:#fff;--review-name-width:112px}
 .review-entry-scroll{min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
-.review-entry-grid{--review-spend-width:96px;box-sizing:border-box;display:grid;grid-template-columns:84px var(--review-name-width,112px) 96px minmax(var(--review-spend-width),1.1fr) repeat(4,minmax(80px,1fr)) minmax(128px,1.6fr) minmax(252px,1.6fr) 112px;column-gap:clamp(6px,calc(6px + (100cqw - 1192px)*.014),10px);align-items:center;padding:0 12px;min-width:calc(1172px + var(--review-name-width,112px));width:100%}
+.review-entry-grid{--review-spend-width:96px;box-sizing:border-box;display:grid;grid-template-columns:84px var(--review-name-width,112px) 96px minmax(var(--review-spend-width),1.1fr) repeat(4,minmax(80px,1fr)) minmax(128px,1.6fr) minmax(184px,1.35fr) 120px;column-gap:clamp(6px,calc(6px + (100cqw - 1192px)*.014),10px);align-items:center;padding:0 12px;min-width:calc(1172px + var(--review-name-width,112px));width:100%}
 .review-entry-head{height:36px;border-block:1px solid var(--console-line);background:#fafbfc;color:var(--console-muted);font:400 12px/18px var(--console-font);white-space:nowrap}
 .review-entry-head>span{display:flex;align-items:center;justify-content:center;min-width:0;text-align:center}
 .review-record{min-width:0}.review-metric-row{position:relative;min-height:72px;margin:0;border:0;border-bottom:1px solid var(--console-line);background:#fff;--day-color:#D49A12;--day-soft:#fff8df;--day-ink:#795b0d;font:400 14px/22px var(--console-font)}
@@ -16,12 +16,7 @@
 .review-metric-row .review-number input{box-sizing:border-box;display:block;width:100%;min-width:0;height:40px;border:1px solid #d2d9e4;border-radius:6px;background:#fff;padding:8px;color:var(--console-ink);text-align:right;font:400 14px/22px var(--console-font);font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
 .review-number input::-webkit-inner-spin-button,.review-number input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .review-calculated{display:grid;gap:2px;padding:4px 8px;border-radius:5px;background:#f5f6f8;font:400 12px/18px var(--console-font);min-width:0}.review-calculated>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 6px}.review-calculated span{color:var(--console-muted);white-space:nowrap}.review-calculated output{font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}
-/* Keep amounts on the same control baseline as the metrics and the chosen action. */
-.review-budget-decision.promotion-budget-pair{align-items:center}
-.review-budget-decision :is(.promotion-budget-choice,.promotion-budget-inputs>div){position:relative}
-:is(.review-budget-decision,.review-state-bubble) .promotion-budget-inputs input{border-color:#d2d9e4}
-.review-budget-decision .promotion-budget-inputs>div>:first-child{position:absolute;inset:auto auto 100% 0}
-.review-budget-decision .promotion-budget-inputs:not([hidden])+[data-budget-current]{position:absolute;inset:100% auto auto 0;margin:0;line-height:14px;white-space:nowrap}
+.review-state-bubble .promotion-budget-inputs input{border-color:#d2d9e4}
 .review-metric-row .review-decision select{box-sizing:border-box;width:100%;height:40px;min-width:0;padding:8px 4px 8px 8px;background:#fff;border:1px solid #d2d9e4;border-radius:6px;font:400 13px/22px var(--console-font);color:var(--console-ink)}
 :is(.review-metric-row,.review-state-bubble,.review-residual-editor) .business-action-primary{height:40px;border:1px solid #244fc8;border-radius:6px;background:linear-gradient(#4272e3,#315fd6);box-shadow:0 1px 2px #2449a328,inset 0 1px #ffffff30;color:#fff;font:500 13px/22px var(--console-font);padding:8px 10px;white-space:nowrap;cursor:pointer}
 .review-metric-row .review-submit{padding-inline:6px}.review-submit[data-success]{background:#348866;border-color:#2d775a}.review-submit:disabled{cursor:wait;opacity:.75}
@@ -29,7 +24,7 @@
 #daily-table [data-saved-review] [data-toggle-day-state]:disabled{opacity:1;cursor:default}
 .review-day-state:disabled>span{color:var(--console-control-disabled-ink)}
 .review-saved-actions{position:relative;align-self:stretch;display:grid;align-content:center;min-width:0}
-.review-saved-actions>.review-submit{width:100%}
+.review-row-actions>.review-submit{box-sizing:border-box;width:100%}
 .review-saved-meta{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:10px;font:400 12px/16px var(--console-font);color:#28684f}
 #daily-table .review-saved-meta>[data-cancel-saved]{min-height:0;height:16px;padding:0;border:0;background:none;box-shadow:none;color:var(--console-blue);font:400 12px/16px var(--console-font);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .review-metric-row[data-editing=true] [data-saved-status]{color:var(--console-muted)}
@@ -70,22 +65,52 @@
 .review-day-state>strong:is([data-promotion-status=test_pending],[data-promotion-status=test_paused],[data-promotion-status=scaling_paused],[data-promotion-status=ended]){color:#5d6673}
 .review-day-state>strong:is([data-promotion-status=test_discarded],[data-promotion-status=formal_discarded]){color:#b03c35}
 .review-arrangement-bubble output{display:block}.review-arrangement-bubble [data-meeting-refresh][hidden],.review-arrangement-bubble [data-meeting-again][hidden]{display:none}
-@media(max-width:600px){.review-entry-grid{grid-template-columns:84px var(--review-name-width,112px) 96px minmax(var(--review-spend-width),1.1fr) repeat(4,minmax(80px,1fr)) minmax(128px,1.6fr) 252px 112px;padding-inline:6px;min-width:calc(1168px + var(--review-name-width,112px))}.review-entry-scroll .review-date-block{position:static}}
+@media(max-width:600px){.review-entry-grid{grid-template-columns:84px var(--review-name-width,112px) 96px minmax(var(--review-spend-width),1.1fr) repeat(4,minmax(80px,1fr)) minmax(128px,1.6fr) 184px 120px;padding-inline:6px;min-width:calc(1168px + var(--review-name-width,112px))}.review-entry-scroll .review-date-block{position:static}}
 
 /* 首次推广共用主表列锚点，禁用框只表示无指标，不是零值。 */
 .review-initial-row{min-height:80px;background:#fafbfc}.review-initial-row .review-number input::placeholder{color:#85909d}.review-initial-state{display:grid;justify-items:center;min-width:0}.review-initial-state>small{font:400 12px/18px var(--console-font);color:var(--console-muted);white-space:nowrap}.review-initial-next{display:contents!important}.review-initial-bubble{inset:auto;max-height:calc(100dvh - 24px)}.review-initial-bubble input[type=date]{box-sizing:border-box;width:100%;height:40px;border:1px solid #d2d9e4;border-radius:6px;padding:8px;background:#fff;color:var(--console-ink);font:400 14px/22px var(--console-font)}.review-initial-bubble output{color:#913c35;font:400 13px/20px var(--console-font)}.review-initial-bubble output:empty{display:none}.review-initial-hint{text-align:center}
 @media(max-width:600px){.review-initial-bubble input[type=date]{font-size:16px}}
 /* 条件日期不参与行高；显式覆盖公共表单规格，辅助入口与主动作各自有确定尺寸。 */
-.review-initial-next.business-form .review-plan-decision:has([data-deadline-trigger]:not([hidden])){display:grid;grid-template-columns:minmax(128px,1fr) 56px;gap:8px;align-items:center}
+.review-initial-next.business-form .review-plan-decision:has([data-deadline-trigger]:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) 50px;gap:8px;align-items:center}
 .review-initial-next.business-form .review-deadline-trigger{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:56px;height:40px;margin:0;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--console-blue);font:400 12px/18px var(--console-font);cursor:pointer;white-space:nowrap}
 .review-initial-next.business-form .review-deadline-trigger[data-deadline-set=true]{border-color:#b7c9f4;background:#eef3ff}
-.review-plan-actions{display:flex;align-items:center;gap:8px;min-width:0}
-.review-initial-next.business-form .review-plan-actions .review-submit{box-sizing:border-box;flex:none;width:56px;height:40px;min-height:40px;padding:0 6px;font:500 14px/22px var(--console-font)}
-.review-initial-next.business-form .review-plan-cancel{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:48px;height:40px;border:0;border-radius:6px;background:transparent;color:var(--console-blue);padding:0;font:400 14px/22px var(--console-font);cursor:pointer}
+.review-plan-actions{position:relative;min-width:0}
+.review-initial-next.business-form .review-plan-actions .review-submit{box-sizing:border-box;flex:none;width:100%;height:40px;min-height:40px;padding:0 6px;font:500 14px/22px var(--console-font)}
+.review-initial-next.business-form .review-plan-cancel{position:absolute;top:100%;left:50%;transform:translateX(-50%);box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:none;width:48px;height:20px;min-height:0;border:0;border-radius:6px;background:transparent;color:var(--console-blue);padding:0;font:400 14px/22px var(--console-font);cursor:pointer}
 .review-deadline-bubble{inset:auto;width:280px;max-height:calc(100dvh - 24px)}
 .review-deadline-bubble input[type=date]{box-sizing:border-box;width:100%;height:40px;min-width:0;border:1px solid #abb5af;border-radius:6px;padding:8px 10px;background:#fff;color:var(--console-ink);font:400 14px/22px var(--console-font)}
 .review-deadline-bubble [data-timeline-through]{display:grid;gap:6px}
 @media(max-width:600px){.review-deadline-bubble input[type=date]{font-size:16px}}
 
-.review-metric-row>.review-submit{width:80px;justify-self:start}
+.review-metric-row>.review-submit{width:100%;justify-self:start}
 #daily-table .review-initial-next [data-form-message]{position:sticky;right:12px;grid-column:10/-1;justify-self:end;box-sizing:border-box;width:100%;max-width:calc(100vw - 48px);font:400 13px/20px var(--console-font)}
+
+.review-empty-value {color:var(--console-muted);text-align:center;font-variant-numeric:tabular-nums}
+.review-pilot-grid .review-empty-value {grid-row:1;z-index:1}
+.review-pilot-grid>.review-initial-state {grid-area:1/3}
+.review-pilot-grid .review-initial-next>.review-decision {grid-area:1/13}
+.review-pilot-grid .review-initial-next>.review-plan-actions {grid-area:1/14;margin-inline:8px}
+.review-initial-row.review-pilot-grid {background:white;box-shadow:none}
+.review-initial-row.review-pilot-grid .review-calculated {background:transparent}
+.review-budget-box {
+  box-sizing:border-box;position:fixed;inset:auto;overflow:visible;
+  width:min(288px,calc(100vw - 20px));padding:14px;margin:0;
+  background:white;border:1px solid #cdd9e8;border-radius:10px;
+  box-shadow:0 8px 26px #172e5124,0 2px 4px #172e510a;
+  font:500 13px/20px var(--console-font);color:var(--console-ink)
+}
+.review-budget-box:popover-open {display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:end;gap:10px}
+.review-budget-box::before {
+  content:"";position:absolute;top:-6px;left:var(--pointer);
+  width:10px;height:10px;border:solid #cdd9e8;border-width:1px 0 0 1px;
+  background:white;transform:translateX(-50%) rotate(45deg)
+}
+.review-budget-box[data-above]::before {top:auto;bottom:-6px;transform:translateX(-50%) rotate(225deg)}
+.review-budget-box .promotion-budget-inputs>div {display:grid;gap:6px}
+.review-budget-box .promotion-budget-inputs input {padding:0 10px;box-sizing:border-box;border:1px solid #becee0;border-radius:6px;font:400 14px var(--console-font)}
+.review-budget-box .promotion-budget-inputs input:focus {outline:2px solid var(--console-blue);outline-offset:-1px;box-shadow:0 0 0 3px #275ce014}
+.review-budget-box .promotion-budget-required {display:none}
+#daily-table .review-budget-box [data-budget-complete] {min-width:90px}
+#daily-table .review-budget-box .promotion-budget-inputs input:focus {border-color:var(--console-blue);outline:1px solid var(--console-blue);outline-offset:0}
+.review-metric-row:has(.review-budget-box:popover-open) {background:#f3f7ff}
+.review-metric-row:has(.review-budget-box:popover-open) > :is(.review-date-block,.review-entry-identity) {background:#f3f7ff}

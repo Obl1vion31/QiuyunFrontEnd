@@ -1,0 +1,9 @@
+---
+import type {PromotionBudget} from '../db/promotion-budget';
+import BusinessPromotionBudgetFields from './BusinessPromotionBudgetFields.astro';
+interface Props { budget:PromotionBudget }
+---
+<div id={'daily-budget-'+crypto.randomUUID()} class="review-budget-box" data-daily-budget popover="auto" role="dialog" aria-label="添加预算">
+  <BusinessPromotionBudgetFields budget={Astro.props.budget}/>
+  <button type="button" class="business-action-primary" data-budget-complete>完成复盘</button>
+</div>

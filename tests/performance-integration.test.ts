@@ -70,7 +70,7 @@ test('超支按保存的扣款决定计入绩效，协议资料选填，终审�
     assert.equal(pending.result!.overspendAmount, 50);
     assert.equal((await readPerformance(db, supervisor, '2027-01', operator.id, readNow)).result!.total, 7000);
     assert.deepEqual(pending.rows.find(row => row.id === budgetId)?.budgetFacts, {
-      overspend: 50, test: {date: '2027-01-04', plan: 1000, limit: 1200, spent: 1250},
+      overspend: 50, test: {date: '2027-01-04', plan: 1000, limit: 1200, spent: 1250, excess: 50},
     });
     for (const change of [{extraAmount: 50.01}, {extraAmount: 0}, {extraAmount: 0.001}, {confirmed: false}]) {
       await assert.rejects(settlement('preview', {decisions: {

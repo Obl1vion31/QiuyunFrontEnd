@@ -371,7 +371,7 @@ async function budgetRows(
     const spendByRound=new Map<string,number>();
     const testRounds=new Map<string,NonNullable<PerformanceBudgetFacts['test']>>();
     const periodById=new Map(periods.map(period=>[period.campaign.id,period]));
-    let testSpent=0,scaleSpent=0,overspendFen=0;
+    let testSpent=0,scaleSpent=0,overspendFen=0,wholeExcessFen=0;
     const roundPlan=(campaign:Campaign,cycle:{startedOn:string;number:number},on:string)=>
       recordedStageBudget(history,{scheduleId:campaign.scheduleId,stage:'testing',startedOn:cycle.startedOn},on) ??
       (cycle.number===1?legacyStageBudget(history,campaign.scheduleId,cycle.startedOn,on).testPlanFen:null);
@@ -394,7 +394,7 @@ async function budgetRows(
         const on=[cycle.endedOn??endedOn,through??endedOn,endedOn].sort()[0];
         const plan=roundPlan(campaign,cycle,on);
         if(plan!==null) testRounds.set(campaign.id+':'+cycle.startedOn,{
-          date:cycle.startedOn,plan:yuan(plan),limit:yuan(promotionBudgetLimit(plan)),spent:0,
+          date:cycle.startedOn,plan:yuan(plan),limit:yuan(promotionBudgetLimit(plan)),spent:0,excess:0,
         });
       }
     }
@@ -412,8 +412,9 @@ async function budgetRows(
           const plan=roundPlan(campaign,cycle,[on,cycle.endedOn??on,through??on].sort()[0]);
           if(plan!==null) {
             const limit=promotionBudgetLimit(plan);
-            testRounds.set(key,{date:cycle.startedOn,plan:yuan(plan),limit:yuan(limit),spent:yuan(used)});
             testOver=Math.min(spent,Math.max(0,used-limit));
+            const excess=fen(testRounds.get(key)?.excess??0)+testOver;
+            testRounds.set(key,{date:cycle.startedOn,plan:yuan(plan),limit:yuan(limit),spent:yuan(used),excess:yuan(excess)});
           }
         }
       } else scaleSpent+=spent;
@@ -423,6 +424,7 @@ async function budgetRows(
         if(cap!==null) wholeOver=Math.min(spent,Math.max(0,testSpent+scaleSpent-cap));
       }
       // 同一笔费用同时超两道线时，只计超出的那一段。
+      wholeExcessFen+=wholeOver;
       overspendFen+=Math.max(testOver,wholeOver);
     }
 
@@ -436,7 +438,7 @@ async function budgetRows(
     const netOver=Math.max(0,overspendFen-previousDeduction);
     const facts:PerformanceBudgetFacts={
       overspend:yuan(netOver),test:testing.at(-1),
-      ...(cap===null?{}:{total:{date:scaled!.scalingOn!,limit:yuan(cap),spent:yuan(total)}}),
+      ...(cap===null?{}:{total:{date:scaled!.scalingOn!,limit:yuan(cap),spent:yuan(total),excess:yuan(wholeExcessFen)}}),
     };
     const id='budget:'+post.contentId;
     const decision=decisions[id];

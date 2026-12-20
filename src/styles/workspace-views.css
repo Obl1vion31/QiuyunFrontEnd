@@ -190,10 +190,6 @@ body[data-workspace-view] .business-console-frame .promotion-summary>header a{ma
 body[data-workspace-view] .business-console-frame .promotion-summary>header a strong,
 body[data-workspace-view] .business-console-frame .review-entry-identity>strong,
 body[data-workspace-view] .business-console-frame .review-post-name{max-width:100%;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-wrap:nowrap;line-height:1.5}
-body[data-workspace-view] #daily-table [data-review-container] .review-pilot-grid{
- grid-template-columns:72px 192px 80px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) minmax(96px,1.2fr) minmax(96px,1.2fr) minmax(154px,1.6fr) var(--tomorrow,166px) 120px;min-width:calc(1306px + var(--tomorrow,166px))}
-body[data-workspace-view] #daily-table [data-review-container]:has(.promotion-budget-choice:not([hidden])){--tomorrow:272px}
-body[data-workspace-view] #daily-table [data-review-container] .review-decision:not(:has(.promotion-budget-choice:not([hidden]))){width:150px;justify-self:center}
 /* 已复盘 */
 body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head){min-height:82px;align-items:center;background:#ffffffc9}
 body[data-workspace-view] .table-pane .review-table[data-view=history] .review-row:not(.table-head)>span{padding-block:15px}

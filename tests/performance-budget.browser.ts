@@ -115,6 +115,27 @@ try {
   }});
   assert.equal(referenceSaved.status(),200,await referenceSaved.text());
   assert.equal((await referenceSaved.json()).budget.totalCapFen,120_000);
+  const correction=async (scheduleId:string,starts:string[],amount:string,revision=0)=>{
+    const response=await context.request.post(baseURL+'/api/promotion-budget',{headers:{Origin:baseURL},data:{
+      scheduleId,revision,action:'correct',reason:'隔离测试逐轮核对预算',
+      changes:starts.map(startedOn=>({scheduleId,startedOn,stage:'testing',amount})),
+    }});
+    assert.equal(response.status(),200,await response.text());
+  };
+  await correction(referencePost.schedule.id,['2026-11-29'],'200',1);
+  const rounds=async (title:string,amounts:string[])=>{
+    const item=await addHistory(title,'2026-11-14','2026-12-13',[
+      ['2026-11-14',amounts[0],'testing','restart_testing'],['2026-11-15',amounts[1],'testing','restart_testing'],
+      ['2026-11-16',amounts[2],'testing','start_scaling'],['2026-12-13',amounts[3],'scaling','ended'],
+    ]);
+    await db.update(s.operationsContent).set({operationType:'promotion_only'}).where(eq(s.operationsContent.id,item.content.id));
+    await db.update(s.operationsContentVersion).set({subjectId:'interview',categoryId:'interview-exam'})
+      .where(eq(s.operationsContentVersion.contentId,item.content.id));
+    await correction(item.schedule.id,['2026-11-14','2026-11-15','2026-11-16'],'700');
+    return item.content.id;
+  };
+  const within=await rounds('面试课第二轮③ · 核对示例',['512.92','836.39','635.72','2152.56']);
+  const above=await rounds('面试课第一轮② · 核对示例',['616.48','660.84','924.03','3540.99']);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -164,9 +185,23 @@ try {
   assert.doesNotMatch(await spendGroup.innerText(),/本月实际花费/);
   const referenceRow=spendGroup.locator('[data-performance-row="budget:'+referencePost.content.id+'"]');
   const testedRow=spendGroup.locator('[data-performance-row="budget:'+tested.content.id+'"]');
-  assert.match(await referenceRow.innerText(),/整段花费 ¥1,292.00[\s\S]*整帖预算 ¥1,000.00[\s\S]*整帖上限 ¥1,200.00[\s\S]*超出整帖上限 ¥92.00/);
-  assert.match(await testedRow.innerText(),/测试预算 ¥200.00[\s\S]*测试上限 ¥240.00[\s\S]*淘汰/);
-  assert.doesNotMatch(await testedRow.innerText(),/整帖预算|整帖上限|整帖余额/);
+  assert.match(await spendGroup.locator('summary').innerText(),/投放预算核对/);
+  const threeRounds=spendGroup.locator('[data-performance-row="budget:'+within+'"]');
+  assert.equal(await threeRounds.locator('.performance-budget-line').count(),3);
+  assert.doesNotMatch(await threeRounds.innerText(),/整帖|4,137.59|待决定/);
+  assert.deepEqual(await threeRounds.locator('.performance-budget-line strong').allTextContents(),['¥512.92','¥836.39','¥635.72']);
+  const excessRow=spendGroup.locator('[data-performance-row="budget:'+above+'"]');
+  assert.equal(await excessRow.getByText('待决定是否扣款').count(),1);
+  assert.match(await excessRow.locator('.performance-budget-line').last().innerText(),/第 3 轮测试\s+¥700.00\s+¥840.00\s+¥924.03\s+超出 ¥84.03/);
+  assert.match(await referenceRow.innerText(),/测试\s+¥200.00\s+¥240.00\s+¥206.15\s+上限内/);
+  assert.match(await referenceRow.innerText(),/整帖\s+¥1,000.00\s+¥1,200.00\s+¥1,292.00\s+超出 ¥92.00\s+待决定是否扣款/);
+  assert.match(await testedRow.innerText(),/淘汰[\s\S]*测试\s+¥200.00\s+¥240.00\s+¥143.70\s+上限内，无需处理/);
+  assert.doesNotMatch(await testedRow.innerText(),/整帖|待决定/);
+  for(const width of [1920,1024,390,1440]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await spendGroup.screenshot({path:resolve(evidence,'budget-list-'+width+'.png'),animations:'disabled'});
+  }
   await spendGroup.screenshot({path:resolve(evidence,'09-performance-list.png'),animations:'disabled'});
   await referenceRow.getByRole('button',{name:'查看详情'}).click();
   await panel.waitFor({state:'visible'});

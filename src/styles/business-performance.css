@@ -765,3 +765,50 @@
 }
 .performance-range-breaks dl > div:last-child { border: 0; }
 .performance-range-breaks dd { margin: 0; text-align: end; }
+
+/* 核对时每列只比较同一种金额。每个帖子保留一个详情入口。 */
+[data-performance-group=spend] {
+  container: budget-check / inline-size;
+  --budget-columns: minmax(12rem, 1fr) minmax(35rem, 2fr) 124px;
+}
+.performance-budget-head, [data-performance-group=spend] .performance-records > li {
+  display:grid;
+  grid-template-columns:var(--budget-columns);
+  align-items:center;
+  column-gap:20px;
+}
+.performance-budget-head {
+  padding:7px 20px;
+  color:var(--console-muted);
+  background:#f7fafc;
+  font-size:var(--console-caption);
+  border-block-start:1px solid var(--console-line);
+}
+.performance-budget-lines { display:grid; width:100%; row-gap:4px; }
+.performance-budget-line {
+  display:grid;
+  grid-template-columns:minmax(85px,1fr) repeat(3, minmax(0,1fr)) minmax(144px,1.46fr);
+  align-items:baseline;
+  column-gap:16px;
+  font-variant-numeric:tabular-nums;
+}
+.performance-budget-line > :nth-child(n+2):nth-child(-n+4) {text-align:right;overflow-wrap:anywhere}
+.performance-budget-line > :last-child {padding-inline-start:12px}
+.performance-budget-verdict {font-size:13px}
+.performance-budget-lines [data-tone=within] {color:#19694c}
+.performance-budget-outcome [data-tone=over],.performance-budget-lines [data-tone=over] {color:#924a0a;font-weight:600}
+[data-performance-group=spend] .performance-record-action {flex-direction:column;align-items:end;gap:4px}
+.performance-budget-outcome {display:grid;text-align:right;font-size:13px;color:var(--console-muted)}
+@container budget-check (max-width: 970px) {
+  .performance-budget-head {display:none}
+  [data-performance-group=spend] .performance-records > li {grid-template-columns:minmax(0,1fr) max-content;row-gap:10px}
+  [data-performance-group=spend] .performance-record-result {grid-column:1/-1;grid-row:2}
+  [data-performance-group=spend] .performance-record-action {grid-column:2;grid-row:1}
+  .performance-budget-line:first-child > *::before {display:block;font-size:12px;color:var(--console-muted);font-weight:400;content:attr(data-label)}
+}
+@container budget-check (max-width: 580px) {
+  .performance-budget-line {grid-template-columns:minmax(60px,1fr) repeat(3,minmax(0,1fr));gap:2px 6px;font-size:12px}
+  .performance-budget-verdict {grid-column:1/-1;justify-self:end;font-size:12px}
+  .performance-budget-lines {row-gap:6px}
+  .performance-budget-line:first-child > .performance-budget-verdict::before {display:none}
+}

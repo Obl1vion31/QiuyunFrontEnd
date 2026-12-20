@@ -76,7 +76,11 @@ function initialize(){
    day.value=baseline.dayStatus;nextChoices(baseline.reviewDecision);for(const field of controls(form))if(field.name in baseline)field.value=baseline[field.name];form.dataset.editing='false';output.textContent='';form.dispatchEvent(new CustomEvent('business:juguang-reset'));render();
    if(stale)try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{output.textContent='重新读取失败，请刷新后重试。';}else again.focus({preventScroll:true});
   });
-  form.addEventListener('change',()=>{requestKey=randomRequestKey();output.textContent='';render();});form.addEventListener('input',()=>{requestKey=randomRequestKey();output.textContent='';syncPromotionBudgetChoice(form,busy);changed();});
+  form.addEventListener('change',event=>{
+   if(event.target instanceof HTMLSelectElement&&event.target.name==='reviewDecision'){
+    form.querySelectorAll<HTMLInputElement>('[data-daily-budget] input').forEach(input=>{input.value='';});
+   }
+   requestKey=randomRequestKey();output.textContent='';render();});form.addEventListener('input',()=>{requestKey=randomRequestKey();output.textContent='';syncPromotionBudgetChoice(form,busy);changed();});
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(busy||saved||!form.reportValidity()||!await preparePromotionEditor('saved-next'))return;
    if(form.dataset.dirty!=='true'&&form.dataset.juguangPending!=='true'){form.dataset.editing='false';render();again.focus();return;}

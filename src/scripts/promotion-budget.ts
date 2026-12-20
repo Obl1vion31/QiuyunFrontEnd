@@ -1,4 +1,5 @@
 import "../styles/promotion-budget.css";
+import {syncDailyBudget} from './promotion-daily-budget';
 import { beginWrite } from './business-write';
 import type {PromotionBudget} from '../db/promotion-budget';
 import {promotionDecisionBudget,promotionBudgetStartsOn,promotionBudgetLimit} from '../db/promotion-budget-rules';
@@ -59,6 +60,8 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const current=panel.querySelector<HTMLElement>('[data-budget-current]')!;
   current.hidden=savedTest.hidden&&savedTotal.hidden;
   panel.hidden=!showTesting&&!showTotal&&current.hidden;
+  const box=panel.closest<HTMLElement>('[data-daily-budget]');
+  if(box)syncDailyBudget(form,box,showTesting?'testBudget':showTotal?'totalBudget':'',locked);
 }
 
 export function promotionBudgetSubmission(form:HTMLFormElement, values:Record<string,string>) {

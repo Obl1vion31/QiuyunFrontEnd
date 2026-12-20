@@ -99,6 +99,8 @@ export interface PerformanceDelay extends PerformanceDeliveryTiming {
 }
 
 export interface PerformanceBudgetComparison {
+  /** 按消耗日的有效额度算出的超支。旧月结可能没有留存。 */
+  excess?: number;
   date: string;
   limit: number;
   spent: number;

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type {
   BudgetDeductionDecision,
   PerformanceDecision,
+  PerformanceBudgetComparison,
   DelayResponsibility,
   PerformanceKind,
   PerformancePendingDelivery,
@@ -30,7 +31,7 @@ const kinds: Record<PerformanceKind, string> = {
   promotion: '推广效果',
   non_promotion: '非推广效果',
   delay: '延期核对',
-  budget: '投放花费',
+  budget: '投放预算核对',
 };
 const promotionComparisons = [
   '高 30% 或以上',
@@ -187,43 +188,63 @@ function overspendLabel(row: PerformanceRow) {
   return total && (!test || test.spent <= test.limit) && total.spent > total.limit ? '超出整帖上限' : '超支';
 }
 
-function BudgetRecordResult({ row, frozen, settled }: { row: PerformanceRow; frozen: boolean; settled: number }) {
+const budgetColumns = ['核算项目','预算','上限','实际花费','核对结果'];
+
+function BudgetRecordResult({ row }: { row: PerformanceRow }) {
+  const {budgetRun:run, budgetFacts:facts} = row;
   const coverage = budgetCoverageLabel(row);
-  const facts = row.budgetFacts;
+  const tests = run?.testRounds ?? (facts?.test ? [facts.test] : []);
+  const lines: Array<PerformanceBudgetComparison & {label:string;plan?:number}> = tests.map((test, index) => ({
+    ...test, label: tests.length === 1 ? '测试' : '第 ' + (index + 1) + ' 轮测试',
+  }));
+  const limit = run?.totalLimit ?? run?.referenceLimit ?? facts?.total?.limit;
+  const total = facts?.total?.spent ?? run?.total;
+  if (limit != null && total != null) lines.push({
+    label:'整帖', plan:run?.totalPlan ?? run?.referencePlan ?? undefined, limit, spent:total,
+    date:facts?.total?.date ?? row.date, excess:facts?.total?.excess,
+  });
+
+  const overCount = lines.filter(item => item.excess).length;
+  // 每个上限各自核对。整帖决定使用服务端去重后的金额，不能把两栏相加。
+  const showNet = (facts?.overspend ?? 0) > 0 &&
+    (overCount !== 1 || !!run?.previousDeduction);
+  return <div className="performance-budget-lines">
+    {lines.map((item, index) => {
+      const excess = item.excess;
+      const above = excess != null && excess > 0;
+      const within = excess === 0 && item.spent <= item.limit;
+      return <div className="performance-budget-line" key={index}>
+        <span data-label={budgetColumns[0]}>{item.label}</span>
+        <span data-label={budgetColumns[1]}>{item.plan == null ? '—' : asMoney(item.plan)}</span>
+        <span data-label={budgetColumns[2]}>{asMoney(item.limit)}</span>
+        <strong data-label={budgetColumns[3]}>{asMoney(item.spent)}</strong>
+        <span className="performance-budget-verdict" data-label={budgetColumns[4]} data-tone={above ? 'over' : within ? 'within' : undefined}>
+          {above ? '超出 ' + asMoney(excess) : within ? (lines.length > 1 ? '上限内' : '上限内，无需处理')
+            : excess === 0 ? '按生效日未超支' : ''}
+        </span>
+      </div>;
+    })}
+    {!lines.length && row.observed !== null && <span>原记录花费 {asMoney(row.observed)}</span>}
+    {coverage && <span>{coverage}</span>}
+    {showNet && <span data-tone="over">本次超支 {asMoney(facts!.overspend)}</span>}
+  </div>;
+}
+
+function BudgetDecisionStatus({row, frozen, settled}: {row:PerformanceRow; frozen:boolean; settled:number}) {
+  const run = row.budgetRun;
   const amount = frozen ? row.amount : settled;
   const choice = budgetDecisionFor(row.decision);
-  const noDeduction = choice === 'no_deduction';
-  const trial = !frozen && row.amount > 0;
-  const run = row.budgetRun;
-  const balance = budgetBalance(row);
-  const end = budgetEndLabel(row);
-  return <>
-    {run ? <>
-      <span>整段花费 <strong>{asMoney(run.total)}</strong></span>
-      {(run.referencePlan??run.totalPlan)!=null && <span>整帖预算 {asMoney((run.referencePlan??run.totalPlan)!)}</span>}
-      {(run.totalLimit??run.referenceLimit)!=null && <span>整帖上限 {asMoney((run.totalLimit??run.referenceLimit)!)}</span>}
-      {balance && <span className="performance-record-status" data-attention={balance.balance < 0 || undefined}>
-        {balance.caption}{balance.balance !== 0 && ' ' + asMoney(Math.abs(balance.balance))}
-      </span>}
-      {(run.testRounds?.length??0)>1 ? <span>测试 {run.testRounds!.length} 轮</span> : facts?.test && <>
-        <span>测试预算 {asMoney(facts.test.plan)}</span>
-        <span>测试上限 {asMoney(facts.test.limit)}</span>
-      </>}
-      {!!facts?.overspend && balance?.balance !== -facts.overspend &&
-        <strong className="performance-record-status" data-attention>{overspendLabel(row)} {asMoney(facts.overspend)}</strong>}
-      {end && <span className="performance-record-status">{end}</span>}
-    </> : <>
-      {row.observed !== null && <span>原记录花费 <strong>{asMoney(row.observed)}</strong></span>}
-      {facts?.test && <span>测试上限 {asMoney(facts.test.limit)}</span>}
-      {facts?.total && <span>整帖上限 {asMoney(facts.total.limit)}</span>}
-      {!!facts?.overspend && <strong className="performance-record-status" data-attention>{overspendLabel(row)} {asMoney(facts.overspend)}</strong>}
-    </>}
-    {coverage && <span className="performance-record-status" data-attention={!!row.budgetMissing || undefined}>{coverage}</span>}
-    {amount > 0 && <span>{frozen ? '已扣' : '上次月结已扣'} {asMoney(amount)}</span>}
-    {trial && <span>试算扣款 {asMoney(row.amount)}</span>}
-    {noDeduction && <span className="performance-record-status">本笔不扣</span>}
-    {!frozen && row.budgetOver && !choice && <span className="performance-record-status" data-attention>待决定是否扣款</span>}
-  </>;
+  const pending = !frozen && row.budgetOver && !choice;
+  const resolved = choice === 'no_deduction' ? '本笔不扣'
+    : !frozen && row.amount > 0 ? '试算扣款 ' + asMoney(row.amount)
+    : frozen && amount > 0 ? '已扣 ' + asMoney(amount)
+    : !frozen && run?.reviewable === false ? '历史月份不扣款' : '';
+  if (!pending && !resolved && (frozen || !amount)) return null;
+  return <div className="performance-budget-outcome">
+    {!frozen && amount > 0 && <span>上次月结已扣 {asMoney(amount)}</span>}
+    {pending && <span data-tone="over">待决定是否扣款</span>}
+    {resolved && <span>{resolved}</span>}
+  </div>;
 }
 
 function QualityRecordResult({ row, frozen, canConfirm }: { row: PerformanceRow; frozen: boolean; canConfirm: boolean }) {
@@ -247,7 +268,7 @@ function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError,
 }) {
   const groups = [
     {id: 'delay', label: '延期核对', entries: rows.filter(row => row.kind === 'delay')},
-    {id: 'spend', label: '投放花费', entries: rows.filter(row => row.kind === 'budget')},
+    {id: 'spend', label: '投放预算核对', entries: rows.filter(row => row.kind === 'budget')},
     {id: 'quality', label: '帖子数据', entries: rows.filter(isQuality)},
   ];
   return groups.filter(group => group.entries.length > 0).map(({id, label, entries}) => {
@@ -258,6 +279,9 @@ function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError,
       <summary>{label} <span className="performance-record-count">({entries.length})</span>
         {pending > 0 && <> <span className="performance-record-count" data-performance-confirmations aria-live="polite">待确认 ({pending})</span></>}
       </summary>
+      {id === 'spend' && <div className="performance-budget-head">
+        <span>帖子</span><div className="performance-budget-line">{budgetColumns.map(label => <span key={label}>{label}</span>)}</div>
+      </div>}
       <ul className="performance-records">
         {entries.map(row => {
           const canConfirm = canEdit && !!performanceResultToConfirm(row);
@@ -267,6 +291,7 @@ function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError,
             <div className="performance-record-post">
               <DetailsButton row={row} open={open} titleId={titleId} />
               <span>{isQuality(row) ? kinds[row.kind] : row.group} · <time dateTime={row.date} className="performance-date">{row.date}</time>
+                {row.kind === 'budget' && row.promotionPeriod?.endedOn && (row.promotionPeriod.outcome?.endsWith('discarded') ? ' 淘汰' : ' 结束')}
                 {row.delay?.backfill && ' · 往月补登'}</span>
             </div>
             <div className="performance-record-result">
@@ -274,11 +299,12 @@ function PerformanceRows({rows, open, confirm, canEdit, busy, confirmationError,
                 <DelayResult row={row} frozen={frozen} />
                 {(canConfirm || row.resultConfirmation) && <span className="performance-record-status"
                   data-attention={canConfirm || undefined} aria-live="polite">{row.resultConfirmation ? '已确认' : '待确认'}</span>}
-              </> : row.kind === 'budget' ? <BudgetRecordResult row={row} frozen={frozen} settled={settled?.[row.id] ?? 0} /> :
+              </> : row.kind === 'budget' ? <BudgetRecordResult row={row} /> :
                 <QualityRecordResult row={row} frozen={frozen} canConfirm={canConfirm} />}
               {confirmationError?.rowId === row.id && <span className="performance-error performance-confirmation-error" role="alert">{confirmationError.message}</span>}
             </div>
             <div className="business-filter performance-record-action">
+              {row.kind === 'budget' && <BudgetDecisionStatus row={row} frozen={frozen} settled={settled?.[row.id] ?? 0} />}
               <DetailsButton row={row} open={open} />
               {canConfirm && <button type="button" className="business-action-secondary performance-confirm" data-performance-confirm={row.id}
                 aria-describedby={titleId} aria-disabled={!!busy} aria-busy={confirming || undefined}
@@ -1174,7 +1200,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
             <li>推广用实际留资成本，达到约定有效留资人数才加档。普通帖和成功案例用点击率 40% 与 3 秒阅读率 60%，讲义帖先看 3 秒阅读率。</li>
             {rules.version >= 13 ? <>
               <li>所有推广帖先测试。每轮开测填测试预算，恢复原阶段沿用已填额度。只有推广后持续复盘帖在转放量时填整帖总预算，覆盖测试和放量。</li>
-              <li>按推广结束或淘汰的月份核算整段花费和留资。投放花费只列已登记预算的帖子。</li>
+              <li>按推广结束或淘汰的月份核算整段花费和留资。只核对已登记的预算。每轮测试单独对照上限，整帖总预算对照测试和放量的累计花费。</li>
             </> : rules.version === 12 ? <>
               <li>发布时确认计划总预算。首次开测或重新开测填写本轮测试预算，转放量时填写整帖预算。恢复原阶段沿用已登记预算。</li>
               <li>投放结束或淘汰后，花费和留资按整段复盘。有测试或放量预算的帖子进入投放花费，按结束日期归月。</li>

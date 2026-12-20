@@ -1,3 +1,4 @@
+import {openDailyBudget} from './promotion-daily-budget';
 import { beginWrite, readAgain } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
@@ -136,7 +137,10 @@ function initialize(){
   form.querySelector<HTMLButtonElement>('[data-note-id-trigger]')?.addEventListener('click',()=>openNoteId(form));
   form.addEventListener('business:note-id-draft',event=>{const {versionId,value}=(event as CustomEvent).detail;for(const d of drafts.values())if([...d.views].some(v=>v.dataset.versionId===versionId&&!v.dataset.noteId)){d.values.platformNoteId=value;d.dirty=true;d.message='';sync(d);}setUnsaved();});
   form.querySelector<HTMLButtonElement>('[data-toggle-day-state]')?.addEventListener('click',()=>openStateBubble(form));
-  const changed=()=>{state.values=values(form);state.dirty=true;state.message='';document.documentElement.dataset.unsaved='true';sync(state);};
+  const changed=()=>{
+   const next=values(form);
+   if(next.reviewDecision!==state.values.reviewDecision)next.testBudget=next.totalBudget='';
+   state.values=next;state.dirty=true;state.message='';document.documentElement.dataset.unsaved='true';sync(state);};
   form.addEventListener('input',changed);form.addEventListener('change',changed);
   form.addEventListener('business:juguang-preview',event=>{for(const name of (event as CustomEvent).detail.fields)state.values[name]=(form.elements.namedItem(name) as HTMLInputElement).value;sync(state);});
   form.addEventListener('business:metric-context-updated',()=>{
@@ -193,6 +197,12 @@ function initialize(){
    if(state&&!state.saved&&(state.target||state.reason)){draft.message='请先保存或取消当日状态变更。';sync(draft);if(!invalid){state.form.hidden=false;positionBubble(state);}invalid=true;continue;}
    const note=draft.values.platformNoteId??'';
    if(!/^[0-9a-f]{24}$/i.test(note.trim())){draft.message='请补填笔记 ID。';sync(draft);if(!invalid){form.scrollIntoView({block:'nearest'});openNoteId(form);}invalid=true;continue;}
+   const budget=form.querySelector<HTMLInputElement>('[data-daily-budget] input:enabled:required');
+   if(budget&&!budget.validity.valid){
+    if(!invalid)openDailyBudget(form,batch);
+    invalid=true;
+    continue;
+   }
    if(!form.checkValidity()){draft.message='请完整填写本行指标和次日安排。';sync(draft);if(!invalid){form.scrollIntoView({block:'nearest'});form.reportValidity();}invalid=true;}
   }
   if(invalid)return;
