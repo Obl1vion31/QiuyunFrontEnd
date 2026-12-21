@@ -6,10 +6,24 @@ export const normalizeCode = (code: string) => code.trim().toUpperCase().replace
 export const formatRevision = (revision: number) => 'V' + Math.floor(revision / 10) + '.' + (revision % 10);
 
 export type Rule = { id: string; scope: 'series' | 'format'; name: string; code: string; revision: number };
-const formatOrder = ['一对一', '普通大班', '冲刺大班', '小班', '多对一班'];
+const formatOrder = [
+  '一对一',
+  '普通大班',
+  '基础大班',
+  '过 Con 大班',
+  '暑假班',
+  '冲刺大班',
+  '小班',
+  '多对一班',
+];
+function rank(order: readonly string[], name: string) {
+  const index = order.indexOf(name);
+  return index < 0 ? order.length : index;
+}
+export const formatRank = (name: string) => rank(formatOrder, name);
+
 export function options(rules: Rule[], scope: Rule['scope']) {
-  const order: readonly string[] = scope === 'series' ? seriesNames : formatOrder;
-  const priority = (r: Rule) => (order.includes(r.name) ? order.indexOf(r.name) : order.length);
+  const priority = (r: Rule) => (scope === 'series' ? rank(seriesNames, r.name) : formatRank(r.name));
   return rules.filter((r) => r.scope === scope).sort((a, b) => priority(a) - priority(b));
 }
 export type ProductDetails = {

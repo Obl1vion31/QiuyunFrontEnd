@@ -4,6 +4,7 @@ import {
   fullCode,
   normalizeCode,
   productName,
+  formatRank,
   formatRevision,
   type Catalog,
   type Product,
@@ -144,7 +145,9 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                       <span>版本</span>
                     </div>
                     {seriesNames.map((s) => {
-                      const rows = shown.filter((p) => p.details.series === s);
+                      const rows = shown
+                        .filter((p) => p.details.series === s)
+                        .sort((a, b) => formatRank(a.details.format) - formatRank(b.details.format));
                       if (!rows.length) return null;
                       const key = year + s,
                         visible = open(key);

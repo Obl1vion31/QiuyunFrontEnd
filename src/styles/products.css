@@ -268,6 +268,8 @@
 .product-dialog .dialog-head small {
   display: block;
   margin-top: 4px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 .product-dialog .pc-actions {
   flex-wrap: wrap;
@@ -329,9 +331,6 @@ dialog.pc-focus > form {
   border-radius: 8px;
   background: #fff;
   color: var(--console-ink);
-}
-.company-console .pc-focus .business-form .pc-fields input[readonly] {
-  background: #f3f7fb;
 }
 .company-console .pc-focus .business-form .pc-fields .pc-code-input input {
   border-radius: 8px 0 0 8px;
@@ -495,27 +494,26 @@ dialog.pc-focus > form {
 }
 .pc-fields {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(410px, 2.45fr) minmax(0, 1.1fr);
   align-items: start;
-  gap: 12px 14px;
+  gap: 16px 14px;
 }
 .pc-fields > * {
   min-width: 0;
+}
+.pc-fields .pc-responsible {
   grid-column: span 2;
 }
-.pc-fields > :is(:first-child, .pc-responsible) {
-  grid-column: span 3;
-}
-.pc-fields > :is(:nth-child(3), .pc-span) {
-  grid-column: span 5;
-}
-.pc-fields .pc-span small {
+.pc-fields .pc-number small {
   display: block;
   margin-top: 5px;
   font-size: 12px;
 }
 .pc-fields .pc-code-line {
   gap: 10px;
+}
+.company-console .pc-focus .business-form .pc-code-line .pc-text {
+  padding-inline: 4px;
 }
 .pc-focus .business-form .pc-code-input {
   gap: 0;
@@ -867,7 +865,7 @@ dialog.pc-focus > form {
     transition: none !important;
   }
 }
-@media (max-width: 1510px) {
+@media (max-width: 1560px) {
   .company-console .pc-focus .business-form .pc-fields label.pc-check {
     font-size: 12px;
     gap: 5px;
@@ -876,23 +874,26 @@ dialog.pc-focus > form {
     padding-inline: 10px;
   }
   .company-console dialog.product-dialog .business-form .pc-actions .pc-btn {
-    padding-inline: 10px;
+    padding-inline: 8px;
     font-size: 13px;
   }
   .pc-focus .business-form .dialog-head small {
     font-size: 12px;
   }
 }
-@media (max-width: 1410px) {
+@media (max-width: 1440px) {
+  .pc-focus .dialog-head .pc-actions {
+    gap: 5px;
+  }
   .pc-focus .business-form .dialog-head {
     padding-inline: 18px;
   }
   .pc-focus .business-form .pc-actions .toolbar-segmented button {
-    padding-inline: 8px;
+    padding-inline: 7px;
     font-size: 13px;
   }
   .company-console dialog.product-dialog .business-form .pc-actions .pc-btn {
-    padding-inline: 9px;
+    padding-inline: 6px;
     font-size: 13px;
   }
   .pc-document {
@@ -957,16 +958,33 @@ dialog.pc-focus > form {
     display: none;
   }
 }
-@media (max-width: 1240px) {
+@media (max-width: 1260px) {
   .pc-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .pc-fields > :is(:first-child, :nth-child(3), .pc-responsible, .pc-span),
   .pc-fields > * {
-    grid-column: span 1;
+    grid-column: span 3;
   }
-  .pc-fields > :is(.pc-span, .pc-responsible) {
+  .pc-fields .pc-number {
+    grid-column: span 4;
+  }
+  .pc-fields .pc-alias {
     grid-column: span 2;
+  }
+  .pc-fields .pc-responsible {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 1110px) {
+  .pc-fields .pc-number {
+    position: relative;
+  }
+  .company-console .pc-focus .business-form .pc-code-line .pc-text {
+    position: absolute;
+    inset: -4px 0 auto auto;
+    min-height: 26px;
+    height: 26px;
+    padding: 0;
   }
 }
 @media (max-width: 950px) {

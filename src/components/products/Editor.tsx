@@ -88,7 +88,6 @@ export function Editor({
     edit(false);
     notify('已保存 · ' + formatRevision(next.revision));
   }
-  const title = productName(d);
   const preview = normalizeCode(d.stem) + '-' + (target || '年份');
   const subtitle = [
     preview,
@@ -138,7 +137,7 @@ export function Editor({
       <Dialog
         {...p}
         onSaved={saved}
-        title={base ? title : '新增产品'}
+        title={productName(d)}
         subtitle={subtitle}
         width={1440}
         focusView={reader}
@@ -242,7 +241,7 @@ export function Editor({
               ) : (
                 <>
                   <p className="pc-guidance">
-                    产品名称由课程系列和班型生成。其他名称填在别名中，编号主体可修改。
+                    课程系列和班型决定产品名称。编号默认自动生成，也可手动修改。
                   </p>
                   <div className="pc-fields">
                     <label>
@@ -270,23 +269,7 @@ export function Editor({
                         ))}
                       </select>
                     </label>
-                    <label>
-                      产品名称 · 自动生成
-                      <input readOnly value={title} />
-                    </label>
-                    <label>
-                      产品状态
-                      <select
-                        value={copying ? '草稿' : d.status}
-                        disabled={copying}
-                        onChange={(e) => update({ status: e.target.value as ProductDetails['status'] })}
-                      >
-                        {productStates.map((s) => (
-                          <option key={s}>{s}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="pc-span">
+                    <div className="pc-number">
                       <label htmlFor="pc-stem">产品编号</label>
                       <div className="pc-code-line">
                         <div className="pc-code-input">
@@ -317,14 +300,26 @@ export function Editor({
                       <Conflict p={conflict} view={view} />
                       <small>编号末尾随年份更新。1VN 为一对多，NV1 为多对一。</small>
                     </div>
-                    <label>
+                    <label className="pc-alias">
                       别名
                       <input
                         value={d.alias}
                         maxLength={150}
-                        placeholder="其他叫法（选填）"
+                        placeholder="其他叫法"
                         onChange={(e) => update({ alias: e.target.value })}
                       />
+                    </label>
+                    <label>
+                      产品状态
+                      <select
+                        value={copying ? '草稿' : d.status}
+                        disabled={copying}
+                        onChange={(e) => update({ status: e.target.value as ProductDetails['status'] })}
+                      >
+                        {productStates.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
                     </label>
                     <div ref={yearBox}>
                       {base ? (

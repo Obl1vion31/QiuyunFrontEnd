@@ -55,6 +55,7 @@ async function checkProfileLayout() {
     const actions = Array.from(root.querySelectorAll('.dialog-head .pc-btn'));
     const fields = Array.from(root.querySelectorAll('.pc-fields > *'));
     const header = root.querySelector('.pc-section-head')!;
+    const positions = fields.map((field) => field.getBoundingClientRect());
     const actionsRight = Array.from(header.querySelectorAll('button')).at(-1)!.getBoundingClientRect();
     return {
       border: actions.every(
@@ -64,12 +65,21 @@ async function checkProfileLayout() {
       ),
       right: Math.abs(actionsRight.right - header.getBoundingClientRect().right) < 2,
       toolbar: new Set(actions.map((n) => Math.round(n.getBoundingClientRect().top))).size,
-      rows: new Set(fields.map((n) => Math.round(n.getBoundingClientRect().top))).size,
+      labels: fields.map((n) =>
+        (n.querySelector(':scope > label:not(.pc-check)') ?? n).firstChild!.textContent!.trim(),
+      ),
+      rows: positions.map((r) => Math.round(r.top - positions[0].top)),
+      aligned: positions.slice(0, 3).every((r, i) => Math.abs(r.left - positions[i + 4].left) < 1),
       width: innerWidth,
     };
   });
   assert(result.border && result.right, JSON.stringify(result));
-  if (result.width >= 1440) assert(result.toolbar === 1 && result.rows === 2, JSON.stringify(result));
+  assert.deepEqual(result.labels, ['课程系列', '班型', '产品编号', '别名', '产品状态', '所属年度', '负责人']);
+  if (result.width >= 1440) {
+    assert(result.toolbar === 1 && result.aligned, JSON.stringify(result));
+    assert.deepEqual(result.rows, [0, 0, 0, 0, result.rows[4], result.rows[4], result.rows[4]]);
+    assert(result.rows[4] > 0);
+  }
 }
 const login = async (index: number) => {
   const ctx = index === 0 ? context : await browser.newContext({ baseURL });
@@ -127,6 +137,20 @@ try {
   await click('编辑', pane);
   await shot('edit');
   await checkProfileLayout();
+  const firstOwner = pane.getByRole('checkbox').first();
+  await pane.locator('#pc-series').focus();
+  for (const field of [
+    pane.getByRole('combobox', { name: '班型', exact: true }),
+    pane.locator('#pc-stem'),
+    button('恢复自动编号', pane),
+    pane.getByLabel('别名'),
+    pane.getByLabel('产品状态'),
+    pane.getByLabel('所属年度'),
+    firstOwner,
+  ]) {
+    await page.keyboard.press('Tab');
+    assert(await field.evaluate((el: HTMLElement) => el === document.activeElement));
+  }
   await pane.getByLabel('别名').fill('取消的输入');
   await click('取消', pane);
   await click('编辑', pane);
@@ -212,6 +236,14 @@ try {
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-INTERVIEW-NV1');
   await choose('班型', '冲刺大班');
   await choose('课程系列', 'TMUA');
+  assert.equal(await pane.locator('.dialog-head h2').innerText(), 'TMUA 冲刺大班');
+  const checkStem = () =>
+    pane.locator('#pc-stem').evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1);
+  assert(await checkStem(), '长编号应当完整显示');
+  await page.setViewportSize({ width: 1024, height: 900 });
+  assert(await checkStem(), '窄桌面下的长编号应当完整显示');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await pane.locator('input[readonly]').count(), 0);
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-TMUA-1VN-SPRINT');
   await choose('课程系列', 'STEP');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
