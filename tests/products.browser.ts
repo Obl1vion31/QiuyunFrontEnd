@@ -137,7 +137,7 @@ try {
   await click('编辑', pane);
   await shot('edit');
   await checkProfileLayout();
-  const restore = button('恢复自动编号', pane.locator('.pc-number .pc-code-input'));
+  const restore = button('恢复自动编号', pane.locator('.pc-number'));
   assert.equal(await button('恢复自动编号', pane).count(), 0);
   assert.equal(await pane.getByText(/编号末尾|课程系列和班型决定/).count(), 0);
   const firstOwner = pane.getByRole('checkbox').first();
@@ -252,8 +252,17 @@ try {
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await pane.getByRole('combobox', { name: '班型' }).selectOption({ label: '冲刺大班' });
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
+  await settleBusinessUI(page);
+  const autoBox = await pane.locator('#pc-stem').boundingBox();
   await pane.locator('#pc-stem').fill('P-MATH-STEP-1VN-CUSTOM');
-  assert(await checkStem(), '框内恢复按钮不应遮挡手动编号');
+  assert.deepEqual(await pane.locator('#pc-stem').boundingBox(), autoBox);
+  const labelBox = await pane.locator('label[for=pc-stem]').boundingBox();
+  const restoreBox = await restore.boundingBox();
+  const numberBox = await pane.locator('#pc-stem').boundingBox();
+  assert(Math.abs(restoreBox.y + restoreBox.height / 2 - labelBox.y - labelBox.height / 2) < 2);
+  const rightGap = numberBox.x + numberBox.width - (restoreBox.x + restoreBox.width);
+  assert(rightGap >= 0 && rightGap <= 22);
+  assert(restoreBox.y + restoreBox.height <= numberBox.y && (await checkStem()));
   await pane.locator('#pc-stem').fill('custom-code');
   await choose('课程系列', 'TMUA');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'CUSTOM-CODE');

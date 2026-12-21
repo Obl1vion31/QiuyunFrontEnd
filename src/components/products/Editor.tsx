@@ -280,39 +280,24 @@ export function Editor({
                         onChange={(e) => update({ manual: true, stem: e.target.value.toUpperCase() })}
                       />
                       <span>-{target || '年份'}</span>
-                      {canRestore && (
-                        <button
-                          type="button"
-                          className="pc-restore-code"
-                          aria-label="恢复自动编号"
-                          title="恢复自动编号"
-                          onClick={() => {
-                            update({
-                              manual: false,
-                              ruleId: rule.id,
-                              format: rule.name,
-                              stem: automaticStem,
-                            });
-                            stemInput.current?.focus();
-                          }}
-                        >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 16 16"
-                            width="15"
-                            height="15"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          >
-                            <path d="M2 2v4h4M2.3 6a6 6 0 1 1 .4 5" />
-                          </svg>
-                          <span>恢复自动编号</span>
-                        </button>
-                      )}
                     </div>
+                    {canRestore && (
+                      <button
+                        type="button"
+                        className="pc-text pc-restore-code"
+                        onClick={() => {
+                          update({
+                            manual: false,
+                            ruleId: rule.id,
+                            format: rule.name,
+                            stem: automaticStem,
+                          });
+                          stemInput.current?.focus();
+                        }}
+                      >
+                        恢复自动编号
+                      </button>
+                    )}
                     <Conflict p={conflict} view={view} />
                   </div>
                   <label className="pc-alias">

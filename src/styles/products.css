@@ -506,7 +506,6 @@ dialog.pc-focus > form {
   border-radius: 8px;
   gap: 0;
   margin-top: 6px;
-  container-type: inline-size;
 }
 .pc-focus .business-form .pc-code-input input {
   border-radius: 8px 0 0 8px;
@@ -525,27 +524,27 @@ dialog.pc-focus > form {
   padding: 0 9px;
   font-size: 14px;
 }
-.pc-focus .business-form .pc-code-input > span:not(:last-child) {
-  border-radius: 0;
+.pc-number {
+  display: grid;
+  /* 上方操作对齐可编辑部分，留出年份和内边距。 */
+  grid-template-columns: minmax(0, 1fr) auto 80px;
 }
-.company-console .pc-code-input .pc-restore-code {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: none;
-  height: 38px;
-  padding: 0 10px;
-  border: 1px solid #c5d6ed;
-  border-left: 0;
-  border-radius: 0 8px 8px 0;
-  background: #f7faff;
-  color: #2c5bd4;
-  font: 550 13px/1 var(--console-font);
+.pc-number > .pc-code-input,
+.pc-number > .pc-conflict {
+  grid-column: 1 / -1;
+}
+.company-console .pc-focus .business-form .pc-number .pc-restore-code {
+  grid-area: 1 / 2;
+  align-self: center;
+  margin-block: -4px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0;
   white-space: nowrap;
+  outline-offset: 1px;
 }
-.company-console .pc-code-input .pc-restore-code:hover {
-  background: #e8f1ff;
+.pc-number .pc-restore-code:hover {
+  text-decoration: underline;
 }
 .pc-focus .business-form .pc-fields :is(input:not([type="checkbox"]), select) {
   height: 38px;
@@ -979,16 +978,6 @@ dialog.pc-focus > form {
   }
   .pc-fields .pc-responsible {
     grid-column: 1 / -1;
-  }
-}
-@container (405px < width < 445px) {
-  .pc-restore-code svg {
-    display: none;
-  }
-}
-@container (max-width: 405px) {
-  .pc-restore-code span {
-    display: none;
   }
 }
 @media (max-width: 950px) {
