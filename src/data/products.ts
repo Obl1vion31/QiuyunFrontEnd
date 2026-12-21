@@ -2,11 +2,16 @@ import { interviewCourse } from './course-names';
 export const seriesNames = ['STEP', 'TMUA', 'ESAT', interviewCourse] as const;
 export type Series = (typeof seriesNames)[number];
 export const productStates = ['草稿', '在售', '已停售'] as const;
-export const seriesCode = (series: Series) => (series === interviewCourse ? 'INTERVIEW' : series);
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '-');
 export const formatRevision = (revision: number) => 'V' + Math.floor(revision / 10) + '.' + (revision % 10);
 
-export type Rule = { id: string; series: Series; format: string; code: string; revision: number };
+export type Rule = { id: string; scope: 'series' | 'format'; name: string; code: string; revision: number };
+const formatOrder = ['一对一', '普通大班', '冲刺大班', '小班', '多对一班'];
+export function options(rules: Rule[], scope: Rule['scope']) {
+  const order: readonly string[] = scope === 'series' ? seriesNames : formatOrder;
+  const priority = (r: Rule) => (order.includes(r.name) ? order.indexOf(r.name) : order.length);
+  return rules.filter((r) => r.scope === scope).sort((a, b) => priority(a) - priority(b));
+}
 export type ProductDetails = {
   ruleId: string;
   series: Series;
@@ -32,13 +37,13 @@ export type Version = {
   summary: string;
 };
 export const productName = (details: ProductDetails) => details.series + ' ' + details.format;
-export const stemFor = (rule: Rule) => 'P-MATH-' + seriesCode(rule.series) + '-' + rule.code;
+export const stemFor = (series: Rule, format: Rule) => 'P-MATH-' + series.code + '-' + format.code;
 export const fullCode = (product: Product) => product.details.stem + '-' + product.year;
-export const defaultDetails = (rule: Rule): ProductDetails => ({
+export const defaultDetails = (series: Rule, rule: Rule): ProductDetails => ({
   ruleId: rule.id,
-  series: rule.series,
-  format: rule.format,
-  stem: stemFor(rule),
+  series: series.name as Series,
+  format: rule.name,
+  stem: stemFor(series, rule),
   manual: false,
   status: '草稿',
   alias: '',

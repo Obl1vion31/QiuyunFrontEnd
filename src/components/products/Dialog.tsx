@@ -11,6 +11,9 @@ export type DialogProps = {
   subtitle?: string;
   children: ReactNode;
   actions?: ReactNode;
+  focusView?: ReactNode;
+  saveInRow?: boolean;
+  clearErrorOn?: unknown;
   footer?: ReactNode;
   width?: number;
   secondary?: boolean;
@@ -31,6 +34,7 @@ export function Dialog(p: DialogProps) {
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => setError(''), [p.clearErrorOn]);
   const latest = useRef(p);
   latest.current = p;
   async function close(force = false) {
@@ -48,6 +52,7 @@ export function Dialog(p: DialogProps) {
     const controller = new AbortController();
     const { signal } = controller;
     el.style.setProperty('--form-dialog-width', (p.width || 920) + 'px');
+    el.classList.toggle('pc-focus', !!p.focusView);
     el.showModal();
     el.addEventListener(
       'cancel',
@@ -84,7 +89,9 @@ export function Dialog(p: DialogProps) {
     event.stopPropagation();
     if (!p.action || saving.current || p.disabled) return;
     const form = event.currentTarget,
-      button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+      button =
+        ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null) ??
+        form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     saving.current = true;
     setError('');
     if (
@@ -125,14 +132,25 @@ export function Dialog(p: DialogProps) {
     }
   }
   return createPortal(
-    <form className="business-form" onSubmit={save} onChange={() => setError('')}>
+    <form
+      className="business-form"
+      data-profile={!!p.focusView || undefined}
+      onSubmit={save}
+      onChange={() => setError('')}
+    >
       <header className="dialog-head">
         <div>
           <h2 id={id + '-title'}>{p.title}</h2>
           {p.subtitle && <small>{p.subtitle}</small>}
         </div>
         <div className="pc-actions">
+          {p.focusView}
           {p.actions}
+          {p.focusView && (
+            <button type="submit" className="pc-btn pc-primary" disabled={busy || p.disabled}>
+              {p.submit}
+            </button>
+          )}
           <button type="button" className="pc-close" aria-label="关闭" onClick={() => void close()}>
             ×
           </button>
@@ -144,9 +162,9 @@ export function Dialog(p: DialogProps) {
           {error || p.footer}
         </output>
         <button type="button" onClick={() => void close()}>
-          {p.dirty ? '取消' : '返回'}
+          {p.focusView ? '返回目录' : p.dirty ? '取消' : '返回'}
         </button>
-        {p.action && (
+        {p.action && !p.focusView && !p.saveInRow && (
           <button type="submit" disabled={busy || p.disabled}>
             {p.submit || '保存'}
           </button>

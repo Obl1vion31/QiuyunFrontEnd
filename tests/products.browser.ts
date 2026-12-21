@@ -5,7 +5,7 @@ import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts } from './organization.fixture';
 import { respondToBusinessConfirm, settleBusinessUI } from './business-confirm.helper';
 import { chromium } from './playwright.mjs';
-import { courseProduct, productVersion, productYear, productRule } from '../src/db/schema';
+import { courseProduct, productVersion, productYear, productCodeOption } from '../src/db/schema';
 const dir = process.env.PRODUCT_DIR!;
 await mkdir(dir, { recursive: true });
 const accounts = [
@@ -50,6 +50,27 @@ async function shot(name: string) {
     '页面横向溢出 ' + name,
   );
 }
+async function checkProfileLayout() {
+  const result = await pane.evaluate((root: HTMLElement) => {
+    const actions = Array.from(root.querySelectorAll('.dialog-head .pc-btn'));
+    const fields = Array.from(root.querySelectorAll('.pc-fields > *'));
+    const header = root.querySelector('.pc-section-head')!;
+    const actionsRight = Array.from(header.querySelectorAll('button')).at(-1)!.getBoundingClientRect();
+    return {
+      border: actions.every(
+        (n) =>
+          getComputedStyle(n).borderTopStyle === 'solid' &&
+          parseFloat(getComputedStyle(n).borderTopWidth) > 0,
+      ),
+      right: Math.abs(actionsRight.right - header.getBoundingClientRect().right) < 2,
+      toolbar: new Set(actions.map((n) => Math.round(n.getBoundingClientRect().top))).size,
+      rows: new Set(fields.map((n) => Math.round(n.getBoundingClientRect().top))).size,
+      width: innerWidth,
+    };
+  });
+  assert(result.border && result.right, JSON.stringify(result));
+  if (result.width >= 1440) assert(result.toolbar === 1 && result.rows === 2, JSON.stringify(result));
+}
 const login = async (index: number) => {
   const ctx = index === 0 ? context : await browser.newContext({ baseURL });
   assert(
@@ -64,9 +85,14 @@ const login = async (index: number) => {
 };
 try {
   // 隔离库用生成结构启动，在空的产品表上重放正式增量和初始档案。
-  await db.execute(sql.raw('drop table product_version,course_product,product_year,product_rule'));
-  const migration = await readFile(new URL('../drizzle/0069_product_catalog.sql', import.meta.url), 'utf8');
-  for (const part of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(part));
+  await db.execute(
+    sql.raw('drop table product_code_option, product_version,course_product,product_year,product_rule'),
+  );
+  for (const filename of ['0069_product_catalog', '0070_product_code_options']) {
+    const migration = await readFile(new URL('../drizzle/' + filename + '.sql', import.meta.url), 'utf8');
+    for (const part of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(part));
+  }
+  assert.equal((await db.select().from(productCodeOption)).length, 9);
   assert.equal((await db.select().from(courseProduct)).length, 1);
   assert.equal((await context.request.get(api)).status(), 401);
   const [admin, second, employee, ordinary] = await Promise.all([0, 1, 2, 3].map(login));
@@ -94,6 +120,17 @@ try {
   assert.match(await rows.innerText(), /P-MATH-STEP-1V1-2027/);
   await rows.click();
   await shot('profile');
+  assert.equal(await pane.locator('.pc-facts strong').count(), 5);
+  assert.equal(await pane.getByText(/产品定位|课程内容/).count(), 0);
+  assert.equal(await pane.locator('.dialog-head .pc-btn').count(), 4);
+  assert(await button('JSON 导入（暂时不可用）', pane).isDisabled());
+  await click('编辑', pane);
+  await shot('edit');
+  await checkProfileLayout();
+  await pane.getByLabel('别名').fill('取消的输入');
+  await click('取消', pane);
+  await click('编辑', pane);
+  assert.equal(await pane.getByLabel('别名').inputValue(), '');
   assert.equal(await pane.locator('input[type=checkbox]').count(), 2);
   await pane.getByLabel('别名').fill('隔离试填');
   await pane.locator('input[type=checkbox]').first().check();
@@ -114,7 +151,7 @@ try {
   await click('恢复此版本', dialog);
   await confirm();
   await pane.getByText(/已保存 · V1.2/).waitFor();
-  assert.equal(await pane.getByLabel('别名').inputValue(), '');
+  assert.equal(await pane.locator('.pc-facts strong').nth(3).innerText(), '—');
   await click('复制到其他年份', pane);
   await shot('copy-single');
   await click('另存到 2028 年');
@@ -126,7 +163,7 @@ try {
   await click('另存到 2028 年');
   await confirm();
   await pane.getByText(/已保存 · V1.0/).waitFor();
-  await click('返回', pane);
+  await click('返回目录', pane);
   await page.reload();
   assert.equal(await rows.count(), 2);
   assert((await (await second.get(route)).text()).includes('P-MATH-STEP-1V1-2028'));
@@ -135,37 +172,67 @@ try {
   await click('新增年度', pane);
   await pane.waitFor({ state: 'hidden' });
   await page.locator('.pc-year').first().getByText('2029 年').waitFor();
-  await click('班型对应编号表');
+  await page.locator('.pc-year').last().getByText('＋ 新增产品').click();
+  await click('取消', pane);
+  await pane.waitFor({ state: 'hidden' });
+  await click('编号对应表');
   await shot('rules');
-  await pane.getByLabel('筛选系列').selectOption('STEP');
+  const formatList = pane.locator('section[aria-label="班型对应编号"]');
+  assert.equal(await formatList.locator('button').count(), 6);
+  const interviewRow = pane.locator('.pc-rules>div').filter({ hasText: '牛剑数学面试课' });
+  await interviewRow.getByRole('button').click();
+  await pane.getByLabel('英文编号', { exact: true }).fill('TEST-INTERVIEW');
+  await click('保存', pane);
+  await pane.getByText('TEST-INTERVIEW', { exact: true }).waitFor();
+  await interviewRow.getByRole('button').click();
+  await pane.getByLabel('英文编号', { exact: true }).fill('INTERVIEW');
+  await click('保存', pane);
+  await pane.getByText('INTERVIEW', { exact: true }).waitFor();
   await pane.getByLabel('筛选班型或英文编号').fill('普通');
-  assert.equal(await pane.locator('.pc-rules button').count(), 1);
+  assert.equal(await formatList.locator('.pc-rules button').count(), 1);
   await click('＋ 新增班型');
   await pane.getByLabel('班型', { exact: true }).fill('测试班');
-  await pane.getByLabel('英文编号').fill('1vn test');
-  await click('保存编号');
-  await pane.getByText('编号已保存').waitFor();
+  await pane.getByLabel('英文编号', { exact: true }).fill('1vn test');
+  await click('保存', pane);
+  await pane.getByText('1VN-TEST', { exact: true }).waitFor();
   await pane.locator('.pc-rules>div').filter({ hasText: '测试班' }).getByRole('button').click();
-  await pane.getByLabel('英文编号').fill('1VN-TEST2');
-  await click('保存编号');
+  await shot('rule-edit');
+  await pane.getByLabel('英文编号', { exact: true }).fill('1VN-TEST2');
+  await click('保存', pane);
   await pane.getByText('1VN-TEST2', { exact: true }).waitFor();
   await click('返回', pane);
   await page.locator('.pc-year').last().getByText('＋ 新增产品').click();
+  const choose = async (name: string, label: string) =>
+    pane.getByRole('combobox', { name, exact: true }).selectOption({ label });
+  await choose('班型', '测试班');
+  await choose('课程系列', 'ESAT');
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-ESAT-1VN-TEST2');
+  await choose('课程系列', '牛剑数学面试课');
+  await choose('班型', '多对一班');
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-INTERVIEW-NV1');
+  await choose('班型', '冲刺大班');
+  await choose('课程系列', 'TMUA');
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-TMUA-1VN-SPRINT');
+  await choose('课程系列', 'STEP');
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await pane.getByRole('combobox', { name: '班型' }).selectOption({ label: '冲刺大班' });
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await pane.locator('#pc-stem').fill('custom-code');
+  await choose('课程系列', 'TMUA');
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'CUSTOM-CODE');
+  await choose('课程系列', 'STEP');
   await click('恢复自动编号');
   await page.route(
     '**/api/products',
     async (r: any) => r.fulfill({ status: 503, json: { message: '暂时无法保存' } }),
     { times: 1 },
   );
-  await click('保存全部');
+  await click('保存', pane);
   await pane.getByText('暂时无法保存').waitFor();
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await click('保存全部');
   await pane.getByText(/已保存 · V1.0/).waitFor();
-  await click('返回', pane);
+  await click('返回目录', pane);
   await page.locator('.pc-year').last().getByText('复制到其他年份').click();
   await pane.getByLabel('目标年度').fill('2032');
   await pane.locator('.pc-copy input[type=checkbox]').first().check();
@@ -196,6 +263,9 @@ try {
     await shot('catalog-' + width);
     await rows.first().click();
     await shot('profile-' + width);
+    await click('编辑', pane);
+    await shot('edit-' + width);
+    if (width >= 1024) await checkProfileLayout();
     assert(
       await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1),
       '档案横向溢出 ' + width,
@@ -220,13 +290,18 @@ try {
   assert.equal(seed.revision, 12);
   const [rule] = await db
     .select()
-    .from(productRule)
-    .where(sql`series='STEP' and code='1V1'`);
+    .from(productCodeOption)
+    .where(sql`scope='format' and code='1V1'`);
+  const [series] = await db
+    .select()
+    .from(productCodeOption)
+    .where(sql`scope='series' and name='STEP'`);
   const payload = {
     kind: 'save',
     year: 2027,
     format: '一对一',
     previous: { id: seed.id, revision: 12 },
+    series: { id: series.id, revision: series.revision },
     rule: { id: rule.id, revision: rule.revision },
     alias: '',
     owners: [],
@@ -235,6 +310,11 @@ try {
     stem: 'P-MATH-STEP-1V1',
   };
   const post = (data: unknown, client = admin) => client.post(api, { data, headers: { Origin: baseURL } });
+  assert.equal((await post({ ...payload, series: payload.rule, rule: payload.series })).status(), 422);
+  assert.equal(
+    (await post({ ...payload, series: { ...payload.series, revision: series.revision + 1 } })).status(),
+    409,
+  );
   assert.equal((await post({ ...payload, owners: ['bad-owner'] })).status(), 422);
   assert((await post(payload)).ok());
   const both = await Promise.all([

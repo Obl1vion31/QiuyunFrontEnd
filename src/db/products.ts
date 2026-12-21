@@ -13,14 +13,14 @@ import {
   type Catalog,
   type Product,
   type ProductDetails,
-  type Rule,
+  type Series,
 } from '../data/products';
 import type { Database } from './client';
 import {
   authUser,
   courseProduct as products,
   productYear as years,
-  productRule as rules,
+  productCodeOption as rules,
   productVersion as versions,
 } from './schema';
 import { StaleWriteError, WorkflowError } from './schedule-workflow';
@@ -42,14 +42,15 @@ export const productInput = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('rule'),
     previous: source.nullable(),
-    series: z.enum(seriesNames),
-    format: z.string().trim().min(1).max(40),
+    scope: z.enum(['series', 'format']),
+    name: z.string().trim().min(1).max(40),
     code: key.pipe(z.string().max(50)),
   }),
   z.strictObject({
     kind: z.literal('save'),
     previous: source.nullable(),
     year,
+    series: source,
     rule: source,
     format: z.string().trim().min(1).max(40),
     alias: z.string().trim().max(150),
@@ -79,7 +80,7 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
   if (!canOpenOverview(actor)) throw new AccessDenied();
   const [available, options, rows, admins] = await Promise.all([
     db.select().from(years).orderBy(desc(years.year)),
-    db.select().from(rules).orderBy(asc(rules.series), asc(rules.code)),
+    db.select().from(rules).orderBy(asc(rules.scope), asc(rules.code)),
     db
       .select({
         id: products.id,
@@ -92,7 +93,7 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
       .orderBy(asc(products.code)),
     managers(db),
   ]);
-  return { years: available.map((r) => r.year), rules: options as Rule[], products: rows, admins };
+  return { years: available.map((r) => r.year), rules: options, products: rows, admins };
 }
 export async function productHistory(db: Database, actor: OperationsUser, id: string) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
@@ -161,24 +162,28 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       await db.insert(years).values({ year: a.year });
     } else if (a.kind === 'rule') {
       const old = a.previous ? current(state.rules, a.previous) : null;
-      if (
-        state.rules.some(
-          (r) => r.id !== old?.id && r.series === a.series && (r.format === a.format || r.code === a.code),
-        )
-      )
-        throw new WorkflowError('该课程系列中已有相同班型或英文编号。');
-      const values = { series: a.series, format: a.format, code: a.code };
-      if (old) {
-        if (old.series !== a.series) throw new WorkflowError('请在目标课程系列下新增班型。', 422);
-        if (old.code !== a.code || old.format !== a.format)
-          await db
-            .update(rules)
-            .set({ ...values, revision: old.revision + 1 })
-            .where(eq(rules.id, old.id));
-      } else await db.insert(rules).values(values);
+      if (old && old.scope !== a.scope) throw new WorkflowError('编号类型不符，请刷新后再试。', 422);
+      if (a.scope === 'series' && (!old || old.name !== a.name || !seriesNames.includes(a.name as Series)))
+        throw new WorkflowError('课程系列仅可修改英文编号。', 422);
+      const others = state.rules.filter((r) => r.id !== old?.id && r.scope === a.scope);
+      if (others.some((r) => r.name === a.name || r.code === a.code))
+        throw new WorkflowError('名称或英文编号重复，请检查对应编号表。');
+      const maxOther = Math.max(...state.rules.filter((r) => r.scope !== a.scope).map((r) => r.code.length));
+      if (a.code.length + maxOther + 'P-MATH--'.length > 80)
+        throw new WorkflowError('组合后的产品编号过长，请缩短英文编号。', 422);
+      const values = { scope: a.scope, name: a.name, code: a.code };
+      if (!old) await db.insert(rules).values(values);
+      else if (old.code !== a.code || old.name !== a.name)
+        await db
+          .update(rules)
+          .set({ ...values, revision: old.revision + 1 })
+          .where(eq(rules.id, old.id));
     } else if (a.kind === 'save') {
       const previous = a.previous ? get(a.previous) : undefined;
+      const series = current(state.rules, a.series);
       const rule = current(state.rules, a.rule);
+      if (series.scope !== 'series' || rule.scope !== 'format')
+        throw new WorkflowError('请分别选择课程系列和班型。', 422);
       if (
         a.owners.some((id) => !state.admins.some((p) => p.id === id)) ||
         new Set(a.owners).size !== a.owners.length
@@ -186,12 +191,16 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
         throw new WorkflowError('负责人只能从总管理员中选择。', 422);
       const old = previous?.details;
       const retained =
-        old?.ruleId === rule.id && old.stem === a.stem && old.manual === a.manual && old.format === a.format;
-      if (!a.manual && !retained && a.stem !== stemFor(rule))
-        throw new WorkflowError('编号与班型不符，请恢复自动编号。', 422);
+        old?.series === series.name &&
+        old.ruleId === rule.id &&
+        old.stem === a.stem &&
+        old.manual === a.manual &&
+        old.format === a.format;
+      if (!a.manual && !retained && a.stem !== stemFor(series, rule))
+        throw new WorkflowError('编号与课程系列或班型不符，请恢复自动编号。', 422);
       const details: ProductDetails = {
-        series: rule.series,
-        format: retained ? old.format : rule.format,
+        series: series.name as Series,
+        format: retained ? old.format : rule.name,
         ruleId: rule.id,
         stem: a.stem,
         manual: a.manual,

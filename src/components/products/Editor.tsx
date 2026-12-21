@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   defaultDetails,
+  options,
   detailKeys,
   differences,
   fields,
@@ -18,7 +19,6 @@ import {
 } from '../../data/products';
 import { businessDateTime } from '../../scripts/business-date';
 import { Conflict, Dialog, YearField, type PanelProps, type Saved } from './Dialog';
-import { options } from './RuleTable';
 
 const tabs = ['产品母文档', '前端阅读版', '销售阅读版'];
 const identity = (r: Rule | Product) => ({ id: r.id, revision: r.revision });
@@ -33,20 +33,24 @@ export function Editor({
   const [target, setYear] = useState(year);
   const [start] = useState(() => {
     if (initial) return initial.details;
-    const available = options(catalog.rules, 'STEP');
+    const series = options(catalog.rules, 'series')[0];
+    const available = options(catalog.rules, 'format');
     const next = available.find(
-      (r) => !catalog.products.some((p) => p.year === year && p.details.stem === stemFor(r)),
+      (r) => !catalog.products.some((p) => p.year === year && p.details.stem === stemFor(series, r)),
     );
-    return defaultDetails(next ?? available[0]);
+    return defaultDetails(series, next ?? available[0]);
   });
   const first = base?.details ?? start;
   const [d, set] = useState(first);
   const [tab, switchTab] = useState(0);
+  const [editing, edit] = useState(!initial);
   const [history, setHistory] = useState(false);
   const [notice, notify] = useState('');
   const yearBox = useRef<HTMLDivElement>(null);
-  const rule = catalog.rules.find((r) => r.id === d.ruleId)!;
-  const choices = options(catalog.rules, d.series);
+  const choices = options(catalog.rules, 'format');
+  const subjects = options(catalog.rules, 'series');
+  const series = subjects.find((r) => r.name === d.series)!;
+  const rule = choices.find((r) => r.id === d.ruleId) ?? choices.find((r) => r.name === d.format)!;
   const copying = !!base && target !== base.year;
   const dirty = target !== (base?.year ?? year) || !!differences(d, first).length;
   const conflict = catalog.products.find(
@@ -56,8 +60,23 @@ export function Editor({
     set({ ...d, ...change });
     notify('');
   }
-  function choose(r: Rule) {
-    update({ ruleId: r.id, series: r.series, format: r.format, stem: d.manual ? d.stem : stemFor(r) });
+  function choose(subject: Rule, format: Rule) {
+    update({
+      ruleId: format.id,
+      series: subject.name as ProductDetails['series'],
+      format: format.name,
+      stem: d.manual ? d.stem : stemFor(subject, format),
+    });
+  }
+  function cancel() {
+    if (!base) {
+      document.getElementById('product-pane')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+      return;
+    }
+    set(base.details);
+    setYear(base.year);
+    edit(false);
+    notify('');
   }
   function saved(result: Saved) {
     p.onSaved(result);
@@ -66,6 +85,7 @@ export function Editor({
     set(next.details);
     setYear(next.year);
     setHistory(false);
+    edit(false);
     notify('已保存 · ' + formatRevision(next.revision));
   }
   const title = productName(d);
@@ -74,12 +94,13 @@ export function Editor({
     preview,
     copying || !base ? '新档案 · V1.0' : formatRevision(base.revision),
     copying ? '草稿' : d.status,
-  ].join('　·　');
+  ].join(' · ');
   const copyTitle = '另存到 ' + target + ' 年';
   const action = {
     kind: 'save' as const,
     year: target,
     previous: base ? identity(base) : null,
+    series: identity(series),
     rule: identity(rule),
     format: d.format,
     owners: d.owners,
@@ -88,6 +109,30 @@ export function Editor({
     manual: d.manual,
     alias: d.alias,
   };
+  const disabled =
+    !!conflict ||
+    (!dirty && !!base) ||
+    !d.stem.trim() ||
+    history ||
+    !editing ||
+    !Number.isInteger(target) ||
+    target < 1000 ||
+    target > 9999;
+  const reader = (
+    <div className="toolbar-segmented" role="group" aria-label="产品阅读视角">
+      {tabs.map((t, i) => (
+        <button
+          key={t}
+          type="button"
+          aria-pressed={tab === i}
+          className={tab === i ? 'active' : ''}
+          onClick={() => switchTab(i)}
+        >
+          {t}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <>
       <Dialog
@@ -95,16 +140,19 @@ export function Editor({
         onSaved={saved}
         title={base ? title : '新增产品'}
         subtitle={subtitle}
-        width={1080}
+        width={1440}
+        focusView={reader}
+        clearErrorOn={editing}
         dirty={dirty}
         actions={
           <>
             {base && (
               <button
                 type="button"
-                className="pc-text"
+                className="pc-btn"
                 onClick={() => {
                   switchTab(0);
+                  edit(true);
                   setYear(base.year + 1);
                   notify('');
                   requestAnimationFrame(() => yearBox.current?.querySelector('input')?.select());
@@ -113,11 +161,11 @@ export function Editor({
                 复制到其他年份
               </button>
             )}
-            <button type="button" disabled className="pc-text">
+            <button type="button" disabled className="pc-btn">
               JSON 导入（暂时不可用）
             </button>
             {base && (
-              <button type="button" className="pc-text" onClick={() => setHistory(true)}>
+              <button type="button" className="pc-btn" onClick={() => setHistory(true)}>
                 版本记录
               </button>
             )}
@@ -131,7 +179,7 @@ export function Editor({
             ? '将当前档案保存为 ' + target + ' 年的独立草稿 V1.0。保留 ' + base.year + ' 年的原件和全部历史。'
             : undefined
         }
-        disabled={!!conflict || (!dirty && !!base) || !d.stem.trim() || history}
+        disabled={disabled}
         footer={
           copying
             ? '保留 ' + base.year + ' 年原档案，副本从草稿 V1.0 开始。'
@@ -140,138 +188,190 @@ export function Editor({
               : notice || 'Ctrl + S 保存全部'
         }
       >
-        <div className="toolbar-segmented" role="group" aria-label="阅读视角">
-          {tabs.map((t, i) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={tab === i}
-              className={tab === i ? 'active' : ''}
-              onClick={() => switchTab(i)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
         {tab === 0 ? (
-          <>
-            <h3 className="pc-heading">产品档案</h3>
-            <div className="pc-fields">
-              <div ref={yearBox}>
-                {base ? (
-                  <YearField
-                    value={target}
-                    onChange={(y) => {
-                      notify('');
-                      setYear(y);
-                    }}
-                  />
+          <div className="pc-document">
+            <aside>
+              <span aria-current="true">产品档案{dirty && <i />}</span>
+            </aside>
+            <section>
+              <div className="pc-section-head">
+                <h3>产品档案</h3>
+                {editing ? (
+                  <>
+                    <button className="pc-btn" type="button" onClick={cancel}>
+                      取消
+                    </button>
+                    <button className="pc-btn pc-primary" type="submit" disabled={disabled}>
+                      {copying ? '确认另存' : '保存'}
+                    </button>
+                  </>
                 ) : (
-                  <label>
-                    所属年度
-                    <select value={target} onChange={(e) => setYear(+e.target.value)}>
-                      {catalog.years.map((y) => (
-                        <option key={y}>{y}</option>
-                      ))}
-                    </select>
-                  </label>
+                  <button
+                    className="pc-text"
+                    type="button"
+                    onClick={() => {
+                      edit(true);
+                      notify('');
+                      requestAnimationFrame(() => document.getElementById('pc-series')?.focus());
+                    }}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      width="14"
+                      height="14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeLinejoin="round"
+                    >
+                      <path d="m2 14 1-4L12 1l3 3-9 9zM10 3l3 3M2 14l4-1" />
+                    </svg>
+                    编辑
+                  </button>
                 )}
               </div>
-              <label>
-                课程系列
-                <select value={d.series} onChange={(e) => choose(options(catalog.rules, e.target.value)[0])}>
-                  {seriesNames.map((s) => (
-                    <option key={s}>{s}</option>
+              {!editing ? (
+                <div className="pc-facts">
+                  {(['series', 'format', 'status', 'alias', 'owners'] as const).map((k) => (
+                    <div key={k}>
+                      <span>{fields[k]}</span>
+                      <strong>{display(k, d, target, catalog)}</strong>
+                    </div>
                   ))}
-                </select>
-              </label>
-              <label>
-                班型
-                <select
-                  value={rule.id}
-                  onChange={(e) => choose(choices.find((r) => r.id === e.target.value)!)}
-                >
-                  {choices.map((r) => (
-                    <option value={r.id} key={r.id}>
-                      {r.id === d.ruleId ? d.format : r.format}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                产品名称
-                <input readOnly value={title} />
-              </label>
-              <div className="pc-span">
-                <label htmlFor="pc-stem">产品编号</label>
-                <div className="pc-code-line">
-                  <div className="pc-code-input">
-                    <input
-                      id="pc-stem"
-                      value={d.stem}
-                      required
-                      maxLength={80}
-                      onChange={(e) => update({ manual: true, stem: e.target.value.toUpperCase() })}
-                    />
-                    <span>-{target || '年份'}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="pc-text"
-                    onClick={() => update({ manual: false, format: rule.format, stem: stemFor(rule) })}
-                  >
-                    恢复自动编号
-                  </button>
                 </div>
-                <Conflict p={conflict} view={view} />
-              </div>
-              <label>
-                产品状态
-                <select
-                  value={copying ? '草稿' : d.status}
-                  disabled={copying}
-                  onChange={(e) => update({ status: e.target.value as ProductDetails['status'] })}
-                >
-                  {productStates.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                别名
-                <input
-                  value={d.alias}
-                  maxLength={150}
-                  placeholder="其他叫法（选填）"
-                  onChange={(e) => update({ alias: e.target.value })}
-                />
-              </label>
-              <div className="pc-responsible">
-                负责人 <small>可多选</small>
-                <div className="pc-owners">
-                  {catalog.admins.map((a) => (
-                    <label className="pc-check" key={a.id}>
-                      <input
-                        type="checkbox"
-                        checked={d.owners.includes(a.id)}
-                        onChange={(e) =>
-                          update({
-                            owners: e.target.checked
-                              ? [...d.owners, a.id].sort()
-                              : d.owners.filter((id) => id !== a.id),
-                          })
-                        }
-                      />
-                      {a.name}
+              ) : (
+                <>
+                  <p className="pc-guidance">
+                    产品名称由课程系列和班型生成。其他名称填在别名中，编号主体可修改。
+                  </p>
+                  <div className="pc-fields">
+                    <label>
+                      课程系列
+                      <select
+                        id="pc-series"
+                        value={d.series}
+                        onChange={(e) => choose(subjects.find((s) => s.name === e.target.value)!, rule)}
+                      >
+                        {seriesNames.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
                     </label>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="pc-blank">
-              <strong>课程内容</strong>待补充
-            </div>
-          </>
+                    <label>
+                      班型
+                      <select
+                        value={rule.id}
+                        onChange={(e) => choose(series, choices.find((r) => r.id === e.target.value)!)}
+                      >
+                        {choices.map((r) => (
+                          <option value={r.id} key={r.id}>
+                            {r.id === d.ruleId ? d.format : r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      产品名称 · 自动生成
+                      <input readOnly value={title} />
+                    </label>
+                    <label>
+                      产品状态
+                      <select
+                        value={copying ? '草稿' : d.status}
+                        disabled={copying}
+                        onChange={(e) => update({ status: e.target.value as ProductDetails['status'] })}
+                      >
+                        {productStates.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="pc-span">
+                      <label htmlFor="pc-stem">产品编号</label>
+                      <div className="pc-code-line">
+                        <div className="pc-code-input">
+                          <input
+                            id="pc-stem"
+                            value={d.stem}
+                            required
+                            maxLength={80}
+                            onChange={(e) => update({ manual: true, stem: e.target.value.toUpperCase() })}
+                          />
+                          <span>-{target || '年份'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="pc-text"
+                          onClick={() =>
+                            update({
+                              manual: false,
+                              ruleId: rule.id,
+                              format: rule.name,
+                              stem: stemFor(series, rule),
+                            })
+                          }
+                        >
+                          恢复自动编号
+                        </button>
+                      </div>
+                      <Conflict p={conflict} view={view} />
+                      <small>编号末尾随年份更新。1VN 为一对多，NV1 为多对一。</small>
+                    </div>
+                    <label>
+                      别名
+                      <input
+                        value={d.alias}
+                        maxLength={150}
+                        placeholder="其他叫法（选填）"
+                        onChange={(e) => update({ alias: e.target.value })}
+                      />
+                    </label>
+                    <div ref={yearBox}>
+                      {base ? (
+                        <YearField
+                          value={target}
+                          onChange={(y) => {
+                            notify('');
+                            setYear(y);
+                          }}
+                        />
+                      ) : (
+                        <label>
+                          所属年度
+                          <select value={target} onChange={(e) => setYear(+e.target.value)}>
+                            {catalog.years.map((y) => (
+                              <option key={y}>{y}</option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                    <div className="pc-responsible">
+                      负责人 <small>可多选</small>
+                      <div className="pc-owners">
+                        {catalog.admins.map((a) => (
+                          <label className="pc-check" key={a.id}>
+                            <input
+                              type="checkbox"
+                              checked={d.owners.includes(a.id)}
+                              onChange={(e) =>
+                                update({
+                                  owners: e.target.checked
+                                    ? [...d.owners, a.id].sort()
+                                    : d.owners.filter((id) => id !== a.id),
+                                })
+                              }
+                            />
+                            {a.name}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
         ) : (
           <div className="pc-empty">{tabs[tab]}内容待补充</div>
         )}

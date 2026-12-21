@@ -43,7 +43,7 @@ const accounts=view==='accounts';
   <BusinessConsoleToolbar title={views[view]} subtitle={chart?"全部部门 · 总图":undefined} layout="title">
    <div slot="end" class="company-toolbar">
     {catalog ? <BusinessToolbarActions>
-      <button data-product-tool="rules">班型对应编号表</button>
+      <button data-product-tool="rules">编号对应表</button>
       <button data-product-tool="year">新增年度</button>
       <button data-product-tool="new" class="company-primary">新增产品</button>
     </BusinessToolbarActions> : chart ? <MatrixSwitch/> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}

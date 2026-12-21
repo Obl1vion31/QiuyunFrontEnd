@@ -40,9 +40,7 @@
 .pc-owners,
 .pc-code-line,
 .pc-code-input,
-.pc-rule-filter,
-.pc-target,
-.pc-preview {
+.pc-target {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -69,7 +67,8 @@
 }
 .pc-year {
   --left: clamp(155px, 15%, 245px);
-  --columns: minmax(130px, 1.15fr) minmax(175px, 1.4fr) minmax(76px, 0.48fr) minmax(62px, 0.35fr) 34px;
+  --columns: minmax(130px, 1.15fr) minmax(175px, 1.4fr) minmax(76px, 0.48fr)
+    minmax(62px, 0.35fr) 34px;
   border-radius: 17px;
   background: white;
   box-shadow:
@@ -134,14 +133,14 @@
   overflow: hidden;
   transition: visibility 0.24s;
 }
-.pc-collapse[data-open='false'] {
+.pc-collapse[data-open="false"] {
   grid-template-rows: 0fr;
   opacity: 0;
 }
 .pc-chevron {
   transition: transform 0.24s;
 }
-.pc-toggle[aria-expanded='true'] .pc-chevron {
+.pc-toggle[aria-expanded="true"] .pc-chevron {
   transform: rotate(90deg);
 }
 .pc-columns,
@@ -192,7 +191,7 @@
   border: none;
 }
 .pc .pc-row:hover,
-.pc .pc-row[data-highlight='true'] {
+.pc .pc-row[data-highlight="true"] {
   background: #f1f6ff;
 }
 .pc-code,
@@ -215,7 +214,7 @@
   padding: 10px 6px 10px 20px;
 }
 .pc-row [data-state]::before {
-  content: '';
+  content: "";
   display: inline-block;
   vertical-align: middle;
   background: #8c9eb6;
@@ -224,10 +223,10 @@
   border-radius: 50%;
   margin: 0 7px 2px 0;
 }
-.pc-row [data-state='在售']::before {
+.pc-row [data-state="在售"]::before {
   background: #178460;
 }
-.pc-row [data-state='已停售']::before {
+.pc-row [data-state="已停售"]::before {
   background: #b75a38;
 }
 .pc .pc-summary {
@@ -248,7 +247,7 @@
 .pc-summary small {
   flex-shrink: 0;
 }
-.pc-series[data-open='false'] .pc-summary {
+.pc-series[data-open="false"] .pc-summary {
   opacity: 1;
   visibility: visible;
   transition-delay: 0.1s;
@@ -272,7 +271,7 @@
 }
 .product-dialog .pc-actions {
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px;
 }
 .company-console .product-dialog .pc-close {
   font: 500 23px/32px var(--console-font);
@@ -290,24 +289,282 @@
   min-height: 0;
   background: white;
 }
-.product-dialog .pc-heading {
-  margin: 24px 0 14px;
-  font-size: 17px;
+/* 与已确认的档案聚焦框共用工作台分段选择器和表单，正文只保留档案。 */
+dialog.business-form-dialog.pc-focus {
+  --rail: 232px;
+  inset: calc(var(--console-toolbar-height) + 20px) 0 20px var(--rail);
+  margin: 0 auto;
+  width: min(1440px, calc(100% - var(--rail) - 48px));
+  height: calc(100dvh - var(--console-toolbar-height) - 40px);
+  border-radius: 18px;
+}
+dialog.pc-focus > form {
+  height: 100%;
+}
+.pc-focus .pc-body {
+  flex: 1;
+}
+.pc-focus .pc-body .pc-document {
+  min-height: 100%;
+}
+.company-console .pc-focus .dialog-actions {
+  background: white;
+}
+.company-console .product-dialog .business-form .pc-section-head h3 {
+  margin: 0 auto 0 0;
+  flex: 1 0 auto;
+  line-height: 26px;
+}
+.company-console .pc-focus .business-form .pc-text {
+  color: #2c5bd4;
+  font-size: 13px;
+  font-weight: 550;
+}
+.company-console
+  .pc-focus
+  .business-form
+  .pc-fields
+  :is(input:not([type="checkbox"]), select) {
+  border: 1px solid #c5d6ed;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--console-ink);
+}
+.company-console .pc-focus .business-form .pc-fields input[readonly] {
+  background: #f3f7fb;
+}
+.company-console .pc-focus .business-form .pc-fields .pc-code-input input {
+  border-radius: 8px 0 0 8px;
+}
+.company-console
+  .pc-focus
+  .business-form
+  .pc-fields
+  :is(input, select):focus-visible {
+  outline: 2px solid #2c5bd4;
+  outline-offset: 1px;
+}
+.pc-focus .business-form .dialog-head {
+  padding: 13px 24px;
+  min-height: 80px;
+  background: #f8fafc;
+}
+.pc-focus .dialog-head > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pc-focus .dialog-head h2 {
+  font-size: 20px;
+  line-height: 28px;
+}
+.pc-focus .business-form .pc-actions {
+  margin-left: auto;
+  max-width: 100%;
+}
+.pc-focus .business-form .pc-actions .toolbar-segmented {
+  min-height: 38px;
+}
+.pc-focus .business-form .pc-actions .toolbar-segmented button {
+  padding-inline: 16px;
+  min-height: 32px;
+  font-size: 14px;
+}
+.pc-focus .business-form .pc-actions .toolbar-segmented button.active {
+  color: var(--selection-text);
+  background: white;
+  box-shadow: 0 1px 4px #203d6020;
+}
+.company-console dialog.product-dialog .business-form .pc-btn {
+  border: 1px solid #ccdaea;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--console-ink);
+  font: 550 14px/20px var(--console-font);
+  padding: 8px 14px;
+  min-height: 38px;
+  height: auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.company-console dialog.product-dialog .business-form .pc-btn:enabled:hover {
+  border-color: #92afe5;
+  background: #f1f6ff;
+  color: #2451bf;
+}
+.company-console dialog.product-dialog .business-form .pc-btn.pc-primary {
+  color: white;
+  background: var(--console-blue);
+  border-color: var(--console-blue);
+}
+.company-console
+  dialog.product-dialog
+  .business-form
+  .pc-btn.pc-primary:enabled:hover {
+  color: white;
+  background: #234bb9;
+}
+.company-console dialog.product-dialog .business-form .pc-btn:disabled {
+  opacity: 0.54;
+  cursor: not-allowed;
+}
+.company-console
+  dialog.product-dialog
+  .business-form
+  :is(.pc-section-head, .pc-rules)
+  .pc-btn {
+  padding: 5px 12px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.pc-focus .business-form .pc-body {
+  padding: 0;
+  background: white;
+  scrollbar-gutter: auto;
+}
+.pc-document {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  min-height: 260px;
+}
+.pc-document aside {
+  padding: 19px 12px;
+  background: #f4f8fc;
+  border-right: 1px solid var(--pc-rule);
+}
+.pc-document aside span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  min-height: 40px;
+  border-radius: 9px;
+  color: var(--selection-text);
+  background: #e8f0ff;
+  font: 560 14px/20px var(--console-font);
+}
+.pc-document aside i {
+  background: var(--console-blue);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.pc-document section {
+  min-width: 0;
+  padding: 20px clamp(20px, 2.4vw, 40px) 32px;
+}
+.pc-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  min-height: 32px;
+}
+.pc-section-head h3 {
+  margin: 0 auto 0 0;
+  font: 650 18px/26px var(--console-font);
+  color: var(--console-ink);
+}
+.pc-facts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 980px;
+}
+.pc-facts span {
+  color: var(--pc-muted);
+  font-size: 13px;
+}
+.pc-facts strong {
+  display: block;
+  margin-top: 3px;
+  font: 540 14px/23px var(--console-font);
+}
+.product-dialog .pc-text {
+  color: var(--console-blue);
+  font-size: 13px;
+}
+.pc-section-head .pc-text {
+  gap: 4px;
+}
+.pc-document .pc-guidance {
+  color: var(--pc-muted);
+  font: 450 13px/21px var(--console-font);
+  margin: 0 0 16px;
 }
 .pc-fields {
   display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   align-items: start;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 12px 14px;
 }
 .pc-fields > * {
   min-width: 0;
-}
-.pc-span {
   grid-column: span 2;
 }
-.pc-wide {
-  grid-column: 1/-1;
+.pc-fields > :is(:first-child, .pc-responsible) {
+  grid-column: span 3;
+}
+.pc-fields > :is(:nth-child(3), .pc-span) {
+  grid-column: span 5;
+}
+.pc-fields .pc-span small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.pc-fields .pc-code-line {
+  gap: 10px;
+}
+.pc-focus .business-form .pc-code-input {
+  gap: 0;
+}
+.pc-focus .business-form .pc-code-input input {
+  border-radius: 8px 0 0 8px;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.pc-focus .business-form .pc-code-input span {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  background: #f2f6fa;
+  border: 1px solid #c5d6ed;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  padding: 0 9px;
+  font-size: 14px;
+}
+.pc-focus .business-form .pc-fields :is(input:not([type="checkbox"]), select) {
+  height: 38px;
+  min-height: 38px;
+  font: 440 14px/21px var(--console-font);
+  padding: 7px 10px;
+}
+.pc-focus .business-form .pc-fields label,
+.pc-fields .pc-responsible {
+  font-size: 13px;
+  font-weight: 550;
+}
+.pc-focus .business-form .pc-fields label.pc-check {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 6px;
+}
+.pc-focus .business-form .pc-owners {
+  gap: 6px 10px;
+}
+.pc-focus .business-form .dialog-actions {
+  min-height: 60px;
+  padding: 10px 24px;
+}
+.pc-focus .pc-empty {
+  min-height: 260px;
+  display: grid;
+  place-items: center;
 }
 .pc-owners,
 .pc-code-line {
@@ -321,7 +578,7 @@
 .pc-check {
   gap: 7px;
 }
-.product-dialog input[type='checkbox'] {
+.product-dialog input[type="checkbox"] {
   accent-color: var(--console-blue);
   height: 16px;
   width: 16px;
@@ -340,26 +597,11 @@
   color: var(--pc-muted);
   white-space: nowrap;
 }
-.pc-blank,
-.pc-preview {
-  padding: 16px 18px;
-  border-radius: 10px;
-  color: var(--pc-muted);
-  background: #f5f8fc;
-}
-.pc-blank {
-  margin-top: 18px;
-}
-.pc-blank strong {
-  color: var(--console-ink);
-  margin-right: 20px;
-}
 .pc-note {
   margin-top: 12px !important;
   color: var(--pc-muted);
 }
-.pc-target,
-.pc-rule-filter {
+.pc-target {
   margin-bottom: 18px;
 }
 .pc-target {
@@ -379,22 +621,52 @@
   border-top: 1px solid var(--pc-rule);
 }
 .pc-conflict,
-.product-dialog [data-error='true'] {
+.product-dialog [data-error="true"] {
   color: #a33539;
 }
 .product-dialog .dialog-actions output {
   font-size: 13px;
   color: var(--pc-muted);
 }
-.product-dialog .dialog-actions [data-error='true'] {
+.product-dialog .dialog-actions [data-error="true"] {
   color: #a33539;
 }
-.product-dialog .pc-rule-filter :is(input, select) {
-  max-width: 230px;
+.pc-dictionaries {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr;
+  gap: 26px;
 }
-.pc-rule-filter .pc-text,
-.pc-preview button {
-  margin-left: auto;
+.pc-dictionaries section {
+  min-width: 0;
+}
+.pc-dictionaries .pc-section-head input {
+  max-width: 158px;
+  height: 34px;
+  min-height: 34px;
+}
+.pc-dictionaries .pc-rules > div {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 120px;
+  min-height: 52px;
+}
+.pc-dictionaries .pc-rules > div > span:last-child {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.pc-dictionaries .pc-rules > div:first-child {
+  min-height: 38px;
+}
+.pc-dictionaries .pc-rules > div:first-child > span:last-child {
+  padding-right: 14px;
+}
+.pc-dictionaries .pc-rules input {
+  margin: 0;
+  min-width: 0;
+  padding-inline: 8px;
+  height: 36px;
+}
+.pc-rule-edit {
+  background: #f6f9ff;
 }
 .pc-rules > div,
 .pc-compare > div {
@@ -440,8 +712,8 @@
   border-radius: 9px;
 }
 .pc-history button:hover,
-.pc-history button[aria-pressed='true'],
-.pc-compare [data-changed='true'] {
+.pc-history button[aria-pressed="true"],
+.pc-compare [data-changed="true"] {
   background: #edf4ff;
   color: var(--selection-text);
 }
@@ -523,20 +795,15 @@
     padding: 0 6px;
     font-size: 12px;
   }
-  .pc-fields,
   .pc-copy,
   .pc-history {
     grid-template-columns: 1fr;
   }
-  .pc-span {
-    grid-column: auto;
-  }
+
   .pc-history > div:first-child {
     max-height: 125px;
   }
-  .pc-rule-filter,
-  .pc-code-line,
-  .pc-preview {
+  .pc-code-line {
     flex-wrap: wrap;
   }
   .pc-rules > div,
@@ -598,5 +865,182 @@
   .pc-chevron,
   .pc .pc-summary {
     transition: none !important;
+  }
+}
+@media (max-width: 1510px) {
+  .company-console .pc-focus .business-form .pc-fields label.pc-check {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .pc-focus .business-form .dialog-head .toolbar-segmented button {
+    padding-inline: 10px;
+  }
+  .company-console dialog.product-dialog .business-form .pc-actions .pc-btn {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .pc-focus .business-form .dialog-head small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1410px) {
+  .pc-focus .business-form .dialog-head {
+    padding-inline: 18px;
+  }
+  .pc-focus .business-form .pc-actions .toolbar-segmented button {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .company-console dialog.product-dialog .business-form .pc-actions .pc-btn {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .pc-document {
+    grid-template-columns: 148px minmax(0, 1fr);
+  }
+  .pc-document section {
+    padding-inline: 20px;
+  }
+  .pc-fields {
+    column-gap: 10px;
+  }
+}
+@media (max-width: 1350px) {
+  .pc-focus .business-form .dialog-head {
+    align-items: start;
+    position: relative;
+    gap: 12px;
+  }
+  .pc-focus .business-form .dialog-head > div:first-child {
+    flex-basis: 100%;
+    padding-right: 40px;
+  }
+  .pc-focus .pc-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+  }
+  .pc-dictionaries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pc-focus .business-form .pc-actions {
+    margin-left: 0;
+    width: 100%;
+    gap: 6px;
+  }
+  .company-console dialog.product-dialog .business-form .pc-actions .pc-btn {
+    padding-inline: 7px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  .pc-focus .business-form .pc-actions .toolbar-segmented button {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .pc-focus .business-form .pc-actions .toolbar-segmented {
+    margin-right: auto;
+  }
+}
+@media (max-width: 900px) {
+  dialog.business-form-dialog.pc-focus {
+    --rail: 0px;
+    inset: var(--console-toolbar-height) 0 0;
+    margin: 0 auto;
+    width: 100%;
+    height: calc(100dvh - var(--console-toolbar-height));
+    border-radius: 12px 12px 0 0;
+  }
+  .pc-document {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pc-document aside {
+    display: none;
+  }
+}
+@media (max-width: 1240px) {
+  .pc-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pc-fields > :is(:first-child, :nth-child(3), .pc-responsible, .pc-span),
+  .pc-fields > * {
+    grid-column: span 1;
+  }
+  .pc-fields > :is(.pc-span, .pc-responsible) {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 950px) {
+  .pc-focus .business-form .pc-actions .toolbar-segmented {
+    flex-basis: 100%;
+    width: auto;
+  }
+}
+@media (max-width: 760px) {
+  .pc-focus .business-form .dialog-head {
+    padding: 12px;
+  }
+  .pc-focus .business-form .pc-actions {
+    gap: 6px;
+  }
+  .pc-focus .business-form .pc-actions .toolbar-segmented button {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+  .pc-focus .business-form .pc-actions .toolbar-segmented button:first-child {
+    flex: 1.12;
+  }
+  .company-console
+    dialog.product-dialog.pc-focus
+    .business-form
+    .pc-actions
+    .pc-btn {
+    padding: 5px 6px;
+    min-height: 32px;
+  }
+  .pc-focus .business-form .dialog-actions {
+    padding: 8px;
+  }
+  .pc-focus .business-form .dialog-actions output {
+    flex: 1;
+  }
+  .pc-document section {
+    padding: 16px;
+  }
+  .pc-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pc-dictionaries .pc-section-head {
+    flex-wrap: wrap;
+  }
+  .pc-dictionaries .pc-section-head h3 {
+    flex-basis: 100%;
+  }
+  .pc-dictionaries .pc-section-head input {
+    flex: 1;
+    min-width: 0;
+  }
+  .pc-dictionaries .pc-rules > div {
+    grid-template-columns: 1fr 1fr 58px;
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  .pc-dictionaries .pc-rules > div.pc-rule-edit {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pc-dictionaries .pc-rule-edit > span:last-child {
+    grid-column: span 2;
+  }
+  .pc-dictionaries .pc-rules .pc-tag {
+    white-space: normal;
+  }
+}
+@media (max-width: 520px) {
+  .pc-fields {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pc-fields > * {
+    width: 100%;
   }
 }

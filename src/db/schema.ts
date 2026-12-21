@@ -1168,6 +1168,19 @@ export const productRule = pgTable('product_rule', {
   unique().on(t.series,t.code),
 ]);
 
+// 两组独立的编号选项。product_rule 只供旧版和旧快照兼容。
+export const productCodeOption = pgTable('product_code_option', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  scope: text('scope', {enum:['series','format']}).notNull(),
+  name: text('name').notNull(),
+  code: text('code').notNull(),
+  revision: integer('revision').notNull().default(1),
+}, t => [
+  unique().on(t.scope,t.name),
+  unique().on(t.scope,t.code),
+  check('product_code_scope', sql`${t.scope} in ('series', 'format')`),
+]);
+
 // 当前目录指向最新快照，历史内容不从可编辑的编号表重新推算。
 export const courseProduct = pgTable('course_product', {
   id: uuid('id').primaryKey().defaultRandom(),
