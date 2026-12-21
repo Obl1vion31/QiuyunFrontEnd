@@ -1151,3 +1151,36 @@ export const operationsScheduleBooking = pgTable('operations_schedule_booking', 
   uniqueIndex('schedule_booking_active_idx').on(t.publishOn,t.subjectId,t.categoryId,t.title).where(sql`${t.cancelledAt} is null`),
   check('schedule_booking_lifecycle',sql`${t.cancelledAt} is null or ${t.scheduleId} is null`),
 ]);
+
+// 年度可单独创建。编号表变更只影响新建或明确恢复自动编号的档案。
+export const productYear = pgTable('product_year', {
+  year: integer('year').primaryKey(),
+}, t => [check('product_year_range', sql`${t.year} between 1000 and 9999`)]);
+
+export const productRule = pgTable('product_rule', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  series: text('series').notNull(),
+  format: text('format').notNull(),
+  code: text('code').notNull(),
+  revision: integer('revision').notNull().default(1),
+}, t => [
+  unique().on(t.series,t.format),
+  unique().on(t.series,t.code),
+]);
+
+// 当前目录指向最新快照，历史内容不从可编辑的编号表重新推算。
+export const courseProduct = pgTable('course_product', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  year: integer('year').notNull().references(()=>productYear.year),
+  code: text('code').notNull().unique(),
+  revision: integer('revision').notNull().default(10),
+});
+
+export const productVersion = pgTable('product_version', {
+  productId: uuid('product_id').notNull().references(()=>courseProduct.id),
+  revision: integer('revision').notNull(),
+  snapshot: jsonb('snapshot').$type<import('../data/products').ProductDetails>().notNull(),
+  savedAt: timestamp('saved_at',{withTimezone:true}).notNull().defaultNow(),
+  actor: text('actor').references(()=>authUser.id),
+  summary: text('summary').notNull(),
+}, t=>[primaryKey({columns:[t.productId,t.revision]})]);

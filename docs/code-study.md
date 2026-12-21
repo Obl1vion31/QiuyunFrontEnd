@@ -18,6 +18,7 @@ flowchart LR
 | --- | --- | --- |
 | 总枢纽首页 | `src/pages/index.astro` | `src/data/home.ts`、`src/data/home-workspaces.ts`、`src/scripts/home-workspaces.js` 和 `src/styles/home.css`，见[首页代码学习](home-code-study.md) |
 | 总工作台 | `src/pages/business/overview/manage.astro` | `src/auth/overview.ts` 核对两位总管理员，`CompanyChart` 展示组织，`CompanyDirectory` 管理档案与账号 |
+| 产品目录 | 总工作台默认视图 | `src/components/products/` 展示年度和档案，`src/data/products.ts` 生成名称与编号，`src/db/products.ts` 处理版本与复制，接口为 `/api/products` |
 | 组织与人员 | `src/pages/organization.astro` | `src/data/company.ts` 定义岗位与权限，`src/db/company.ts` 处理任职与审计，`DepartmentOrganization` 展示销售和中端组织 |
 | 年度规划 | `src/pages/business/annual-plan.astro` | `src/db/annual-plan*`、`api/operations-annual-plans*` |
 | 排期与版本 | `src/pages/business/operations-schedule.astro` | `src/db/validation.ts`、`api/operations-content*` |

@@ -7,6 +7,13 @@ import MatrixSwitch from '../../../components/MatrixSwitch.astro';
 import CompanyChart from '../../../components/CompanyChart.astro';
 import CompanyDirectory from '../../../components/CompanyDirectory.astro';
 import { overviewPage } from '../../../auth/overview';
+import BusinessToolbarActions from '../../../components/BusinessToolbarActions.astro';
+import BusinessFormDialog from '../../../components/BusinessFormDialog.astro';
+import ProductCatalog from '../../../components/products/ProductCatalog';
+import {overviewView} from '../../../data/overview-view';
+import {readProducts} from '../../../db/products';
+import '../../../styles/course-colors.css';
+import '../../../styles/products.css';
 import { readCompany } from '../../../db/company';
 import { getDb } from '../../../db/client';
 import '../../../styles/company.css';
@@ -14,11 +21,12 @@ import '../../../styles/company.css';
 export const prerender=false;
 const access=overviewPage(Astro.locals.user,Astro.url);
 if (access instanceof Response) return access;
-const views={organization:'组织架构',people:'人员名册',accounts:'账号管理'};
-const value=Astro.url.searchParams.get('view')||'organization';
+const views={products:'产品目录',organization:'组织架构',people:'人员名册',accounts:'账号管理'};
+const value=overviewView(Astro.url);
 if(!Object.hasOwn(views,value))return Astro.redirect('/business/overview/manage?from='+access.from);
 const view=value as keyof typeof views;
-const company=await readCompany(getDb(),Astro.locals.user!);
+const catalog=view==='products'?await readProducts(getDb(),Astro.locals.user!):null;
+const company=catalog?null:await readCompany(getDb(),Astro.locals.user!);
 const chart=view==='organization';
 const accounts=view==='accounts';
 ---
@@ -34,12 +42,20 @@ const accounts=view==='accounts';
  <BusinessConsoleFrame active="organization" company>
   <BusinessConsoleToolbar title={views[view]} subtitle={chart?"全部部门 · 总图":undefined} layout="title">
    <div slot="end" class="company-toolbar">
-    {chart ? <MatrixSwitch/> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}
+    {catalog ? <BusinessToolbarActions>
+      <button data-product-tool="rules">班型对应编号表</button>
+      <button data-product-tool="year">新增年度</button>
+      <button data-product-tool="new" class="company-primary">新增产品</button>
+    </BusinessToolbarActions> : chart ? <MatrixSwitch/> : <button type="button" data-new class="company-primary">{accounts?'开通账号':'新增人员'}</button>}
    </div>
   </BusinessConsoleToolbar>
   <main class="business-console-content company-console" aria-label={views[view]}>
-   {chart ? <CompanyChart people={company.people} positions={company.positions} editable/>
-    : <CompanyDirectory people={company.people} accounts={accounts} from={access.from}/>}
+   {catalog ? <>
+     <ProductCatalog initial={catalog} client:load/>
+     <BusinessFormDialog id="product-pane" labelledby="product-pane-title" class="product-dialog" width={1100} data-dialog-cancel-managed/>
+     <BusinessFormDialog id="product-secondary" labelledby="product-secondary-title" class="product-dialog" width={900} data-dialog-cancel-managed/>
+   </> : chart ? <CompanyChart people={company!.people} positions={company!.positions} editable/>
+    : <CompanyDirectory people={company!.people} accounts={accounts} from={access.from}/>}
   </main>
  </BusinessConsoleFrame>
 </body></html>

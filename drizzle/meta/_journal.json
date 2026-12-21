@@ -484,6 +484,13 @@
       "when": 1797788793663,
       "tag": "0068_organization_support_deliverables",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1797826006048,
+      "tag": "0069_product_catalog",
+      "breakpoints": true
     }
   ]
 }

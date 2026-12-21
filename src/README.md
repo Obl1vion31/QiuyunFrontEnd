@@ -9,6 +9,7 @@
 | `scripts/workspace-views.js`、`styles/workspace-views.css` | 规划详情、推广补录、例会筛选及相邻工作页面展示 |
 | `pages/login.astro` | 账号或完整用户名登录 |
 | `pages/business/overview.astro` | 总工作台首页和 `overview/manage.astro` 管理视图，入口与页面统一校验 |
+| `components/products/` | 总工作台产品目录、档案、版本及编号表。共享规则见 `data/products.ts`，写入统一经过 `pages/api/products.ts` 与 `db/products.ts` |
 | `pages/organization.astro` | 前端团队与岗位职责。销售、中端使用各自的 `organization.astro`，任职由总工作台统一维护 |
 | `pages/business/` | 年度规划、排期、推广、非推广、月度运营、例会和设置页面 |
 | `pages/api/` | 同源、登录与权限校验后的 HTTP 入口 |

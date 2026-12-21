@@ -1,4 +1,5 @@
 ---
+import {overviewView} from '../data/overview-view';
 import { ClientRouter } from 'astro:transitions';
 import BusinessAccountMenu from './BusinessAccountMenu.astro';
 import BusinessScheduleNotifications from './BusinessScheduleNotifications.astro';
@@ -70,9 +71,19 @@ const salesModules = [
     <div class="business-sidebar__foot"><div class="business-sidebar__account"><BusinessAccountMenu /></div></div>
   </> : company ? <>
     <nav class="business-sidebar__nav" aria-label="总工作台模块">
+      <section class="business-sidebar__group"><h2>产品管理</h2><div>
+        <a href={`/business/overview/manage?from=${from}&view=products`} data-module-href="/business/overview/manage?view=products" data-company-nav="products" class:list={{active:overviewView(Astro.url)==='products'}} aria-current={overviewView(Astro.url)==='products'?'page':undefined} data-astro-prefetch="false">
+          <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"/></svg>
+          <strong>产品目录</strong>
+        </a>
+        <span class="business-sidebar__planned"><svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4v16h16M7 6h7M10 11h9M8 16h6"/></svg><strong>产品时间线</strong><small>筹备中</small></span>
+      </div></section>
+      <div class="company-planned"><span class="business-sidebar__planned">
+        <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18M7 15l5-5 3 3 6-8"/></svg>
+        <strong>经营报告</strong><small>筹备中</small></span></div>
       <section class="business-sidebar__group"><h2>组织与人员</h2><div>
         {companyLinks.map(([key,label,path])=>{
-          const selected=key===(Astro.url.searchParams.get('view')||'organization');
+          const selected=key===overviewView(Astro.url);
           const href=`/business/overview/manage?from=${from}&view=${key}`;
           return <a href={href} data-company-nav={key} data-module-href={href} class:list={{active:selected}} aria-current={selected?'page':undefined} data-astro-prefetch="false">
             <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={path}/></svg>
@@ -80,9 +91,6 @@ const salesModules = [
           </a>
         })}
       </div></section>
-      <div class="company-planned">{['产品管理','经营报告'].map((label,i)=><span class="business-sidebar__planned">
-        <svg class="business-sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" aria-hidden="true"><path d={i?'M3 3v18h18M7 15l5-5 3 3 6-8':'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10'}/></svg>
-        <strong>{label}</strong><small>筹备中</small></span>)}</div>
     </nav>
     <div class="business-sidebar__foot"><div class="business-sidebar__account"><BusinessAccountMenu/></div></div>
   </> : salesView ? <>
@@ -198,7 +206,7 @@ const salesModules = [
     const links = [...sidebar.querySelectorAll<HTMLAnchorElement>('a[data-module-href]')];
     let navigationGeneration = 0;
 
-    // 总工作台的三个视图共用同一路径。只有内容运营模块记忆各自的最后地址。
+    // 总工作台的管理视图共用同一路径。只有内容运营模块记忆各自的最后地址。
     const storageKey = (id: string) => `business-console:last-url:${id}`;
     const rememberCurrentLocation = () => {
       if (company) return;

@@ -1,10 +1,11 @@
+import {overviewView} from '../data/overview-view';
 import type {TransitionBeforePreparationEvent,TransitionBeforeSwapEvent} from 'astro:transitions/client';
 
 // 侧栏选中项和慢加载提示必须指向同一个目标。
 export function moduleLinkFor(links: Iterable<HTMLAnchorElement>, url: URL) {
   for (const link of links) {
     if (new URL(link.dataset.moduleHref!, url).pathname !== url.pathname) continue;
-    if (link.dataset.companyNav && link.dataset.companyNav !== (url.searchParams.get('view') || 'organization')) continue;
+    if (link.dataset.companyNav && link.dataset.companyNav !== overviewView(url)) continue;
     return link;
   }
 }

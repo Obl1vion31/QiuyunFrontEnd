@@ -28,7 +28,7 @@ export function canVisit(path: string, rights: Access) {
     route.startsWith('/business/overview/') ||
     route === '/api/admin/accounts' ||
     route.startsWith('/api/admin/accounts/') ||
-    route === '/api/company'
+    route === '/api/company' || route === '/api/products'
   )
     return rights.company;
   if (route === '/business/sales' || route === '/api/sales-source-posts') return rights.ledger;

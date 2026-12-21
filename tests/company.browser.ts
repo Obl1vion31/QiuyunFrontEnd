@@ -55,6 +55,8 @@ try {
   await page.locator('#home-account:popover-open').waitFor();
   await page.keyboard.press('Escape');
   await click('.explore');
+  await page.locator('[data-company-nav=products][aria-current=page]').waitFor();
+  await click('[data-company-nav=organization]');
   await shot('chart');
   const lines = page.locator('path[data-pair]');
   const ranks = () =>
@@ -484,7 +486,7 @@ try {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(base + '/business/overview?from=delivery');
     await shot('home-' + width);
-    await page.goto(manage);
+    await page.goto(manage+'?view=organization');
     await shot('chart-' + width);
     await page.goto(manage + '?view=accounts');
     await shot('accounts-' + width);
