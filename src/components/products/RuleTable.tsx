@@ -28,6 +28,7 @@ export function RuleTable(p: PanelProps) {
     <Dialog
       {...p}
       title="编号对应表"
+      subtitle="1V1 表示一对一，1VN 表示一对多，NV1 表示多对一。手动修改编号后，末尾年份仍随所属年度更新。"
       width={1130}
       dirty={changed}
       stay

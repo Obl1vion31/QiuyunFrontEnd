@@ -137,12 +137,14 @@ try {
   await click('编辑', pane);
   await shot('edit');
   await checkProfileLayout();
+  const restore = button('恢复自动编号', pane.locator('.pc-number .pc-code-input'));
+  assert.equal(await button('恢复自动编号', pane).count(), 0);
+  assert.equal(await pane.getByText(/编号末尾|课程系列和班型决定/).count(), 0);
   const firstOwner = pane.getByRole('checkbox').first();
   await pane.locator('#pc-series').focus();
   for (const field of [
     pane.getByRole('combobox', { name: '班型', exact: true }),
     pane.locator('#pc-stem'),
-    button('恢复自动编号', pane),
     pane.getByLabel('别名'),
     pane.getByLabel('产品状态'),
     pane.getByLabel('所属年度'),
@@ -201,6 +203,7 @@ try {
   await pane.waitFor({ state: 'hidden' });
   await click('编号对应表');
   await shot('rules');
+  assert.match(await pane.locator('.dialog-head small').innerText(), /1VN 表示一对多.*NV1 表示多对一.*年份/);
   const formatList = pane.locator('section[aria-label="班型对应编号"]');
   assert.equal(await formatList.locator('button').count(), 6);
   const interviewRow = pane.locator('.pc-rules>div').filter({ hasText: '牛剑数学面试课' });
@@ -249,11 +252,20 @@ try {
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await pane.getByRole('combobox', { name: '班型' }).selectOption({ label: '冲刺大班' });
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
+  await pane.locator('#pc-stem').fill('P-MATH-STEP-1VN-CUSTOM');
+  assert(await checkStem(), '框内恢复按钮不应遮挡手动编号');
   await pane.locator('#pc-stem').fill('custom-code');
   await choose('课程系列', 'TMUA');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'CUSTOM-CODE');
   await choose('课程系列', 'STEP');
-  await click('恢复自动编号');
+  assert(await restore.isVisible());
+  await pane.locator('#pc-stem').focus();
+  await page.keyboard.press('Tab');
+  assert(await restore.evaluate((el: HTMLElement) => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  assert.equal(await restore.count(), 0);
+  assert(await pane.locator('#pc-stem').evaluate((el: HTMLElement) => el === document.activeElement));
+  assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await page.route(
     '**/api/products',
     async (r: any) => r.fulfill({ status: 503, json: { message: '暂时无法保存' } }),

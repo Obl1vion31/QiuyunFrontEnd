@@ -38,7 +38,6 @@
 .pc-text,
 .pc-check,
 .pc-owners,
-.pc-code-line,
 .pc-code-input,
 .pc-target {
   display: flex;
@@ -339,7 +338,8 @@ dialog.pc-focus > form {
   .pc-focus
   .business-form
   .pc-fields
-  :is(input, select):focus-visible {
+  :is(input, select):focus-visible,
+.pc-fields .pc-code-input:has(input:focus-visible) {
   outline: 2px solid #2c5bd4;
   outline-offset: 1px;
 }
@@ -487,11 +487,6 @@ dialog.pc-focus > form {
 .pc-section-head .pc-text {
   gap: 4px;
 }
-.pc-document .pc-guidance {
-  color: var(--pc-muted);
-  font: 450 13px/21px var(--console-font);
-  margin: 0 0 16px;
-}
 .pc-fields {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(410px, 2.45fr) minmax(0, 1.1fr);
@@ -504,19 +499,14 @@ dialog.pc-focus > form {
 .pc-fields .pc-responsible {
   grid-column: span 2;
 }
-.pc-fields .pc-number small {
-  display: block;
-  margin-top: 5px;
-  font-size: 12px;
-}
-.pc-fields .pc-code-line {
-  gap: 10px;
-}
-.company-console .pc-focus .business-form .pc-code-line .pc-text {
-  padding-inline: 4px;
+.company-console .pc-focus .business-form .pc-fields .pc-code-input input:focus-visible {
+  outline: none;
 }
 .pc-focus .business-form .pc-code-input {
+  border-radius: 8px;
   gap: 0;
+  margin-top: 6px;
+  container-type: inline-size;
 }
 .pc-focus .business-form .pc-code-input input {
   border-radius: 8px 0 0 8px;
@@ -524,7 +514,7 @@ dialog.pc-focus > form {
   flex: 1;
   margin: 0;
 }
-.pc-focus .business-form .pc-code-input span {
+.pc-focus .business-form .pc-code-input > span {
   height: 38px;
   display: flex;
   align-items: center;
@@ -534,6 +524,28 @@ dialog.pc-focus > form {
   border-radius: 0 8px 8px 0;
   padding: 0 9px;
   font-size: 14px;
+}
+.pc-focus .business-form .pc-code-input > span:not(:last-child) {
+  border-radius: 0;
+}
+.company-console .pc-code-input .pc-restore-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #c5d6ed;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+  background: #f7faff;
+  color: #2c5bd4;
+  font: 550 13px/1 var(--console-font);
+  white-space: nowrap;
+}
+.company-console .pc-code-input .pc-restore-code:hover {
+  background: #e8f1ff;
 }
 .pc-focus .business-form .pc-fields :is(input:not([type="checkbox"]), select) {
   height: 38px;
@@ -564,12 +576,9 @@ dialog.pc-focus > form {
   display: grid;
   place-items: center;
 }
-.pc-owners,
-.pc-code-line {
+.pc-owners {
   margin-top: 6px;
   min-height: 40px;
-}
-.pc-owners {
   gap: 22px;
   flex-wrap: wrap;
 }
@@ -590,7 +599,7 @@ dialog.pc-focus > form {
   flex: 1;
   min-width: 0;
 }
-.pc-code-input span {
+.pc-code-input > span {
   font-weight: 550;
   color: var(--pc-muted);
   white-space: nowrap;
@@ -801,9 +810,6 @@ dialog.pc-focus > form {
   .pc-history > div:first-child {
     max-height: 125px;
   }
-  .pc-code-line {
-    flex-wrap: wrap;
-  }
   .pc-rules > div,
   .pc-compare > div {
     font-size: 12px;
@@ -975,16 +981,14 @@ dialog.pc-focus > form {
     grid-column: 1 / -1;
   }
 }
-@media (max-width: 1110px) {
-  .pc-fields .pc-number {
-    position: relative;
+@container (405px < width < 445px) {
+  .pc-restore-code svg {
+    display: none;
   }
-  .company-console .pc-focus .business-form .pc-code-line .pc-text {
-    position: absolute;
-    inset: -4px 0 auto auto;
-    min-height: 26px;
-    height: 26px;
-    padding: 0;
+}
+@container (max-width: 405px) {
+  .pc-restore-code span {
+    display: none;
   }
 }
 @media (max-width: 950px) {
