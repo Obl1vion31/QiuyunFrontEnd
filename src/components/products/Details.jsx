@@ -845,7 +845,7 @@ function Duration({ x }) {
   const note = [...fieldsBySection.overview.find(([k]) => k === 'schedule')];
 
   const rolling = x.doc.info.format === '一对一';
-  if (rolling) note[3] = '随时报课、随时开课，时间不固定';
+  if (rolling) note[3] = '如随时报课，时间不固定';
   if (!editing)
     return (
       <>
@@ -860,12 +860,10 @@ function Duration({ x }) {
               <strong>{v[k] || (rolling ? '—' : '待补')}</strong>
             </div>
           ))}
-          {v.schedule.trim() && (
-            <div className="full-note">
-              <span>备注</span>
-              <p>{v.schedule}</p>
-            </div>
-          )}
+          <div className="full-note">
+            <span>排课备注</span>
+            <p>{v.schedule.trim() || short('')}</p>
+          </div>
         </div>
       </>
     );
@@ -909,7 +907,7 @@ function Duration({ x }) {
           <Field key={k} item={fieldsBySection.overview.find((f) => f[0] === k)} x={x} />
         ))}
       </div>
-      <div className="writing full-note">
+      <div className="writing full-note" key={v.mode}>
         <Field item={note} x={x} />
       </div>
       {issue && (

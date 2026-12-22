@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { beginWrite } from '../../scripts/business-write';
 import type { ProductAction } from '../../db/products';
@@ -54,12 +54,13 @@ export function Dialog(p: DialogProps) {
     await closeBusinessDialog(el);
     latest.current.onClose();
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     el.style.setProperty('--form-dialog-width', (p.width || 920) + 'px');
     el.classList.toggle('pc-focus', !!p.focusView);
-    el.showModal();
+    // 数据返回时只换内容，保留打开时的动效、来源焦点和遮罩。
+    if (!el.open) el.showModal();
     el.addEventListener(
       'cancel',
       (e) => {

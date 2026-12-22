@@ -18,7 +18,7 @@ import { Guide } from './Guide';
 import { RuleTable } from './RuleTable';
 
 type Panel =
-  | { kind: 'help' | 'new' | 'rules' | 'year' | 'copy'; year: number }
+  | { kind: 'help' | 'new' | 'rules' | 'year' | 'copy'; year: number; fromRow?: Product; target?: number }
   | { kind: 'edit'; product: Product };
 const tone = (series: Series) => courseTone(series, 4);
 
@@ -29,6 +29,31 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
   const [series, setSeries] = useState('');
   const [closed, setClosed] = useState<string[]>([]);
   const [highlight, setHighlight] = useState('');
+  const [dragged, drag] = useState<Product>();
+  const [destination, mark] = useState<number>();
+  function endDrag() {
+    drag(undefined);
+    mark(undefined);
+  }
+  function dropZone(year: number) {
+    if (!dragged || dragged.year === year) return {};
+    return {
+      'data-drop': destination === year ? 'over' : 'ready',
+      onDragOver(e: React.DragEvent) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        mark(year);
+      },
+      onDragLeave(e: React.DragEvent) {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) mark(undefined);
+      },
+      onDrop(e: React.DragEvent) {
+        e.preventDefault();
+        endDrag();
+        setPanel({ kind: 'copy', year: dragged.year, target: year, fromRow: dragged });
+      },
+    };
+  }
   const filtering = !!(query.trim() || series);
   function toggle(key: string) {
     setClosed((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -109,6 +134,11 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
           </select>
         </div>
       </div>
+      {dragged && (
+        <div className="pc-drag-hint" {...dropZone(catalog.years[0] + 1)}>
+          拖到其他年度复制「{productName(dragged.details)}」，或在这里松开并选择新年度
+        </div>
+      )}
       {catalog.years.map((year) => {
         const all = catalog.products.filter((p) => p.year === year);
         const shown = all.filter(
@@ -118,10 +148,10 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
               v.toUpperCase().includes(query.trim().toUpperCase()),
             ),
         );
-        if (filtering && !shown.length) return null;
+        if (filtering && !dragged && !shown.length) return null;
         const expanded = open(String(year));
         return (
-          <section className="pc-year" key={year}>
+          <section className="pc-year" key={year} data-year={year} {...dropZone(year)}>
             <div className="pc-yearbar">
               <button className="pc-toggle" aria-expanded={expanded} onClick={() => toggle(String(year))}>
                 <Chevron />
@@ -179,6 +209,14 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                                     type="button"
                                     key={p.id}
                                     className="pc-row"
+                                    draggable
+                                    title="点击查看产品，按住拖到其他年度可复制"
+                                    onDragStart={(e) => {
+                                      e.dataTransfer.effectAllowed = 'copy';
+                                      e.dataTransfer.setData('application/x-qiuyun-product', p.id);
+                                      drag(p);
+                                    }}
+                                    onDragEnd={endDrag}
                                     onClick={() => edit(p)}
                                     data-highlight={highlight === p.id}
                                   >
@@ -230,10 +268,18 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
           </button>
         </div>
       )}
-      {panel?.kind === 'help' && <Guide onClose={props.onClose} />}
+      {panel?.kind === 'help' && <Guide rules={catalog.rules} onClose={props.onClose} />}
       {panel?.kind === 'rules' && <RuleTable {...props} />}
       {panel?.kind === 'year' && <NewYear {...props} initial={panel.year} />}
-      {panel?.kind === 'copy' && <CopyYear {...props} year={panel.year} view={edit} />}
+      {panel?.kind === 'copy' && (
+        <CopyYear
+          {...props}
+          year={panel.year}
+          view={edit}
+          fromRow={panel.fromRow}
+          destination={panel.target}
+        />
+      )}
       {(panel?.kind === 'new' || panel?.kind === 'edit') && (
         <Editor
           {...props}
@@ -274,11 +320,19 @@ function NewYear({ initial, ...props }: PanelProps & { initial: number }) {
   );
 }
 
-function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (p: Product) => void }) {
+function CopyYear({
+  year,
+  view,
+  fromRow,
+  destination,
+  ...props
+}: PanelProps & { year: number; view: (p: Product) => void; fromRow?: Product; destination?: number }) {
   const { catalog } = props;
-  const rows = catalog.products.filter((p) => p.year === year);
-  const [target, setTarget] = useState(year + 1);
-  const [stems, set] = useState<Record<string, string>>({});
+  const rows = fromRow ? [fromRow] : catalog.products.filter((p) => p.year === year);
+  const [target, setTarget] = useState(destination ?? year + 1);
+  const [stems, set] = useState<Record<string, string>>(
+    fromRow ? { [fromRow.id]: fromRow.details.stem } : {},
+  );
   const picked = rows.filter((p) => Object.hasOwn(stems, p.id));
   const conflict = (p: Product) =>
     catalog.products.find((x) => x.year === target && x.details.stem === normalizeCode(stems[p.id]));
@@ -293,11 +347,15 @@ function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (
       {...props}
       title={'从 ' + year + ' 年复制产品'}
       width={790}
-      dirty={!!items.length || target !== year + 1}
+      dirty={
+        fromRow
+          ? stems[fromRow.id] !== fromRow.details.stem || target !== destination
+          : !!items.length || target !== year + 1
+      }
       action={{ kind: 'copy', year: target, items }}
-      submit={'复制所选 ' + picked.length + ' 个产品'}
+      submit={fromRow ? '确认复制' : '复制所选 ' + picked.length + ' 个产品'}
       disabled={disabled}
-      footer="复制生效版的全部班别和内容，保留原日期和开班数。新年度从草稿 V1.0 开始，请核对日期。"
+      footer="仅复制已生效内容，保留全部班别、原日期和开班数。原年度及未生效草稿不变，新年度从草稿 V1.0 开始。"
     >
       <div className="pc-target">
         <label>
@@ -319,37 +377,43 @@ function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (
               : '确认时一并创建该年度'}
         </small>
       </div>
-      <label className="pc-check">
-        <input
-          type="checkbox"
-          checked={picked.length === rows.length}
-          onChange={(e) =>
-            set(
-              e.target.checked
-                ? Object.fromEntries(rows.map((p) => [p.id, stems[p.id] ?? p.details.stem]))
-                : {},
-            )
-          }
-        />
-        全选 · {rows.length} 个产品
-      </label>
+      {!fromRow && (
+        <label className="pc-check">
+          <input
+            type="checkbox"
+            checked={picked.length === rows.length}
+            onChange={(e) =>
+              set(
+                e.target.checked
+                  ? Object.fromEntries(rows.map((p) => [p.id, stems[p.id] ?? p.details.stem]))
+                  : {},
+              )
+            }
+          />
+          全选 · {rows.length} 个产品
+        </label>
+      )}
       {rows.map((p) => {
         const chosen = Object.hasOwn(stems, p.id);
         return (
           <div className="pc-copy" key={p.id}>
-            <label className="pc-check">
-              <input
-                type="checkbox"
-                checked={chosen}
-                onChange={(e) => {
-                  const next = { ...stems };
-                  if (e.target.checked) next[p.id] = p.details.stem;
-                  else delete next[p.id];
-                  set(next);
-                }}
-              />
-              {productName(p.details)}
-            </label>
+            {fromRow ? (
+              <strong>{productName(p.details)}</strong>
+            ) : (
+              <label className="pc-check">
+                <input
+                  type="checkbox"
+                  checked={chosen}
+                  onChange={(e) => {
+                    const next = { ...stems };
+                    if (e.target.checked) next[p.id] = p.details.stem;
+                    else delete next[p.id];
+                    set(next);
+                  }}
+                />
+                {productName(p.details)}
+              </label>
+            )}
             <div>
               <div className="pc-code-input">
                 <input

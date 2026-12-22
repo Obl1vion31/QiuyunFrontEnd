@@ -140,16 +140,73 @@ try {
   await shot('catalog');
   assert.equal(await rows.count(), 1);
   assert.match(await rows.innerText(), /P-MATH-STEP-1V1-2027/);
+  const yearToggle = page.locator('.pc-yearbar .pc-toggle').first();
+  await yearToggle.hover();
+  await page.mouse.down();
+  await shot('year-press');
+  await page.mouse.up();
+  await yearToggle.press('Enter');
+  await rows.waitFor();
   await click('填写说明');
+  const guide = pane.locator('.pc-guide');
+  await guide.getByText('第 1 步', { exact: false }).waitFor();
+  await shot('guide-fields');
+  assert.equal(await guide.locator('table tbody tr').count(), 10);
+  for (const name of ['寒假班', '暑假班', '冲刺班', '一对一', '多对一', '小班']) {
+    const tr = guide.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+    assert.equal(
+      await tr.locator('td').last().innerText(),
+      ['一对一', '多对一', '小班'].includes(name) ? '隐藏' : '启用',
+    );
+  }
+  await guide.locator('table').last().scrollIntoViewIfNeeded();
+  await shot('guide-tables');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot('guide-390');
+  assert(await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await click('下一步 · 班别档案', guide);
+  await shot('guide-classes');
+  await click('下一步 · 产品定位', guide);
+  await shot('guide-fit');
+  await guide.locator('nav').getByText('师资与定价').click();
+  await guide.getByText('教师成本怎么算？').waitFor();
+  await shot('guide-cost');
+  await click('操作与注意事项', guide);
   await pane.getByText('添加班别和改名').waitFor();
   await shot('guide');
-  await click('各项怎么填', pane);
-  await pane.getByText('哪些班型能分班？').waitFor();
-  await shot('guide-fields');
-  await pane.getByText('教师成本怎么算？').scrollIntoViewIfNeeded();
-  await shot('guide-cost');
-  await click('关闭', pane);
+  await pane.locator('.pc-close').hover();
+  await page.mouse.down();
+  await shot('close-press');
+  await page.mouse.up();
+  await pane.waitFor({ state: 'hidden' });
+  await page.route(
+    '**/api/products?document=1*',
+    (req: any) => req.fulfill({ status: 503, json: { message: '读取失败' } }),
+    { times: 1 },
+  );
   await rows.click();
+  await pane.getByText('产品读取失败，请重试。').waitFor();
+  await shot('loading-error');
+  let release!: () => void;
+  const pause = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/api/products?document=1*',
+    async (req: any) => {
+      await pause;
+      await req.continue();
+    },
+    { times: 1 },
+  );
+  await click('重试', pane);
+  await pane.getByText('正在读取产品档案…').waitFor();
+  await shot('loading');
+  const before = await pane.boundingBox();
+  const cross = await pane.locator('.pc-close').boundingBox();
+  const toolsBefore = await pane.locator('.tools-menu .drop-trigger').boundingBox();
+  release();
   const block = (g: string) => pane.locator('#block-' + g);
   const edit = (g: string) => click('编辑', block(g));
   const menu = async (name: string) => {
@@ -170,6 +227,9 @@ try {
   const publish = () => persist(() => click('更新版本', pane));
   await block('study').getByText('待添加').waitFor();
   await shot('profile');
+  assert.deepEqual(await pane.boundingBox(), before);
+  assert.deepEqual(await pane.locator('.pc-close').boundingBox(), cross);
+  assert.deepEqual(await pane.locator('.tools-menu .drop-trigger').boundingBox(), toolsBefore);
   assert.equal(await pane.locator('.pc-facts strong').count(), 6);
   assert.equal(await block('price').locator('.void').innerText(), '待补');
   await edit('info');
@@ -199,7 +259,7 @@ try {
   await pane.locator('input[type=checkbox]').first().check();
   await pane.locator('input[type=checkbox]').last().check();
   await menu('填写说明');
-  await dialog.getByText('添加班别和改名').waitFor();
+  await dialog.locator('.pc-guide table').first().waitFor();
   await click('关闭', dialog);
   for (const name of ['前端阅读版', '销售阅读版', '产品母文档']) {
     await click('切换阅读视角', pane);
@@ -352,9 +412,17 @@ try {
   await block('overview').getByLabel('开课时间').fill('1 月上旬');
   await block('overview').getByLabel('结课时间').fill('3 月上旬');
   await block('overview')
-    .getByPlaceholder(/如正课/)
+    .getByLabel('排课备注')
     .fill('正课和作业讲评穿插进行，课后安排模考。\n每周频次和具体时段由师生协商。');
+  await block('overview').scrollIntoViewIfNeeded();
   await shot('duration');
+  async function aligned(scope: any, labels: string[]) {
+    const y = await Promise.all(
+      labels.map(async (l) => (await scope.getByLabel(l, { exact: true }).boundingBox()).y),
+    );
+    assert(Math.max(...y) - Math.min(...y) < 4, labels.join('/') + ': ' + y.join(','));
+  }
+  await aligned(block('overview'), ['时长区间起点', '时长区间终点', '开课时间', '结课时间', '排课备注']);
   doc = await save('study');
   assert.equal(doc.draft.study.test, '入学摸底');
   assert.equal(doc.draft.overview.start, '');
@@ -442,10 +510,30 @@ try {
   const sprintLive = doc.history[0].value;
 
   await click('返回目录', pane);
-  await page.locator('.pc-year').last().getByText('复制到其他年份').click();
+  const source = page.locator('[data-year="2027"] .pc-row').first();
+  const yearHead = (year: number) => page.locator('[data-year="' + year + '"] .pc-yearbar');
+  await source.dragTo(yearHead(2028));
+  assert.equal(await pane.getByLabel('目标年度').inputValue(), '2028');
+  assert(await button('确认复制', pane).isDisabled());
+  await click('返回', pane);
+  await pane.waitFor({ state: 'hidden' });
+  await yearHead(2029).locator('.pc-toggle').click();
+  await settleBusinessUI(page);
+  await source.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(350);
+  const dest = await yearHead(2029).boundingBox();
+  await page.mouse.move(dest.x + 100, dest.y + 30, { steps: 14 });
+  await page.mouse.move(dest.x + 105, dest.y + 30);
+  await page.locator('[data-year="2029"][data-drop=over]').waitFor();
+  await shot('drag');
+  await page.mouse.up();
+  assert.equal(await pane.getByLabel('目标年度').inputValue(), '2029');
+  await shot('drag-confirm');
   await pane.getByLabel('目标年度').fill('2032');
-  await pane.locator('.pc-copy input[type=checkbox]').first().check();
-  await click('复制所选 1 个产品');
+  await click('确认复制', pane);
+  await pane.waitFor({ state: 'hidden' });
+  await yearHead(2029).locator('.pc-toggle').click();
   await pane.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('.pc-year').first().locator('.pc-row').count(), 1);
   await page.locator('.pc-year').last().getByText('复制到其他年份').click();
@@ -574,7 +662,7 @@ try {
   assert.equal(doc.revision, 10);
   assert.deepEqual(doc.history[0].value, sample);
   await pane.locator('[data-num="002"]').click();
-  await edit('runs');
+  await shot('remove-entry');
   await click('删除当前班别', facts);
   await shot('remove-dialog');
   await confirm(false);
@@ -633,9 +721,10 @@ try {
   await edit('enroll');
   await block('enroll').getByLabel('开始招生').fill('12 月中旬');
   await block('enroll').getByLabel('招生结束').fill('无');
-  await block('enroll').getByLabel('备注').fill('随时报名，随时开课。\n招生日期待下一年核对。');
+  await block('enroll').getByLabel('招生备注').fill('随时报名，随时开课。\n招生日期待下一年核对。');
   await block('enroll').scrollIntoViewIfNeeded();
   await shot('enrollment');
+  await aligned(block('enroll'), ['开始招生', '招生结束', '招生备注']);
   await click('取消', block('enroll'));
   await click('返回目录', pane);
   const { history } = await (await second.get(api + '?document&id=' + seed.id)).json();

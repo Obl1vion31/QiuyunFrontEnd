@@ -31,7 +31,7 @@ export const fieldsBySection = {
   enroll: [
     ['opens', '开始招生', '', '如 12 月中旬', '新增待补'],
     ['closes', '招生结束', '', '如 6 月初或无'],
-    ['opening', '备注', '', '填写报名、开课时间或其他安排'],
+    ['opening', '招生备注', '', '如随时报名，随时开课'],
     [
       'workflow',
       '招生工作流',
@@ -51,7 +51,7 @@ export const fieldsBySection = {
     ['fixed', '固定时长', ''],
     ['start', '开课时间', '', '如 1 月上旬'],
     ['end', '结课时间', '', '如 2 月下旬'],
-    ['schedule', '备注', '', '如正课 48 小时，讲评 12 小时'],
+    ['schedule', '排课备注', '', '如每周两次，每次 2 小时'],
   ],
   study: [
     ['test', '摸底测试', '', '可填写测试形式、时间和目的，没有则填「无」。'],
@@ -173,14 +173,7 @@ const flat = (data, people) => {
   for (const [g, rows] of Object.entries(fieldsBySection)) {
     for (const [k, l] of rows) {
       const v = data[g][k];
-      const label =
-        g === 'overview' && k === 'fixed'
-          ? '固定总时长'
-          : g === 'overview' && k === 'schedule'
-            ? '课程备注'
-            : g === 'enroll' && k === 'opening'
-              ? '招生备注'
-              : l;
+      const label = g === 'overview' && k === 'fixed' ? '固定总时长' : l;
       o[label] =
         g === 'enroll' && leads.includes(k)
           ? assignedNames(v, people)

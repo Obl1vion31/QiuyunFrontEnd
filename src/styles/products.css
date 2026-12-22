@@ -1053,3 +1053,81 @@ dialog.pc-focus > form {
     display: none;
   }
 }
+
+/* 按下反馈跟随控件轮廓。年度标题的整行反馈由外层绘制。 */
+:is(.pc, .product-dialog) button,
+[data-product-tool] {
+  -webkit-tap-highlight-color: transparent;
+  appearance: none;
+}
+:is(.pc, .product-dialog) button:focus:not(:focus-visible) {
+  outline: none;
+}
+:is(.pc, .product-dialog) button:enabled:active:not(.pc-toggle),
+[data-product-tool]:active {
+  filter: brightness(0.95);
+}
+.company-console .product-dialog .pc-close {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  height: 32px;
+  min-height: 32px;
+  overflow: hidden;
+  clip-path: circle(50%);
+}
+.company-console .product-dialog .pc-close:hover {
+  background: #dde9f8;
+}
+.company-console .product-dialog .pc-close:active {
+  background: #c9ddf6;
+}
+.company-console .product-dialog .pc-close:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--console-blue);
+}
+.pc-yearbar:has(.pc-toggle:is(:hover, :focus-visible)) {
+  background: #f0f6fe;
+}
+.pc-yearbar:has(.pc-toggle:active) {
+  background: #e7f0ff;
+}
+.pc-yearbar:has(.pc-toggle:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--console-blue);
+  border-radius: inherit;
+}
+.pc .pc-yearbar .pc-toggle:is(:hover, :active, :focus) {
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+}
+.pc-year[data-drop] .pc-yearbar {
+  background: #eef5ff;
+  color: #204f94;
+}
+.pc-year[data-drop='over'] {
+  outline: 2px solid var(--console-blue);
+  outline-offset: -2px;
+}
+.pc-year[data-drop='over'] .pc-yearbar {
+  background: #dceaff;
+}
+.pc-drag-hint {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: max-content;
+  max-width: 85%;
+  padding: 12px 20px;
+  border-radius: 10px;
+  color: #194377;
+  background: #eff6ff;
+  border: 1px dashed #7096d7;
+  box-shadow: 0 4px 18px #23477422;
+}
+.pc-drag-hint[data-drop='over'] {
+  background: #d5e7ff;
+  border: 1px solid #3969d2;
+}

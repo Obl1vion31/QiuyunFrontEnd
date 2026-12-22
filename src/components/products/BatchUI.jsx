@@ -15,7 +15,7 @@ const names = (doc, ids) =>
     .map((r) => r.name)
     .join('、');
 
-export function Drop({ label, caption = label, variant, children }) {
+export function Drop({ label, caption = label, variant, children, disabled = false }) {
   const trigger = React.useRef(null);
   const handle = (e) => {
     if (!e.target.closest('button:enabled')) return;
@@ -46,6 +46,7 @@ export function Drop({ label, caption = label, variant, children }) {
     >
       <button
         ref={trigger}
+        disabled={disabled}
         aria-label={label}
         type="button"
         data-popover-trigger=""
@@ -221,7 +222,7 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
     </Dialog>
   );
 }
-export function RunInfo({ r, change, edit, remove, last }) {
+export function RunInfo({ r, change, edit }) {
   const data = [
     ['班别名称', r.name, 'name'],
     ['班别代码', runCode(r), 'code'],
@@ -261,13 +262,6 @@ export function RunInfo({ r, change, edit, remove, last }) {
           </div>
         ))}
       </div>
-      {edit && (
-        <div className="run-danger">
-          <button type="button" className="pc-text" onClick={remove}>
-            {last ? '取消班别划分' : '删除当前班别'}
-          </button>
-        </div>
-      )}
     </>
   );
 }

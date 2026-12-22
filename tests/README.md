@@ -150,7 +150,7 @@ node .tools/tooling/node_modules/playwright/cli.js install chromium
 
 `tests/playwright.mjs` 优先读取 `PLAYWRIGHT_MODULE`，可传本机绝对路径、相对当前工作目录的路径或文件 URL。未指定时查找项目内 `.tools/tooling/node_modules/playwright/index.mjs`，再尝试已安装的 `playwright` 包。自定义 `PLAYWRIGHT_BROWSERS_PATH` 时，安装和运行使用同一目录。验证目录可用绝对路径或相对于项目根目录的路径。截图与录屏按[协作约定](../AGENTS.md#7-验证与收尾)暂存和清理，不放入网站公开资源。
 
-产品目录用 `NODE_ENV=test ORG_ENTRY=tests/vercel-server.fixture.mjs node --import tsx tests/products.browser.ts` 检查实际 Vercel 构建。先指定本机隔离库 `TEST_POSTGRES_URL` 和本轮验收目录下的 `PRODUCT_DIR`。需要指定浏览器路径时设置 `PRODUCT_CHROMIUM`。覆盖编号联动、键盘操作、六种班型的开班设置、班别代码与独立开班数、班别复制和删除、日期、可选课前安排、报价、跨年复制、草稿、生效、恢复、并发与访问保护。总工作台入口变化时也运行 `tests/company.browser.ts`，指定同轮的 `ORG_DIR`。
+产品目录用 `NODE_ENV=test ORG_ENTRY=tests/vercel-server.fixture.mjs node --import tsx tests/products.browser.ts` 检查实际 Vercel 构建。先指定本机隔离库 `TEST_POSTGRES_URL` 和本轮验收目录下的 `PRODUCT_DIR`。需要指定浏览器路径时设置 `PRODUCT_CHROMIUM`。覆盖加载框稳定性、年度拖动复制、分步说明、日期与备注对齐、编号联动、键盘操作、六种班型的开班设置、班别代码与独立开班数、班别复制和删除、日期、可选课前安排、报价、跨年复制、草稿、生效、恢复、并发与访问保护。总工作台入口变化时也运行 `tests/company.browser.ts`，指定同轮的 `ORG_DIR`。
 
 首页测试用 `pnpm test:home` 启动构建后的 Node 服务，Vercel 运行包设置 `HOME_ENTRY=tests/vercel-server.fixture.mjs`，已启动的隔离服务可指定 `HOME_ORIGIN`。`pnpm test:organization` 覆盖总管理员首页按身份输出、键盘切换、品牌节点与位置不变、前后退和返回原站无整页请求、组织与人员管理和跨角色直达权限。首页测试区分首帧、主动换站和减少动态效果，核对底色和内容过渡。检查三站入口、首屏底部编号与箭头对齐、阶段链接键盘跳转、工作流交接、协作场景、九图轮播、暂停、键盘、减少动态效果和缺图提示，检查脚本接管前后标题位置、品牌图形、桌面首屏与页面级溢出。设置 `HOME_EVIDENCE_DIR` 指定本轮项目内的临时截图目录。
 

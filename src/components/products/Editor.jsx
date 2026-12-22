@@ -241,20 +241,51 @@ export function Editor(props) {
   }, [id, attempt]);
   if (id && !loaded)
     return (
-      <Dialog title={productName(props.initial.details)} width={1440} onClose={props.onClose}>
-        <p role="status">{message || '正在读取产品档案…'}</p>
-        {message && (
-          <button
-            className="pc-btn"
-            type="button"
-            onClick={() => {
-              error('');
-              retry(attempt + 1);
-            }}
-          >
-            重试
-          </button>
+      <Dialog
+        title={productName(props.initial.details)}
+        subtitle={[fullCode(props.initial), ver(props.initial.revision), props.initial.details.status].join(
+          '  ·  ',
         )}
+        width={1440}
+        focusView={
+          props.catalog.rules.some((r) => r.id === props.initial.details.ruleId && r.hasClasses) ? (
+            <div className="run-bar" aria-hidden="true">
+              <span className="loading-runs" />
+            </div>
+          ) : (
+            <></>
+          )
+        }
+        onClose={props.onClose}
+        actions={<Drop variant="tools-menu" label="更多" disabled />}
+        disabled
+        submit="更新版本"
+      >
+        <div className="pc-document mother pc-loading" aria-busy={!message}>
+          <aside aria-hidden="true">
+            <Drop label="切换阅读视角" caption="产品母文档" variant="reader-menu" disabled />
+            {keys.map((k) => (
+              <button key={k} type="button" className="rail-btn" disabled>
+                {groups[k]}
+              </button>
+            ))}
+          </aside>
+          <section className="reading">
+            <p role="status">{message || '正在读取产品档案…'}</p>
+            {message && (
+              <button
+                className="pc-btn"
+                type="button"
+                onClick={() => {
+                  error('');
+                  retry(attempt + 1);
+                }}
+              >
+                重试
+              </button>
+            )}
+          </section>
+        </div>
       </Dialog>
     );
   return <DocumentEditor {...props} initial={loaded} />;
@@ -1005,6 +1036,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
                       {g !== 'info' && changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>
+                    {!showLive && !copying && g === 'runs' && (
+                      <button type="button" className="pc-text run-danger" onClick={deleteRun}>
+                        {doc.runs.length === 1 ? '取消班别划分' : '删除当前班别'}
+                      </button>
+                    )}
                     {!showLive &&
                       (isEdit(g) || changedHere(g) ? (
                         <>
@@ -1053,8 +1089,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                         start: body.overview.start,
                         end: body.overview.end,
                       }}
-                      remove={deleteRun}
-                      last={doc.runs.length === 1}
                       edit={isEdit('runs')}
                       change={setRun}
                     />
@@ -1313,7 +1347,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
         </div>
       </Dialog>
 
-      {panel === 'help' && <Guide secondary onClose={dismissPanel} />}
+      {panel === 'help' && <Guide rules={catalog.rules} secondary onClose={dismissPanel} />}
       {panel === 'add' && (
         <AddRun
           doc={doc}
