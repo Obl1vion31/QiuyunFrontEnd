@@ -226,6 +226,7 @@ try {
   assert.equal(doc.details.alias, '');
   await menu('复制到其他年份');
   await shot('copy-single');
+  assert(await pane.getByLabel('副本编号').evaluate((e: HTMLInputElement) => e.scrollWidth <= e.clientWidth));
   doc = await persist(() => click('确认另存', pane));
   assert.equal(doc.year, 2028);
   assert.equal(doc.revision, 10);
@@ -363,7 +364,15 @@ try {
   await pane.locator('[data-num="001"]').click();
   await facts.getByText('1 月上旬').waitFor();
   await edit('price');
+  await block('price').getByLabel('缴费模式').selectOption('按人按小时');
+  assert.equal(await block('price').getByLabel('一档教师到手价').inputValue(), '20');
+  await block('price').getByLabel('一档最高对外价').fill('100');
+  doc = await save('price');
+  assert.equal(doc.draft.price.byRun[doc.draft.runs[0].id].unit, '按人按小时');
+  assert.equal(doc.draft.price.byRun[doc.draft.runs[1].id].perPerson[0], '100');
+  await edit('price');
   await block('price').getByLabel('缴费模式').selectOption('按小时');
+  await confirm();
   assert.equal(await block('price').getByLabel('一档教师到手价').inputValue(), '20');
   await block('price').getByLabel('一档最高对外价').fill('100');
   await block('price').getByLabel('一档优惠价').fill('110');

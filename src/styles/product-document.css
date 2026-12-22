@@ -1922,6 +1922,21 @@
 #product-pane .mother #block-info .pc-fields {
   gap: 10px 14px;
 }
+#product-pane .mother #block-info .pc-fields:has(.pc-number:last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  max-width: 760px;
+}
+#product-pane .mother #block-info .pc-fields:has(.pc-number:last-child) > * {
+  grid-column: auto;
+}
+#product-pane .mother #block-info .pc-fields .pc-number:last-child {
+  grid-column: 2 / -1;
+}
+@container profile (max-width: 610px) {
+  #product-pane .mother #block-info .pc-fields:has(.pc-number:last-child) > * {
+    grid-column: 1 / -1;
+  }
+}
 #product-pane .mother #block-info .pc-responsible:last-child {
   grid-column: span 2;
 }
