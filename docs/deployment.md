@@ -54,7 +54,7 @@ vercel deploy --prod --skip-domain
 
 本机使用 `--prebuilt` 发布时，构建必须带 `VERCEL=1 VERCEL_ENV=production`。优先构建并验收实际发布目标，同一输入的产物不重复构建；Node与Vercel只有在adapter差异或现有夹具确需分别验证时才各构建一次。应用输入变化后仅重建最终受影响目标，说明文档／验收记录变化不触发重建。
 
-预构建沿用 `vercel deploy --prebuilt --prod --skip-domain` 的默认文件上传，供现有归档工具逐项核对原始产物；不要添加 `--archive`，它会将文件树改成当前工具不支持的压缩分片。
+预构建使用默认文件上传，便于逐项核对原始产物。不要加 `--archive`，归档工具无法校验压缩分片。若 CLI 未自动附上提交号，先确认工作区干净且构建来自当前提交，再在 WSL 中执行 `vercel deploy --prebuilt --prod --skip-domain --meta gitCommitSha="$(git rev-parse HEAD)"`。核对候选元数据的提交号与构建一致后再归档。
 
 `astro.config.mjs`显式信任正式HTTPS域名，不依赖本机`.env`中的认证URL；不得关闭`security.checkOrigin`或放开全部域名。发布前核对manifest包含正式域名。认证、来源校验、域名或adapter变化时，补测相关业务API的匿名同源`multipart/form-data`／URL编码表单401及外站403，不能只检查JSON；普通模块发布不重复遍历无关接口。
 
