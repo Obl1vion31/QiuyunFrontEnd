@@ -8,13 +8,11 @@ export const formatRevision = (revision: number) => 'V' + Math.floor(revision / 
 export type Rule = { id: string; scope: 'series' | 'format'; name: string; code: string; revision: number };
 const formatOrder = [
   '一对一',
-  '普通大班',
-  '基础大班',
-  '过 Con 大班',
+  '寒假班',
   '暑假班',
-  '冲刺大班',
+  '冲刺班',
   '小班',
-  '多对一班',
+  '多对一',
 ];
 function rank(order: readonly string[], name: string) {
   const index = order.indexOf(name);
@@ -36,7 +34,7 @@ export type ProductDetails = {
   alias: string;
   owners: string[];
 };
-export type Product = { id: string; year: number; revision: number; details: ProductDetails };
+export type Product = { id: string; year: number; revision: number; hasDraft?: boolean; details: ProductDetails };
 export type Catalog = {
   years: number[];
   rules: Rule[];

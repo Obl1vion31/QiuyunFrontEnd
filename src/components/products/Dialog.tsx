@@ -21,6 +21,11 @@ export type DialogProps = {
   confirm?: string;
   action?: ProductAction;
   submit?: string;
+  busy?: boolean;
+  saveDraft?: () => void;
+  publish?: () => void;
+  updateHint?: string;
+  draftSubmit?: boolean;
   disabled?: boolean;
   stay?: boolean;
   onClose: () => void;
@@ -41,6 +46,7 @@ export function Dialog(p: DialogProps) {
     if (
       !force &&
       (saving.current ||
+        latest.current.busy ||
         (latest.current.dirty && !(await window.businessConfirm('放弃这次尚未保存的修改？'))))
     )
       return;
@@ -67,6 +73,10 @@ export function Dialog(p: DialogProps) {
       (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
           e.preventDefault();
+          if (latest.current.saveDraft) {
+            if (!latest.current.busy) latest.current.saveDraft();
+            return;
+          }
           if (!latest.current.disabled && latest.current.action) el.querySelector('form')?.requestSubmit();
         }
       },
@@ -78,15 +88,19 @@ export function Dialog(p: DialogProps) {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!p.dirty && !busy) return;
+    if (!p.dirty && !busy && !p.busy) return;
     document.documentElement.dataset.unsaved = 'true';
     return () => {
       document.documentElement.dataset.unsaved = 'false';
     };
-  }, [p.dirty, busy]);
+  }, [p.dirty, busy, p.busy]);
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
+    if (p.saveDraft) {
+      if (!p.busy) p.saveDraft();
+      return;
+    }
     if (!p.action || saving.current || p.disabled) return;
     const form = event.currentTarget,
       button =
@@ -134,20 +148,32 @@ export function Dialog(p: DialogProps) {
   return createPortal(
     <form
       className="business-form"
+      noValidate={!!p.focusView}
+      ref={(node) => {
+        if (node && p.focusView) node.inert = !!p.busy;
+      }}
       data-profile={!!p.focusView || undefined}
       onSubmit={save}
       onChange={() => setError('')}
     >
       <header className="dialog-head">
         <div>
-          <h2 id={id + '-title'}>{p.title}</h2>
+          <h2 tabIndex={p.focusView ? -1 : undefined} autoFocus={!!p.focusView} id={id + '-title'}>
+            {p.title}
+          </h2>
           {p.subtitle && <small>{p.subtitle}</small>}
         </div>
+        {p.focusView}
         <div className="pc-actions">
-          {p.focusView}
           {p.actions}
           {p.focusView && (
-            <button type="submit" className="pc-btn pc-primary" disabled={busy || p.disabled}>
+            <button
+              type="button"
+              className="pc-btn pc-primary"
+              title={p.updateHint}
+              onClick={p.publish}
+              disabled={busy || p.disabled}
+            >
               {p.submit}
             </button>
           )}
@@ -164,7 +190,7 @@ export function Dialog(p: DialogProps) {
         <button type="button" onClick={() => void close()}>
           {p.focusView ? '返回目录' : p.dirty ? '取消' : '返回'}
         </button>
-        {p.action && !p.focusView && !p.saveInRow && (
+        {(p.action || p.draftSubmit) && !p.focusView && !p.saveInRow && (
           <button type="submit" disabled={busy || p.disabled}>
             {p.submit || '保存'}
           </button>

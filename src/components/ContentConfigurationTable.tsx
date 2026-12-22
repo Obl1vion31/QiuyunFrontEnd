@@ -1,3 +1,4 @@
+import {Grip} from './Grip';
 import { beginWrite } from '../scripts/business-write';
 import {useId,useLayoutEffect,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -24,8 +25,6 @@ type Session={
 };
 type Ghost={row:Row;top:number;left:number;width:number;height:number;columns:number[]};
 const useClientLayoutEffect=typeof window==='undefined'?useEffect:useLayoutEffect;
-
-function Grip(){return <svg viewBox="0 0 16 20" aria-hidden="true">{[5,11].flatMap(x=>[4,10,16].map(y=><circle key={x+':'+y} cx={x} cy={y} r="1.25"/>))}</svg>;}
 
 /** 配置列表内的垂直排序；只预览位置，松手后才写入原修订接口。 */
 export default function ContentConfigurationTable({rows,kind,purposes,disabled,onEdit,onReorder,onActiveChange,onDiscard,error,onReload}:Props){

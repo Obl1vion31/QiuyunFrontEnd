@@ -1,12 +1,24 @@
 import type { APIRoute } from 'astro';
-import { productHistory, productInput, writeProducts } from '../../db/products';
+import { productDocument, productInput, writeProducts } from '../../db/products';
 import { getDb } from '../../db/client';
 import { workflowErrorResponse } from '../../db/workflow-api';
 
 export const prerender = false;
 export const GET: APIRoute = async ({ locals, url }) => {
   try {
-    return Response.json(await productHistory(getDb(), locals.user!, url.searchParams.get('id') ?? ''));
+    const doc = await productDocument(getDb(), locals.user!, url.searchParams.get('id') ?? '');
+    return Response.json(
+      url.searchParams.has('document')
+        ? doc
+        : doc.history.map((v) => ({
+            revision: v.version,
+            details: v.value.info,
+            savedAt: v.at,
+            author: v.by,
+            summary: v.summary,
+          })),
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
   } catch (error) {
     return workflowErrorResponse(error);
   }
@@ -17,7 +29,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   const parsed = productInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return Response.json(
-      { message: '请检查年份、课程和编号。编号仅支持英文、数字及中间的连字符。' },
+      { message: '请检查产品编号、批次、课件及价格格式，旧页面请刷新后再试。' },
       { status: 422 },
     );
   try {

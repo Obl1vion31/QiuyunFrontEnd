@@ -14,9 +14,12 @@ import { courseTone } from '../../data/course-colors';
 import { showReceipt } from '../../scripts/business-write';
 import { Conflict, Dialog, YearField, type PanelProps, type Saved } from './Dialog';
 import { Editor } from './Editor';
+import { Guide } from './Guide';
 import { RuleTable } from './RuleTable';
 
-type Panel = { kind: 'new' | 'rules' | 'year' | 'copy'; year: number } | { kind: 'edit'; product: Product };
+type Panel =
+  | { kind: 'help' | 'new' | 'rules' | 'year' | 'copy'; year: number }
+  | { kind: 'edit'; product: Product };
 const tone = (series: Series) => courseTone(series, 4);
 
 export default function ProductCatalog({ initial }: { initial: Catalog }) {
@@ -37,7 +40,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
       btn.addEventListener(
         'click',
         () => {
-          const kind = btn.dataset.productTool as 'year' | 'rules' | 'new';
+          const kind = btn.dataset.productTool as 'help' | 'year' | 'rules' | 'new';
           setPanel({ kind, year: (catalog.years[0] ?? 2027) + (kind === 'year' ? 1 : 0) });
         },
         { signal: controller.signal },
@@ -174,7 +177,10 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                                     </span>
                                     <span className="pc-code">{fullCode(p)}</span>
                                     <span data-state={p.details.status}>{p.details.status}</span>
-                                    <span>{formatRevision(p.revision)}</span>
+                                    <span>
+                                      {formatRevision(p.revision)}
+                                      {p.hasDraft && <small className="draft-flag">有草稿</small>}
+                                    </span>
                                     <Chevron />
                                   </button>
                                 ))}
@@ -213,6 +219,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
           </button>
         </div>
       )}
+      {panel?.kind === 'help' && <Guide onClose={props.onClose} />}
       {panel?.kind === 'rules' && <RuleTable {...props} />}
       {panel?.kind === 'year' && <NewYear {...props} initial={panel.year} />}
       {panel?.kind === 'copy' && <CopyYear {...props} year={panel.year} view={edit} />}
@@ -275,7 +282,7 @@ function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (
       action={{ kind: 'copy', year: target, items }}
       submit={'复制所选 ' + picked.length + ' 个产品'}
       disabled={disabled}
-      footer="保留原档案，副本从草稿 V1.0 开始"
+      footer="复制生效版，多批次取首班内容，不带批次和开结课时间。副本从草稿 V1.0 开始。"
     >
       <div className="pc-target">
         <label>

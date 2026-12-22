@@ -18,7 +18,7 @@ const fixture = await startPostgresFixture({
   entry: process.env.ORG_ENTRY,
 });
 const { db, baseURL } = fixture;
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PRODUCT_CHROMIUM });
 const context = await browser.newContext({
   baseURL,
   locale: 'zh-CN',
@@ -52,7 +52,9 @@ async function shot(name: string) {
 }
 async function checkProfileLayout() {
   const result = await pane.evaluate((root: HTMLElement) => {
-    const actions = Array.from(root.querySelectorAll('.dialog-head .pc-btn'));
+    const actions = Array.from(root.querySelectorAll('.dialog-head .pc-btn')).filter(
+      (n) => n.getBoundingClientRect().height > 0,
+    );
     const fields = Array.from(root.querySelectorAll('.pc-fields > *'));
     const header = root.querySelector('.pc-section-head')!;
     const positions = fields.map((field) => field.getBoundingClientRect());
@@ -64,20 +66,23 @@ async function checkProfileLayout() {
           parseFloat(getComputedStyle(n).borderTopWidth) > 0,
       ),
       right: Math.abs(actionsRight.right - header.getBoundingClientRect().right) < 2,
-      toolbar: new Set(actions.map((n) => Math.round(n.getBoundingClientRect().top))).size,
+      toolbar: actions.map((n) => n.getBoundingClientRect().top + n.getBoundingClientRect().height / 2),
       labels: fields.map((n) =>
         (n.querySelector(':scope > label:not(.pc-check)') ?? n).firstChild!.textContent!.trim(),
       ),
       rows: positions.map((r) => Math.round(r.top - positions[0].top)),
-      aligned: positions.slice(0, 3).every((r, i) => Math.abs(r.left - positions[i + 4].left) < 1),
+      aligned: positions.slice(0, 2).every((r, i) => Math.abs(r.left - positions[i + 4].left) < 1),
       width: innerWidth,
     };
   });
   assert(result.border && result.right, JSON.stringify(result));
-  assert.deepEqual(result.labels, ['课程系列', '班型', '产品编号', '别名', '产品状态', '所属年度', '负责人']);
+  assert.deepEqual(result.labels, ['课程系列', '班型', '产品编号', '别名', '产品状态', '负责人']);
   if (result.width >= 1440) {
-    assert(result.toolbar === 1 && result.aligned, JSON.stringify(result));
-    assert.deepEqual(result.rows, [0, 0, 0, 0, result.rows[4], result.rows[4], result.rows[4]]);
+    assert(
+      Math.max(...result.toolbar) - Math.min(...result.toolbar) <= 2 && result.aligned,
+      JSON.stringify(result),
+    );
+    assert.deepEqual(result.rows, [0, 0, 0, 0, result.rows[4], result.rows[4]]);
     assert(result.rows[4] > 0);
   }
 }
@@ -96,13 +101,15 @@ const login = async (index: number) => {
 try {
   // 隔离库用生成结构启动，在空的产品表上重放正式增量和初始档案。
   await db.execute(
-    sql.raw('drop table product_code_option, product_version,course_product,product_year,product_rule'),
+    sql.raw(
+      'drop table product_draft,product_code_option, product_version,course_product,product_year,product_rule',
+    ),
   );
-  for (const filename of ['0069_product_catalog', '0070_product_code_options']) {
+  for (const filename of ['0069_product_catalog', '0070_product_code_options', '0071_product_documents']) {
     const migration = await readFile(new URL('../drizzle/' + filename + '.sql', import.meta.url), 'utf8');
     for (const part of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(part));
   }
-  assert.equal((await db.select().from(productCodeOption)).length, 9);
+  assert.equal((await db.select().from(productCodeOption)).length, 10);
   assert.equal((await db.select().from(courseProduct)).length, 1);
   assert.equal((await context.request.get(api)).status(), 401);
   const [admin, second, employee, ordinary] = await Promise.all([0, 1, 2, 3].map(login));
@@ -128,13 +135,34 @@ try {
   await shot('catalog');
   assert.equal(await rows.count(), 1);
   assert.match(await rows.innerText(), /P-MATH-STEP-1V1-2027/);
+  await click('填写说明');
+  await pane.getByText('添加批次和改名').waitFor();
+  await shot('guide');
+  await click('关闭', pane);
   await rows.click();
+  const block = (g: string) => pane.locator('#block-' + g);
+  const edit = (g: string) => click('编辑', block(g));
+  const menu = async (name: string) => {
+    await click('更多', pane);
+    await click(name, pane);
+  };
+  const persist = async (fn: () => Promise<any>) => {
+    const res = page.waitForResponse((r: any) => r.url().endsWith(api) && r.request().method() === 'POST', {
+      timeout: 7000,
+    });
+    await fn();
+    const v = await res;
+    if (!v.ok()) throw Error(await v.text());
+    await settleBusinessUI(page);
+    return (await v.json()).editor;
+  };
+  const save = (g: string) => persist(() => click('保存草稿', block(g)));
+  const publish = () => persist(() => click('更新版本', pane));
+  await block('study').getByText('待添加').waitFor();
   await shot('profile');
   assert.equal(await pane.locator('.pc-facts strong').count(), 5);
-  assert.equal(await pane.getByText(/产品定位|课程内容/).count(), 0);
-  assert.equal(await pane.locator('.dialog-head .pc-btn').count(), 4);
-  assert(await button('JSON 导入（暂时不可用）', pane).isDisabled());
-  await click('编辑', pane);
+  assert.equal(await block('price').locator('.void').innerText(), '待补');
+  await edit('info');
   await shot('edit');
   await checkProfileLayout();
   const restore = button('恢复自动编号', pane.locator('.pc-number'));
@@ -147,7 +175,6 @@ try {
     pane.locator('#pc-stem'),
     pane.getByLabel('别名'),
     pane.getByLabel('产品状态'),
-    pane.getByLabel('所属年度'),
     firstOwner,
   ]) {
     await page.keyboard.press('Tab');
@@ -155,40 +182,53 @@ try {
   }
   await pane.getByLabel('别名').fill('取消的输入');
   await click('取消', pane);
-  await click('编辑', pane);
+  await edit('info');
   assert.equal(await pane.getByLabel('别名').inputValue(), '');
   assert.equal(await pane.locator('input[type=checkbox]').count(), 2);
   await pane.getByLabel('别名').fill('隔离试填');
   await pane.locator('input[type=checkbox]').first().check();
   await pane.locator('input[type=checkbox]').last().check();
-  await click('前端阅读版');
-  await shot('front');
-  await click('销售阅读版');
-  await shot('sales');
-  await click('产品母文档');
+  await menu('填写说明');
+  await dialog.getByText('添加批次和改名').waitFor();
+  await click('关闭', dialog);
+  for (const name of ['前端阅读版', '销售阅读版', '产品母文档']) {
+    await click('切换阅读视角', pane);
+    await click(name, pane);
+  }
+  await settleBusinessUI(page);
+  await pane.getByLabel('别名').focus();
   await page.keyboard.press('Escape');
   await confirm(false);
   assert.equal(await pane.getByLabel('别名').inputValue(), '隔离试填');
-  await page.keyboard.press('Control+s');
-  await pane.getByText(/已保存 · V1.1/).waitFor();
-  await click('版本记录');
-  await dialog.getByText('首次建档').first().waitFor();
+
+  let doc = await persist(() => page.keyboard.press('Control+s'));
+  assert.equal(doc.revision, 10);
+  assert.equal(doc.draft.info.alias, '隔离试填');
+  await page.reload();
+  await rows.first().click();
+  await block('info').getByText('隔离试填').waitFor();
+  await click('查看生效版', pane);
+  assert(!(await pane.getByText('隔离试填').count()));
+  await click('回到草稿', pane);
+  doc = await publish();
+  assert.equal(doc.revision, 11);
+  await menu('版本记录');
+  await dialog
+    .getByText(/首次建档/)
+    .first()
+    .waitFor();
   await shot('history');
-  await click('恢复此版本', dialog);
-  await confirm();
-  await pane.getByText(/已保存 · V1.2/).waitFor();
-  assert.equal(await pane.locator('.pc-facts strong').nth(3).innerText(), '—');
-  await click('复制到其他年份', pane);
+  await click('恢复为草稿', dialog);
+  await persist(() => confirm());
+  await dialog.waitFor({ state: 'hidden' });
+  doc = await publish();
+  assert.equal(doc.revision, 12);
+  assert.equal(doc.details.alias, '');
+  await menu('复制到其他年份');
   await shot('copy-single');
-  await click('另存到 2028 年');
-  await confirm(false);
-  assert.deepEqual(
-    (await db.select().from(productYear)).map((r) => r.year),
-    [2027],
-  );
-  await click('另存到 2028 年');
-  await confirm();
-  await pane.getByText(/已保存 · V1.0/).waitFor();
+  doc = await persist(() => click('确认另存', pane));
+  assert.equal(doc.year, 2028);
+  assert.equal(doc.revision, 10);
   await click('返回目录', pane);
   await page.reload();
   assert.equal(await rows.count(), 2);
@@ -205,7 +245,7 @@ try {
   await shot('rules');
   assert.match(await pane.locator('.dialog-head small').innerText(), /1VN 表示一对多.*NV1 表示多对一.*年份/);
   const formatList = pane.locator('section[aria-label="班型对应编号"]');
-  assert.equal(await formatList.locator('button').count(), 6);
+  assert.equal(await formatList.locator('button').count(), 7);
   const interviewRow = pane.locator('.pc-rules>div').filter({ hasText: '牛剑数学面试课' });
   await interviewRow.getByRole('button').click();
   await pane.getByLabel('英文编号', { exact: true }).fill('TEST-INTERVIEW');
@@ -215,7 +255,7 @@ try {
   await pane.getByLabel('英文编号', { exact: true }).fill('INTERVIEW');
   await click('保存', pane);
   await pane.getByText('INTERVIEW', { exact: true }).waitFor();
-  await pane.getByLabel('筛选班型或英文编号').fill('普通');
+  await pane.getByLabel('筛选班型或英文编号').fill('寒假');
   assert.equal(await formatList.locator('.pc-rules button').count(), 1);
   await click('＋ 新增班型');
   await pane.getByLabel('班型', { exact: true }).fill('测试班');
@@ -235,11 +275,11 @@ try {
   await choose('课程系列', 'ESAT');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-ESAT-1VN-TEST2');
   await choose('课程系列', '牛剑数学面试课');
-  await choose('班型', '多对一班');
+  await choose('班型', '多对一');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-INTERVIEW-NV1');
-  await choose('班型', '冲刺大班');
+  await choose('班型', '冲刺班');
   await choose('课程系列', 'TMUA');
-  assert.equal(await pane.locator('.dialog-head h2').innerText(), 'TMUA 冲刺大班');
+  assert.equal(await pane.locator('.dialog-head h2').innerText(), 'TMUA 冲刺班');
   const checkStem = () =>
     pane.locator('#pc-stem').evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth + 1);
   assert(await checkStem(), '长编号应当完整显示');
@@ -250,7 +290,7 @@ try {
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-TMUA-1VN-SPRINT');
   await choose('课程系列', 'STEP');
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
-  await pane.getByRole('combobox', { name: '班型' }).selectOption({ label: '冲刺大班' });
+  await pane.getByRole('combobox', { name: '班型' }).selectOption({ label: '冲刺班' });
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   await settleBusinessUI(page);
   const autoBox = await pane.locator('#pc-stem').boundingBox();
@@ -280,11 +320,70 @@ try {
     async (r: any) => r.fulfill({ status: 503, json: { message: '暂时无法保存' } }),
     { times: 1 },
   );
-  await click('保存', pane);
+  await click('建立档案', pane);
   await pane.getByText('暂时无法保存').waitFor();
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
-  await click('保存全部');
-  await pane.getByText(/已保存 · V1.0/).waitFor();
+  doc = await persist(() => click('建立档案', pane));
+  assert.equal(doc.revision, 10);
+  await click('＋ 添加课前安排', pane);
+  await pane.getByLabel('摸底测试').fill('入学摸底');
+  await edit('overview');
+  await block('overview').getByRole('radio', { name: '区间' }).check();
+  await pane.getByLabel('时长区间起点').fill('20');
+  await pane.getByLabel('时长区间终点').fill('60');
+  await block('overview').getByLabel('开课时间').fill('1 月上旬');
+  await block('overview').getByLabel('结课时间').fill('3 月上旬');
+  await shot('duration');
+  doc = await save('study');
+  assert.equal(doc.draft.study.test, '入学摸底');
+  assert.equal(doc.draft.overview.start, '');
+  await save('overview');
+  await click('添加批次', pane);
+  await dialog.getByLabel('批次名称').fill('基础班');
+  await persist(() => click('建立首个批次', dialog));
+  await dialog.waitFor({ state: 'hidden' });
+  await click('添加批次', pane);
+  doc = await persist(() => click('复制并添加', dialog));
+  await dialog.waitFor({ state: 'hidden' });
+  const facts = block('runs');
+  await facts.getByLabel('批次名称').fill('过 Con 班');
+  await facts.getByLabel('开课时间').fill('2 月上旬');
+  doc = await save('runs');
+  assert.equal(doc.draft.runs[1].num, '002');
+  assert.equal(doc.draft.runs[1].name, '过 Con 班');
+  await block('overview').getByText('2 月上旬').waitFor();
+  await edit('price');
+  assert.equal(await block('price').getByLabel('缴费模式').inputValue(), '');
+  await block('price').getByLabel('缴费模式').selectOption('按人');
+  await block('price').getByLabel('最高对外价', { exact: true }).fill('100');
+  await block('price').getByLabel('一档教师到手价', { exact: true }).fill('20');
+  await shot('price');
+  doc = await save('price');
+  assert.equal(doc.draft.price.pay[0], '20');
+  await pane.locator('[data-num="001"]').click();
+  await facts.getByText('1 月上旬').waitFor();
+  await edit('price');
+  await block('price').getByLabel('缴费模式').selectOption('按小时');
+  assert.equal(await block('price').getByLabel('一档教师到手价').inputValue(), '20');
+  await block('price').getByLabel('一档最高对外价').fill('100');
+  await block('price').getByLabel('一档优惠价').fill('110');
+  await click('保存草稿', block('price'));
+  await pane
+    .locator('output')
+    .getByText(/优惠价不能/)
+    .waitFor();
+  await block('price').getByLabel('一档优惠价').fill('80');
+  await save('price');
+  await edit('study');
+  await click('移除课前安排', block('study'));
+  await confirm();
+  await save('study');
+  doc = await publish();
+  assert.equal(doc.revision, 11);
+  assert(!doc.history[0].value.study.byRun[doc.history[0].value.runs[0].id].preclass);
+  assert(doc.history[0].value.study.byRun[doc.history[0].value.runs[1].id].preclass);
+  await shot('batches');
+
   await click('返回目录', pane);
   await page.locator('.pc-year').last().getByText('复制到其他年份').click();
   await pane.getByLabel('目标年度').fill('2032');
@@ -315,8 +414,9 @@ try {
     await page.setViewportSize({ width, height: width < 700 ? 844 : 1000 });
     await shot('catalog-' + width);
     await rows.first().click();
+    await block('info').waitFor();
     await shot('profile-' + width);
-    await click('编辑', pane);
+    await edit('info');
     await shot('edit-' + width);
     if (width >= 1024) await checkProfileLayout();
     assert(
@@ -341,42 +441,46 @@ try {
     .from(courseProduct)
     .where(sql`code='P-MATH-STEP-1V1-2027'`);
   assert.equal(seed.revision, 12);
-  const [rule] = await db
-    .select()
-    .from(productCodeOption)
-    .where(sql`scope='format' and code='1V1'`);
-  const [series] = await db
-    .select()
-    .from(productCodeOption)
-    .where(sql`scope='series' and name='STEP'`);
-  const payload = {
-    kind: 'save',
-    year: 2027,
-    format: '一对一',
-    previous: { id: seed.id, revision: 12 },
-    series: { id: series.id, revision: series.revision },
-    rule: { id: rule.id, revision: rule.revision },
-    alias: '',
-    owners: [],
-    status: '草稿',
-    manual: false,
-    stem: 'P-MATH-STEP-1V1',
-  };
+
   const post = (data: unknown, client = admin) => client.post(api, { data, headers: { Origin: baseURL } });
-  assert.equal((await post({ ...payload, series: payload.rule, rule: payload.series })).status(), 422);
+  const { history } = await (await second.get(api + '?document&id=' + seed.id)).json();
+  const firstDoc = history[0].value;
+  const payload = { kind: 'draft', id: seed.id, revision: 12, token: null, document: firstDoc };
+  const change = (alias: string) => ({ ...firstDoc, info: { ...firstDoc.info, alias } });
   assert.equal(
-    (await post({ ...payload, series: { ...payload.series, revision: series.revision + 1 } })).status(),
-    409,
+    (
+      await post({ ...payload, document: { ...firstDoc, info: { ...firstDoc.info, owners: ['bad'] } } })
+    ).status(),
+    422,
   );
-  assert.equal((await post({ ...payload, owners: ['bad-owner'] })).status(), 422);
-  assert((await post(payload)).ok());
+  assert.equal(
+    (
+      await post({ ...payload, document: { ...firstDoc, study: { ...firstDoc.study, test: '未添加' } } })
+    ).status(),
+    422,
+  );
+  assert.equal(
+    (
+      await post({ ...payload, document: { ...firstDoc, info: { ...firstDoc.info, stem: 'WRONG' } } })
+    ).status(),
+    422,
+  );
   const both = await Promise.all([
-    post({ ...payload, alias: '并发甲' }),
-    post({ ...payload, alias: '并发乙' }, second),
+    post({ ...payload, document: change('并发甲') }),
+    post({ ...payload, document: change('并发乙') }, second),
   ]);
   assert.deepEqual(both.map((r) => r.status()).sort(), [200, 409]);
-  for (let i = 13; i < 20; i++) {
-    assert((await post({ ...payload, previous: { id: seed.id, revision: i }, alias: '试填' + i })).ok());
+  const token = (await both.find((r) => r.ok())!.json()).editor.token;
+  const pubs = await Promise.all(
+    [admin, second].map((client) => post({ kind: 'publish', id: seed.id, revision: 12, token }, client)),
+  );
+  assert.deepEqual(pubs.map((r) => r.status()).sort(), [200, 409]);
+  for (let revision = 13; revision < 20; revision++) {
+    const r = await post({ ...payload, revision, document: change('试填' + revision) });
+    assert(r.ok());
+    assert(
+      (await post({ kind: 'publish', id: seed.id, revision, token: (await r.json()).editor.token })).ok(),
+    );
   }
   const old = await db
     .select()

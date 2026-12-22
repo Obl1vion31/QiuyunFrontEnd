@@ -1186,6 +1186,8 @@ export const courseProduct = pgTable('course_product', {
   id: uuid('id').primaryKey().defaultRandom(),
   year: integer('year').notNull().references(()=>productYear.year),
   code: text('code').notNull().unique(),
+  archived: boolean('archived').notNull().default(false),
+  sourceDocument: jsonb('source_document').$type<import('../data/product-document').ProductDocument>(),
   revision: integer('revision').notNull().default(10),
 });
 
@@ -1193,7 +1195,16 @@ export const productVersion = pgTable('product_version', {
   productId: uuid('product_id').notNull().references(()=>courseProduct.id),
   revision: integer('revision').notNull(),
   snapshot: jsonb('snapshot').$type<import('../data/products').ProductDetails>().notNull(),
+  body: jsonb('body').$type<Omit<import('../data/product-document').ProductDocument, 'info'>>(),
   savedAt: timestamp('saved_at',{withTimezone:true}).notNull().defaultNow(),
   actor: text('actor').references(()=>authUser.id),
   summary: text('summary').notNull(),
 }, t=>[primaryKey({columns:[t.productId,t.revision]})]);
+
+export const productDraft = pgTable('product_draft', {
+  productId: uuid('product_id').primaryKey().references(()=>courseProduct.id),
+  token: uuid('token').notNull().defaultRandom(),
+  document: jsonb('document').$type<import('../data/product-document').ProductDocument>().notNull(),
+  savedAt: timestamp('saved_at',{withTimezone:true}).notNull().defaultNow(),
+  actor: text('actor').references(()=>authUser.id),
+});

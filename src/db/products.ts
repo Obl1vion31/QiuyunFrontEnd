@@ -3,11 +3,8 @@ import { z } from 'zod';
 import { canOpenOverview } from '../auth/overview';
 import { AccessDenied, type OperationsUser } from '../auth/permissions';
 import {
-  differences,
-  fields,
   formatRevision,
   normalizeCode,
-  productStates,
   seriesNames,
   stemFor,
   type Catalog,
@@ -18,12 +15,19 @@ import {
 import type { Database } from './client';
 import {
   authUser,
+  organizationPerson,
+  productDraft,
   courseProduct as products,
   productYear as years,
   productCodeOption as rules,
   productVersion as versions,
 } from './schema';
 import { StaleWriteError, WorkflowError } from './schedule-workflow';
+
+import { documentSchema, type ProductDocument } from '../data/product-document';
+import { emptyBody, eq as equal, forNewYear, names, leads } from '../components/products/model.js';
+import { validateBody } from '../components/products/validate.js';
+import { effective } from '../components/products/batch.js';
 
 const year = z.int().min(1000).max(9999);
 const key = z
@@ -37,6 +41,7 @@ const key = z
   );
 const identity = { id: z.uuid(), revision: z.int().positive() };
 const source = z.strictObject(identity);
+const expected = { ...identity, token: z.uuid().nullable() };
 export const productInput = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('year'), year }),
   z.strictObject({
@@ -47,24 +52,19 @@ export const productInput = z.discriminatedUnion('kind', [
     code: key.pipe(z.string().max(50)),
   }),
   z.strictObject({
-    kind: z.literal('save'),
-    previous: source.nullable(),
+    kind: z.literal('create'),
     year,
-    series: source,
-    rule: source,
-    format: z.string().trim().min(1).max(40),
-    alias: z.string().trim().max(150),
-    owners: z.array(z.string().min(1)).max(2),
-    status: z.enum(productStates),
-    manual: z.boolean(),
-    stem: key,
+    info: documentSchema.options[0].shape.info,
   }),
+  z.strictObject({ kind: z.literal('draft'), ...expected, document: documentSchema }),
+  z.strictObject({ kind: z.literal('publish'), ...expected }),
+  z.strictObject({ kind: z.literal('discard'), ...expected }),
+  z.strictObject({ kind: z.literal('restore'), ...expected, target: z.int().min(10) }),
   z.strictObject({
     kind: z.literal('copy'),
     year,
-    items: z.array(z.strictObject({ ...identity, stem: key })).min(1),
+    items: z.array(z.strictObject({ ...identity, stem: key, run: z.string().optional() })).min(1),
   }),
-  z.strictObject({ kind: z.literal('restore'), ...identity, target: z.int().min(10) }),
 ]);
 export type ProductAction = z.infer<typeof productInput>;
 
@@ -87,31 +87,109 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
         year: products.year,
         revision: products.revision,
         details: versions.snapshot,
+        hasDraft: sql<boolean>`exists(select 1 from product_draft d where d.product_id = ${products.id})`,
       })
       .from(products)
       .innerJoin(versions, and(eq(versions.productId, products.id), eq(products.revision, versions.revision)))
+      .where(eq(products.archived, false))
       .orderBy(asc(products.code)),
     managers(db),
   ]);
   return { years: available.map((r) => r.year), rules: options, products: rows, admins };
 }
-export async function productHistory(db: Database, actor: OperationsUser, id: string) {
+
+async function roster(db: Database) {
+  return db
+    .select({ id: organizationPerson.id, name: organizationPerson.name })
+    .from(organizationPerson)
+    .where(eq(organizationPerson.active, true))
+    .orderBy(asc(organizationPerson.name));
+}
+function unpack(row: typeof versions.$inferSelect) {
+  return { info: row.snapshot, ...(row.body ?? emptyBody()) } as ProductDocument;
+}
+export async function productDocument(db: Database, actor: OperationsUser, id: string) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
   if (!z.uuid().safeParse(id).success) throw new WorkflowError('请选择产品。', 422);
-  return db
-    .select({
-      revision: versions.revision,
-      details: versions.snapshot,
-      savedAt: versions.savedAt,
-      summary: versions.summary,
-      author: sql<string>`coalesce(${authUser.name},'系统')`,
-    })
+  const [head] = await db
+    .select({ p: products, draft: productDraft })
+    .from(products)
+    .leftJoin(productDraft, eq(products.id, productDraft.productId))
+    .where(and(eq(products.id, id), eq(products.archived, false)));
+  if (!head) throw new WorkflowError('产品目录有更新，请刷新后重新选择。', 404);
+  const { p, draft } = head;
+  const rows = await db
+    .select({ v: versions, by: sql<string>`coalesce(${authUser.name},'系统')` })
     .from(versions)
     .leftJoin(authUser, eq(authUser.id, versions.actor))
     .where(eq(versions.productId, id))
     .orderBy(desc(versions.revision));
+  if (rows[0]?.v.revision !== p.revision) throw new StaleWriteError('产品已更新，请重新打开。');
+  const people = (await roster(db)).map((r) => [r.id, r.name]);
+  return {
+    id,
+    year: p.year,
+    revision: p.revision,
+    details: rows[0].v.snapshot,
+    people,
+    source: p.sourceDocument,
+    draft: draft?.document ?? null,
+    token: draft?.token ?? null,
+    history: rows.map(({ v, by }) => ({
+      version: v.revision,
+      at: v.savedAt,
+      by,
+      summary: v.summary,
+      value: unpack(v),
+    })),
+  };
 }
-
+async function currentDocument(db: Database, p: Product) {
+  const [row] = await db
+    .select()
+    .from(versions)
+    .where(and(eq(versions.productId, p.id), eq(versions.revision, p.revision)));
+  return unpack(row);
+}
+function checkInfo(state: Catalog, info: ProductDetails, year: number, previous?: Product) {
+  const rule = state.rules.find((r) => r.scope === 'format' && r.id === info.ruleId);
+  const series = state.rules.find((r) => r.scope === 'series' && r.name === info.series);
+  const old = previous?.details;
+  const retained =
+    old &&
+    old.ruleId === info.ruleId &&
+    old.format === info.format &&
+    old.series === info.series &&
+    old.stem === info.stem &&
+    old.manual === info.manual;
+  if (
+    !retained &&
+    (!rule || !series || rule.name !== info.format || (!info.manual && stemFor(series, rule) !== info.stem))
+  )
+    throw new WorkflowError('请检查课程系列、班型及编号，或恢复自动编号。', 422);
+  if (
+    info.owners.some((id) => !state.admins.some((p) => p.id === id)) ||
+    new Set(info.owners).size !== info.owners.length
+  )
+    throw new WorkflowError('负责人只能从总管理员中选择。', 422);
+  if (state.products.some((p) => p.id !== previous?.id && p.year === year && p.details.stem === info.stem))
+    throw new WorkflowError('编号已存在，请查看已有产品或修改编号。', 409);
+}
+async function checkDocument(db: Database, state: Catalog, doc: ProductDocument, p: Product) {
+  checkInfo(state, doc.info, p.year, p);
+  try {
+    validateBody(doc);
+  } catch (e) {
+    throw new WorkflowError(e instanceof Error ? e.message : '请检查课程内容。', 422);
+  }
+  const people = new Set((await roster(db)).map((r) => r.id));
+  for (const run of doc.runs.length ? doc.runs : [null]) {
+    const e = effective(doc, run?.id).enroll;
+    for (const k of leads)
+      if (e[k].some((id: string) => !people.has(id)) || new Set(e[k]).size !== e[k].length)
+        throw new WorkflowError('请从当前名册中选择招生负责人。', 422);
+  }
+}
 export async function writeProducts(database: Database, actor: OperationsUser, a: ProductAction) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
   // 目录只有两位管理者。整批操作在一次事务内核对版本和重号，失败时不留下空年度或部分副本。
@@ -127,11 +205,13 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
     const get = (ref: z.infer<typeof source>) => current(state.products, ref);
     let selected: string | undefined;
     const pendingCodes = new Set<string>();
-    async function record(targetYear: number, details: ProductDetails, summary: string, previous?: Product) {
-      if (previous && !differences(previous.details, details).length) {
-        selected = previous.id;
-        return;
-      }
+    async function record(
+      targetYear: number,
+      details: ProductDetails,
+      summary: string,
+      body?: (typeof versions.$inferInsert)['body'],
+      previous?: Product,
+    ) {
       const code = details.stem + '-' + targetYear;
       if (
         pendingCodes.has(code) ||
@@ -154,7 +234,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       }
       await db
         .insert(versions)
-        .values({ productId: id, revision, snapshot: details, actor: actor.id, summary });
+        .values({ productId: id, revision, snapshot: details, body, actor: actor.id, summary });
       selected = id;
     }
     if (a.kind === 'year') {
@@ -178,54 +258,20 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
           .update(rules)
           .set({ ...values, revision: old.revision + 1 })
           .where(eq(rules.id, old.id));
-    } else if (a.kind === 'save') {
-      const previous = a.previous ? get(a.previous) : undefined;
-      const series = current(state.rules, a.series);
-      const rule = current(state.rules, a.rule);
-      if (series.scope !== 'series' || rule.scope !== 'format')
-        throw new WorkflowError('请分别选择课程系列和班型。', 422);
-      if (
-        a.owners.some((id) => !state.admins.some((p) => p.id === id)) ||
-        new Set(a.owners).size !== a.owners.length
-      )
-        throw new WorkflowError('负责人只能从总管理员中选择。', 422);
-      const old = previous?.details;
-      const retained =
-        old?.series === series.name &&
-        old.ruleId === rule.id &&
-        old.stem === a.stem &&
-        old.manual === a.manual &&
-        old.format === a.format;
-      if (!a.manual && !retained && a.stem !== stemFor(series, rule))
-        throw new WorkflowError('编号与课程系列或班型不符，请恢复自动编号。', 422);
-      const details: ProductDetails = {
-        series: series.name as Series,
-        format: retained ? old.format : rule.name,
-        ruleId: rule.id,
-        stem: a.stem,
-        manual: a.manual,
-        alias: a.alias,
-        owners: a.owners.sort(),
-        status: a.status,
-      };
-      if (previous && a.year !== previous.year) {
-        await record(a.year, { ...details, status: '草稿' }, '从 ' + previous.year + ' 年另存');
-      } else {
-        if (!state.years.includes(a.year)) throw new WorkflowError('请先新增该年度。', 422);
-        const summary = old
-          ? '修改' +
-            differences(old, details)
-              .map((k) => fields[k])
-              .join('、')
-          : '首次建档';
-        await record(a.year, details, summary, previous);
-      }
+    } else if (a.kind === 'create') {
+      if (!state.years.includes(a.year)) throw new WorkflowError('请先新增该年度。', 422);
+      checkInfo(state, a.info, a.year);
+      await record(a.year, a.info, '首次建档');
     } else if (a.kind === 'copy') {
       if (new Set(a.items.map((i) => i.id)).size !== a.items.length)
         throw new WorkflowError('请勿重复选择同一门产品。', 422);
       for (const item of a.items) {
         const p = get(item);
         if (p.year === a.year) throw new WorkflowError('请选择其他年度。', 422);
+        const live = await currentDocument(db, p);
+        if (item.run && !live.runs.some((r) => r.id === item.run))
+          throw new WorkflowError('请选择生效版中已有的批次。', 422);
+        const { info, ...body } = forNewYear(live, item.run);
         await record(
           a.year,
           {
@@ -235,17 +281,73 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
             status: '草稿',
           },
           '复制自 ' + p.year + ' 年',
+          body,
         );
       }
     } else {
-      const previous = get(a);
-      const [v] = await db
-        .select()
-        .from(versions)
-        .where(and(eq(versions.productId, a.id), eq(versions.revision, a.target)));
-      if (!v || v.revision >= previous.revision) throw new WorkflowError('请选择已有的历史版本。', 422);
-      await record(previous.year, v.snapshot, '恢复至 ' + formatRevision(a.target), previous);
+      const p = get(a);
+      selected = p.id;
+      const [draft] = await db.select().from(productDraft).where(eq(productDraft.productId, p.id));
+      if ((draft?.token ?? null) !== a.token)
+        throw new StaleWriteError('草稿已由其他窗口更新。请保留你的修改，重新打开产品后核对。');
+      const live = await currentDocument(db, p);
+      const drop = () => db.delete(productDraft).where(eq(productDraft.productId, p.id));
+      if (a.kind === 'discard') await drop();
+      else if (a.kind === 'publish') {
+        if (!draft) throw new WorkflowError('没有待更新的草稿。', 422);
+        const doc = draft.document;
+        await checkDocument(db, state, doc, p);
+        if (!equal(live, doc)) {
+          const { info, ...body } = doc;
+          const changes = names(live, doc);
+          if (!equal(live.runs, doc.runs)) changes.push('批次档案');
+          await record(p.year, info, '更新' + changes.join('、'), body, p);
+        }
+        await drop();
+      } else {
+        let doc: ProductDocument;
+        if (a.kind === 'restore') {
+          const [v] = await db
+            .select()
+            .from(versions)
+            .where(and(eq(versions.productId, p.id), eq(versions.revision, a.target)));
+          if (!v || a.target >= p.revision) throw new WorkflowError('请选择已有的历史版本。', 422);
+          doc = unpack(v);
+          // 历史快照保留原名。系统预置班型只改过名称时，恢复的内容使用同编号的新名称。
+          const format = state.rules.find((r) => r.scope === 'format' && r.id === doc.info.ruleId);
+          if (
+            format &&
+            ['冲刺大班', '多对一班'].includes(doc.info.format) &&
+            ['冲刺班', '多对一'].includes(format.name)
+          )
+            doc.info = { ...doc.info, format: format.name };
+        } else {
+          doc = a.document;
+          const before = draft?.document ?? live;
+          if (
+            before.runs.some((r, i) => doc.runs[i]?.id !== r.id) ||
+            doc.runs.length > before.runs.length + 1
+          )
+            throw new WorkflowError('批次顺序有变，请重新打开产品。', 422);
+        }
+        await checkDocument(db, state, doc, p);
+        if (equal(live, doc)) await drop();
+        else if (!equal(draft?.document, doc)) {
+          const values = { document: doc, actor: actor.id, token: crypto.randomUUID(), savedAt: new Date() };
+          await db
+            .insert(productDraft)
+            .values({ productId: p.id, ...values })
+            .onConflictDoUpdate({ target: productDraft.productId, set: values });
+        }
+      }
     }
-    return { catalog: await readProducts(db, actor), selected };
+    return {
+      catalog: await readProducts(db, actor),
+      selected,
+      editor:
+        selected && (a.kind !== 'copy' || a.items.length === 1)
+          ? await productDocument(db, actor, selected)
+          : undefined,
+    };
   });
 }
