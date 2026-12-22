@@ -505,6 +505,13 @@
       "when": 1797911710313,
       "tag": "0071_product_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797927141820,
+      "tag": "0072_product_class_plans",
+      "breakpoints": true
     }
   ]
 }

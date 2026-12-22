@@ -1,12 +1,12 @@
 import { Drop, Strip, AddRun, JoinPanel, RunInfo } from './BatchUI';
 import {
   appendRun,
-  isClass,
+  numberSuffix,
+  runCode,
   effective,
   edited,
   section,
   replaceSection,
-  classify,
   allUnits,
   materials,
 } from './batch';
@@ -225,7 +225,10 @@ export function Editor(props) {
   useEffect(() => {
     if (!id) return;
     const c = new AbortController();
-    fetch('/api/products?document=1&id=' + id, { signal: c.signal, cache: 'no-store' })
+    fetch('/api/products?document=1&id=' + id, {
+      signal: c.signal,
+      cache: 'no-store',
+    })
       .then(async (r) => {
         const d = await r.json();
         if (!r.ok) throw Error(d.message);
@@ -305,29 +308,57 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
   const body = effective(doc, run);
   const pasting = clips.all || '',
     paste = (v) => setClips({ all: v });
-  const grouped = isClass(doc);
+  const rule = choices.find((r) => r.id === d.ruleId) || choices.find((r) => r.name === d.format);
+  const grouped = !!rule?.hasClasses;
+  const planned = grouped ? (active || d).planned || '' : '';
+  const previewCode = d.stem + numberSuffix(active, target, planned);
+  const setPlanned = (value) => {
+    reset();
+    if (!run) return update({ planned: value });
+    write((prev) => ({
+      ...prev,
+      runs: prev.runs.map((r) => (r.id === run ? { ...r, planned: value } : r)),
+    }));
+  };
   const blockKeys = !base || copying ? ['info'] : active ? ['info', 'runs', ...keys.slice(1)] : keys;
-  const namesForTab = (g) => (g === 'runs' ? '批次档案' : groups[g]);
+  const namesForTab = (g) => (g === 'runs' ? '班别档案' : groups[g]);
 
   const readSection = (doc, g) => {
+    if (g === 'info') return [doc.info, doc.runs.find((r) => r.id === run)?.planned || ''];
     if (g !== 'runs') return section(doc, g, run);
     const { start, end } = effective(doc, run).overview;
-    return [section(doc, g, run), start, end];
+    const r = section(doc, g, run);
+    return [r?.id, r?.name, r?.code, start, end];
   };
   const changedHere = (g) => !showLive && !eq(readSection(work, g), readSection(saved, g));
   const draftHere = (g) => !showLive && !eq(readSection(saved, g), readSection(live, g));
   function assignSection(dest, k, src) {
     const next = { ...dest, [k]: replaceSection(dest, k, src, run) };
+    if (k === 'info' && run) {
+      const planned = src.runs.find((r) => r.id === run)?.planned;
+      next.runs = dest.runs.map((r) => {
+        if (r.id !== run) return r;
+        const copy = { ...r };
+        if (planned === undefined) delete copy.planned;
+        else copy.planned = planned;
+        return copy;
+      });
+    }
     if (k === 'runs' && run) {
+      next.runs = dest.runs.map((r) => {
+        if (r.id !== run) return r;
+        const { planned, ...rest } = src.runs.find((t) => t.id === run);
+        return r.planned === undefined ? rest : { ...rest, planned: r.planned };
+      });
       const { start, end } = effective(src, run).overview;
       next.overview = edited(dest, 'overview', run, { start, end });
     }
     return next;
   }
-  const setRun = ({ name, start, end }) =>
+  const setRun = ({ name, code, start, end }) =>
     write((prev) => ({
       ...prev,
-      runs: prev.runs.map((t) => (t.id === run ? { ...t, name } : t)),
+      runs: prev.runs.map((t) => (t.id === run ? { ...t, code: code ?? runCode(t), name } : t)),
       overview: edited(prev, 'overview', run, { start, end }),
     }));
   function selectRun(id, where = cur) {
@@ -347,21 +378,45 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     setPasteTargets({});
     dismissPanel().then(() => {
       selectRun(r.id, 'runs');
-      notify(
-        from
-          ? '已复制到 ' + r.num + '，请核对新班名称和起止时间。'
-          : '已建立 ' + r.num + ' ' + r.name + '，可在批次档案补充开课和结课时间。',
-      );
-      if (from) {
-        checkpoint.current.runs = next;
-        edits(['runs']);
-        requestAnimationFrame(() => {
-          const input = document.querySelector('.run-facts input');
-          input?.focus({ preventScroll: true });
-          input?.select();
-        });
-      }
+      notify('已添加' + r.name + '，请核对开班数、起止时间和学费。');
     });
+  }
+  async function deleteRun() {
+    if (dirty) return warn('请先保存草稿或取消当前修改，再移除班别。');
+    const last = doc.runs.length === 1;
+    const shared = doc.courses.links
+      .filter((l) => l.ids.includes(run))
+      .map((l) => body.courses.units.find((u) => u.id === l.members[run])?.cols[0] || '未命名子课程');
+    const message = last
+      ? '保留「' + active.name + '」的课程、开班数和价格，移除班别名称和代码。'
+      : '将移除「' +
+        active.name +
+        '」的计划、课程和报价。' +
+        (shared.length
+          ? '涉及合班课程：' + shared.join('、') + '。只剩一个班别的课程将独立授课，保留合班时长。'
+          : '') +
+        '其他班别及共用资料保留。';
+    if (
+      !(await window.businessConfirm(message + '\n' + previewCode + '\n本次仅修改草稿，更新版本后生效。', {
+        title: last ? '取消班别划分' : '删除当前班别',
+        confirmLabel: last ? '取消划分' : '确认删除',
+        cancelLabel: '返回',
+      }))
+    )
+      return;
+    try {
+      const p = await send(
+        { kind: 'removeRun', run },
+        last ? '已取消班别划分 · 草稿已保存' : '已删除当前班别 · 草稿已保存',
+      );
+      const next = p.draft || snapshot(p);
+      write(clone(next));
+      setPasteTargets({});
+      selectRun(next.runs[0]?.id || '', 'info');
+      showReceipt('草稿已保存');
+    } catch (e) {
+      warn(e.message);
+    }
   }
   function setJoin(data) {
     requestJoin(data);
@@ -380,7 +435,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     (p) => p.id !== base?.id && p.year === target && p.details.stem === normalizeCode(d.stem),
   );
   const series = subjects.find((r) => r.name === d.series);
-  const rule = choices.find((r) => r.id === d.ruleId) || choices.find((r) => r.name === d.format);
   const automaticStem = stemFor(series, rule);
   const canRestore = d.manual || d.stem !== automaticStem || d.format !== rule.name;
   const resolved = !copying && base?.source && !run ? base.source : null;
@@ -472,7 +526,9 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     reset();
   }
   function choose(subject, format) {
+    if (run && !format.hasClasses) return warn('请先在班别档案中取消班别划分，再更换为不分班的班型。');
     update({
+      ...(!format.hasClasses && d.planned ? { planned: '' } : {}),
       ruleId: format.id,
       series: subject.name,
       format: format.name,
@@ -508,7 +564,12 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
       const request =
         action.kind === 'create' || action.kind === 'copy'
           ? action
-          : { ...action, id: base.id, revision: base.revision, token: base.token };
+          : {
+              ...action,
+              id: base.id,
+              revision: base.revision,
+              token: base.token,
+            };
       const res = await fetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -612,6 +673,38 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
       tidy(next);
       if (copying && target === base.year) throw Error('请选择其他年度。');
       valid(copying ? { ...live, info: d } : next);
+      if (base && !copying && which.includes('info')) {
+        const reduced = (next.runs.length ? next.runs : [next.info]).filter((r) => {
+          const old = r.id ? saved.runs.find((t) => t.id === r.id) : saved.info;
+          return +old?.planned > 1 && +(r.planned || 0) < +old.planned;
+        });
+        if (
+          reduced.length &&
+          !(await window.businessConfirm(
+            reduced
+              .map((r) => {
+                const old = r.id ? saved.runs.find((t) => t.id === r.id) : saved.info;
+                return (
+                  (r.name || productName(next.info)) +
+                  '：' +
+                  old.planned +
+                  ' 个班 → ' +
+                  (r.planned ? r.planned + ' 个班' : '待补') +
+                  '，新编号为 ' +
+                  next.info.stem +
+                  numberSuffix(r.id ? r : null, target, r.planned)
+                );
+              })
+              .join('\n') + '。减少开班数不会删除课程内容。',
+            {
+              title: '确认减少开班数',
+              confirmLabel: '保存草稿',
+              cancelLabel: '返回修改',
+            },
+          ))
+        )
+          return;
+      }
       if (copying || !base) {
         if (copying && dirtyKeys.length) throw Error('只复制生效版。请先取消本次档案修改，再单独更改年份。');
         if (!which.includes('info')) throw Error('请先保存产品档案。');
@@ -623,10 +716,10 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
             ? {
                 kind: 'copy',
                 year: target,
-                items: [{ id: base.id, revision: base.revision, stem: copyStem, run }],
+                items: [{ id: base.id, revision: base.revision, stem: copyStem }],
               }
             : { kind: 'create', year: target, info: next.info },
-          '已建立独立档案 · V1.0',
+          copying ? '已保留上年度日期和开班计划，请核对。' : '已建立独立档案 · V1.0',
         );
         checkpoint.current = {};
         write(clone(snapshot(p)));
@@ -687,11 +780,18 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     requestAnimationFrame(() => {
       const item = document.getElementById('block-' + g);
       if (
+        !item ||
+        (item.contains(document.activeElement) && document.activeElement.matches('input,select,textarea'))
+      )
+        return;
+      if (
         item.getBoundingClientRect().top < anchor().getBoundingClientRect().top ||
         item.getBoundingClientRect().top > anchor().getBoundingClientRect().bottom - 250
       )
         nav(g, false);
-      item.querySelector('select,input:not([disabled]),textarea')?.focus({ preventScroll: true });
+      item
+        .querySelector('select:not([disabled]),input:not([disabled]),textarea')
+        ?.focus({ preventScroll: true });
     });
   };
   function fill(g, k) {
@@ -709,19 +809,19 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
       )?.focus({ preventScroll: true });
     }, 100);
   }
-  const summaryCode = d.stem + '-' + target;
+  const summaryCode = d.stem + numberSuffix(active, target);
   const subbar =
-    base && !tab ? (
+    base && !tab && !copying && (grouped || active) ? (
       <Strip
         doc={doc}
         current={run}
         pick={selectRun}
         create={() => dialog('add')}
-        locked={showLive || copying}
+        locked={showLive || !grouped}
       />
     ) : null;
   const subtitle = [
-    d.stem + '-' + target,
+    copying ? d.stem + '-' + target : summaryCode,
     copying ? '副本 V1.0' : base ? ver(base.revision) : '新产品',
     d.status,
   ].join('  ·  ');
@@ -797,7 +897,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                     pending &&
                     !(await window.businessConfirm(
                       '将复制已生效的 ' + ver(base.revision) + '，未更新的草稿仍留在本年度。',
-                      { title: '复制到其他年份', confirmLabel: '继续', cancelLabel: '取消' },
+                      {
+                        title: '复制到其他年份',
+                        confirmLabel: '继续',
+                        cancelLabel: '取消',
+                      },
                     ))
                   )
                     return;
@@ -898,7 +1002,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                   <div className="pc-section-head">
                     <h3>
                       {namesForTab(g)}
-                      {g === 'info' && run && <small className="scope-note">各批次共用</small>}
+                      {g === 'info' && run && <small className="scope-note">{active.name}</small>}
                       {g !== 'info' && changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>
                     {!showLive &&
@@ -944,8 +1048,13 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                   </div>
                   {g === 'runs' ? (
                     <RunInfo
-                      r={{ ...active, start: body.overview.start, end: body.overview.end }}
-                      code={summaryCode}
+                      r={{
+                        ...active,
+                        start: body.overview.start,
+                        end: body.overview.end,
+                      }}
+                      remove={deleteRun}
+                      last={doc.runs.length === 1}
                       edit={isEdit('runs')}
                       change={setRun}
                     />
@@ -955,8 +1064,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                         <>
                           <p className="pc-note">
                             复制 {base.year} 年生效版 {ver(base.revision)}
-                            {active ? ' 的 ' + active.num + ' ' + active.name : ''}
-                            ，不带批次、开结课时间和合班关系。
+                            ，保留全部班别、计划开班数、原日期和合班安排。请在新年度核对。
                           </p>
                           <div className="pc-fields">
                             <div ref={yearBox}>
@@ -989,17 +1097,42 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                         </>
                       ) : !editing ? (
                         <div className="pc-facts">
-                          {['series', 'format', 'stem', 'alias', 'status', 'owners']
+                          {[
+                            'subject',
+                            'series',
+                            'format',
+                            ...(grouped ? ['planned'] : []),
+                            'stem',
+                            'alias',
+                            'status',
+                            'owners',
+                          ]
                             .filter((k) => k !== 'alias' || d.alias.trim())
                             .map((k) => (
                               <div key={k} data-field={k}>
                                 <span>{fields[k]}</span>
-                                <strong>{display(k, d, target, catalog)}</strong>
+                                <strong>
+                                  {k === 'subject'
+                                    ? '数学'
+                                    : k === 'planned'
+                                      ? planned
+                                        ? planned + ' 个班'
+                                        : '待补'
+                                      : k === 'stem'
+                                        ? previewCode
+                                        : display(k, d, target, catalog)}
+                                </strong>
                               </div>
                             ))}
                         </div>
                       ) : (
-                        <div className="pc-fields">
+                        <div className="pc-fields pc-identity" data-classes={grouped}>
+                          <label>
+                            学科
+                            <select disabled aria-label="学科">
+                              <option>数学</option>
+                            </select>
+                          </label>
                           <label>
                             课程系列
                             <select
@@ -1035,7 +1168,25 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                               ))}
                             </select>
                           </label>
-                          <div className="pc-number">
+                          {grouped && (
+                            <label className="plan-count">
+                              计划开班数
+                              <input
+                                aria-label="计划开班数"
+                                inputMode="numeric"
+                                maxLength={3}
+                                value={planned}
+                                placeholder="待补"
+                                onChange={(e) => setPlanned(e.target.value.trim())}
+                              />
+                            </label>
+                          )}
+                          <div
+                            className="pc-number"
+                            style={{
+                              '--code-end': active ? runCode(active).length + 6 + 'ch' : '0ch',
+                            }}
+                          >
                             <label htmlFor="pc-stem">产品编号</label>
                             <div className="pc-code-input">
                               <input
@@ -1044,10 +1195,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                                 value={d.stem}
                                 required
                                 maxLength={80}
-                                onChange={(e) => update({ manual: true, stem: e.target.value.toUpperCase() })}
+                                onChange={(e) =>
+                                  update({
+                                    manual: true,
+                                    stem: e.target.value.toUpperCase(),
+                                  })
+                                }
                               />
-                              <span>-{target || '年份'}</span>
+                              <span>{numberSuffix(active, target)}</span>
                             </div>
+                            {+planned > 1 && <span className="plan-preview">{previewCode}</span>}
                             {canRestore && (
                               <button
                                 type="button"
@@ -1076,7 +1233,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                               onChange={(e) => update({ alias: e.target.value })}
                             />
                           </label>
-                          <label>
+                          <label className="pc-status-field">
                             产品状态
                             <select value={d.status} onChange={(e) => update({ status: e.target.value })}>
                               {productStates.map((s) => (
@@ -1085,7 +1242,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                             </select>
                           </label>
                           {!base && (
-                            <label>
+                            <label className="pc-field-year">
                               所属年度
                               <select value={target} onChange={(e) => setYear(+e.target.value)}>
                                 {catalog.years.map((y) => (
@@ -1171,7 +1328,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
         <JoinPanel doc={doc} request={joinRequest} close={dismissPanel} apply={applyJoin} />
       )}
       {panel === 'history' && (
-        <Archive {...{ base, dirty, restore: apply, clear: () => apply(), catalog, onClose: dismissPanel }} />
+        <Archive
+          {...{
+            base,
+            dirty,
+            restore: apply,
+            clear: () => apply(),
+            catalog,
+            onClose: dismissPanel,
+          }}
+        />
       )}
       {panel === 'gaps' && <Gaps body={body} go={fill} onClose={dismissPanel} />}
     </>

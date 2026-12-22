@@ -25,9 +25,9 @@ import {
 import { StaleWriteError, WorkflowError } from './schedule-workflow';
 
 import { documentSchema, type ProductDocument } from '../data/product-document';
-import { emptyBody, eq as equal, forNewYear, names, leads } from '../components/products/model.js';
+import { emptyBody, eq as equal, names, leads } from '../components/products/model.js';
 import { validateBody } from '../components/products/validate.js';
-import { effective } from '../components/products/batch.js';
+import { effective, removeRun } from '../components/products/batch.js';
 
 const year = z.int().min(1000).max(9999);
 const key = z
@@ -49,6 +49,7 @@ export const productInput = z.discriminatedUnion('kind', [
     previous: source.nullable(),
     scope: z.enum(['series', 'format']),
     name: z.string().trim().min(1).max(40),
+    hasClasses: z.boolean().optional(),
     code: key.pipe(z.string().max(50)),
   }),
   z.strictObject({
@@ -56,10 +57,23 @@ export const productInput = z.discriminatedUnion('kind', [
     year,
     info: documentSchema.options[0].shape.info,
   }),
-  z.strictObject({ kind: z.literal('draft'), ...expected, document: documentSchema }),
+  z.strictObject({
+    kind: z.literal('draft'),
+    ...expected,
+    document: documentSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('removeRun'),
+    ...expected,
+    run: z.string().min(1).max(80),
+  }),
   z.strictObject({ kind: z.literal('publish'), ...expected }),
   z.strictObject({ kind: z.literal('discard'), ...expected }),
-  z.strictObject({ kind: z.literal('restore'), ...expected, target: z.int().min(10) }),
+  z.strictObject({
+    kind: z.literal('restore'),
+    ...expected,
+    target: z.int().min(10),
+  }),
   z.strictObject({
     kind: z.literal('copy'),
     year,
@@ -70,7 +84,12 @@ export type ProductAction = z.infer<typeof productInput>;
 
 async function managers(db: Database) {
   const list = await db
-    .select({ id: authUser.id, name: authUser.name, username: authUser.username, role: authUser.role })
+    .select({
+      id: authUser.id,
+      name: authUser.name,
+      username: authUser.username,
+      role: authUser.role,
+    })
     .from(authUser)
     .where(eq(authUser.role, 'admin'))
     .orderBy(asc(authUser.name));
@@ -95,7 +114,12 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
       .orderBy(asc(products.code)),
     managers(db),
   ]);
-  return { years: available.map((r) => r.year), rules: options, products: rows, admins };
+  return {
+    years: available.map((r) => r.year),
+    rules: options,
+    products: rows,
+    admins,
+  };
 }
 
 async function roster(db: Database) {
@@ -106,7 +130,10 @@ async function roster(db: Database) {
     .orderBy(asc(organizationPerson.name));
 }
 function unpack(row: typeof versions.$inferSelect) {
-  return { info: row.snapshot, ...(row.body ?? emptyBody()) } as ProductDocument;
+  return {
+    info: row.snapshot,
+    ...(row.body ?? emptyBody()),
+  } as ProductDocument;
 }
 export async function productDocument(db: Database, actor: OperationsUser, id: string) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
@@ -167,6 +194,8 @@ function checkInfo(state: Catalog, info: ProductDetails, year: number, previous?
     (!rule || !series || rule.name !== info.format || (!info.manual && stemFor(series, rule) !== info.stem))
   )
     throw new WorkflowError('请检查课程系列、班型及编号，或恢复自动编号。', 422);
+  if (info.planned && !rule?.hasClasses)
+    throw new WorkflowError('该班型未启用计划开班数。请核对编号对应表。', 422);
   if (
     info.owners.some((id) => !state.admins.some((p) => p.id === id)) ||
     new Set(info.owners).size !== info.owners.length
@@ -177,6 +206,8 @@ function checkInfo(state: Catalog, info: ProductDetails, year: number, previous?
 }
 async function checkDocument(db: Database, state: Catalog, doc: ProductDocument, p: Product) {
   checkInfo(state, doc.info, p.year, p);
+  if (doc.runs.length && (!state.rules.find((r) => r.id === doc.info.ruleId)?.hasClasses || doc.info.planned))
+    throw new WorkflowError('请先取消班别划分，再切换到不分班的班型。', 422);
   try {
     validateBody(doc);
   } catch (e) {
@@ -232,9 +263,14 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
         const [created] = await db.insert(products).values({ year: targetYear, code }).returning();
         id = created.id;
       }
-      await db
-        .insert(versions)
-        .values({ productId: id, revision, snapshot: details, body, actor: actor.id, summary });
+      await db.insert(versions).values({
+        productId: id,
+        revision,
+        snapshot: details,
+        body,
+        actor: actor.id,
+        summary,
+      });
       selected = id;
     }
     if (a.kind === 'year') {
@@ -251,9 +287,30 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       const maxOther = Math.max(...state.rules.filter((r) => r.scope !== a.scope).map((r) => r.code.length));
       if (a.code.length + maxOther + 'P-MATH--'.length > 80)
         throw new WorkflowError('组合后的产品编号过长，请缩短英文编号。', 422);
-      const values = { scope: a.scope, name: a.name, code: a.code };
+      const hasClasses = a.scope === 'format' && (a.hasClasses ?? old?.hasClasses ?? false);
+      if (old?.hasClasses && !hasClasses) {
+        const [used] = await db
+          .select({ id: products.id })
+          .from(products)
+          .innerJoin(
+            versions,
+            and(eq(products.id, versions.productId), eq(products.revision, versions.revision)),
+          )
+          .leftJoin(productDraft, eq(products.id, productDraft.productId))
+          .where(
+            and(
+              eq(products.archived, false),
+              sql`(
+            (${versions.snapshot}->>'ruleId'=${old.id} and (jsonb_array_length(${versions.body}->'runs')>0 or coalesce(${versions.snapshot}->>'planned','')<>''))
+            or (${productDraft.document}->'info'->>'ruleId'=${old.id} and (jsonb_array_length(${productDraft.document}->'runs')>0 or coalesce(${productDraft.document}->'info'->>'planned','')<>'')))`,
+            ),
+          )
+          .limit(1);
+        if (used) throw new WorkflowError('该班型的生效版或草稿已有开班计划，请先处理相关产品。', 409);
+      }
+      const values = { scope: a.scope, name: a.name, code: a.code, hasClasses };
       if (!old) await db.insert(rules).values(values);
-      else if (old.code !== a.code || old.name !== a.name)
+      else if (old.code !== a.code || old.name !== a.name || old.hasClasses !== hasClasses)
         await db
           .update(rules)
           .set({ ...values, revision: old.revision + 1 })
@@ -269,9 +326,8 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
         const p = get(item);
         if (p.year === a.year) throw new WorkflowError('请选择其他年度。', 422);
         const live = await currentDocument(db, p);
-        if (item.run && !live.runs.some((r) => r.id === item.run))
-          throw new WorkflowError('请选择生效版中已有的批次。', 422);
-        const { info, ...body } = forNewYear(live, item.run);
+        // 两个复制入口都从完整生效快照复制，保留各班日期和合班关系。
+        const { info, ...body } = live;
         await record(
           a.year,
           {
@@ -300,13 +356,18 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
         if (!equal(live, doc)) {
           const { info, ...body } = doc;
           const changes = names(live, doc);
-          if (!equal(live.runs, doc.runs)) changes.push('批次档案');
+          if (!equal(live.runs, doc.runs)) changes.push('班别档案');
           await record(p.year, info, '更新' + changes.join('、'), body, p);
         }
         await drop();
       } else {
         let doc: ProductDocument;
-        if (a.kind === 'restore') {
+        if (a.kind === 'removeRun') {
+          const before = draft?.document ?? live;
+          if (!before.runs.some((r) => r.id === a.run))
+            throw new StaleWriteError('班别已变动，请重新打开核对。');
+          doc = removeRun(before, a.run) as ProductDocument;
+        } else if (a.kind === 'restore') {
           const [v] = await db
             .select()
             .from(versions)
@@ -325,19 +386,27 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
           doc = a.document;
           const before = draft?.document ?? live;
           if (
-            before.runs.some((r, i) => doc.runs[i]?.id !== r.id) ||
+            before.runs.some((r, i) => doc.runs[i]?.id !== r.id || doc.runs[i]?.num !== r.num) ||
             doc.runs.length > before.runs.length + 1
           )
-            throw new WorkflowError('批次顺序有变，请重新打开产品。', 422);
+            throw new WorkflowError('班别顺序有变，请重新打开产品。', 422);
         }
         await checkDocument(db, state, doc, p);
         if (equal(live, doc)) await drop();
         else if (!equal(draft?.document, doc)) {
-          const values = { document: doc, actor: actor.id, token: crypto.randomUUID(), savedAt: new Date() };
+          const values = {
+            document: doc,
+            actor: actor.id,
+            token: crypto.randomUUID(),
+            savedAt: new Date(),
+          };
           await db
             .insert(productDraft)
             .values({ productId: p.id, ...values })
-            .onConflictDoUpdate({ target: productDraft.productId, set: values });
+            .onConflictDoUpdate({
+              target: productDraft.productId,
+              set: values,
+            });
         }
       }
     }

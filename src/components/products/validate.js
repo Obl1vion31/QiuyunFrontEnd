@@ -26,19 +26,20 @@ export function durationIssue(v) {
   return '';
 }
 
-import { classify, effective, allUnits } from './batch.js';
+import { classify, effective, allUnits, validatePlan } from './batch.js';
 import { specs, groups } from './model.js';
 export function validateBody(next) {
   const runs = new Set(next.runs.map((r) => r.id));
   const unique = (rows) => new Set(rows.map((row) => row.id)).size === rows.length;
-  if (!unique(next.runs) || next.runs.some((r, i) => r.num !== String(i + 1).padStart(3, '0')))
-    throw Error('批次编号无效，请重新打开产品。');
+  validatePlan(next);
+  if (!unique(next.runs) || new Set(next.runs.map((r) => r.num)).size !== next.runs.length)
+    throw Error('班别编号无效，请重新打开产品。');
   for (const group of Object.values(next))
     if (
       group.byRun &&
       (Object.keys(group.byRun).length !== runs.size || Object.keys(group.byRun).some((id) => !runs.has(id)))
     )
-      throw Error('批次资料不完整。');
+      throw Error('班别资料不完整。');
   const books = next.overview.handouts;
   const types = new Set(books.filter((r) => r.isGroup).map((r) => r.id));
   const known = new Set(books.filter((r) => !r.isGroup).map((r) => r.id));
@@ -46,7 +47,7 @@ export function validateBody(next) {
     throw Error('课件资料类型无效。');
   for (const l of next.courses.links || [])
     if (!validHours(l.hours) || l.ids.length !== Object.keys(l.members).length)
-      throw Error('请检查合班时长和批次。');
+      throw Error('请检查合班时长和班别。');
   const ids = new Set(allUnits(next).map((r) => r.id));
   if (Object.keys(next.price.special).some((k) => !ids.has(k))) throw Error('子课程到手价没有对应的课程。');
   classify(next);

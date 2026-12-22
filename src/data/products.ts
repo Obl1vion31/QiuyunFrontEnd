@@ -5,15 +5,15 @@ export const productStates = ['草稿', '在售', '已停售'] as const;
 export const normalizeCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, '-');
 export const formatRevision = (revision: number) => 'V' + Math.floor(revision / 10) + '.' + (revision % 10);
 
-export type Rule = { id: string; scope: 'series' | 'format'; name: string; code: string; revision: number };
-const formatOrder = [
-  '一对一',
-  '寒假班',
-  '暑假班',
-  '冲刺班',
-  '小班',
-  '多对一',
-];
+export type Rule = {
+  id: string;
+  scope: 'series' | 'format';
+  name: string;
+  code: string;
+  revision: number;
+  hasClasses: boolean;
+};
+const formatOrder = ['一对一', '寒假班', '暑假班', '冲刺班', '小班', '多对一'];
 function rank(order: readonly string[], name: string) {
   const index = order.indexOf(name);
   return index < 0 ? order.length : index;
@@ -31,10 +31,17 @@ export type ProductDetails = {
   stem: string;
   manual: boolean;
   status: (typeof productStates)[number];
+  planned?: string;
   alias: string;
   owners: string[];
 };
-export type Product = { id: string; year: number; revision: number; hasDraft?: boolean; details: ProductDetails };
+export type Product = {
+  id: string;
+  year: number;
+  revision: number;
+  hasDraft?: boolean;
+  details: ProductDetails;
+};
 export type Catalog = {
   years: number[];
   rules: Rule[];
@@ -62,6 +69,8 @@ export const defaultDetails = (series: Rule, rule: Rule): ProductDetails => ({
   owners: [],
 });
 export const fields = {
+  subject: '学科',
+  planned: '计划开班数',
   series: '课程系列',
   format: '班型',
   stem: '产品编号',
@@ -70,7 +79,7 @@ export const fields = {
   alias: '别名',
   owners: '负责人',
 };
-export const detailKeys = Object.keys(fields) as (keyof typeof fields)[];
+export const detailKeys = Object.keys(fields).filter((k) => k !== 'subject') as (keyof ProductDetails)[];
 export function differences(a: ProductDetails, b: ProductDetails) {
   return detailKeys.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 }

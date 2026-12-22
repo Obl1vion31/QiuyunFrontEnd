@@ -1,8 +1,40 @@
 // 首班接收全部现有内容，之后每班各存一份。仅下列内容由产品统一管理。
-const sharedFields = { overview: ['handouts'], courses: ['links'], price: ['pay', 'special'] };
-export const isClass = (v) =>
-  ['寒假班', '暑假班', '冲刺班', '小班'].includes(v.info?.format) || v.info?.stem?.includes('-1VN');
-export const labelRun = (r) => r.num + ' ' + r.name;
+const sharedFields = {
+  overview: ['handouts'],
+  courses: ['links'],
+  price: ['pay', 'special'],
+};
+// 旧档案只保存了顺序号。读取时补上班别代码，不重写历史快照。
+export function runCode(r) {
+  if (!r) return '';
+  if (r.code != null) return r.code;
+  if (/^基础(大)?班$/.test(r.name)) return 'BASIC';
+  if (/^过\s*(con|考)\s*(大)?班$/i.test(r.name)) return 'CON';
+  return 'C' + r.num;
+}
+export const labelRun = (r) => r.name + ' · ' + runCode(r);
+export function numberSuffix(run, year, planned) {
+  const code = runCode(run);
+  const count = Number(planned);
+  const suffix =
+    count > 1 && count <= 999
+      ? '-{' + Array.from({ length: count }, (_, i) => String(i + 1).padStart(3, '0')).join(', ') + '}'
+      : '';
+  return (code ? '-' + code : '') + '-' + (year || '年份') + suffix;
+}
+export function validatePlan(doc) {
+  const codes = new Set();
+  for (const r of doc.runs.length ? doc.runs : [doc.info]) {
+    if (r.planned && !/^[1-9]\d{0,2}$/.test(r.planned))
+      throw Error('计划开班数请填 1 至 999 的整数，未确定可留空。');
+    if (r === doc.info) continue;
+    const code = runCode(r);
+    if (!/^[A-Z][A-Z0-9]{0,19}$/.test(code))
+      throw Error('班别代码请用大写英文字母开头，可加数字，最多 20 位。');
+    if (codes.has(code)) throw Error('班别代码 ' + code + ' 已使用，请换一个。');
+    codes.add(code);
+  }
+}
 export const linkedUnit = (link, run) => link.members[run];
 export const linkFor = (g, id, run) => g.links?.find((l) => linkedUnit(l, run) === id);
 export function materials(overview) {
@@ -19,7 +51,7 @@ export function materials(overview) {
 export function appendRun(doc, r, sourceId) {
   const next = structuredClone(doc);
   const first = !doc.runs.length;
-  if (!first && !doc.runs.some((t) => t.id === sourceId)) throw Error('请选择来源批次。');
+  if (!first && !doc.runs.some((t) => t.id === sourceId)) throw Error('请选择来源班别。');
   for (const [k, group] of Object.entries(next)) {
     if (k === 'runs' || k === 'info') continue;
     if (first) {
@@ -41,6 +73,10 @@ export function appendRun(doc, r, sourceId) {
       if (k === 'courses') local.units = structuredClone(effective(doc, sourceId).courses.units);
       group.byRun[r.id] = local;
     }
+  }
+  if (first && next.info.planned) {
+    r = { ...r, planned: next.info.planned };
+    delete next.info.planned;
   }
   next.runs.push(r);
   return next;
@@ -124,7 +160,11 @@ export function updateLinks(doc, groups) {
       links.push(
         kept.length === l.ids.length
           ? l
-          : { ...l, ids: kept, members: Object.fromEntries(kept.map((k) => [k, l.members[k]])) },
+          : {
+              ...l,
+              ids: kept,
+              members: Object.fromEntries(kept.map((k) => [k, l.members[k]])),
+            },
       );
   }
   return { ...old, links: [...links, ...groups] };
@@ -132,18 +172,18 @@ export function updateLinks(doc, groups) {
 export function classify(doc) {
   const p = doc.price;
   const known = new Set(doc.runs.map((r) => r.id));
-  for (const r of doc.runs) if (!r.name.trim()) throw Error('请填写 ' + r.num + ' 的批次名称。');
+  for (const r of doc.runs) if (!r.name.trim()) throw Error('请填写 ' + r.num + ' 的班别名称。');
   const amounts = [...(p.pay || []), ...Object.values(p.special || {}).flat()];
   if (amounts.some((v) => v && !/^\d{1,8}(?:\.\d{1,2})?$/.test(v)))
     throw Error('学费和教师到手价请填写非负金额，最多两位小数。');
   const seen = new Set();
   for (const l of doc.courses.links || []) {
-    if (l.ids.length < 2) throw Error('合班至少需要两个批次。');
+    if (l.ids.length < 2) throw Error('合班至少需要两个班别。');
     for (const id of l.ids) {
       if (!known.has(id) || !effective(doc, id).courses.units.some((u) => u.id === l.members[id]))
         throw Error('请先在「子课程」中解除合班，再移除这门课。');
       const key = l.members[id] + '/' + id;
-      if (seen.has(key)) throw Error('同一批次的一门课只能参加一组合班。');
+      if (seen.has(key)) throw Error('同一班别的一门课只能参加一组合班。');
       seen.add(key);
     }
   }
@@ -154,4 +194,37 @@ export function allUnits(doc) {
   for (const r of doc.runs)
     for (const row of doc.courses.byRun[r.id].units) if (!list.has(row.id)) list.set(row.id, row);
   return Array.from(list.values());
+}
+
+// 删除是独立的草稿操作，客户端只指定班别 ID，服务端从当前草稿计算影响范围。
+export function removeRun(doc, id) {
+  if (doc.runs.length === 1) {
+    const single = structuredClone(effective(doc, id));
+    if (doc.runs[0].planned) single.info.planned = doc.runs[0].planned;
+    single.runs = [];
+    delete single.courses.links;
+    delete single.price.pay;
+    return single;
+  }
+  const next = structuredClone(doc);
+  next.runs = next.runs.filter((r) => r.id !== id);
+  for (const group of Object.values(next)) if (group.byRun) delete group.byRun[id];
+  const keep = [];
+  for (const link of next.courses.links) {
+    if (link.ids.includes(id)) {
+      link.ids = link.ids.filter((i) => i !== id);
+      delete link.members[id];
+      if (link.ids.length === 1) {
+        const remaining = link.ids[0];
+        const u = next.courses.byRun[remaining].units.find((unit) => unit.id === link.members[remaining]);
+        if (u) u.cols[1] = link.hours;
+        continue;
+      }
+    }
+    keep.push(link);
+  }
+  next.courses.links = keep;
+  const known = new Set(allUnits(next).map((u) => u.id));
+  for (const k of Object.keys(next.price.special)) if (!known.has(k)) delete next.price.special[k];
+  return next;
 }

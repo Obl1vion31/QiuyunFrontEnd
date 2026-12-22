@@ -41,7 +41,10 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
         'click',
         () => {
           const kind = btn.dataset.productTool as 'help' | 'year' | 'rules' | 'new';
-          setPanel({ kind, year: (catalog.years[0] ?? 2027) + (kind === 'year' ? 1 : 0) });
+          setPanel({
+            kind,
+            year: (catalog.years[0] ?? 2027) + (kind === 'year' ? 1 : 0),
+          });
         },
         { signal: controller.signal },
       );
@@ -63,10 +66,14 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
     if (panel?.kind === 'year' || panel?.kind === 'copy') {
       setSeries('');
       setQuery('');
-      showReceipt(panel.kind === 'year' ? '已新增年度' : '已复制到目标年度');
+      showReceipt(panel.kind === 'year' ? '已新增年度' : '已保留原年度日期和开班计划，请核对。');
     }
   }
-  const props: PanelProps = { catalog, onClose: () => setPanel(undefined), onSaved: update };
+  const props: PanelProps = {
+    catalog,
+    onClose: () => setPanel(undefined),
+    onSaved: update,
+  };
   return (
     <div className="pc">
       <div className="pc-tools business-filter">
@@ -162,7 +169,11 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                           </button>
                           <div className="pc-group">
                             <div className="pc-collapse" data-open={visible}>
-                              <div style={{ visibility: visible ? 'visible' : 'hidden' }}>
+                              <div
+                                style={{
+                                  visibility: visible ? 'visible' : 'hidden',
+                                }}
+                              >
                                 {rows.map((p) => (
                                   <button
                                     type="button"
@@ -271,7 +282,11 @@ function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (
   const picked = rows.filter((p) => Object.hasOwn(stems, p.id));
   const conflict = (p: Product) =>
     catalog.products.find((x) => x.year === target && x.details.stem === normalizeCode(stems[p.id]));
-  const items = picked.map((p) => ({ id: p.id, revision: p.revision, stem: stems[p.id] }));
+  const items = picked.map((p) => ({
+    id: p.id,
+    revision: p.revision,
+    stem: stems[p.id],
+  }));
   const disabled = !items.length || target === year || picked.some(conflict);
   return (
     <Dialog
@@ -282,7 +297,7 @@ function CopyYear({ year, view, ...props }: PanelProps & { year: number; view: (
       action={{ kind: 'copy', year: target, items }}
       submit={'复制所选 ' + picked.length + ' 个产品'}
       disabled={disabled}
-      footer="复制生效版，多批次取首班内容，不带批次和开结课时间。副本从草稿 V1.0 开始。"
+      footer="复制生效版的全部班别和内容，保留原日期和开班数。新年度从草稿 V1.0 开始，请核对日期。"
     >
       <div className="pc-target">
         <label>

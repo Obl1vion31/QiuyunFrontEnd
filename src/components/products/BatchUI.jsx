@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
 import { uid, tiers, positions, payLabels } from './model';
-import { effective, labelRun, linkFor, updateLinks, matchUnit, linkedUnit } from './batch';
+import { effective, runCode, labelRun, updateLinks, matchUnit, linkedUnit } from './batch';
 const action = (txt, onClick, props = {}) => (
   <button type="button" className="pc-text" {...props} onClick={onClick}>
     {txt}
@@ -79,7 +79,7 @@ export function Drop({ label, caption = label, variant, children }) {
 export function Strip({ doc, current, pick, create, locked }) {
   const items = doc.runs;
   const active = items.find((r) => r.id === current) || items[0];
-  const title = (r) => r.num + ' ' + (r.name || '未命名');
+  const title = labelRun;
   const caption = (r) =>
     items.filter((i) => i.name.trim() === r.name.trim()).length > 1 ? title(r) : r.name || '未命名';
   const long =
@@ -91,7 +91,7 @@ export function Strip({ doc, current, pick, create, locked }) {
   };
   return (
     <div className="run-bar" data-folded={long} data-empty={!active}>
-      <div className="toolbar-segmented run-tabs" role="group" aria-label="切换班级">
+      <div className="toolbar-segmented run-tabs" role="group" aria-label="切换班别">
         {items.map((r) => (
           <button
             type="button"
@@ -106,7 +106,7 @@ export function Strip({ doc, current, pick, create, locked }) {
           </button>
         ))}
       </div>
-      <Drop variant="class-menu" label="切换班级" caption={active ? caption(active) : ''}>
+      <Drop variant="class-menu" label="切换班别" caption={active ? caption(active) : ''}>
         {items.map((r) => (
           <button type="button" key={r.id} aria-pressed={current === r.id} onClick={() => choose(r)}>
             {title(r)}
@@ -114,7 +114,7 @@ export function Strip({ doc, current, pick, create, locked }) {
         ))}
       </Drop>
       {!locked && (
-        <button type="button" className="pc-btn add-run" onClick={create} aria-label="添加批次">
+        <button type="button" className="pc-btn add-run" onClick={create} aria-label="添加班别">
           <svg
             aria-hidden="true"
             width="15"
@@ -127,7 +127,7 @@ export function Strip({ doc, current, pick, create, locked }) {
           >
             <path d="M8 2v12M2 8h12" />
           </svg>
-          <span>添加批次</span>
+          <span>添加班别</span>
         </button>
       )}
     </div>
@@ -140,21 +140,11 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
     [msg, M] = useState('');
   const num = String(Math.max(0, ...doc.runs.map((r) => +r.num)) + 1).padStart(3, '0');
   const source = doc.runs.find((r) => r.id === sourceId);
-  function copyName() {
-    const raw = source.name.trim().replace(/（副本\d*）$/, '');
-    for (let i = 1; ; i++) {
-      const suffix = '（副本' + (i === 1 ? '' : i) + '）',
-        suggestion = raw.slice(0, 32 - suffix.length) + suffix;
-      if (!doc.runs.some((r) => r.name === suggestion)) return suggestion;
-    }
-  }
+  const [code, setCode] = useState('');
   const save = async () => {
-    if (!source && !name.trim()) {
-      M('请填写批次名称。');
-      return;
-    }
     try {
-      await create({ id: uid(), name: source ? copyName() : name.trim(), num }, source?.id);
+      if (!name.trim()) throw Error('请填写班别名称。');
+      await create({ id: uid(), name: name.trim(), num, code }, source?.id);
     } catch (e) {
       M(e.message);
     }
@@ -162,28 +152,27 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
   return (
     <Dialog
       secondary
-      title={first ? '建立首个批次' : '添加批次'}
-      subtitle={title + ' · ' + num}
-      width={500}
+      title={first ? '建立首个班别' : '添加班别'}
+      subtitle={title}
+      width={540}
       onClose={close}
-      dirty={!!(name.trim() && !source)}
+      dirty={!!(name.trim() || code)}
       saveDraft={save}
       footer={
         <span data-error={!!msg}>{msg || (dirty ? '将一并保存当前修改到草稿。' : '仅保存为草稿。')}</span>
       }
       draftSubmit
-      disabled={!source && !name.trim()}
-      submit={source ? '复制并添加' : '建立首个批次'}
+      disabled={!name.trim() || !code}
+      submit={first ? '建立首个班别' : '复制并添加'}
     >
       <div className="batch-create">
-        {first && <p>给当前课程的第一个班起个名字。已填内容全部保留，开课和结课时间可以稍后再填。</p>}
-        {source ? (
+        {first ? (
+          <p>给当前课程命名，已填内容和计划开班数将保留。</p>
+        ) : (
           <>
             <label>
-              来源批次
+              来源班别
               <select
-                autoFocus
-                aria-label="来源批次"
                 value={sourceId}
                 onChange={(e) => {
                   S(e.target.value);
@@ -191,70 +180,95 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
                 }}
               >
                 {doc.runs.map((r) => (
-                  <option value={r.id} key={r.id}>
+                  <option key={r.id} value={r.id}>
                     {labelRun(r)}
                   </option>
                 ))}
               </select>
             </label>
-            <p>
-              复制课程内容、起止时间和学费，添加后可直接改名。新班独立上课，需要合班时在「子课程」里选择。
-            </p>
-          </>
-        ) : (
-          <>
-            <label>
-              批次名称
-              <input
-                autoFocus
-                aria-label="批次名称"
-                maxLength={32}
-                placeholder="例如，基础班"
-                value={name}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    if (name.trim()) save();
-                  }
-                }}
-                onChange={(e) => {
-                  N(e.target.value);
-                  M('');
-                }}
-              />
-            </label>
+            <p>复制所选班别的课程、日期和学费。新班别的开班数留空，合班课程请另行设置。</p>
           </>
         )}
+        <label>
+          班别名称
+          <input
+            autoFocus
+            aria-label="班别名称"
+            maxLength={32}
+            placeholder="例如，基础班"
+            value={name}
+            onChange={(e) => {
+              N(e.target.value);
+              M('');
+            }}
+          />
+        </label>
+        <label>
+          班别代码
+          <input
+            aria-label="班别代码"
+            value={code}
+            placeholder="例如，BASIC"
+            maxLength={20}
+            onChange={(e) => {
+              setCode(e.target.value.trim().toUpperCase());
+              M('');
+            }}
+          />
+        </label>
+        <p>只填班别对应的英文或字母，例如 BASIC、CON 或 S。系统自动加上班型、年份和开班序号。</p>
       </div>
     </Dialog>
   );
 }
-export function RunInfo({ r, code, change, edit }) {
+export function RunInfo({ r, change, edit, remove, last }) {
   const data = [
-    ['批次名称', r.name, 'name'],
-    ['批次编号', code + '-' + r.num],
+    ['班别名称', r.name, 'name'],
+    ['班别代码', runCode(r), 'code'],
     ['开课时间', r.start, 'start'],
     ['结课时间', r.end, 'end'],
   ];
   return (
-    <div className="run-facts">
-      {data.map(([label, val, k]) => (
-        <div key={label}>
-          <span>{label}</span>
-          {edit && k ? (
-            <input
-              aria-label={label}
-              value={val || ''}
-              placeholder={k === 'name' ? '必填' : k === 'start' ? '如 7 月上旬' : '如 8 月下旬'}
-              maxLength={k === 'name' ? 32 : 65}
-              onChange={(e) => change({ ...r, [k]: e.target.value })}
-            />
-          ) : (
-            <strong>{val || '待补'}</strong>
-          )}
+    <>
+      <div className="run-facts">
+        {data.map(([label, val, k]) => (
+          <div key={k}>
+            <span>{label}</span>
+            {edit ? (
+              <input
+                aria-label={label}
+                value={val || ''}
+                placeholder={
+                  k === 'code'
+                    ? '如 BASIC'
+                    : k === 'name'
+                      ? '必填'
+                      : k === 'start'
+                        ? '如 1 月上旬'
+                        : '如 2 月下旬'
+                }
+                maxLength={k === 'code' ? 20 : k === 'name' ? 32 : 65}
+                onChange={(e) =>
+                  change({
+                    ...r,
+                    [k]: k === 'code' ? e.target.value.trim().toUpperCase() : e.target.value,
+                  })
+                }
+              />
+            ) : (
+              <strong>{val || '待补'}</strong>
+            )}
+          </div>
+        ))}
+      </div>
+      {edit && (
+        <div className="run-danger">
+          <button type="button" className="pc-text" onClick={remove}>
+            {last ? '取消班别划分' : '删除当前班别'}
+          </button>
         </div>
-      ))}
-    </div>
+      )}
+    </>
   );
 }
 function Money({ v, change, label, placeholder = '待填', suffix = '' }) {
@@ -325,7 +339,7 @@ export function ClassRate({ x, onlyExtras = false }) {
       {!onlyExtras && (
         <>
           <div className="pay-label">
-            教师到手价 <span>元 / 小时{active ? ' · 各批次共用' : ''}</span>
+            教师到手价 <span>元 / 小时{active ? ' · 各班别共用' : ''}</span>
           </div>
           <div className="tier-box">
             {tiers.map((t, i) => (
@@ -344,7 +358,8 @@ export function ClassRate({ x, onlyExtras = false }) {
       )}
       {units.length > 0 && (
         <p className="mini">
-          子课程默认沿用上方价格。{editing ? '单独设置时只填有差异的档位，留空继续沿用产品价。' : ''}
+          子课程默认沿用上方价格。
+          {editing ? '单独设置时只填有差异的档位，留空继续沿用产品价。' : ''}
         </p>
       )}
       {!!visible.length && (
@@ -422,7 +437,10 @@ export function JoinPanel({ doc, request, close, apply }) {
   function finish() {
     if (invalid) return;
     const courses = reset
-      ? { ...doc.courses, links: doc.courses.links.filter((l) => !existing.includes(l)) }
+      ? {
+          ...doc.courses,
+          links: doc.courses.links.filter((l) => !existing.includes(l)),
+        }
       : updateLinks(
           doc,
           list.map((u) => ({
@@ -451,7 +469,7 @@ export function JoinPanel({ doc, request, close, apply }) {
     >
       <div className="join-panel">
         {request.removing && (
-          <p className="warn-group">这门课还有批次合班。请先取消相应合班并应用，再删除子课程。</p>
+          <p className="warn-group">这门课还有班别合班。请先取消相应合班并应用，再删除子课程。</p>
         )}
         {!!existing.length && (
           <div className="join-now">
@@ -468,7 +486,7 @@ export function JoinPanel({ doc, request, close, apply }) {
         )}
         {!reset && (
           <>
-            <b>选择一起上课的批次</b>
+            <b>选择一起上课的班别</b>
             <div className="join-options">
               {doc.runs.map((r) => (
                 <label key={r.id}>
@@ -519,7 +537,7 @@ export function JoinPanel({ doc, request, close, apply }) {
                   </div>
                 </div>
               ))}
-            <p>合班后，所选批次共用这门课的授课安排和时长。学生学费保持各自的设置。</p>
+            <p>合班后，所选班别共用这门课的授课安排和时长。学生学费保持各自的设置。</p>
           </>
         )}
       </div>
@@ -760,7 +778,11 @@ export function Materials({ x }) {
   const items = (t) => rows.filter((h) => !h.isGroup && h.cols[1] === t.id);
   const focus = (id) => requestAnimationFrame(() => document.getElementById('input-' + id)?.focus());
   function add(t, values = ['']) {
-    const add = values.map((n) => ({ id: uid(), cols: [n, t?.id || ''], isGroup: !t }));
+    const add = values.map((n) => ({
+      id: uid(),
+      cols: [n, t?.id || ''],
+      isGroup: !t,
+    }));
     put([...rows, ...add]);
     setFold(fold.filter((k) => k !== t?.id));
     focus(add[0].id);
@@ -780,9 +802,13 @@ export function Materials({ x }) {
           : '移除「' +
               (r.cols[0] || '未命名资料') +
               '」？' +
-              (x.run ? '所有批次的' : '') +
+              (x.run ? '所有班别的' : '') +
               '阶段和子课程将不再显示它。',
-        { title: r.isGroup ? '移除类型' : '移除资料', confirmLabel: '移除', cancelLabel: '返回' },
+        {
+          title: r.isGroup ? '移除类型' : '移除资料',
+          confirmLabel: '移除',
+          cancelLabel: '返回',
+        },
       ))
     )
       return;
@@ -808,7 +834,7 @@ export function Materials({ x }) {
       <div className="resource-head">
         <strong>课件资料</strong>
         <small>
-          {types.length} 类 · {rows.filter((h) => !h.isGroup).length} 份{x.run ? ' · 各批次共用' : ''}
+          {types.length} 类 · {rows.filter((h) => !h.isGroup).length} 份{x.run ? ' · 各班别共用' : ''}
         </small>
         {editing && action('＋ 添加类型', () => add(null), { className: 'pc-btn' })}
       </div>
@@ -857,12 +883,16 @@ export function Materials({ x }) {
                 <div className="type-tools">
                   {!list.length &&
                     !pasting &&
-                    action('移除类型', () => del(t), { className: 'pc-text remove' })}
+                    action('移除类型', () => del(t), {
+                      className: 'pc-text remove',
+                    })}
                   {action('批量粘贴', () => beginPaste(t), {
                     'aria-expanded': pasting,
                     disabled: !!pasteFor && t.id !== dest && !!x.pasting,
                   })}
-                  {action('＋ 添加一行', () => add(t), { 'aria-label': tn + '添加一行' })}
+                  {action('＋ 添加一行', () => add(t), {
+                    'aria-label': tn + '添加一行',
+                  })}
                 </div>
               )}
             </div>
@@ -945,13 +975,18 @@ export function Materials({ x }) {
                         add(t, bulk);
                         cancelPaste();
                       },
-                      { disabled: !bulk.length, className: 'pc-btn pc-primary' },
+                      {
+                        disabled: !bulk.length,
+                        className: 'pc-btn pc-primary',
+                      },
                     )}
                   </div>
                 </div>
               ) : (
                 <div className="resource-foot">
-                  {action('＋ 添加一行', () => add(t), { 'aria-label': '在' + tn + '末尾添加一行' })}
+                  {action('＋ 添加一行', () => add(t), {
+                    'aria-label': '在' + tn + '末尾添加一行',
+                  })}
                 </div>
               ))}
           </div>

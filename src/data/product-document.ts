@@ -9,12 +9,22 @@ const id = z
 const ids = z.array(id).refine((items) => new Set(items).size === items.length);
 const fee = z.string().regex(/^(?:\d{1,8}(?:\.\d{1,2})?)?$/);
 const three = z.tuple([fee, fee, fee]);
+const planned = z
+  .string()
+  .regex(/^(?:[1-9]\d{0,2})?$/)
+  .optional();
 const group = z.strictObject({
   id,
+  code: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9]{0,19}$/)
+    .optional(),
+  planned,
   num: z.string().regex(/^\d{3,}$/),
   name: z.string().trim().min(1).max(32),
 });
 const info = z.strictObject({
+  planned,
   ruleId: z.uuid(),
   series: z.enum(seriesNames),
   format: z.string().min(1).max(40),
@@ -49,14 +59,22 @@ const overview = z.strictObject({
   end: text.max(65),
 });
 const handouts = z.array(
-  z.strictObject({ id, isGroup: z.boolean().optional(), cols: z.tuple([text, text]) }),
+  z.strictObject({
+    id,
+    isGroup: z.boolean().optional(),
+    cols: z.tuple([text, text]),
+  }),
 );
 const study = z.strictObject({
   preclass: z.boolean(),
   test: text,
   trial: text,
   stages: z.array(
-    z.strictObject({ id, cols: z.tuple([text, text, text, text, text]), books: ids.optional() }),
+    z.strictObject({
+      id,
+      cols: z.tuple([text, text, text, text, text]),
+      books: ids.optional(),
+    }),
   ),
 });
 const courses = z.strictObject({
@@ -70,8 +88,20 @@ const price = z.strictObject({
   perPerson: three,
 });
 const special = z.record(id, three);
-const service = z.strictObject({ delivery: text, replay: text, help: text, gift: text, distribution: text });
-const policy = z.strictObject({ change: text, late: text, carry: text, refund: text, limits: text });
+const service = z.strictObject({
+  delivery: text,
+  replay: text,
+  help: text,
+  gift: text,
+  distribution: text,
+});
+const policy = z.strictObject({
+  change: text,
+  late: text,
+  carry: text,
+  refund: text,
+  limits: text,
+});
 const bank = z.strictObject({
   coverage: text,
   selection: text,
@@ -88,7 +118,10 @@ const single = z.strictObject({
   overview: overview.extend({ handouts }),
   study,
   courses,
-  price: price.extend({ special, rows: z.array(z.tuple([fee, fee, fee, fee])).length(3) }),
+  price: price.extend({
+    special,
+    rows: z.array(z.tuple([fee, fee, fee, fee])).length(3),
+  }),
   service,
   policy,
   bank,
@@ -102,7 +135,10 @@ const multi = z.strictObject({
   overview: byRun(overview).extend({ handouts }),
   study: byRun(study),
   courses: byRun(courses).extend({ links }),
-  price: byRun(price.extend({ rows: z.array(three).length(3) })).extend({ pay: three, special }),
+  price: byRun(price.extend({ rows: z.array(three).length(3) })).extend({
+    pay: three,
+    special,
+  }),
   service: byRun(service),
   policy: byRun(policy),
   bank: byRun(bank),

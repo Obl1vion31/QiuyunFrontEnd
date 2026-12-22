@@ -1174,6 +1174,7 @@ export const productCodeOption = pgTable('product_code_option', {
   scope: text('scope', {enum:['series','format']}).notNull(),
   name: text('name').notNull(),
   code: text('code').notNull(),
+  hasClasses: boolean('has_classes').notNull().default(false),
   revision: integer('revision').notNull().default(1),
 }, t => [
   unique().on(t.scope,t.name),

@@ -1,4 +1,4 @@
-import { effective, linkFor, allUnits, materials } from './batch.js';
+import { effective, linkFor, allUnits, materials, runCode } from './batch.js';
 export const groups = {
   info: '产品档案',
   fit: '产品定位',
@@ -146,10 +146,12 @@ export const flatten = (doc, admins, people) => {
         .join('、');
   });
   for (const r of doc.runs.length ? doc.runs : [null]) {
-    const pre = r ? r.num + ' · ' : '';
+    const pre = r ? runCode(r) + ' · ' : '';
     if (r) {
-      o[pre + '批次名称'] = r.name;
+      o[pre + '班别名称'] = r.name;
+      o[pre + '班别代码'] = runCode(r);
     }
+    o[pre + '计划开班数'] = (r || doc.info).planned || '';
     const v = effective(doc, r?.id);
     for (const [label, val] of Object.entries(flat(v, people))) o[pre + label] = val;
     if (r)
@@ -159,7 +161,7 @@ export const flatten = (doc, admins, people) => {
           ? '合班 · ' +
             doc.runs
               .filter((r) => link.ids.includes(r.id))
-              .map((r) => r.num + ' ' + r.name)
+              .map((r) => runCode(r) + ' ' + r.name)
               .join('、')
           : '独立授课';
       });
@@ -190,7 +192,14 @@ const flat = (data, people) => {
       const displayRows = data[g][prop];
       displayRows.forEach((r, i) => {
         const prefix =
-          { study: '阶段 ', overview: '资料 ', courses: '子课程 ', bank: '题库 ' }[g] + (i + 1) + ' · ';
+          {
+            study: '阶段 ',
+            overview: '资料 ',
+            courses: '子课程 ',
+            bank: '题库 ',
+          }[g] +
+          (i + 1) +
+          ' · ';
         r.cols.forEach(
           (v, j) =>
             (o[prefix + labels[j]] = v + ((g === 'study' || g === 'courses') && j === 1 && v ? ' 小时' : '')),
@@ -215,15 +224,3 @@ const flat = (data, people) => {
 };
 export const uid = () => crypto.randomUUID();
 export const names = (a, b) => keys.filter((k) => !eq(a[k], b[k])).map((k) => groups[k]);
-
-export function forNewYear(doc, run = '') {
-  const v = clone(effective(doc, run));
-  v.runs = [];
-  delete v.courses.links;
-  delete v.price.pay;
-  v.overview.start = '';
-  v.overview.end = '';
-  const units = new Set(v.courses.units.map((x) => x.id));
-  for (const id in v.price.special) if (!units.has(id)) delete v.price.special[id];
-  return v;
-}

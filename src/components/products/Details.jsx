@@ -65,7 +65,7 @@ export function Price({ value, set, editing, seed, base, run, single }) {
           {payLabels.map((l, j) => (
             <span key={l}>
               {l}
-              {j === 3 && <small>{run ? '各批次共用' : '内部'}</small>}
+              {j === 3 && <small>{run ? '各班别共用' : '内部'}</small>}
             </span>
           ))}
         </div>
@@ -251,7 +251,11 @@ function Field({ item, x }) {
           (hasPrices ? '改用新单位后需重填销售价，教师每小时到手价保留。' : '') +
             (value.bill ? '请按新方式重新填写收费规则。' : '') +
             '取消编辑可恢复原值。',
-          { title: '更换' + label, confirmLabel: '确认更换', cancelLabel: '保留原设置' },
+          {
+            title: '更换' + label,
+            confirmLabel: '确认更换',
+            cancelLabel: '保留原设置',
+          },
         ))
       )
         return;
@@ -337,7 +341,11 @@ function Rows({ x }) {
   }, [x.at]);
   const drag = useRef(-1);
   const apply = (rows) => set({ [prop]: rows });
-  const append = (cols) => ({ id: uid(), cols, ...(course ? { stageId: '' } : {}) });
+  const append = (cols) => ({
+    id: uid(),
+    cols,
+    ...(course ? { stageId: '' } : {}),
+  });
   const move = (i, j) => apply(reorder(items, i, j));
   const noun = stage ? '阶段' : bank ? '分组' : course ? '子课程' : '资料';
   function total(rows, j = -1) {
@@ -395,7 +403,7 @@ function Rows({ x }) {
         <>
           <p className="mini">
             选择阶段后自动带出课件资料。穿插授课可不指定阶段。
-            {x.doc.runs.length >= 2 ? '整门课一起上时，选「设置合班」指定批次。' : ''}
+            {x.doc.runs.length >= 2 ? '整门课一起上时，选「设置合班」指定班别。' : ''}
           </p>
           <div className="quick-courses">
             {['正课', '作业讲评课', '模考', '模考讲评'].map((t) => (
@@ -436,7 +444,7 @@ function Rows({ x }) {
             '第' + (['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][i] || String(i + 1)) + '轮';
           const removeMessage =
             x.run && (stage || course)
-              ? '仅从当前批次移除这项内容。其他批次不受影响。'
+              ? '仅从当前班别移除这项内容。其他班别不受影响。'
               : stage && x.units.some((u) => u.stageId === id)
                 ? '删除阶段后，关联的子课程会保留，所属阶段将恢复为不指定。'
                 : '从草稿移除「' + (cols[0] || '新' + noun) + '」？取消本板块编辑可恢复。';
@@ -447,14 +455,21 @@ function Rows({ x }) {
             (sort ? (
               <div className="cmds">
                 {btn('上移', () => move(i, i - 1), { disabled: !i })}
-                {btn('下移', () => move(i, i + 1), { disabled: i === items.length - 1 })}
+                {btn('下移', () => move(i, i + 1), {
+                  disabled: i === items.length - 1,
+                })}
               </div>
             ) : (
               btn(
                 '删除',
                 async () => {
                   if (arranged) {
-                    x.join({ targets: [id], run: x.run, title: cols[0], removing: true });
+                    x.join({
+                      targets: [id],
+                      run: x.run,
+                      title: cols[0],
+                      removing: true,
+                    });
                     return;
                   }
                   if (
@@ -466,7 +481,10 @@ function Rows({ x }) {
                   )
                     apply(items.filter((r) => r.id !== id));
                 },
-                { className: 'pc-text remove', 'aria-label': '删除' + noun + serial },
+                {
+                  className: 'pc-text remove',
+                  'aria-label': '删除' + noun + serial,
+                },
               )
             ));
           function cell(j) {
@@ -657,7 +675,11 @@ function LeadPicker({ people, field, title, ids, onChange }) {
     };
     document.addEventListener('pointerdown', close);
     const panel = document.getElementById(id);
-    panel.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    panel.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      behavior: 'instant',
+    });
     return () => document.removeEventListener('pointerdown', close);
   }, [open, id]);
   function change(id) {
@@ -839,7 +861,7 @@ function Duration({ x }) {
             </div>
           ))}
           {v.schedule.trim() && (
-            <div>
+            <div className="full-note">
               <span>备注</span>
               <p>{v.schedule}</p>
             </div>
@@ -886,6 +908,8 @@ function Duration({ x }) {
         {['start', 'end'].map((k) => (
           <Field key={k} item={fieldsBySection.overview.find((f) => f[0] === k)} x={x} />
         ))}
+      </div>
+      <div className="writing full-note">
         <Field item={note} x={x} />
       </div>
       {issue && (
@@ -1011,7 +1035,17 @@ export function Content(x) {
               </>
             ) : v.unit ? (
               <>
-                <Price {...{ value: v, editing, seed, base, set, run: x.run, single }} />
+                <Price
+                  {...{
+                    value: v,
+                    editing,
+                    seed,
+                    base,
+                    set,
+                    run: x.run,
+                    single,
+                  }}
+                />
                 {!!x.units.length && <ClassRate x={x} onlyExtras />}
               </>
             ) : (

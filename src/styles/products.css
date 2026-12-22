@@ -66,8 +66,7 @@
 }
 .pc-year {
   --left: clamp(155px, 15%, 245px);
-  --columns: minmax(130px, 1.15fr) minmax(175px, 1.4fr) minmax(76px, 0.48fr)
-    minmax(62px, 0.35fr) 34px;
+  --columns: minmax(130px, 1.15fr) minmax(175px, 1.4fr) minmax(76px, 0.48fr) minmax(62px, 0.35fr) 34px;
   border-radius: 17px;
   background: white;
   box-shadow:
@@ -132,14 +131,14 @@
   overflow: hidden;
   transition: visibility 0.24s;
 }
-.pc-collapse[data-open="false"] {
+.pc-collapse[data-open='false'] {
   grid-template-rows: 0fr;
   opacity: 0;
 }
 .pc-chevron {
   transition: transform 0.24s;
 }
-.pc-toggle[aria-expanded="true"] .pc-chevron {
+.pc-toggle[aria-expanded='true'] .pc-chevron {
   transform: rotate(90deg);
 }
 .pc-columns,
@@ -190,7 +189,7 @@
   border: none;
 }
 .pc .pc-row:hover,
-.pc .pc-row[data-highlight="true"] {
+.pc .pc-row[data-highlight='true'] {
   background: #f1f6ff;
 }
 .pc-code,
@@ -213,7 +212,7 @@
   padding: 10px 6px 10px 20px;
 }
 .pc-row [data-state]::before {
-  content: "";
+  content: '';
   display: inline-block;
   vertical-align: middle;
   background: #8c9eb6;
@@ -222,10 +221,10 @@
   border-radius: 50%;
   margin: 0 7px 2px 0;
 }
-.pc-row [data-state="在售"]::before {
+.pc-row [data-state='在售']::before {
   background: #178460;
 }
-.pc-row [data-state="已停售"]::before {
+.pc-row [data-state='已停售']::before {
   background: #b75a38;
 }
 .pc .pc-summary {
@@ -246,7 +245,7 @@
 .pc-summary small {
   flex-shrink: 0;
 }
-.pc-series[data-open="false"] .pc-summary {
+.pc-series[data-open='false'] .pc-summary {
   opacity: 1;
   visibility: visible;
   transition-delay: 0.1s;
@@ -321,11 +320,7 @@ dialog.pc-focus > form {
   font-size: 13px;
   font-weight: 550;
 }
-.company-console
-  .pc-focus
-  .business-form
-  .pc-fields
-  :is(input:not([type="checkbox"]), select) {
+.company-console .pc-focus .business-form .pc-fields :is(input:not([type='checkbox']), select) {
   border: 1px solid #c5d6ed;
   border-radius: 8px;
   background: #fff;
@@ -334,11 +329,7 @@ dialog.pc-focus > form {
 .company-console .pc-focus .business-form .pc-fields .pc-code-input input {
   border-radius: 8px 0 0 8px;
 }
-.company-console
-  .pc-focus
-  .business-form
-  .pc-fields
-  :is(input, select):focus-visible,
+.company-console .pc-focus .business-form .pc-fields :is(input, select):focus-visible,
 .pc-fields .pc-code-input:has(input:focus-visible) {
   outline: 2px solid #2c5bd4;
   outline-offset: 1px;
@@ -397,10 +388,7 @@ dialog.pc-focus > form {
   background: var(--console-blue);
   border-color: var(--console-blue);
 }
-.company-console
-  dialog.product-dialog
-  .business-form
-  .pc-btn.pc-primary:enabled:hover {
+.company-console dialog.product-dialog .business-form .pc-btn.pc-primary:enabled:hover {
   color: white;
   background: #234bb9;
 }
@@ -408,11 +396,7 @@ dialog.pc-focus > form {
   opacity: 0.54;
   cursor: not-allowed;
 }
-.company-console
-  dialog.product-dialog
-  .business-form
-  :is(.pc-section-head, .pc-rules)
-  .pc-btn {
+.company-console dialog.product-dialog .business-form :is(.pc-section-head, .pc-rules) .pc-btn {
   padding: 5px 12px;
   min-height: 32px;
   font-size: 13px;
@@ -489,7 +473,9 @@ dialog.pc-focus > form {
 }
 .pc-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(410px, 2.45fr) minmax(0, 1.1fr);
+  grid-template-columns:
+    minmax(0, 1.15fr) minmax(0, 1fr) minmax(410px, 2.45fr)
+    minmax(0, 1.1fr);
   align-items: start;
   gap: 16px 14px;
 }
@@ -546,7 +532,7 @@ dialog.pc-focus > form {
 .pc-number .pc-restore-code:hover {
   text-decoration: underline;
 }
-.pc-focus .business-form .pc-fields :is(input:not([type="checkbox"]), select) {
+.pc-focus .business-form .pc-fields :is(input:not([type='checkbox']), select) {
   height: 38px;
   min-height: 38px;
   font: 440 14px/21px var(--console-font);
@@ -584,7 +570,7 @@ dialog.pc-focus > form {
 .pc-check {
   gap: 7px;
 }
-.product-dialog input[type="checkbox"] {
+.product-dialog input[type='checkbox'] {
   accent-color: var(--console-blue);
   height: 16px;
   width: 16px;
@@ -627,14 +613,14 @@ dialog.pc-focus > form {
   border-top: 1px solid var(--pc-rule);
 }
 .pc-conflict,
-.product-dialog [data-error="true"] {
+.product-dialog [data-error='true'] {
   color: #a33539;
 }
 .product-dialog .dialog-actions output {
   font-size: 13px;
   color: var(--pc-muted);
 }
-.product-dialog .dialog-actions [data-error="true"] {
+.product-dialog .dialog-actions [data-error='true'] {
   color: #a33539;
 }
 .pc-dictionaries {
@@ -718,8 +704,8 @@ dialog.pc-focus > form {
   border-radius: 9px;
 }
 .pc-history button:hover,
-.pc-history button[aria-pressed="true"],
-.pc-compare [data-changed="true"] {
+.pc-history button[aria-pressed='true'],
+.pc-compare [data-changed='true'] {
   background: #edf4ff;
   color: var(--selection-text);
 }
@@ -1000,11 +986,7 @@ dialog.pc-focus > form {
   .pc-focus .business-form .pc-actions .toolbar-segmented button:first-child {
     flex: 1.12;
   }
-  .company-console
-    dialog.product-dialog.pc-focus
-    .business-form
-    .pc-actions
-    .pc-btn {
+  .company-console dialog.product-dialog.pc-focus .business-form .pc-actions .pc-btn {
     padding: 5px 6px;
     min-height: 32px;
   }
@@ -1053,5 +1035,38 @@ dialog.pc-focus > form {
   }
   .pc-fields > * {
     width: 100%;
+  }
+}
+
+.pc-dictionaries .pc-rules[data-formats='true'] > div {
+  grid-template-columns: minmax(100px, 1fr) minmax(106px, 1.18fr) 88px 124px;
+  gap: 7px;
+}
+.pc-dictionaries .pc-rules[data-formats='true'] .pc-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pc-dictionaries .pc-rules[data-formats='true'] .pc-check input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+.pc-dictionaries .pc-rules[data-formats='true'] > div > span {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1024px) {
+  .pc-dictionaries {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 550px) {
+  .pc-dictionaries .pc-rules[data-formats='true'] > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pc-dictionaries .pc-rules[data-formats='true'] > div:first-child {
+    display: none;
   }
 }
