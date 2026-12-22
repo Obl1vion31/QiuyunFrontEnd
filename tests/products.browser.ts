@@ -535,7 +535,8 @@ try {
     { ids: [basic.id, con.id], members: { [basic.id]: 'mock', [con.id]: 'mock' }, hours: '4' },
   ];
   sample.price.special = { mock: ['30', '', ''] };
-  const { info: legacyInfo, ...legacyBody } = sample;
+  const legacyBody = { ...sample };
+  delete legacyBody.info;
   await db
     .update(productVersion)
     .set({ body: legacyBody })
@@ -616,8 +617,18 @@ try {
   await edit('overview');
   await block('overview').getByRole('radio', { name: '固定时长' }).check();
   await pane.getByLabel('固定总时长').fill('60');
-  await block('overview').scrollIntoViewIfNeeded();
-  await shot('fixed');
+  for (const width of [1440, 1920, 2560, 1024]) {
+    await page.setViewportSize({ width, height: 960 });
+    await block('overview').scrollIntoViewIfNeeded();
+    await shot('fixed-' + width);
+    const hours = await pane.getByLabel('固定总时长').boundingBox();
+    const dates = await block('overview').getByLabel('开课时间').boundingBox();
+    if (width >= 1440) assert(Math.abs(hours.y + hours.height / 2 - dates.y - dates.height / 2) < 3);
+    assert(
+      await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await click('取消', block('overview'));
   await edit('enroll');
   await block('enroll').getByLabel('开始招生').fill('12 月中旬');

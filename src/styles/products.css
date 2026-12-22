@@ -949,23 +949,6 @@ dialog.pc-focus > form {
     display: none;
   }
 }
-@media (max-width: 1260px) {
-  .pc-fields {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .pc-fields > * {
-    grid-column: span 3;
-  }
-  .pc-fields .pc-number {
-    grid-column: span 4;
-  }
-  .pc-fields .pc-alias {
-    grid-column: span 2;
-  }
-  .pc-fields .pc-responsible {
-    grid-column: 1 / -1;
-  }
-}
 @media (max-width: 950px) {
   .pc-focus .business-form .pc-actions .toolbar-segmented {
     flex-basis: 100%;
