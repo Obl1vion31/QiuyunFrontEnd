@@ -23,7 +23,8 @@ import {
 } from './schema';
 import { StaleWriteError, WorkflowError } from './schedule-workflow';
 
-import { documentSchema, type ProductDocument } from '../data/product-document';
+import { businessDate } from '../scripts/business-date';
+import { documentSchema, withQuestionHeaders, type ProductDocument } from '../data/product-document';
 import { emptyBody, eq as equal, names } from '../components/products/model.js';
 import { validateBody } from '../components/products/validate.js';
 import { removeRun } from '../components/products/batch.js';
@@ -108,10 +109,22 @@ async function managers(db: Database) {
     .orderBy(asc(authUser.name));
   return list.filter(canOpenOverview).map(({ id, name }) => ({ id, name }));
 }
-export async function readProducts(db: Database, actor: OperationsUser): Promise<Catalog> {
+export async function readProducts(
+  db: Database,
+  actor: OperationsUser,
+  reopenedYear?: number,
+): Promise<Catalog> {
   if (!canOpenOverview(actor)) throw new AccessDenied();
   const [available, options, rows, admins] = await Promise.all([
-    db.select().from(years).orderBy(desc(years.year)),
+    db
+      .select({
+        year: years.year,
+        hasRemoved: sql<boolean>`coalesce(bool_or(${products.archived}), false)`,
+      })
+      .from(years)
+      .leftJoin(products, eq(products.year, years.year))
+      .groupBy(years.year)
+      .orderBy(desc(years.year)),
     db.select().from(rules).orderBy(asc(rules.scope), asc(rules.code)),
     db
       .select({
@@ -131,8 +144,11 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
       .orderBy(asc(products.code)),
     managers(db),
   ]);
+  // 年度是归档产品的外键，删空时隐藏目录行，撤销无需重建。主动新增的空年度仍可填写。
+  const current = Number(businessDate(new Date()).slice(0, 4));
+  const visible = new Set([current, current + 1, reopenedYear, ...rows.map((p) => p.year)]);
   return {
-    years: available.map((r) => r.year),
+    years: available.filter((r) => !r.hasRemoved || visible.has(r.year)).map((r) => r.year),
     rules: options,
     products: rows,
     admins,
@@ -140,10 +156,10 @@ export async function readProducts(db: Database, actor: OperationsUser): Promise
 }
 
 function unpack(row: typeof versions.$inferSelect) {
-  return {
+  return withQuestionHeaders({
     info: row.snapshot,
     ...(row.body ?? emptyBody()),
-  } as ProductDocument;
+  } as ProductDocument);
 }
 export async function productDocument(db: Database, actor: OperationsUser, id: string) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
@@ -169,8 +185,8 @@ export async function productDocument(db: Database, actor: OperationsUser, id: s
     revision: p.revision,
     visibility: p.visibility,
     details: rows[0].v.snapshot,
-    source: p.sourceDocument,
-    draft: draft?.document ?? null,
+    source: p.sourceDocument && withQuestionHeaders(p.sourceDocument),
+    draft: draft ? withQuestionHeaders(draft.document) : null,
     token: draft?.token ?? null,
     history: rows.map(({ v, by }) => ({
       version: v.revision,
@@ -296,7 +312,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
           .where(eq(products.id, unavailable.id));
       }
       if (!state.years.includes(targetYear)) {
-        await db.insert(years).values({ year: targetYear });
+        await db.insert(years).values({ year: targetYear }).onConflictDoNothing();
         state.years.push(targetYear);
       }
       return code;
@@ -328,7 +344,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
     }
     if (a.kind === 'year') {
       if (state.years.includes(a.year)) throw new WorkflowError('该年度已存在。');
-      await db.insert(years).values({ year: a.year });
+      await db.insert(years).values({ year: a.year }).onConflictDoNothing();
     } else if (a.kind === 'rule') {
       const old = a.previous ? current(state.rules, a.previous) : null;
       if (old && old.scope !== a.scope) throw new WorkflowError('编号类型不符，请刷新后再试。', 422);
@@ -348,7 +364,10 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
           .set({ ...values, revision: old.revision + 1 })
           .where(eq(rules.id, old.id));
     } else if (a.kind === 'create') {
-      if (!state.years.includes(a.year)) throw new WorkflowError('请先新增该年度。', 422);
+      if (!state.years.includes(a.year)) {
+        const [existing] = await db.select().from(years).where(eq(years.year, a.year));
+        if (!existing) throw new WorkflowError('请先新增该年度。', 422);
+      }
       if (a.info.planned || a.info.status !== '草稿')
         throw new WorkflowError('产品档案已调整，请刷新后再试。', 422);
       checkInfo(state, a.info, a.year);
@@ -421,6 +440,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       await db.update(products).set({ archived: false, archivedAt: null }).where(eq(products.id, row.id));
     } else if (a.kind === 'visibility') {
       const p = checked(a);
+      if (a.visibility === '已上线' && p.hasDraft) throw new WorkflowError('请先更新版本，再上线产品。', 409);
       if ((p.visibility === '已上线') === (a.visibility === '已上线'))
         throw new WorkflowError('请刷新并核对上线状态。', 409);
       await db.update(products).set({ visibility: a.visibility }).where(eq(products.id, p.id));
@@ -429,6 +449,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       const p = get(a);
       selected = p.id;
       const [draft] = await db.select().from(productDraft).where(eq(productDraft.productId, p.id));
+      if (draft) withQuestionHeaders(draft.document);
       if ((draft?.token ?? null) !== a.token)
         throw new StaleWriteError('草稿已由其他窗口更新。请保留你的修改，重新打开产品后核对。');
       const live = await currentDocument(db, p);
@@ -497,7 +518,7 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
       }
     }
     return {
-      catalog: await readProducts(db, actor),
+      catalog: await readProducts(db, actor, a.kind === 'year' ? a.year : undefined),
       archivedAt,
       selected,
       editor:

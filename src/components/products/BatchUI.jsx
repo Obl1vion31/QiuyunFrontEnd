@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { validHours } from './validate.js';
 import { Dialog } from './Dialog';
 import { uid, tiers, positions, payLabels } from './model';
 import { effective, runCode, labelRun, updateLinks, matchUnit, linkedUnit } from './batch';
@@ -39,7 +40,9 @@ export function Drop({ label, caption = label, variant, children, disabled = fal
     <div
       className={'doc-drop ' + variant}
       data-business-popover=""
-      data-popover-kind={variant === 'class-menu' ? 'classes' : 'actions'}
+      data-popover-kind={
+        variant === 'class-menu' ? 'classes' : variant === 'course-files' ? 'files' : 'actions'
+      }
       data-popover-fit=""
       data-popover-boundary="#product-pane"
       onKeyDown={key}
@@ -217,7 +220,7 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
             }}
           />
         </label>
-        <p>只填班别对应的英文或字母，例如 BASIC、CON 或 S。母文档编号包含班型、班别代码和年份。</p>
+        <p>只填班别对应的英文或字母，例如，BASIC、CON 或 S。母文档编号包含班型、班别代码和年份。</p>
       </div>
     </Dialog>
   );
@@ -237,7 +240,7 @@ export function RunInfo({ r, change, edit }) {
               <input
                 aria-label={label}
                 value={val || ''}
-                placeholder={k === 'code' ? '如 BASIC' : '必填'}
+                placeholder={k === 'code' ? '例如，BASIC' : '例如，基础班'}
                 maxLength={k === 'code' ? 20 : 32}
                 onChange={(e) =>
                   change({
@@ -342,8 +345,8 @@ export function ClassRate({ x, onlyExtras = false }) {
       )}
       {units.length > 0 && (
         <p className="mini">
-          子课程默认沿用上方价格。
-          {editing ? '单独设置时只填有差异的档位，留空继续沿用产品价。' : ''}
+          子课程默认沿用各档教师到手价。
+          {editing ? '只需填写有差异的档位，学生学费不变。' : ''}
         </p>
       )}
       {!!visible.length && (
@@ -417,7 +420,8 @@ export function JoinPanel({ doc, request, close, apply }) {
     const hrs = [...new Set(counts(u))];
     return values[u.id] ?? (hrs.length === 1 ? hrs[0] : undefined);
   }
-  const invalid = !reset && (ids.length < 2 || list.some((u) => result(u) === undefined));
+  const validShared = (v) => !!v?.trim() && validHours(v) && Number.parseFloat(v) > 0;
+  const invalid = !reset && (ids.length < 2 || list.some((u) => !validShared(result(u))));
   function finish() {
     if (invalid) return;
     const courses = reset
@@ -497,28 +501,35 @@ export function JoinPanel({ doc, request, close, apply }) {
                   <b>{u.cols[0]} · 共用时长</b>
                   {new Set(counts(u)).size > 1 && (
                     <p>
-                      原时长不同，请选定统一时长。
-                      {picked.map((r, i) => (
-                        <button
-                          key={r.id}
-                          className="pc-text"
-                          type="button"
-                          onClick={() => assign({ ...values, [u.id]: counts(u)[i] })}
-                        >
-                          {r.name} {counts(u)[i] ? counts(u)[i] + ' 小时' : '待补'}
-                        </button>
-                      ))}
+                      原来的课时不同。可以选一个现有时长，也可以在下方填写新的时长。
+                      <span className="shared-presets">
+                        {picked.map((r, i) => (
+                          <button
+                            key={r.id}
+                            className="pc-btn"
+                            type="button"
+                            disabled={!counts(u)[i]}
+                            aria-pressed={result(u) === counts(u)[i]}
+                            onClick={() => assign({ ...values, [u.id]: counts(u)[i] })}
+                          >
+                            {r.name} {counts(u)[i] ? counts(u)[i] + ' 小时' : '待补'}
+                          </button>
+                        ))}
+                      </span>
                     </p>
                   )}
                   <div>
                     <input
                       aria-label={u.cols[0] + '共用时长'}
-                      placeholder="待补"
+                      placeholder="小时数"
                       value={result(u) ?? ''}
                       onChange={(e) => assign({ ...values, [u.id]: e.target.value })}
                     />{' '}
                     小时
                   </div>
+                  {result(u) !== undefined && !validShared(result(u)) && (
+                    <p className="field-err">请填写大于 0 的共用时长。</p>
+                  )}
                 </div>
               ))}
             <p>合班后，所选班别共用这门课的授课安排和时长。学生学费保持各自的设置。</p>
@@ -542,7 +553,7 @@ export function JoinLink({ x, row, stage }) {
   return (
     <div className="join-link">
       {tag ? (
-        <span className="share-tag">
+        <span className="share-tag" title={stage ? undefined : '合班 · ' + tag}>
           {stage ? '' : '合班 · '}
           {tag}
         </span>
@@ -557,8 +568,7 @@ export function JoinLink({ x, row, stage }) {
     </div>
   );
 }
-export function BookLink({ x, row, patch, fromCourse = false }) {
-  const [full, expand] = useState(false);
+export function BookLink({ x, row, patch, fromCourse = false, courseTitle }) {
   const options = x.books,
     selected = options.filter((h) => row?.books?.includes(h.id));
   function goto(id) {
@@ -579,18 +589,37 @@ export function BookLink({ x, row, patch, fromCourse = false }) {
     void el.offsetWidth;
     el.classList.add('flash');
   }
-  if (fromCourse || !x.editing)
+  if (fromCourse) {
+    if (!selected.length) return <span className="doc-none">{row ? '暂无资料' : '—'}</span>;
+    return (
+      <Drop
+        variant="course-files"
+        label={courseTitle + '的课件资料，共 ' + selected.length + ' 份'}
+        caption={selected.length + ' 份'}
+      >
+        <div className="doc-list-title">
+          {row.cols[0]} · {selected.length} 份资料
+        </div>
+        {selected.map((h) => (
+          <button type="button" key={h.id} onClick={() => goto(h.id)} title="在课程概览中查看">
+            <span>
+              {h.cols[1]} · {h.cols[0]}
+            </span>
+            <span aria-hidden="true">↗</span>
+          </button>
+        ))}
+      </Drop>
+    );
+  }
+  if (!x.editing)
     return selected.length ? (
       <div className="book-links">
-        {(fromCourse && !full ? selected.slice(0, 2) : selected).map((h) =>
-          action((fromCourse ? '' : h.cols[1] + ' · ') + h.cols[0] + ' ↗', () => goto(h.id), {
+        {selected.map((h) =>
+          action(h.cols[1] + ' · ' + h.cols[0] + ' ↗', () => goto(h.id), {
             key: h.id,
-            title: h.cols[1] + ' · 定位到课程概览中的资料',
+            title: '定位到课程概览中的资料',
           }),
         )}
-        {fromCourse &&
-          selected.length > 2 &&
-          action(full ? '收起' : '查看其余 ' + (selected.length - 2) + ' 份', () => expand(!full))}
       </div>
     ) : null;
   return (
@@ -848,7 +877,7 @@ export function Materials({ x }) {
                     id={'input-' + t.id}
                     maxLength={60}
                     onChange={(e) => patch(t, [e.target.value, ''])}
-                    placeholder="类型名称，如讲义"
+                    placeholder="类型名称，如讲义、模考等"
                   />
                 </>
               ) : (

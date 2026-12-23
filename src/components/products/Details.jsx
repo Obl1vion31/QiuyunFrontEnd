@@ -1,3 +1,5 @@
+import HoursCheck from './Hours';
+import { QuestionTable } from './QuestionTable';
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
 import { linkFor } from './batch';
 import React, { useState, useRef, useLayoutEffect } from 'react';
@@ -32,7 +34,7 @@ export function ratio(pay, price) {
   if (!good(pay) || !good(price) || Number(price) === 0) return '—';
   return ((100 * Number(pay)) / Number(price)).toFixed(1).replace(/\.0$/, '') + '%';
 }
-export function Price({ value, set, editing, seed, base, run, single }) {
+export function Price({ value, set, editing, run, single }) {
   const rows = value.rows;
   const each = value.unit === '按人按小时';
   const comparable = !each || single;
@@ -56,9 +58,6 @@ export function Price({ value, set, editing, seed, base, run, single }) {
           ))}
         </div>
         {rows.map((row, i) => {
-          const basis =
-            (base?.unit === value.unit ? base?.rows[i]?.[0] : '') ||
-            (seed && !each ? seed.price.rows[i][0] : '');
           const err = check(row);
           return (
             <React.Fragment key={i}>
@@ -66,9 +65,6 @@ export function Price({ value, set, editing, seed, base, run, single }) {
                 <div className="teacher">
                   <div>
                     <strong>{tiers[i]}</strong>
-                    <span title="当前生效的最高对外价，首次用资料包报价">
-                      基础价 {basis ? '¥' + num(basis) : '—'}
-                    </span>
                   </div>
                   <p>{positions[i]}</p>
                 </div>
@@ -149,7 +145,7 @@ export function missing(body) {
       lack.map((s) => s.cols[0]).join('、') + '。可按实际安排填范围。',
     );
   const cols = payLabels.filter(
-    (l, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
+    (_, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
   );
   if (body.price.unit === '按人' && body.price.perPerson.some((v) => !v))
     add('price', 'rates', '学生报价', '请补充每人整门课程的最高对外价、优惠价和底价。');
@@ -184,7 +180,6 @@ function Hours({ label, v, onChange }) {
       <input
         aria-label={label}
         value={v}
-        placeholder="待补"
         onChange={(e) => onChange(e.target.value)}
         aria-invalid={!validHours(v)}
         onBlur={() => {
@@ -197,15 +192,14 @@ function Hours({ label, v, onChange }) {
 }
 function Field({ item, x }) {
   const { value, set, editing, seed, review, g } = x;
-  const [k, label, source, hint, info] = item,
+  const [k, label, , hint, info] = item,
     text = value[k],
     menu = Array.isArray(info);
   async function assign(v) {
     const patch = { [k]: v };
-    if (g === 'price' && text && v !== text && (k === 'unit' || k === 'cycle')) {
-      const unit = k === 'unit';
-      const hasPrices =
-        unit && (value.perPerson.some(Boolean) || value.rows.some((r) => r.slice(0, 3).some(Boolean)));
+    if (g === 'price' && v !== text && k === 'cycle') patch.bill = '';
+    if (g === 'price' && text && v !== text && k === 'unit') {
+      const hasPrices = value.perPerson.some(Boolean) || value.rows.some((r) => r.slice(0, 3).some(Boolean));
       if (
         (hasPrices || value.bill) &&
         !(await window.businessConfirm(
@@ -238,7 +232,22 @@ function Field({ item, x }) {
       ))}
     </select>
   ) : (
-    <Note label={label} text={text} change={assign} placeholder={hint} />
+    <Note
+      label={label}
+      text={text}
+      change={assign}
+      placeholder={
+        k === 'bill'
+          ? {
+              按月预缴: '每月什么时候收款？按多少课时或哪一期学费收？',
+              按阶段收款: '分哪几个阶段？每个阶段什么时候收、收多少？',
+              一次性收款: '何时一次付清？这笔费用包含哪些课？',
+              按次结算: '每次课前还是课后收款？一次课怎么算钱？',
+              其他: '写清收款时间、金额怎么算，以及特殊约定。',
+            }[value.cycle] || '写清什么时候收款，学费怎么算。'
+          : hint
+      }
+    />
   );
   const display = short(text.trim());
   const flag = review && seed && (
@@ -288,7 +297,6 @@ function Rows({ x }) {
     defaults = seed?.[g]?.[prop]?.map((r) => r.cols),
     items = value[prop],
     stage = g === 'study',
-    bank = g === 'bank',
     course = g === 'courses';
   const [sort, toggle] = useState(false),
     [closed, fold] = useState([]);
@@ -306,13 +314,7 @@ function Rows({ x }) {
     ...(course ? { stageId: '' } : {}),
   });
   const move = (i, j) => apply(reorder(items, i, j));
-  const noun = stage ? '阶段' : bank ? '分组' : course ? '子课程' : '资料';
-  function total(rows, j = -1) {
-    const cells = rows.flatMap((r) => (j < 0 ? r.cols.slice(1) : [r.cols[j]]));
-    return cells.length && cells.every((c) => /^\d{1,7}$/.test(c))
-      ? num(cells.reduce((n, t) => n + Number(t), 0))
-      : '—';
-  }
+  const noun = stage ? '阶段' : '子课程';
   const expanded = stage && items.some((i) => !closed.includes(i.id));
   const yes = review && seed;
   const btn = (label, click, props = {}) => (
@@ -320,7 +322,7 @@ function Rows({ x }) {
       {label}
     </button>
   );
-  const header = stage ? '正课阶段' : course ? '授课内容' : '题量统计';
+  const header = stage ? '正课阶段' : '授课内容';
   const txt = stage ? '母文档 · 三阶段教学' : '母文档 · 分章选题与模考留卷';
   return (
     <div
@@ -346,7 +348,7 @@ function Rows({ x }) {
               items.length > 1 &&
               btn(expanded ? '全部收起' : '全部展开', () => fold(expanded ? items.map((i) => i.id) : []))}
 
-            {editing && items.length > 1 && !bank && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
+            {editing && items.length > 1 && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
           </div>
         }
       >
@@ -361,7 +363,7 @@ function Rows({ x }) {
       {editing && course && !sort && (
         <>
           <p className="mini">
-            选择阶段后自动带出课件资料。穿插授课可不指定阶段。
+            选好阶段后，点击份数查看资料。穿插授课可不指定阶段。
             {x.doc.runs.length >= 2 ? '整门课一起上时，选「设置合班」指定班别。' : ''}
           </p>
           <div className="quick-courses">
@@ -388,13 +390,18 @@ function Rows({ x }) {
             {labels.map((l) => (
               <span key={l}>{l}</span>
             ))}
-            {course && x.stages.length > 0 && <span>所属阶段</span>}
+            {course && x.stages.length > 0 && (
+              <>
+                <span>所属阶段</span>
+                <span className="doc-col">课件资料</span>
+              </>
+            )}
             {course && <span>授课安排</span>}
-            {bank && <span>合计</span>}
+
             {editing && <span />}
           </div>
         )}
-        {items.map(({ id, cols, stageId, share }, i) => {
+        {items.map(({ id, cols, stageId }, i) => {
           const opened = !closed.includes(id);
           const patch = (change) => apply(items.map((row) => (row.id === id ? { ...row, ...change } : row)));
           const shared = <JoinLink x={x} row={items[i]} stage={stage} />;
@@ -467,16 +474,23 @@ function Rows({ x }) {
 
             if ((stage || course) && j === 1) return <Hours label={label} v={v} onChange={assign} />;
             if (stage && j > 1)
-              return <Note label={label} text={v} change={assign} placeholder={labels[j]} />;
-            return (
-              <input
-                aria-label={label}
-                inputMode={bank && j ? 'numeric' : 'text'}
-                value={v}
-                onChange={(e) => assign(e.target.value)}
-                placeholder={bank && j ? '待补' : labels[j]}
-              />
-            );
+              return (
+                <Note
+                  label={label}
+                  text={v}
+                  change={assign}
+                  placeholder={
+                    [
+                      '',
+                      '',
+                      '本阶段教什么？学生怎么练？例如，老师按章讲解证明方法，学生课后做同类题，下次课先讲错题。',
+                      '勾选的资料怎么用？还需要哪些补充材料？例如，学生课前预习讲义，课上用老师补充的变式题练习。',
+                      '这一阶段结束时，学生会收到什么？例如，老师发回批改后的模考卷，标出失分原因和下一轮要练的题型。',
+                    ][j] || labels[j]
+                  }
+                />
+              );
+            return <input aria-label={label} value={v} onChange={(e) => assign(e.target.value)} />;
           }
           return (
             <div
@@ -561,7 +575,7 @@ function Rows({ x }) {
               ) : (
                 <>
                   <span className="index">{serial}</span>
-                  {cols.map((v, j) => (
+                  {cols.map((_, j) => (
                     <div key={j} className="tcell" data-col={labels[j]}>
                       {cell(j)}
                     </div>
@@ -585,10 +599,18 @@ function Rows({ x }) {
                         ) : (
                           x.stages.find((s) => s.id === stageId)?.cols[0] || '不指定阶段'
                         )}
-                        {stageId && (
-                          <BookLink x={x} row={x.stages.find((s) => s.id === stageId)} fromCourse />
-                        )}
                       </div>
+                    </div>
+                  )}
+                  {course && x.stages.length > 0 && (
+                    <div className="tcell doc-col" data-col="课件资料">
+                      <BookLink
+                        key={stageId}
+                        x={x}
+                        row={x.stages.find((s) => s.id === stageId)}
+                        fromCourse
+                        courseTitle={cols[0] || '子课程 ' + serial}
+                      />
                     </div>
                   )}
                   {course && (
@@ -596,23 +618,13 @@ function Rows({ x }) {
                       {shared}
                     </div>
                   )}
-                  {bank && <b>{total([items[i]])}</b>}
+
                   {actions}
                 </>
               )}
             </div>
           );
         })}
-        {bank && items.length > 0 && (
-          <div className="tr subtotal">
-            <span />
-            <span>全库合计</span>
-            {[1, 2, 3, -1].map((j) => (
-              <span key={j}>{total(items, j)}</span>
-            ))}
-            {editing && <span />}
-          </div>
-        )}
       </div>
       {editing && !sort && (
         <div className="row-plus">
@@ -656,7 +668,7 @@ function Duration({ x }) {
             type="text"
             inputMode="decimal"
             aria-label={label}
-            placeholder="待补"
+            placeholder={k === 'min' ? '小时数' : undefined}
             autoComplete="off"
             value={v[k]}
             aria-invalid={!!issue}
@@ -669,8 +681,6 @@ function Duration({ x }) {
   }
   const note = [...fieldsBySection.overview.find(([k]) => k === 'schedule')];
 
-  const rolling = x.doc.info.format === '一对一';
-  if (rolling) note[3] = '如随报随开，每次 1.5 至 2 小时，时段由师生协商';
   if (!editing)
     return (
       <>
@@ -789,7 +799,7 @@ function filled(v) {
   return typeof v === 'string' ? !!v.trim() : !!v;
 }
 export function Content(x) {
-  const { g, value: v, editing, seed, base, review, set } = x;
+  const { g, value: v, editing, seed, review, set } = x;
   if (
     !editing &&
     g !== 'study' &&
@@ -811,6 +821,7 @@ export function Content(x) {
       return (
         <>
           <Duration key={editing ? 'duration-form' : 'duration-read'} x={x} />
+          <HoursCheck x={x} />
           {(editing || v.handouts.length > 0) && <Materials x={x} />}
         </>
       );
@@ -819,30 +830,27 @@ export function Content(x) {
         <>
           <Preclass x={x} />
           {(editing || v.stages.length > 0) && rows}
+          <HoursCheck x={x} />
         </>
       );
     case 'courses':
-      return rows;
+      return (
+        <>
+          {rows}
+          <HoursCheck x={x} />
+        </>
+      );
     case 'price': {
       const single = x.doc.info.format === '一对一',
         flat = v.unit === '按人';
       const item = (key) => <Field item={fieldsBySection.price.find((r) => r[0] === key)} x={x} />;
-      const active = x.doc.runs.find((r) => r.id === x.run);
-      const n = 2;
       return (
         <>
-          <div className="pricing-config class-pay">
-            {active && !flat && (
-              <div className="pay-label">
-                学生缴费 <span>仅{active.name}</span>
-              </div>
-            )}
-            <div className={'sheet-rows compact c' + n + (editing ? ' writing' : '')}>
-              {item('unit')}
-              {item('cycle')}
-            </div>
+          <div className={'billing ' + (editing ? 'write writing' : 'read')}>
+            {item('unit')}
+            {item('cycle')}
+            {item('bill')}
           </div>
-          {b('bill')}
           <div id="note-rates">
             {flat ? (
               <>
@@ -855,8 +863,6 @@ export function Content(x) {
                   {...{
                     value: v,
                     editing,
-                    seed,
-                    base,
                     set,
                     run: x.run,
                     single,
@@ -892,7 +898,7 @@ export function Content(x) {
       return (
         <>
           {b('coverage')}
-          {rows}
+          <QuestionTable x={x} />
           {b('selection')}
         </>
       );

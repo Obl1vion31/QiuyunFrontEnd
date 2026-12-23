@@ -105,7 +105,8 @@ const policy = z.strictObject({
 const bank = z.strictObject({
   coverage: text,
   selection: text,
-  sets: z.array(z.strictObject({ id, cols: z.tuple([text, text, text, text]) })),
+  categories: z.array(text),
+  sets: z.array(z.strictObject({ id, cols: z.array(text).min(2) })),
 });
 const usage = z.strictObject({ public: text, permit: text, internal: text });
 const byRun = <T extends z.ZodType>(shape: T) => z.strictObject({ byRun: z.record(id, shape) });
@@ -146,3 +147,14 @@ const multi = z.strictObject({
 });
 export const documentSchema = z.union([single, multi]);
 export type ProductDocument = z.infer<typeof documentSchema>;
+
+// 旧表用一个格子记录用途和年份。保留原文和原列顺序，读取时不推断日期、不回写历史快照。
+export function withQuestionHeaders(doc: ProductDocument): ProductDocument {
+  const banks = 'byRun' in doc.bank ? Object.values(doc.bank.byRun) : [doc.bank];
+  for (const table of banks) {
+    if (table.categories !== undefined) continue;
+    table.categories = table.sets.length ? ['纯数', '力学', '概率与统计'] : [];
+    for (const row of table.sets) row.cols.splice(1, 0, '');
+  }
+  return doc;
+}

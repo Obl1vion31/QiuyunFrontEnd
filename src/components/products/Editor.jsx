@@ -250,7 +250,14 @@ export function Editor(props) {
           </div>
         }
         onClose={props.onClose}
-        actions={<Drop variant="tools-menu" label="更多" disabled />}
+        actions={
+          <>
+            <Drop variant="tools-menu" label="更多" disabled />
+            <button className="pc-btn launch-product" disabled>
+              {props.initial.visibility === '已上线' ? '下线产品' : '上线产品'}
+            </button>
+          </>
+        }
         disabled
         submit="更新版本"
       >
@@ -790,7 +797,9 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         ? '有未保存的编辑 · Ctrl + S 保存全部草稿'
         : notice ||
           (pending
-            ? '草稿已保存 · 点击「更新版本」后生效'
+            ? base?.visibility === '已上线'
+              ? '草稿已保存 · 点击「更新版本」后生效'
+              : '草稿已保存 · 请先更新版本，再上线产品'
             : base
               ? '当前版本 ' + ver(base.revision) + ' · 已生效'
               : '先建立档案，再编辑产品正文'));
@@ -810,28 +819,43 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         submit="更新版本"
         disabled={disabled}
         actions={
-          <Drop label="更多" variant="tools-menu">
-            <button type="button" onClick={() => dialog('help')}>
-              填写说明
-            </button>
-            {base && (
-              <button type="button" onClick={() => dialog('history')}>
-                版本记录
+          <>
+            <Drop label="更多" variant="tools-menu">
+              <button type="button" onClick={() => dialog('help')}>
+                填写说明
               </button>
-            )}
+              {base && (
+                <button type="button" onClick={() => dialog('history')}>
+                  版本记录
+                </button>
+              )}
+              {base && (
+                <button
+                  type="button"
+                  disabled={dirty || busy || !!tab || showLive}
+                  onClick={() => onCopy({ ...base, runs: live.runs })}
+                >
+                  复制到其他年份
+                </button>
+              )}
+              <button type="button" disabled>
+                JSON 导入（暂时不可用）
+              </button>
+            </Drop>{' '}
             {base && (
               <button
+                className={'pc-btn launch-product ' + (base.visibility === '已上线' ? 'take-down' : '')}
                 type="button"
-                disabled={dirty || busy || !!tab || showLive}
-                onClick={() => onCopy({ ...base, runs: live.runs })}
-              >
-                复制到其他年份
-              </button>
-            )}
-            {base && (
-              <button
-                type="button"
-                disabled={dirty || busy || !!tab || showLive}
+                disabled={
+                  dirty || busy || !!tab || showLive || !!panel || (pending && base.visibility !== '已上线')
+                }
+                title={
+                  dirty
+                    ? '请先保存或取消修改'
+                    : pending && base.visibility !== '已上线'
+                      ? '请先更新版本，再上线产品'
+                      : undefined
+                }
                 onClick={async () => {
                   const off = base.visibility === '已上线',
                     name = off ? '下线产品' : '上线产品';
@@ -839,10 +863,13 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                     !(await window.businessConfirm(
                       off
                         ? '确认将产品标记为已下线？已保存的内容保持不变。'
-                        : '确认将 ' +
+                        : '确认上线 ' +
+                            base.year +
+                            ' 年「' +
+                            productName(base.details) +
+                            '」' +
                             ver(base.revision) +
-                            ' 标记为已上线？' +
-                            (pending ? '已保存的草稿仍待更新。' : ''),
+                            '？',
                       { title: name, confirmLabel: name, cancelLabel: '取消' },
                     ))
                   )
@@ -864,10 +891,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                 {base.visibility === '已上线' ? '下线产品' : '上线产品'}
               </button>
             )}
-            <button type="button" disabled>
-              JSON 导入（暂时不可用）
-            </button>
-          </Drop>
+          </>
         }
         footer={
           <span className="local-status" data-error={!!error}>
@@ -1096,7 +1120,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                             <input
                               value={d.alias}
                               maxLength={150}
-                              placeholder="其他叫法（选填）"
                               onChange={(e) => update({ alias: e.target.value })}
                             />
                           </label>

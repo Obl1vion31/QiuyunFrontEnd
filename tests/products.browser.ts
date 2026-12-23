@@ -272,6 +272,20 @@ try {
   let doc = await persist(() => page.keyboard.press('Control+s'));
   assert.equal(doc.revision, 10);
   assert.equal(doc.draft.info.alias, '隔离试填');
+  assert(await button('上线产品', pane).isDisabled());
+  const blocked = await second.post(api, {
+    headers: { Origin: baseURL },
+    data: {
+      kind: 'visibility',
+      previousVisibility: doc.visibility,
+      visibility: '已上线',
+      id: doc.id,
+      token: doc.token,
+      revision: doc.revision,
+    },
+  });
+  assert.equal(blocked.status(), 409);
+  assert.match(await blocked.text(), /更新版本/);
   await page.reload();
   await rows.first().click();
   await block('info').getByText('隔离试填').waitFor();
@@ -292,7 +306,8 @@ try {
   doc = await publish();
   assert.equal(doc.revision, 12);
   assert.equal(doc.details.alias, '');
-  await menu('上线产品');
+  assert(await button('上线产品', pane).isEnabled());
+  await click('上线产品', pane);
   doc = await persist(() => confirm());
   assert.equal(doc.visibility, '已上线');
   const parent = doc;
@@ -326,6 +341,11 @@ try {
   await page.mouse.up();
   await page.locator('[data-undo]').waitFor();
   assert.equal(await copiedRow.count(), 0);
+  const yearNow = Number(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date()),
+  );
+  if (![yearNow, yearNow + 1].includes(2028))
+    assert.equal(await page.locator('[data-year="2028"]').count(), 0);
   await page.screenshot({ path: dir + '/undo.png' });
   await click('撤销');
   await copiedRow.waitFor();
@@ -518,6 +538,15 @@ try {
     .getByText(/优惠价不能/)
     .waitFor();
   await block('price').getByLabel('一档优惠价').fill('80');
+  const cycle = block('price').getByLabel('收款方式'),
+    bill = block('price').getByLabel('收费规则');
+  await cycle.selectOption('按月预缴');
+  await bill.fill('月底预缴');
+  await cycle.selectOption('一次性收款');
+  assert.equal(await bill.inputValue(), '');
+  assert.equal(await block('price').getByLabel('一档优惠价').inputValue(), '80');
+  assert(!/基础价/.test(await block('price').innerText()));
+  await shot('price-hour');
   await save('price');
   await edit('study');
   await click('移除课前安排', block('study'));
@@ -648,7 +677,23 @@ try {
     { ids: [basic.id, con.id], members: { [basic.id]: 'mock', [con.id]: 'mock' }, hours: '4' },
   ];
   sample.price.special = { mock: ['30', '', ''] };
-  const legacyBody = { ...sample };
+  sample.study.byRun[basic.id].stages = [
+    { id: 'intro', cols: ['分章学习', '4', '', '', ''], books: ['notes'] },
+  ];
+  sample.courses.byRun[basic.id].units[0].stageId = 'intro';
+  sample.bank.byRun[basic.id] = {
+    coverage: '',
+    selection: '',
+    categories: ['纯数', '力学', '概率与统计'],
+    sets: [{ id: 'legacy', cols: ['分章教学 2010—2020', '', '12', '6', '2'] }],
+  };
+  const legacyBody = structuredClone(sample);
+  legacyBody.bank.byRun[basic.id] = {
+    coverage: '',
+    selection: '',
+    sets: [{ id: 'legacy', cols: ['分章教学 2010—2020', '12', '6', '2'] }],
+  };
+  delete legacyBody.bank.byRun[con.id].categories;
   delete legacyBody.info;
   await db
     .update(productVersion)
@@ -730,6 +775,72 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await click('取消', block('overview'));
   assert.equal(await block('enroll').count(), 0);
+  await pane.locator('[data-num="001"]').click();
+  const courses = block('courses');
+  await edit('courses');
+  await click('＋ 作业讲评课', courses);
+  await courses.locator('.record .hours input').last().fill('12');
+  for (const width of [1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 950 });
+    await courses.scrollIntoViewIfNeeded();
+    await shot('courses-' + width);
+    const heights = await courses
+      .locator('.record')
+      .evaluateAll((els: HTMLElement[]) => els.map((e) => e.offsetHeight));
+    assert.equal(heights.length, 2);
+    assert.equal(heights[0], heights[1]);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const docs = courses.locator('.course-files .drop-trigger');
+  await docs.click();
+  await shot('course-files');
+  await page.keyboard.press('Escape');
+  await docs.click();
+  await courses.locator('.doc-options button').first().click();
+  await page.locator('#book-notes:focus').waitFor();
+  await click('取消', courses);
+  await pane.locator('[data-num="002"]').click();
+  await edit('bank');
+  const bank = block('bank');
+  await click('题量统计填写说明', bank);
+  assert(!/分类/.test(await bank.innerText()));
+  assert.deepEqual(await bank.locator('.q-sample tbody td').allTextContents(), [
+    '01',
+    '分章教学',
+    '历年真题，2010—2020 年',
+    '12',
+    '6',
+    '2',
+    '20',
+  ]);
+  await bank.scrollIntoViewIfNeeded();
+  await shot('bank-example');
+  await click('只用这组表头', bank);
+  assert.equal(await bank.locator('.q-data tbody input').count(), 0);
+  await click('＋ 添加一行', bank);
+  await bank.getByLabel('第 1 行 用途').fill('分章教学');
+  await bank.getByLabel('第 1 行 来源及年份').fill('历年真题，2010—2020 年');
+  await bank.getByLabel('第 1 行 纯数').fill('12');
+  await bank.getByLabel('第 1 行 力学').fill('6');
+  assert.equal(await bank.locator('.q-sum').innerText(), '待补');
+  await bank.getByLabel('第 1 行 概率与统计').fill('0');
+  assert.equal(await bank.locator('.q-sum').innerText(), '18');
+  await click('＋ 添加一列', bank);
+  await bank.getByLabel('列名 4').fill('力学');
+  assert.match(await bank.locator('[role=alert]').innerText(), /换一个/);
+  await bank.getByLabel('列名 4').fill('其他');
+  await bank.getByLabel('第 1 行 其他').fill('2');
+  const savedBank = await save('bank');
+  assert.deepEqual(savedBank.draft.bank.byRun[con.id].sets[0].cols, [
+    '分章教学',
+    '历年真题，2010—2020 年',
+    '12',
+    '6',
+    '0',
+    '2',
+  ]);
+  assert.deepEqual(savedBank.draft.bank.byRun[basic.id], sample.bank.byRun[basic.id]);
+  await shot('bank-read');
   await edit('fit');
   await shot('fit');
   await click('取消', block('fit'));

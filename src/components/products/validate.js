@@ -1,6 +1,6 @@
 export const good = (x) => /^\d{1,8}(\.\d{1,2})?$/.test(x);
 export function check(row) {
-  const [hi, deal, floor, pay] = row;
+  const [hi, deal, floor] = row;
   if (row.some((x) => x !== '' && !good(x))) return '请输入非负金额，最多保留两位小数';
   if (hi && deal && Number(hi) < Number(deal)) return '优惠价不能高于最高对外价';
   if (deal && floor && Number(deal) < Number(floor)) return '底价不能高于优惠价';
@@ -81,7 +81,18 @@ export function validateBody(next) {
         throw Error(prefix + '请填写「' + groups[k] + '」中的' + labels[0] + '。');
     if ([...v.study.stages, ...v.courses.units].some((r) => !validHours(r.cols[1])))
       throw Error(prefix + '阶段和子课程的时长请填小时数或从小到大的范围，如 2 或 2–4，也可以留空。');
-    if (v.bank.sets.some((s) => s.cols.slice(1).some((c) => c && !/^\d{1,7}$/.test(c))))
-      throw Error(prefix + '题库数量请填写非负整数，未知时可留空。');
+    const err = countError(v.bank);
+    if (err) throw Error(prefix + err);
+    if (v.bank.categories.some((c) => !c.trim())) throw Error(prefix + '请填写列名，或移除不需要的空列。');
   }
+}
+export const validCount = (s) => /^\d{1,7}$/.test(s);
+export function countError({ sets, categories }) {
+  if (sets.some((row) => row.cols.length !== categories.length + 2)) return '题数与表头列数不一致，请核对。';
+  const names = categories.map((n) => n.trim().toUpperCase());
+  const duplicate = names.find((n, i) => n && names.indexOf(n) !== i);
+  if (duplicate) return '有两列都叫「' + duplicate + '」，请换一个列名。';
+  if (sets.some((row) => row.cols.slice(2).some((v) => v !== '' && !validCount(v))))
+    return '题数请填 0 到 9999999 的整数，没统计的格子先留空。';
+  return '';
 }
