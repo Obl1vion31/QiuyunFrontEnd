@@ -71,18 +71,18 @@ async function checkProfileLayout() {
         (n.querySelector(':scope > label:not(.pc-check)') ?? n).firstChild!.textContent!.trim(),
       ),
       rows: positions.map((r) => Math.round(r.top - positions[0].top)),
-      aligned: positions.slice(0, 2).every((r, i) => Math.abs(r.left - positions[i + 5].left) < 1),
+      aligned: [0, 3].every((col, i) => Math.abs(positions[col].left - positions[i + 4].left) < 1),
       width: innerWidth,
     };
   });
   assert(result.border && result.right, JSON.stringify(result));
-  assert.deepEqual(result.labels, ['学科', '课程系列', '班型', '产品编号', '别名', '产品状态', '负责人']);
+  assert.deepEqual(result.labels, ['学科', '课程系列', '班型', '产品编号', '别名', '负责人']);
   if (result.width >= 1440) {
     assert(
       Math.max(...result.toolbar) - Math.min(...result.toolbar) <= 2 && result.aligned,
       JSON.stringify(result),
     );
-    assert.deepEqual(result.rows, [0, 0, 0, 0, 0, result.rows[5], result.rows[5]]);
+    assert.deepEqual(result.rows, [0, 0, 0, 0, result.rows[5], result.rows[5]]);
     assert(result.rows[5] > 0);
   }
 }
@@ -110,6 +110,7 @@ try {
     '0070_product_code_options',
     '0071_product_documents',
     '0072_product_class_plans',
+    '0073_product_visibility',
   ]) {
     const migration = await readFile(new URL('../drizzle/' + filename + '.sql', import.meta.url), 'utf8');
     for (const part of migration.split('--> statement-breakpoint')) await db.execute(sql.raw(part));
@@ -154,10 +155,7 @@ try {
   assert.equal(await guide.locator('table tbody tr').count(), 10);
   for (const name of ['寒假班', '暑假班', '冲刺班', '一对一', '多对一', '小班']) {
     const tr = guide.locator('tbody tr').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
-    assert.equal(
-      await tr.locator('td').last().innerText(),
-      ['一对一', '多对一', '小班'].includes(name) ? '隐藏' : '启用',
-    );
+    assert.match(await tr.innerText(), /1VN|1V1|NV1/);
   }
   await guide.locator('table').last().scrollIntoViewIfNeeded();
   await shot('guide-tables');
@@ -230,7 +228,7 @@ try {
   assert.deepEqual(await pane.boundingBox(), before);
   assert.deepEqual(await pane.locator('.pc-close').boundingBox(), cross);
   assert.deepEqual(await pane.locator('.tools-menu .drop-trigger').boundingBox(), toolsBefore);
-  assert.equal(await pane.locator('.pc-facts strong').count(), 6);
+  assert.equal(await pane.locator('.pc-facts strong').count(), 5);
   assert.equal(await block('price').locator('.void').innerText(), '待补');
   await edit('info');
   await shot('edit');
@@ -244,7 +242,7 @@ try {
     pane.getByRole('combobox', { name: '班型', exact: true }),
     pane.locator('#pc-stem'),
     pane.getByLabel('别名'),
-    pane.getByLabel('产品状态'),
+
     firstOwner,
   ]) {
     await page.keyboard.press('Tab');
@@ -294,15 +292,44 @@ try {
   doc = await publish();
   assert.equal(doc.revision, 12);
   assert.equal(doc.details.alias, '');
+  await menu('上线产品');
+  doc = await persist(() => confirm());
+  assert.equal(doc.visibility, '已上线');
+  const parent = doc;
   await menu('复制到其他年份');
   await shot('copy-single');
-  assert(await pane.getByLabel('副本编号').evaluate((e: HTMLInputElement) => e.scrollWidth <= e.clientWidth));
-  doc = await persist(() => click('确认另存', pane));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot('copy-narrow');
+  assert(await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert(
+    await pane.locator('.cp-id input').evaluate((e: HTMLInputElement) => e.scrollWidth <= e.clientWidth),
+  );
+  doc = await persist(() => click('确认复制', pane));
   assert.equal(doc.year, 2028);
-  assert.equal(doc.revision, 10);
-  await click('返回目录', pane);
+  assert.equal(doc.revision, parent.revision);
+  assert.equal(doc.visibility, parent.visibility);
+  assert.deepEqual(doc.history, parent.history);
+  await pane.waitFor({ state: 'hidden' });
   await page.reload();
   assert.equal(await rows.count(), 2);
+  const copiedRow = rows.filter({ hasText: '1V1-2028' });
+  await copiedRow.hover();
+  await page.mouse.down();
+  await page.mouse.move(680, 450, { steps: 10 });
+  await page.locator('.trash-square').waitFor();
+  const trash = await page.locator('.trash-square').boundingBox();
+  await page.mouse.move(trash.x + trash.width / 2, trash.y + trash.height / 2, { steps: 12 });
+  await page.mouse.move(trash.x + trash.width / 2 + 1, trash.y + trash.height / 2);
+  await page.locator('.trash-square[data-hover=true]').waitFor();
+  await shot('trash');
+  await page.mouse.up();
+  await page.locator('[data-undo]').waitFor();
+  assert.equal(await copiedRow.count(), 0);
+  await page.screenshot({ path: dir + '/undo.png' });
+  await click('撤销');
+  await copiedRow.waitFor();
+  assert.match(await copiedRow.innerText(), /已上线/);
   assert((await (await second.get(route)).text()).includes('P-MATH-STEP-1V1-2028'));
   await click('新增年度');
   await shot('add-year');
@@ -345,7 +372,7 @@ try {
   const countInput = pane.getByLabel('计划开班数', { exact: true });
   for (const name of ['一对一', '多对一', '小班', '寒假班', '暑假班', '冲刺班']) {
     await choose('班型', name);
-    assert.equal(await countInput.count(), ['寒假班', '暑假班', '冲刺班'].includes(name) ? 1 : 0);
+    assert.equal(await countInput.count(), 0);
   }
   await choose('班型', '测试班');
   await choose('课程系列', 'ESAT');
@@ -376,7 +403,8 @@ try {
   const restoreBox = await restore.boundingBox();
   const numberBox = await pane.locator('#pc-stem').boundingBox();
   assert(Math.abs(restoreBox.y + restoreBox.height / 2 - labelBox.y - labelBox.height / 2) < 2);
-  const rightGap = numberBox.x + numberBox.width - (restoreBox.x + restoreBox.width);
+  const fieldBox = await pane.locator('.pc-number').boundingBox();
+  const rightGap = fieldBox.x + fieldBox.width - (restoreBox.x + restoreBox.width);
   assert(rightGap >= 0 && rightGap <= 22);
   assert(restoreBox.y + restoreBox.height <= numberBox.y && (await checkStem()));
   await pane.locator('#pc-stem').fill('custom-code');
@@ -391,8 +419,7 @@ try {
   assert.equal(await restore.count(), 0);
   assert(await pane.locator('#pc-stem').evaluate((el: HTMLElement) => el === document.activeElement));
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
-  await countInput.fill('2');
-  await shot('plan-new');
+  await shot('profile-new');
   await page.route(
     '**/api/products',
     async (r: any) => r.fulfill({ status: 503, json: { message: '暂时无法保存' } }),
@@ -409,10 +436,14 @@ try {
   await block('overview').getByRole('radio', { name: '区间' }).check();
   await pane.getByLabel('时长区间起点').fill('20');
   await pane.getByLabel('时长区间终点').fill('60');
-  await block('overview').getByLabel('开课时间').fill('1 月上旬');
-  await block('overview').getByLabel('结课时间').fill('3 月上旬');
+  assert.equal(
+    await block('overview')
+      .getByLabel(/开课时间|结课时间/)
+      .count(),
+    0,
+  );
   await block('overview')
-    .getByLabel('排课备注')
+    .getByLabel('排课原则')
     .fill('正课和作业讲评穿插进行，课后安排模考。\n每周频次和具体时段由师生协商。');
   await block('overview').scrollIntoViewIfNeeded();
   await shot('duration');
@@ -422,7 +453,7 @@ try {
     );
     assert(Math.max(...y) - Math.min(...y) < 4, labels.join('/') + ': ' + y.join(','));
   }
-  await aligned(block('overview'), ['时长区间起点', '时长区间终点', '开课时间', '结课时间', '排课备注']);
+  await aligned(block('overview'), ['时长区间起点', '时长区间终点']);
   doc = await save('study');
   assert.equal(doc.draft.study.test, '入学摸底');
   assert.equal(doc.draft.overview.start, '');
@@ -432,7 +463,7 @@ try {
   await dialog.getByLabel('班别代码').fill('basic');
   await shot('class-first');
   doc = await persist(() => click('建立首个班别', dialog));
-  assert.equal(doc.draft.runs[0].planned, '2');
+
   assert.equal(doc.draft.runs[0].code, 'BASIC');
   await dialog.waitFor({ state: 'hidden' });
   await click('添加班别', pane);
@@ -446,21 +477,14 @@ try {
   doc = await persist(() => click('复制并添加', dialog));
   await dialog.waitFor({ state: 'hidden' });
   const facts = block('runs');
-  await edit('info');
-  assert.equal(await countInput.inputValue(), '');
-  await countInput.fill('1');
-  doc = await save('info');
-  assert.deepEqual(
-    doc.draft.runs.map((r: any) => r.planned),
-    ['2', '1'],
-  );
+  assert.equal(await countInput.count(), 0);
   await edit('runs');
   await settleBusinessUI(page);
-  await facts.getByLabel('开课时间').fill('2 月上旬');
+  await facts.getByLabel('班别名称').fill('过 Con 新班');
   doc = await save('runs');
   assert.equal(doc.draft.runs[1].num, '002');
-  assert.equal(doc.draft.runs[1].name, '过 Con 班');
-  await block('overview').getByText('2 月上旬').waitFor();
+  assert.equal(doc.draft.runs[1].name, '过 Con 新班');
+  assert.equal(await facts.getByText(/开课时间|结课时间/).count(), 0);
   await edit('price');
   assert.equal(await block('price').getByLabel('缴费模式').inputValue(), '');
   await block('price').getByLabel('缴费模式').selectOption('按人');
@@ -470,13 +494,10 @@ try {
   doc = await save('price');
   assert.equal(doc.draft.price.pay[0], '20');
   await pane.locator('[data-num="001"]').click();
-  await facts.getByText('1 月上旬').waitFor();
-  await block('info').getByText('P-MATH-STEP-1VN-SPRINT-BASIC-2027-{001, 002}').waitFor();
+  await facts.getByText('基础班', { exact: true }).waitFor();
   await edit('info');
   await shot('class-edit');
-  await countInput.fill('1');
-  await click('保存草稿', block('info'));
-  await confirm(false);
+  assert.equal(await countInput.count(), 0);
   await click('取消', block('info'));
   await edit('price');
   await block('price').getByLabel('缴费模式').selectOption('按人按小时');
@@ -611,6 +632,10 @@ try {
   const sample = structuredClone(sprintLive);
   sample.info = winterInfo;
   const [basic, con] = sample.runs;
+  basic.planned = '2';
+  sample.overview.byRun[basic.id].start = '1 月上旬';
+  sample.enroll.byRun[basic.id].opens = '12 月';
+  con.planned = '1';
   for (const r of sample.runs) {
     delete r.code;
     sample.courses.byRun[r.id].units = [{ id: 'mock', cols: ['模考', '2'], stageId: '' }];
@@ -629,38 +654,24 @@ try {
     .update(productVersion)
     .set({ body: legacyBody })
     .where(sql`product_id=${fresh.id}`);
-  assert.equal(
-    (
-      await post({
-        kind: 'rule',
-        previous: { id: winter.id, revision: winter.revision },
-        scope: 'format',
-        name: winter.name,
-        code: winter.code,
-        hasClasses: false,
-      })
-    ).status(),
-    409,
-  );
+
   await page.reload();
   await rows.filter({ hasText: 'WINTER-2027' }).click();
   await pane.locator('[data-num="002"]').click();
-  await edit('info');
-  await countInput.fill('2');
-  await pane.getByText(/WINTER-CON-2027-\{001, 002\}/).waitFor();
-  await persist(() => page.keyboard.press('Control+s'));
-  await pane.locator('[data-num="001"]').click();
-  await block('info')
-    .getByText(/WINTER-BASIC-2027-\{001, 002\}/)
-    .waitFor();
-  await pane.locator('[data-num="002"]').click();
+  await edit('runs');
+  await facts.getByLabel('班别名称').fill('独立草稿');
+  const sourceDraft = await persist(() => page.keyboard.press('Control+s'));
   await menu('复制到其他年份');
-  await confirm();
-  await pane.getByLabel('所属年度').fill('2034');
-  doc = await persist(() => click('确认另存', pane));
+  await pane.getByLabel('目标年度').fill('2034');
+  doc = await persist(() => click('确认复制', pane));
   assert.equal(doc.year, 2034);
   assert.equal(doc.revision, 10);
+  assert.notEqual(doc.token, sourceDraft.token);
+  assert.deepEqual(doc.draft, sourceDraft.draft);
+  assert.equal(doc.draft.enroll.byRun[basic.id].opens, '12 月');
   assert.deepEqual(doc.history[0].value, sample);
+  await pane.waitFor({ state: 'hidden' });
+  await rows.filter({ hasText: 'WINTER-2034' }).click();
   await pane.locator('[data-num="002"]').click();
   await shot('remove-entry');
   await click('删除当前班别', facts);
@@ -689,7 +700,7 @@ try {
   assert.deepEqual(doc.draft, sample);
   await dialog.waitFor({ state: 'hidden' });
   const original = await (await second.get(api + '?document&id=' + fresh.id)).json();
-  assert.equal(original.draft.runs[1].planned, '2');
+  assert.deepEqual(original.draft, sourceDraft.draft);
   assert.deepEqual(original.history[0].value, sample);
   await edit('info');
   for (const width of [1440, 1920, 2560, 1024, 390]) {
@@ -710,22 +721,18 @@ try {
     await block('overview').scrollIntoViewIfNeeded();
     await shot('fixed-' + width);
     const hours = await pane.getByLabel('固定总时长').boundingBox();
-    const dates = await block('overview').getByLabel('开课时间').boundingBox();
-    if (width >= 1440) assert(Math.abs(hours.y + hours.height / 2 - dates.y - dates.height / 2) < 3);
+    const note = await block('overview').getByLabel('排课原则').boundingBox();
+    assert(note.y > hours.y + hours.height);
     assert(
       await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1),
     );
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await click('取消', block('overview'));
-  await edit('enroll');
-  await block('enroll').getByLabel('开始招生').fill('12 月中旬');
-  await block('enroll').getByLabel('招生结束').fill('无');
-  await block('enroll').getByLabel('招生备注').fill('随时报名，随时开课。\n招生日期待下一年核对。');
-  await block('enroll').scrollIntoViewIfNeeded();
-  await shot('enrollment');
-  await aligned(block('enroll'), ['开始招生', '招生结束', '招生备注']);
-  await click('取消', block('enroll'));
+  assert.equal(await block('enroll').count(), 0);
+  await edit('fit');
+  await shot('fit');
+  await click('取消', block('fit'));
   await click('返回目录', pane);
   const { history } = await (await second.get(api + '?document&id=' + seed.id)).json();
   const firstDoc = history[0].value;
@@ -746,6 +753,12 @@ try {
   assert.equal(
     (
       await post({ ...payload, document: { ...firstDoc, info: { ...firstDoc.info, stem: 'WRONG' } } })
+    ).status(),
+    422,
+  );
+  assert.equal(
+    (
+      await post({ ...payload, document: { ...firstDoc, enroll: { ...firstDoc.enroll, opens: '旧页面' } } })
     ).status(),
     422,
   );
@@ -772,8 +785,27 @@ try {
     .where(sql`product_id=${seed.id}`);
   assert.equal(old.length, 11);
   assert.equal(Math.max(...old.map((v) => v.revision)), 20);
+  const stale = { id: seed.id, revision: 20, previousVisibility: '未上线', token: null };
+  assert.equal((await post({ kind: 'archive', ...stale })).status(), 409);
+  const ref = { ...stale, previousVisibility: '已上线' };
+  const deleted = await Promise.all([admin, second].map((c) => post({ kind: 'archive', ...ref }, c)));
+  assert.deepEqual(deleted.map((r) => r.status()).sort(), [200, 409]);
+  const stamp = (await deleted.find((r) => r.ok())!.json()).archivedAt;
+  const undo = { kind: 'undoArchive', id: seed.id, stamp };
+  assert.equal((await post(undo)).status(), 200);
+  assert.equal((await post(undo)).status(), 409);
+  assert.equal((await post({ kind: 'visibility', ...ref, visibility: '已下线' })).status(), 200);
   const sourced = await db.select().from(courseProduct);
-  const items = sourced.slice(0, 2).map((r) => ({ id: r.id, revision: r.revision, stem: 'DUPLICATE' }));
+  const items = sourced
+    .filter((p) => p.code.includes('1V1'))
+    .slice(0, 2)
+    .map((r) => ({
+      id: r.id,
+      revision: r.revision,
+      token: null,
+      previousVisibility: r.visibility,
+      stem: 'DUPLICATE',
+    }));
   assert.equal((await post({ kind: 'copy', year: 2033, items })).status(), 409);
   assert.equal(
     (await db.select().from(productYear)).some((y) => y.year === 2033),

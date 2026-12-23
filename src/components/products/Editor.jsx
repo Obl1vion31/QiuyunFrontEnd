@@ -14,7 +14,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Guide } from './Guide';
 import { businessDateTime } from '../../scripts/business-date';
 import { validateBody } from './validate';
-import { Dialog, Conflict, YearField } from './Dialog';
+import { Dialog, Conflict } from './Dialog';
 import { showReceipt } from '../../scripts/business-write';
 import {
   fields,
@@ -22,7 +22,6 @@ import {
   productName,
   seriesNames,
   options,
-  productStates,
   stemFor,
   normalizeCode,
   fullCode,
@@ -33,7 +32,7 @@ import { Content, missing } from './Details';
 function display(k, d, y, catalog) {
   if (k === 'owners')
     return (
-      d.owners.map((id) => catalog.admins.find((a) => a.id === id)?.name ?? '原负责人').join('、') || '—'
+      d.owners.map((id) => catalog.admins.find((a) => a.id === id)?.name ?? '原负责人').join('、') || '待选'
     );
   if (k === 'manual') return d.manual ? '手动' : '自动';
   if (k === 'stem') return d.stem + '-' + y;
@@ -46,9 +45,9 @@ function snapshot(p) {
 const goClose = () =>
   document.getElementById('product-pane').dispatchEvent(new Event('cancel', { cancelable: true }));
 
-function Compare({ a, b, admins, people }) {
-  let prev = flatten(a, admins, people),
-    next = flatten(b, admins, people);
+function Compare({ a, b, admins }) {
+  let prev = flatten(a, admins),
+    next = flatten(b, admins);
   let rows = Array.from(new Set([...Object.keys(prev), ...Object.keys(next)])).filter(
     (k) => (prev[k] || '') !== (next[k] || ''),
   );
@@ -159,12 +158,10 @@ function Archive({ base, dirty, restore, clear, onClose, catalog }) {
               ? '草稿与当前版本对照'
               : ver(base.history[sel].version) + ' · ' + base.history[sel].summary}
           </h3>
-          {sel !== 0 && (
-            <Compare a={snapshot(base)} b={chosen} admins={catalog.admins} people={base.people} />
-          )}
+          {sel !== 0 && <Compare a={snapshot(base)} b={chosen} admins={catalog.admins} />}
           <details open={sel === 0}>
             <summary>查看完整内容</summary>
-            {Object.entries(flatten(chosen, catalog.admins, base.people)).map(([k, v]) =>
+            {Object.entries(flatten(chosen, catalog.admins)).map(([k, v]) =>
               v !== '' ? (
                 <p key={k}>
                   <strong>{k}</strong>
@@ -243,18 +240,14 @@ export function Editor(props) {
     return (
       <Dialog
         title={productName(props.initial.details)}
-        subtitle={[fullCode(props.initial), ver(props.initial.revision), props.initial.details.status].join(
+        subtitle={[fullCode(props.initial), ver(props.initial.revision), props.initial.visibility].join(
           '  ·  ',
         )}
         width={1440}
         focusView={
-          props.catalog.rules.some((r) => r.id === props.initial.details.ruleId && r.hasClasses) ? (
-            <div className="run-bar" aria-hidden="true">
-              <span className="loading-runs" />
-            </div>
-          ) : (
-            <></>
-          )
+          <div className="run-bar" aria-hidden="true">
+            <span className="loading-runs" />
+          </div>
         }
         onClose={props.onClose}
         actions={<Drop variant="tools-menu" label="更多" disabled />}
@@ -290,7 +283,7 @@ export function Editor(props) {
     );
   return <DocumentEditor {...props} initial={loaded} />;
 }
-function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
+function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy }) {
   const saving = useRef(false);
   const [busy, working] = useState(false);
 
@@ -318,79 +311,40 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
   const [review, reviewing] = useState(false),
     [showLive, readOnly] = useState(false);
   const stemInput = useRef(null),
-    yearBox = useRef(null),
     rail = useRef(null);
   const [target, setYear] = useState(year);
-  const [yearMode, setYearMode] = useState(false);
-  const [copyStem, setCopyStem] = useState('');
   const [clips, setClips] = useState({}),
     [pasteTargets, setPasteTargets] = useState({});
   const checkpoint = useRef({});
   const [chosen, pickRun] = useState('');
   const [joinRequest, requestJoin] = useState(null);
   const dirtyKeys = ['runs', ...keys].filter((k) => !eq(work[k], saved[k]));
-  const copying = !!base && yearMode;
+
   const dirty =
-    Object.values(clips).some((v) => v.trim()) || !!dirtyKeys.length || copying || (!base && year !== target);
-  const d = copying ? { ...live.info, stem: copyStem, status: '草稿' } : showLive ? live.info : work.info;
-  const doc = showLive || copying ? live : work;
+    Object.values(clips).some((v) => v.trim()) || !!dirtyKeys.length || (!base && year !== target);
+  const d = showLive ? live.info : work.info;
+  const doc = showLive ? live : work;
   const active = doc.runs.find((r) => r.id === chosen) || doc.runs[0];
   const run = active?.id || '';
   const body = effective(doc, run);
   const pasting = clips.all || '',
     paste = (v) => setClips({ all: v });
   const rule = choices.find((r) => r.id === d.ruleId) || choices.find((r) => r.name === d.format);
-  const grouped = !!rule?.hasClasses;
-  const planned = grouped ? (active || d).planned || '' : '';
-  const previewCode = d.stem + numberSuffix(active, target, planned);
-  const setPlanned = (value) => {
-    reset();
-    if (!run) return update({ planned: value });
-    write((prev) => ({
-      ...prev,
-      runs: prev.runs.map((r) => (r.id === run ? { ...r, planned: value } : r)),
-    }));
-  };
-  const blockKeys = !base || copying ? ['info'] : active ? ['info', 'runs', ...keys.slice(1)] : keys;
+
+  const previewCode = d.stem + numberSuffix(active, target);
+  const blockKeys = !base ? ['info'] : active ? ['info', 'runs', ...keys.slice(1)] : keys;
   const namesForTab = (g) => (g === 'runs' ? '班别档案' : groups[g]);
 
-  const readSection = (doc, g) => {
-    if (g === 'info') return [doc.info, doc.runs.find((r) => r.id === run)?.planned || ''];
-    if (g !== 'runs') return section(doc, g, run);
-    const { start, end } = effective(doc, run).overview;
-    const r = section(doc, g, run);
-    return [r?.id, r?.name, r?.code, start, end];
-  };
+  const readSection = (doc, g) => section(doc, g, run);
   const changedHere = (g) => !showLive && !eq(readSection(work, g), readSection(saved, g));
   const draftHere = (g) => !showLive && !eq(readSection(saved, g), readSection(live, g));
   function assignSection(dest, k, src) {
-    const next = { ...dest, [k]: replaceSection(dest, k, src, run) };
-    if (k === 'info' && run) {
-      const planned = src.runs.find((r) => r.id === run)?.planned;
-      next.runs = dest.runs.map((r) => {
-        if (r.id !== run) return r;
-        const copy = { ...r };
-        if (planned === undefined) delete copy.planned;
-        else copy.planned = planned;
-        return copy;
-      });
-    }
-    if (k === 'runs' && run) {
-      next.runs = dest.runs.map((r) => {
-        if (r.id !== run) return r;
-        const { planned, ...rest } = src.runs.find((t) => t.id === run);
-        return r.planned === undefined ? rest : { ...rest, planned: r.planned };
-      });
-      const { start, end } = effective(src, run).overview;
-      next.overview = edited(dest, 'overview', run, { start, end });
-    }
-    return next;
+    return { ...dest, [k]: replaceSection(dest, k, src, run) };
   }
-  const setRun = ({ name, code, start, end }) =>
+  const setRun = ({ name, code }) =>
     write((prev) => ({
       ...prev,
       runs: prev.runs.map((t) => (t.id === run ? { ...t, code: code ?? runCode(t), name } : t)),
-      overview: edited(prev, 'overview', run, { start, end }),
     }));
   function selectRun(id, where = cur) {
     checkpoint.current = {};
@@ -409,7 +363,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     setPasteTargets({});
     dismissPanel().then(() => {
       selectRun(r.id, 'runs');
-      notify('已添加' + r.name + '，请核对开班数、起止时间和学费。');
+      notify('已添加' + r.name + '，请核对教学安排和学费。');
     });
   }
   async function deleteRun() {
@@ -419,10 +373,10 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
       .filter((l) => l.ids.includes(run))
       .map((l) => body.courses.units.find((u) => u.id === l.members[run])?.cols[0] || '未命名子课程');
     const message = last
-      ? '保留「' + active.name + '」的课程、开班数和价格，移除班别名称和代码。'
+      ? '保留「' + active.name + '」的课程和价格，移除班别名称和代码。'
       : '将移除「' +
         active.name +
-        '」的计划、课程和报价。' +
+        '」的课程和报价。' +
         (shared.length
           ? '涉及合班课程：' + shared.join('、') + '。只剩一个班别的课程将独立授课，保留合班时长。'
           : '') +
@@ -468,7 +422,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
   const series = subjects.find((r) => r.name === d.series);
   const automaticStem = stemFor(series, rule);
   const canRestore = d.manual || d.stem !== automaticStem || d.format !== rule.name;
-  const resolved = !copying && base?.source && !run ? base.source : null;
+  const resolved = base?.source && !run ? base.source : null;
   const pending = !!base?.draft;
   const [at, setAt] = useState('');
   const goal = useRef('');
@@ -557,9 +511,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     reset();
   }
   function choose(subject, format) {
-    if (run && !format.hasClasses) return warn('请先在班别档案中取消班别划分，再更换为不分班的班型。');
     update({
-      ...(!format.hasClasses && d.planned ? { planned: '' } : {}),
       ruleId: format.id,
       series: subject.name,
       format: format.name,
@@ -579,7 +531,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     write((prev) => assignSection(prev, g, initial));
     delete checkpoint.current[g];
     if (g === 'info') {
-      setYearMode(false);
       setYear(base?.year || year);
     }
     maintain(g);
@@ -593,7 +544,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
     working(true);
     try {
       const request =
-        action.kind === 'create' || action.kind === 'copy'
+        action.kind === 'create'
           ? action
           : {
               ...action,
@@ -702,61 +653,18 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
             throw Error('课件资料尚未保存，请用 Ctrl + S 一起保存。');
       }
       tidy(next);
-      if (copying && target === base.year) throw Error('请选择其他年度。');
-      valid(copying ? { ...live, info: d } : next);
-      if (base && !copying && which.includes('info')) {
-        const reduced = (next.runs.length ? next.runs : [next.info]).filter((r) => {
-          const old = r.id ? saved.runs.find((t) => t.id === r.id) : saved.info;
-          return +old?.planned > 1 && +(r.planned || 0) < +old.planned;
-        });
-        if (
-          reduced.length &&
-          !(await window.businessConfirm(
-            reduced
-              .map((r) => {
-                const old = r.id ? saved.runs.find((t) => t.id === r.id) : saved.info;
-                return (
-                  (r.name || productName(next.info)) +
-                  '：' +
-                  old.planned +
-                  ' 个班 → ' +
-                  (r.planned ? r.planned + ' 个班' : '待补') +
-                  '，新编号为 ' +
-                  next.info.stem +
-                  numberSuffix(r.id ? r : null, target, r.planned)
-                );
-              })
-              .join('\n') + '。减少开班数不会删除课程内容。',
-            {
-              title: '确认减少开班数',
-              confirmLabel: '保存草稿',
-              cancelLabel: '返回修改',
-            },
-          ))
-        )
-          return;
-      }
-      if (copying || !base) {
-        if (copying && dirtyKeys.length) throw Error('只复制生效版。请先取消本次档案修改，再单独更改年份。');
+      valid(next);
+      if (!base) {
         if (!which.includes('info')) throw Error('请先保存产品档案。');
         if (dirtyKeys.some((k) => !which.includes(k)))
           throw Error('其他板块尚未保存，请用 Ctrl + S 一起保存。');
 
-        const p = await send(
-          copying
-            ? {
-                kind: 'copy',
-                year: target,
-                items: [{ id: base.id, revision: base.revision, stem: copyStem }],
-              }
-            : { kind: 'create', year: target, info: next.info },
-          copying ? '已保留上年度日期和开班计划，请核对。' : '已建立独立档案 · V1.0',
-        );
+        const p = await send({ kind: 'create', year: target, info: next.info }, '已建立独立档案 · V1.0');
         checkpoint.current = {};
         write(clone(snapshot(p)));
         pickRun('');
         setYear(p.year);
-        setYearMode(false);
+
         edits([]);
         return;
       }
@@ -775,7 +683,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
         });
       if (which.includes('courses') && !which.includes('price') && eq(work.price, saved.price))
         write((prev) => ({ ...prev, price: next.price }));
-      if (which.includes('info')) setYearMode(false);
+
       if (which.includes('overview')) setPasteTargets({});
       for (const k of which) delete checkpoint.current[k];
       maintain(which.length === 1 ? which[0] : cur);
@@ -840,22 +748,14 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
       )?.focus({ preventScroll: true });
     }, 100);
   }
-  const summaryCode = d.stem + numberSuffix(active, target);
+
   const subbar =
-    base && !tab && !copying && (grouped || active) ? (
-      <Strip
-        doc={doc}
-        current={run}
-        pick={selectRun}
-        create={() => dialog('add')}
-        locked={showLive || !grouped}
-      />
+    base && !tab ? (
+      <Strip doc={doc} current={run} pick={selectRun} create={() => dialog('add')} locked={showLive} />
     ) : null;
-  const subtitle = [
-    copying ? d.stem + '-' + target : summaryCode,
-    copying ? '副本 V1.0' : base ? ver(base.revision) : '新产品',
-    d.status,
-  ].join('  ·  ');
+  const subtitle = [previewCode, base ? ver(base.revision) : '新产品', base?.visibility || '未上线'].join(
+    '  ·  ',
+  );
   const hint = dirty
     ? '请先保存草稿，再更新版本'
     : !pending
@@ -922,33 +822,46 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
             {base && (
               <button
                 type="button"
-                disabled={dirty || !!tab || showLive}
+                disabled={dirty || busy || !!tab || showLive}
+                onClick={() => onCopy({ ...base, runs: live.runs })}
+              >
+                复制到其他年份
+              </button>
+            )}
+            {base && (
+              <button
+                type="button"
+                disabled={dirty || busy || !!tab || showLive}
                 onClick={async () => {
+                  const off = base.visibility === '已上线',
+                    name = off ? '下线产品' : '上线产品';
                   if (
-                    pending &&
                     !(await window.businessConfirm(
-                      '将复制已生效的 ' + ver(base.revision) + '，未更新的草稿仍留在本年度。',
-                      {
-                        title: '复制到其他年份',
-                        confirmLabel: '继续',
-                        cancelLabel: '取消',
-                      },
+                      off
+                        ? '确认将产品标记为已下线？已保存的内容保持不变。'
+                        : '确认将 ' +
+                            ver(base.revision) +
+                            ' 标记为已上线？' +
+                            (pending ? '已保存的草稿仍待更新。' : ''),
+                      { title: name, confirmLabel: name, cancelLabel: '取消' },
                     ))
                   )
                     return;
-                  readOnly(false);
-                  edits(['info']);
-                  setCopyStem(live.info.stem);
-                  setYearMode(true);
-                  setYear(base.year + 1);
-                  reset();
-                  requestAnimationFrame(() => {
-                    nav('info', false);
-                    yearBox.current?.querySelector('input')?.select();
-                  });
+                  try {
+                    await send(
+                      {
+                        kind: 'visibility',
+                        previousVisibility: base.visibility,
+                        visibility: off ? '已下线' : '已上线',
+                      },
+                      off ? '产品已下线' : '产品已上线',
+                    );
+                  } catch (e) {
+                    warn(e.message);
+                  }
                 }}
               >
-                复制到其他年份
+                {base.visibility === '已上线' ? '下线产品' : '上线产品'}
               </button>
             )}
             <button type="button" disabled>
@@ -958,14 +871,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
         }
         footer={
           <span className="local-status" data-error={!!error}>
-            {error ||
-              (copying
-                ? '另存当前生效版，原年度和草稿保留。'
-                : tab
-                  ? '阅读版留待后续讨论'
-                  : showLive
-                    ? '正在查看生效版 · 只读'
-                    : msg)}
+            {error || (tab ? '阅读版留待后续讨论' : showLive ? '正在查看生效版 · 只读' : msg)}
           </span>
         }
       >
@@ -986,7 +892,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                     {changedHere(g) ? <i /> : draftHere(g) ? <i className="saved-dot" /> : null}
                   </button>
                 ))}
-                {(pending || (resolved && !showLive && !grouped)) && (
+                {(pending || (resolved && !showLive)) && (
                   <div className="side-meta">
                     {pending && (
                       <button
@@ -1002,7 +908,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                         {showLive ? '回到草稿' : '查看生效版'}
                       </button>
                     )}
-                    {resolved && !showLive && !grouped && (
+                    {resolved && !showLive && (
                       <>
                         <button
                           type="button"
@@ -1036,7 +942,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
                       {g !== 'info' && changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>
-                    {!showLive && !copying && g === 'runs' && (
+                    {!showLive && g === 'runs' && (
                       <button type="button" className="pc-text run-danger" onClick={deleteRun}>
                         {doc.runs.length === 1 ? '取消班别划分' : '删除当前班别'}
                       </button>
@@ -1056,13 +962,9 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                             className="pc-btn pc-primary"
                             type="button"
                             onClick={() => save([g])}
-                            disabled={!changedHere(g) && !copying && !!base}
+                            disabled={!changedHere(g) && !!base}
                           >
-                            {copying && g === 'info'
-                              ? '确认另存'
-                              : !base && g === 'info'
-                                ? '建立档案'
-                                : '保存草稿'}
+                            {!base && g === 'info' ? '建立档案' : '保存草稿'}
                           </button>
                         </>
                       ) : (
@@ -1083,64 +985,12 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                       ))}
                   </div>
                   {g === 'runs' ? (
-                    <RunInfo
-                      r={{
-                        ...active,
-                        start: body.overview.start,
-                        end: body.overview.end,
-                      }}
-                      edit={isEdit('runs')}
-                      change={setRun}
-                    />
+                    <RunInfo r={active} edit={isEdit('runs')} change={setRun} />
                   ) : g === 'info' ? (
                     <>
-                      {copying ? (
-                        <>
-                          <p className="pc-note">
-                            复制 {base.year} 年生效版 {ver(base.revision)}
-                            ，保留全部班别、计划开班数、原日期和合班安排。请在新年度核对。
-                          </p>
-                          <div className="pc-fields">
-                            <div ref={yearBox}>
-                              <YearField
-                                value={target}
-                                onChange={(y) => {
-                                  reset();
-                                  setYear(y);
-                                }}
-                              />
-                            </div>
-                            <div className="pc-number">
-                              <label htmlFor="pc-stem">副本编号</label>
-                              <div className="pc-code-input">
-                                <input
-                                  id="pc-stem"
-                                  value={copyStem}
-                                  maxLength={80}
-                                  required
-                                  onChange={(e) => {
-                                    reset();
-                                    setCopyStem(e.target.value.toUpperCase());
-                                  }}
-                                />
-                                <span>-{target || '年份'}</span>
-                              </div>
-                              <Conflict p={conflict} view={view} />
-                            </div>
-                          </div>
-                        </>
-                      ) : !editing ? (
-                        <div className="pc-facts">
-                          {[
-                            'subject',
-                            'series',
-                            'format',
-                            ...(grouped ? ['planned'] : []),
-                            'stem',
-                            'alias',
-                            'status',
-                            'owners',
-                          ]
+                      {!editing ? (
+                        <div className="pc-facts profile-facts">
+                          {['subject', 'series', 'format', 'stem', 'alias', 'owners']
                             .filter((k) => k !== 'alias' || d.alias.trim())
                             .map((k) => (
                               <div key={k} data-field={k}>
@@ -1148,19 +998,15 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                                 <strong>
                                   {k === 'subject'
                                     ? '数学'
-                                    : k === 'planned'
-                                      ? planned
-                                        ? planned + ' 个班'
-                                        : '待补'
-                                      : k === 'stem'
-                                        ? previewCode
-                                        : display(k, d, target, catalog)}
+                                    : k === 'stem'
+                                      ? previewCode
+                                      : display(k, d, target, catalog)}
                                 </strong>
                               </div>
                             ))}
                         </div>
                       ) : (
-                        <div className="pc-fields pc-identity" data-classes={grouped}>
+                        <div className="pc-fields pc-identity profile-fields">
                           <label>
                             学科
                             <select disabled aria-label="学科">
@@ -1202,19 +1048,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                               ))}
                             </select>
                           </label>
-                          {grouped && (
-                            <label className="plan-count">
-                              计划开班数
-                              <input
-                                aria-label="计划开班数"
-                                inputMode="numeric"
-                                maxLength={3}
-                                value={planned}
-                                placeholder="待补"
-                                onChange={(e) => setPlanned(e.target.value.trim())}
-                              />
-                            </label>
-                          )}
                           <div
                             className="pc-number"
                             style={{
@@ -1238,7 +1071,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                               />
                               <span>{numberSuffix(active, target)}</span>
                             </div>
-                            {+planned > 1 && <span className="plan-preview">{previewCode}</span>}
+
                             {canRestore && (
                               <button
                                 type="button"
@@ -1263,18 +1096,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                             <input
                               value={d.alias}
                               maxLength={150}
-                              placeholder="其他叫法"
+                              placeholder="其他叫法（选填）"
                               onChange={(e) => update({ alias: e.target.value })}
                             />
                           </label>
-                          <label className="pc-status-field">
-                            产品状态
-                            <select value={d.status} onChange={(e) => update({ status: e.target.value })}>
-                              {productStates.map((s) => (
-                                <option key={s}>{s}</option>
-                              ))}
-                            </select>
-                          </label>
+
                           {!base && (
                             <label className="pc-field-year">
                               所属年度
@@ -1321,7 +1147,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view }) {
                         join: setJoin,
                         g,
                         editing: isEdit(g),
-                        people: base.people,
+
                         seed: resolved,
                         value: body[g],
                         set: (t) => changeGroup(g, t),

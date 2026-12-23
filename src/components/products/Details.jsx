@@ -1,21 +1,7 @@
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
 import { linkFor } from './batch';
 import React, { useState, useRef, useLayoutEffect } from 'react';
-import {
-  keys,
-  fieldsBySection,
-  groups,
-  uid,
-  tiers,
-  payLabels,
-  positions,
-  emptyBody,
-  eq,
-  specs,
-  leads,
-  assignedNames,
-  dateHint,
-} from './model';
+import { fieldsBySection, uid, tiers, payLabels, positions, eq, specs } from './model';
 export function Note({ text, label, change, placeholder }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
@@ -111,7 +97,7 @@ export function Price({ value, set, editing, seed, base, run, single }) {
                             autoComplete="off"
                             disabled={j < 3 && !value.unit}
                             aria-label={tiers[i] + payLabels[j]}
-                            placeholder="待填"
+                            placeholder="待补"
                             maxLength={11}
                             value={v}
                             onChange={(e) => {
@@ -123,7 +109,7 @@ export function Price({ value, set, editing, seed, base, run, single }) {
                         </label>
                       ) : (
                         <strong className={v === '' ? 'missing' : ''}>
-                          {v !== '' ? '¥' + num(v) : '待填'}
+                          {v !== '' ? '¥' + num(v) : '待补'}
                         </strong>
                       )}
                     </div>
@@ -147,24 +133,6 @@ export function Price({ value, set, editing, seed, base, run, single }) {
 export function missing(body) {
   const list = [];
   const add = (g, k, t, d) => list.push([g, k, t, d]);
-  const e = body.enroll;
-  if (!e.opens.trim() || !e.closes.trim())
-    add('enroll', !e.opens.trim() ? 'opens' : 'closes', '招生区间', dateHint);
-  if (!e.workflow.trim() || e.workflow.includes('前端推广开始时间待定'))
-    add(
-      'enroll',
-      'workflow',
-      '前端推广时间',
-      '在招生工作流中补充前端何时开始推广。推广时间可以早于开始招生的时间。',
-    );
-  const unassigned = fieldsBySection.enroll.filter(([k]) => leads.includes(k) && !e[k].length);
-  if (unassigned.length)
-    add(
-      'enroll',
-      unassigned[0][0],
-      '招生负责人',
-      unassigned.map(([, l]) => l.replace('负责人', '')).join('、') + '的负责人待选，允许同一人兼任。',
-    );
   if (
     !body.overview.mode ||
     !(body.overview.mode === '区间' ? body.overview.min && body.overview.max : body.overview.fixed)
@@ -232,13 +200,6 @@ function Field({ item, x }) {
   const [k, label, source, hint, info] = item,
     text = value[k],
     menu = Array.isArray(info);
-  const inline = ['opens', 'closes', 'start', 'end'].includes(k);
-  const attr = {
-    maxLength: ['start', 'end'].includes(k) ? 65 : undefined,
-    'aria-label': label,
-    placeholder: hint,
-    value: text,
-  };
   async function assign(v) {
     const patch = { [k]: v };
     if (g === 'price' && text && v !== text && (k === 'unit' || k === 'cycle')) {
@@ -276,8 +237,6 @@ function Field({ item, x }) {
         </option>
       ))}
     </select>
-  ) : inline ? (
-    <input {...attr} onChange={(e) => assign(e.target.value)} />
   ) : (
     <Note label={label} text={text} change={assign} placeholder={hint} />
   );
@@ -501,7 +460,7 @@ function Rows({ x }) {
                   className="pc-text"
                   onClick={() => x.join({ targets: [id], run: x.run, title: cols[0] })}
                 >
-                  {v ? showHours(v) : '待填'} · 共用
+                  {v ? showHours(v) : '待补'} · 共用
                 </button>
               );
             if (!editing) return course && j === 1 && v ? <>{showHours(v)}</> : short(v);
@@ -663,140 +622,6 @@ function Rows({ x }) {
     </div>
   );
 }
-function LeadPicker({ people, field, title, ids, onChange }) {
-  const [open, toggle] = useState(false);
-  const host = useRef(null),
-    trigger = useRef(null);
-  const id = 'choices-' + field;
-  useLayoutEffect(() => {
-    if (!open) return;
-    const close = (e) => {
-      if (!host.current.contains(e.target)) toggle(false);
-    };
-    document.addEventListener('pointerdown', close);
-    const panel = document.getElementById(id);
-    panel.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'instant',
-    });
-    return () => document.removeEventListener('pointerdown', close);
-  }, [open, id]);
-  function change(id) {
-    const next = new Set(ids);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange(people.map(([key]) => key).filter((key) => next.has(key)));
-  }
-  return (
-    <div
-      className="lead-picker"
-      ref={host}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) toggle(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          e.preventDefault();
-          e.stopPropagation();
-          toggle(false);
-          trigger.current.focus({ preventScroll: true });
-        }
-      }}
-    >
-      <button
-        ref={trigger}
-        type="button"
-        className="lead-trigger"
-        aria-label={title}
-        aria-describedby={'selected-' + field}
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => toggle(!open)}
-      >
-        <span id={'selected-' + field}>{assignedNames(ids, people) || '请选择'}</span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          aria-hidden="true"
-        >
-          <path d="M3 6l5 5 5-5" />
-        </svg>
-      </button>
-      {open && (
-        <div className="pc-owners lead-options" id={id} role="group" aria-label={title + '（可多选）'}>
-          {people.map(([id, name]) => (
-            <label key={id} className="pc-check">
-              <input type="checkbox" checked={ids.includes(id)} onChange={() => change(id)} />
-              {name}
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-function Enrollment({ x }) {
-  const { value: v, set, editing, seed, review } = x;
-  const source = (key) => fieldsBySection.enroll.find((t) => t[0] === key);
-  const shown = (key) =>
-    !seed || !review ? null : (
-      <Source>{eq(v[key], seed.enroll[key]) ? source(key)[4] || '母文档' : '已修改'}</Source>
-    );
-  return (
-    <div className="enroll-fields">
-      <Heading>招生区间</Heading>
-      <div className="dates">
-        <Blocks x={x} ids="opens closes opening" grid={3} />
-      </div>
-      {editing && <p className="input-guide">{dateHint}</p>}
-      <div className="workflow" id="note-workflow">
-        <Heading source={seed && review && (v.workflow === seed.enroll.workflow ? '管理层确认' : '已修改')}>
-          招生工作流
-        </Heading>
-        {editing ? (
-          <div className="writing">
-            <Note
-              text={v.workflow}
-              label="招生工作流"
-              change={(workflow) => set({ workflow })}
-              placeholder={source('workflow')[3]}
-            />
-          </div>
-        ) : (
-          <div className="flow-read">{short(v.workflow.trim())}</div>
-        )}
-      </div>
-      <div className={'assignments ' + (editing ? 'writing' : '')}>
-        {leads.map((k) => {
-          const title = source(k)[1];
-          return (
-            <div key={k} id={'note-' + k} className="assignment">
-              <span>{title}</span>
-              {editing ? (
-                <LeadPicker
-                  people={x.people}
-                  field={k}
-                  title={title}
-                  ids={v[k]}
-                  onChange={(value) => set({ [k]: value })}
-                />
-              ) : (
-                <strong>{assignedNames(v[k], x.people) || <span className="vacancy">待选</span>}</strong>
-              )}
-              {shown(k)}
-            </div>
-          );
-        })}
-      </div>
-      {editing && <p className="input-guide">每项可选多人，同一人也可兼任。选择负责人不会发送通知。</p>}
-    </div>
-  );
-}
 function Duration({ x }) {
   const { value: v, set, editing, seed, review } = x;
   const memories = useRef({ min: '', max: '', fixed: '' });
@@ -831,7 +656,7 @@ function Duration({ x }) {
             type="text"
             inputMode="decimal"
             aria-label={label}
-            placeholder="待填"
+            placeholder="待补"
             autoComplete="off"
             value={v[k]}
             aria-invalid={!!issue}
@@ -845,23 +670,17 @@ function Duration({ x }) {
   const note = [...fieldsBySection.overview.find(([k]) => k === 'schedule')];
 
   const rolling = x.doc.info.format === '一对一';
-  if (rolling) note[3] = '如随时报课，时间不固定';
+  if (rolling) note[3] = '如随报随开，每次 1.5 至 2 小时，时段由师生协商';
   if (!editing)
     return (
       <>
-        <div className="course-dates">
+        <div className="course-dates duration-summary">
           <div>
             <span>预计总时长{flag}</span>
             <strong>{desc ? showHours(desc) : short('')}</strong>
           </div>
-          {['start', 'end'].map((k) => (
-            <div key={k}>
-              <span>{k === 'start' ? '开课时间' : '结课时间'}</span>
-              <strong>{v[k] || (rolling ? '—' : '待补')}</strong>
-            </div>
-          ))}
           <div className="full-note">
-            <span>排课备注</span>
+            <span>排课原则</span>
             <p>{v.schedule.trim() || short('')}</p>
           </div>
         </div>
@@ -902,12 +721,7 @@ function Duration({ x }) {
           </div>
         )}
       </div>
-      <div className="writing course-dates dates-edit">
-        {['start', 'end'].map((k) => (
-          <Field key={k} item={fieldsBySection.overview.find((f) => f[0] === k)} x={x} />
-        ))}
-      </div>
-      <div className="writing full-note" key={v.mode}>
+      <div className="writing full-note" key="schedule">
         <Field item={note} x={x} />
       </div>
       {issue && (
@@ -979,16 +793,20 @@ export function Content(x) {
   if (
     !editing &&
     g !== 'study' &&
-    !filled(g === 'price' ? { ...v, special: x.units.map((u) => v.special[u.id] || []) } : v)
+    !filled(
+      g === 'overview'
+        ? [v.mode, v.min, v.max, v.fixed, v.schedule, v.handouts]
+        : g === 'price'
+          ? { ...v, special: x.units.map((u) => v.special[u.id] || []) }
+          : v,
+    )
   )
     return <p className="void">待补</p>;
   const b = (ids, n = 0) => <Blocks x={x} ids={ids} grid={n} />;
   const rows = <Rows key={String(editing)} x={x} />;
   switch (g) {
     case 'fit':
-      return b('focus students foundation');
-    case 'enroll':
-      return <Enrollment x={x} />;
+      return <div className="fit-group">{b('focus students foundation')}</div>;
     case 'overview':
       return (
         <>

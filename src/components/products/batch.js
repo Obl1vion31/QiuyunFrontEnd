@@ -13,14 +13,9 @@ export function runCode(r) {
   return 'C' + r.num;
 }
 export const labelRun = (r) => r.name + ' · ' + runCode(r);
-export function numberSuffix(run, year, planned) {
+export function numberSuffix(run, year) {
   const code = runCode(run);
-  const count = Number(planned);
-  const suffix =
-    count > 1 && count <= 999
-      ? '-{' + Array.from({ length: count }, (_, i) => String(i + 1).padStart(3, '0')).join(', ') + '}'
-      : '';
-  return (code ? '-' + code : '') + '-' + (year || '年份') + suffix;
+  return (code ? '-' + code : '') + '-' + (year || '年份');
 }
 export function validatePlan(doc) {
   const codes = new Set();

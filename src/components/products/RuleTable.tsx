@@ -8,18 +8,12 @@ export function RuleTable(p: PanelProps) {
   const [message, notify] = useState('');
   const [query, search] = useState('');
   const original = p.catalog.rules.find((r) => r.id === draft?.id);
-  const changed =
-    !!draft &&
-    (!original ||
-      draft.name !== original.name ||
-      draft.code !== original.code ||
-      draft.hasClasses !== original.hasClasses);
+  const changed = !!draft && (!original || draft.name !== original.name || draft.code !== original.code);
   const action = draft
     ? {
         kind: 'rule' as const,
         previous: original ? { id: original.id, revision: original.revision } : null,
         scope: draft.scope,
-        hasClasses: draft.hasClasses,
         name: draft.name,
         code: draft.code,
       }
@@ -42,7 +36,7 @@ export function RuleTable(p: PanelProps) {
       saveInRow
       clearErrorOn={!!draft}
       disabled={disabled}
-      footer={message || '编号改动不重写已有档案。班别与开班数开关对使用该班型的所有课程生效。'}
+      footer={message || '编号改动不重写已有档案。不同教学方案可在产品中添加班别。'}
       onSaved={(v) => {
         p.onSaved(v);
         search('');
@@ -83,7 +77,6 @@ export function RuleTable(p: PanelProps) {
                           name: '',
                           code: '',
                           revision: 0,
-                          hasClasses: false,
                         })
                       }
                     >
@@ -92,11 +85,11 @@ export function RuleTable(p: PanelProps) {
                   </>
                 )}
               </div>
-              <div className="pc-rules" data-formats={isFormat}>
+              <div className="pc-rules" data-formats={false}>
                 <div>
                   <span>{label}</span>
                   <span>英文编号</span>
-                  {isFormat && <span>班别与开班数</span>}
+
                   <span>操作</span>
                 </div>
                 {list.map((r) =>
@@ -120,17 +113,6 @@ export function RuleTable(p: PanelProps) {
                         required
                         onChange={(e) => set({ ...draft, code: e.target.value.toUpperCase() })}
                       />
-                      {isFormat && (
-                        <label className="pc-check">
-                          <input
-                            type="checkbox"
-                            aria-label="启用班别与计划开班数"
-                            checked={draft.hasClasses}
-                            onChange={(e) => set({ ...draft, hasClasses: e.target.checked })}
-                          />
-                          启用
-                        </label>
-                      )}
                       <span>
                         <button type="button" className="pc-btn" onClick={() => set(undefined)}>
                           取消
@@ -152,7 +134,7 @@ export function RuleTable(p: PanelProps) {
                         )}
                       </span>
                       <span>{r.code}</span>
-                      {isFormat && <span>{r.hasClasses ? '启用' : '隐藏'}</span>}
+
                       <span>
                         <button type="button" className="pc-btn" disabled={!!draft} onClick={() => start(r)}>
                           编辑

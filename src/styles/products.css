@@ -1021,39 +1021,6 @@ dialog.pc-focus > form {
   }
 }
 
-.pc-dictionaries .pc-rules[data-formats='true'] > div {
-  grid-template-columns: minmax(100px, 1fr) minmax(106px, 1.18fr) 88px 124px;
-  gap: 7px;
-}
-.pc-dictionaries .pc-rules[data-formats='true'] .pc-check {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.pc-dictionaries .pc-rules[data-formats='true'] .pc-check input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-}
-.pc-dictionaries .pc-rules[data-formats='true'] > div > span {
-  overflow-wrap: anywhere;
-}
-@media (max-width: 1024px) {
-  .pc-dictionaries {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 550px) {
-  .pc-dictionaries .pc-rules[data-formats='true'] > div {
-    grid-template-columns: 1fr 1fr;
-  }
-  .pc-dictionaries .pc-rules[data-formats='true'] > div:first-child {
-    display: none;
-  }
-}
-
 /* 按下反馈跟随控件轮廓。年度标题的整行反馈由外层绘制。 */
 :is(.pc, .product-dialog) button,
 [data-product-tool] {
@@ -1130,4 +1097,429 @@ dialog.pc-focus > form {
 .pc-drag-hint[data-drop='over'] {
   background: #d5e7ff;
   border: 1px solid #3969d2;
+}
+
+/* 跨年复制与本年度产品移除 */
+.pc .drop-actions,
+.pc .undo-stack {
+  display: flex;
+  position: fixed;
+  align-items: center;
+  gap: 10px;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: calc(100vw - 28px);
+  width: max-content;
+}
+.pc .drop-actions .pc-drag-hint,
+.trash-square {
+  box-sizing: border-box;
+  height: 50px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 560 14px/1.45 var(--console-font);
+  box-shadow: 0 5px 16px #1e40601c;
+}
+.pc .drop-actions .pc-drag-hint {
+  position: static;
+  transform: none;
+  padding: 5px 18px;
+  max-width: unset;
+}
+.trash-square {
+  width: 50px;
+  flex-shrink: 0;
+  position: relative;
+  color: #b03236;
+  background: #fff5f4;
+  border: 1px solid #dfa6a6;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.trash-square > * {
+  pointer-events: none;
+}
+.trash-square[data-hover='true'] {
+  color: white;
+  background: #ba3338;
+  border-color: #ba3338;
+}
+.trash-square span {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: max-content;
+  max-width: 70vw;
+  background: #8e252d;
+  color: white;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.pc .undo-stack {
+  flex-direction: column-reverse;
+  pointer-events: none;
+  gap: 6px;
+}
+.pc .undo-alert {
+  pointer-events: auto;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-radius: 10px;
+  padding: 7px 9px 7px 17px;
+  background: #122e46;
+  color: white;
+  box-shadow: 0 5px 16px #122e4626;
+  font: 520 14px/1.4 var(--console-font);
+}
+.pc .undo-alert button {
+  cursor: pointer;
+  color: #d0e7ff;
+  font-weight: 620;
+  padding: 7px 12px;
+  border: 1px solid #ffffff47;
+  background: #ffffff10;
+  border-radius: 6px;
+}
+.pc .undo-alert button:hover {
+  background: #ffffff24;
+}
+.pc .undo-alert:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: #96c6fd;
+  transform-origin: left;
+  animation: productUndo 5s linear both;
+}
+@keyframes productUndo {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc .undo-alert:after {
+    animation: none;
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .pc .drop-actions .pc-drag-hint {
+    font-size: 12px;
+    line-height: 16px;
+    padding: 4px 8px;
+  }
+}
+.pc .undo-alert:hover button {
+  box-shadow: none;
+}
+
+.pc .trash-square svg {
+  width: 22px;
+  height: 22px;
+}
+#demoTimeline:hover {
+  background: #ffffff17;
+}
+.pc .pc-row [data-state='已上线'] {
+  color: #007465;
+}
+.pc .pc-row [data-state='已上线']:before {
+  background: #069478;
+}
+#product-pane:has(.transfer) .dialog-head {
+  background: white;
+  padding: 17px 24px;
+  border-bottom: 1px solid #dfe7f0;
+}
+#product-pane:has(.transfer) .dialog-head h2 {
+  font-size: 18px;
+  letter-spacing: 0;
+}
+#product-pane:has(.transfer) .pc-body {
+  padding: 0;
+  background: white;
+  overflow-y: auto;
+}
+#product-pane:has(.transfer) .dialog-actions {
+  background: #f8fafd;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 24px;
+}
+#product-pane:has(.transfer) .dialog-actions button {
+  min-width: 80px;
+  border-radius: 8px;
+}
+#product-pane:has(.transfer) .dialog-actions output {
+  font-size: 13px;
+  color: #506682;
+  text-align: left;
+}
+#product-pane .transfer {
+  font: 520 14px/1.5 var(--console-font);
+  color: #183655;
+  padding: 20px 24px;
+  display: grid;
+  gap: 19px;
+}
+#product-pane :is(.transfer) :is(div, span, strong, label, small) {
+  min-width: 0;
+}
+#product-pane :is(.transfer) :is(label, span, small) {
+  margin: 0;
+}
+#product-pane
+  .transfer
+  :is(.cp-route, .cp-year, .cp-id, .cp-date > div, .cp-identity > div, .cp-option, .cp-label, .cp-tablehead) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#product-pane .transfer .cp-route {
+  gap: 28px;
+  padding: 15px 20px;
+  background: #f3f7fd;
+  border-radius: 10px;
+}
+#product-pane .transfer .cp-route svg {
+  color: #809bbf;
+}
+#product-pane .transfer .cp-source {
+  display: grid;
+  gap: 6px;
+  min-width: 90px;
+}
+#product-pane .transfer .cp-source strong {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  font-size: 18px;
+  font-weight: 650;
+}
+#product-pane .transfer :is(.cp-source > span, .cp-date > label, .cp-label > label, .cp-tablehead) {
+  font-size: 13px;
+  color: #4c6480;
+  font-weight: 600;
+  display: block;
+}
+#product-pane .transfer .cp-date > label {
+  margin-bottom: 6px;
+}
+#product-pane .transfer :is(.cp-id, .cp-year) {
+  background: white;
+  gap: 0;
+  border-radius: 8px;
+  border: 1px solid #c4d5ea;
+  overflow: hidden;
+}
+#product-pane .transfer .cp-year {
+  width: 116px;
+  padding-right: 13px;
+}
+#product-pane .transfer :is(.cp-id, .cp-year):focus-within {
+  border-color: #3669ea;
+  box-shadow: 0 0 0 3px #3565e519;
+}
+#product-pane .transfer :is(.cp-id, .cp-year) input {
+  background: none;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  font: 570 14px/20px var(--console-font);
+  height: 38px;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  padding: 0 12px;
+  color: #183655;
+}
+#product-pane .transfer .cp-year input {
+  font-size: 17px;
+  letter-spacing: 0.2px;
+  font-weight: 650;
+}
+#product-pane .transfer .cp-id span {
+  background: #f3f7fc;
+  font-size: 14px;
+  font-weight: 620;
+  padding: 8px 12px;
+  border-left: 1px solid #d1deee;
+  color: #425c7d;
+  flex: none;
+}
+#product-pane .transfer :is(.cp-date, .cp-identity) small {
+  font-size: 12px;
+  color: #536d89;
+  display: block;
+  font-weight: 500;
+}
+#product-pane .transfer .cp-identity > div {
+  gap: 9px;
+}
+#product-pane .transfer .cp-identity strong {
+  font-size: 16px;
+  font-weight: 680;
+}
+#product-pane .transfer .cp-identity em {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: #edf3fc;
+  color: #3d5c83;
+}
+#product-pane .transfer .cp-identity small {
+  margin-top: 4px;
+}
+#product-pane .transfer .cp-row {
+  display: grid;
+  gap: 15px;
+}
+#product-pane .transfer .cp-label {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+#product-pane .transfer .cp-label button {
+  font-size: 13px;
+  height: 25px;
+  padding: 0;
+}
+#product-pane .transfer :is(.cp-error, [data-error='true'], .pc-conflict) {
+  color: #af372d;
+  font-size: 13px;
+}
+#product-pane .transfer .cp-id[data-error='true'] {
+  border-color: #ce5b4e;
+}
+#product-pane .transfer .cp-conflict,
+#product-pane .transfer .pc-conflict {
+  margin-top: 6px;
+}
+#product-pane .transfer.multiple .cp-tablehead,
+#product-pane .transfer.multiple .cp-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(288px, 1.55fr);
+  gap: 14px;
+  align-items: center;
+}
+#product-pane .transfer.multiple .cp-tablehead {
+  padding-bottom: 8px;
+}
+#product-pane .transfer.multiple .cp-row {
+  border-top: 1px solid #e1e8f2;
+  padding: 12px 0;
+}
+#product-pane .transfer.multiple .cp-row:last-child {
+  padding-bottom: 0;
+}
+#product-pane .transfer.multiple .cp-identity strong {
+  font-size: 14px;
+}
+#product-pane .transfer.multiple .cp-option {
+  gap: 10px;
+  cursor: pointer;
+}
+#product-pane .transfer input[type='checkbox'] input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: #2d61d8;
+}
+#product-pane .transfer .cp-row[data-checked='false'] .cp-id {
+  border-color: transparent;
+  background: #f5f7fa;
+}
+#product-pane .transfer .cp-row[data-checked='false'] .cp-id input {
+  color: #75869c;
+}
+@media (max-width: 740px) {
+  #product-pane .transfer.single,
+  #product-pane .transfer.multiple .cp-row {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #product-pane .transfer .cp-route,
+  #product-pane .transfer .cp-date > div {
+    flex-wrap: wrap;
+    gap: 7px !important;
+  }
+  #product-pane .transfer.multiple .cp-tablehead {
+    grid-template-columns: 1fr;
+  }
+  #product-pane .transfer.multiple .cp-tablehead > span {
+    display: none;
+  }
+  #product-pane .transfer {
+    padding: 16px;
+  }
+}
+@media (max-width: 600px) {
+  #product-pane:has(.transfer) .dialog-actions {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+  }
+  #product-pane:has(.transfer) .dialog-actions output {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 590px) {
+  #product-pane .transfer.single .cp-route {
+    display: flex;
+    align-items: start;
+    flex-direction: column;
+    gap: 8px !important;
+  }
+  #product-pane .transfer .cp-route svg {
+    display: none;
+  }
+  #product-pane .transfer.single .cp-source,
+  #product-pane .transfer.single .cp-date {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  #product-pane .transfer.single .cp-source strong {
+    height: 28px;
+  }
+  #product-pane .transfer.single .cp-date > label {
+    margin: 0;
+  }
+  #product-pane .transfer.single .cp-id input {
+    font-size: 12px;
+    padding: 0 6px;
+    letter-spacing: -0.1px;
+  }
+  #product-pane .transfer.single .cp-id span {
+    font-size: 12px;
+    padding: 10px 8px;
+  }
+  #product-pane .transfer.single .cp-date > div {
+    gap: 4px;
+  }
+}
+@media (max-width: 590px) {
+  #product-pane .transfer.single .cp-year {
+    width: 106px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  #product-pane .transfer.single .cp-year input {
+    font-size: 16px;
+    padding: 0 6px;
+  }
 }

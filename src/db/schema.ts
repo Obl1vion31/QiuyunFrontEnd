@@ -1188,6 +1188,8 @@ export const courseProduct = pgTable('course_product', {
   year: integer('year').notNull().references(()=>productYear.year),
   code: text('code').notNull().unique(),
   archived: boolean('archived').notNull().default(false),
+  archivedAt: timestamp('archived_at',{withTimezone:true}),
+  visibility: text('visibility',{enum:['未上线','已上线','已下线']}).notNull().default('未上线'),
   sourceDocument: jsonb('source_document').$type<import('../data/product-document').ProductDocument>(),
   revision: integer('revision').notNull().default(10),
 });

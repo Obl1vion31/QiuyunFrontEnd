@@ -8,7 +8,7 @@ const action = (txt, onClick, props = {}) => (
   </button>
 );
 const amount = (v) =>
-  v !== '' && v != null ? '¥' + Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '待填';
+  v !== '' && v != null ? '¥' + Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '待补';
 const names = (doc, ids) =>
   doc.runs
     .filter((r) => ids.includes(r.id))
@@ -168,7 +168,7 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
     >
       <div className="batch-create">
         {first ? (
-          <p>给当前课程命名，已填内容和计划开班数将保留。</p>
+          <p>给当前教学方案命名，保留已经填写的课程内容。</p>
         ) : (
           <>
             <label>
@@ -187,7 +187,7 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
                 ))}
               </select>
             </label>
-            <p>复制所选班别的课程、日期和学费。新班别的开班数留空，合班课程请另行设置。</p>
+            <p>沿用课程和学生报价。合班课程需重新指定。</p>
           </>
         )}
         <label>
@@ -217,7 +217,7 @@ export function AddRun({ doc, current, title, dirty, close, create }) {
             }}
           />
         </label>
-        <p>只填班别对应的英文或字母，例如 BASIC、CON 或 S。系统自动加上班型、年份和开班序号。</p>
+        <p>只填班别对应的英文或字母，例如 BASIC、CON 或 S。母文档编号包含班型、班别代码和年份。</p>
       </div>
     </Dialog>
   );
@@ -226,12 +226,10 @@ export function RunInfo({ r, change, edit }) {
   const data = [
     ['班别名称', r.name, 'name'],
     ['班别代码', runCode(r), 'code'],
-    ['开课时间', r.start, 'start'],
-    ['结课时间', r.end, 'end'],
   ];
   return (
     <>
-      <div className="run-facts">
+      <div className="run-facts compact-run">
         {data.map(([label, val, k]) => (
           <div key={k}>
             <span>{label}</span>
@@ -239,16 +237,8 @@ export function RunInfo({ r, change, edit }) {
               <input
                 aria-label={label}
                 value={val || ''}
-                placeholder={
-                  k === 'code'
-                    ? '如 BASIC'
-                    : k === 'name'
-                      ? '必填'
-                      : k === 'start'
-                        ? '如 1 月上旬'
-                        : '如 2 月下旬'
-                }
-                maxLength={k === 'code' ? 20 : k === 'name' ? 32 : 65}
+                placeholder={k === 'code' ? '如 BASIC' : '必填'}
+                maxLength={k === 'code' ? 20 : 32}
                 onChange={(e) =>
                   change({
                     ...r,
@@ -265,7 +255,7 @@ export function RunInfo({ r, change, edit }) {
     </>
   );
 }
-function Money({ v, change, label, placeholder = '待填', suffix = '' }) {
+function Money({ v, change, label, placeholder = '待补', suffix = '' }) {
   return (
     <label className="group-cash">
       <span>¥</span>
@@ -515,7 +505,7 @@ export function JoinPanel({ doc, request, close, apply }) {
                           type="button"
                           onClick={() => assign({ ...values, [u.id]: counts(u)[i] })}
                         >
-                          {r.name} {counts(u)[i] ? counts(u)[i] + ' 小时' : '待填'}
+                          {r.name} {counts(u)[i] ? counts(u)[i] + ' 小时' : '待补'}
                         </button>
                       ))}
                     </p>
@@ -523,7 +513,7 @@ export function JoinPanel({ doc, request, close, apply }) {
                   <div>
                     <input
                       aria-label={u.cols[0] + '共用时长'}
-                      placeholder="待填"
+                      placeholder="待补"
                       value={result(u) ?? ''}
                       onChange={(e) => assign({ ...values, [u.id]: e.target.value })}
                     />{' '}
@@ -990,4 +980,4 @@ export function Materials({ x }) {
   );
 }
 
-import { Grip } from '../Grip';
+import { Grip } from '../../components/Grip';

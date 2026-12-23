@@ -11,7 +11,6 @@ export type Rule = {
   name: string;
   code: string;
   revision: number;
-  hasClasses: boolean;
 };
 const formatOrder = ['一对一', '寒假班', '暑假班', '冲刺班', '小班', '多对一'];
 function rank(order: readonly string[], name: string) {
@@ -35,7 +34,12 @@ export type ProductDetails = {
   alias: string;
   owners: string[];
 };
+export const productVisibility = ['未上线', '已上线', '已下线'] as const;
+export type Visibility = (typeof productVisibility)[number];
 export type Product = {
+  visibility: Visibility;
+  runs: { name: string }[];
+  token: string | null;
   id: string;
   year: number;
   revision: number;
@@ -70,12 +74,10 @@ export const defaultDetails = (series: Rule, rule: Rule): ProductDetails => ({
 });
 export const fields = {
   subject: '学科',
-  planned: '计划开班数',
   series: '课程系列',
   format: '班型',
   stem: '产品编号',
   manual: '编号方式',
-  status: '产品状态',
   alias: '别名',
   owners: '负责人',
 };

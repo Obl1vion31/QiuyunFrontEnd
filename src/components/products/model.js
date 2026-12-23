@@ -2,7 +2,6 @@ import { effective, linkFor, allUnits, materials, runCode } from './batch.js';
 export const groups = {
   info: '产品档案',
   fit: '产品定位',
-  enroll: '招生',
   overview: '课程概览',
   study: '教学阶段',
   courses: '子课程',
@@ -16,42 +15,18 @@ export const keys = Object.keys(groups);
 export const payLabels = ['最高对外价', '优惠价', '底价', '教师到手价'];
 export const tiers = ['一档', '二档', '三档'];
 export const positions = ['基础教师', '特级教师', '资深教师、教研组长、Sean'];
-export const leads = ['contact', 'first', 'second', 'promo'];
-
-export const assignedNames = (ids, people) =>
-  ids.map((id) => people.find(([key]) => id === key)?.[1] || '原负责人').join('、');
-export const dateHint =
-  '可填写大致时间（如 12 月中旬）或具体日期（如 12 月 15 日）。没有明确的时间请填「无」，尚未确认可留空。';
 export const fieldsBySection = {
   fit: [
-    ['focus', '课程目标与形式', '', '填写学习目标、授课形式和课程特点'],
+    ['focus', '课程目标', '', '写清教什么，以及学完后学生能独立完成什么'],
     ['students', '目标学生', '', '填写申请阶段、考试目标或录取条件'],
     ['foundation', '建议基础', '', '列出建议的先修课程和时间投入'],
-  ],
-  enroll: [
-    ['opens', '开始招生', '', '如 12 月中旬', '新增待补'],
-    ['closes', '招生结束', '', '如 6 月初或无'],
-    ['opening', '招生备注', '', '如随时报名，随时开课'],
-    [
-      'workflow',
-      '招生工作流',
-      '',
-      '写明前端何时开始推广、一级销售何时转交、二级销售如何跟进成交。',
-      '管理层确认',
-    ],
-    ['contact', '报名联系负责人', []],
-    ['first', '一级销售负责人', [], '', '新增待补'],
-    ['second', '二级销售负责人', [], '', '新增待补'],
-    ['promo', '前端推广负责人', [], '', '新增待补'],
   ],
   overview: [
     ['mode', '总时长类型', ''],
     ['min', '时长区间起点', ''],
     ['max', '时长区间终点', ''],
     ['fixed', '固定时长', ''],
-    ['start', '开课时间', '', '如 1 月上旬'],
-    ['end', '结课时间', '', '如 2 月下旬'],
-    ['schedule', '排课备注', '', '如每周两次，每次 2 小时'],
+    ['schedule', '排课原则', '', '如每周两次，每次 2 小时'],
   ],
   study: [
     ['test', '摸底测试', '', '可填写测试形式、时间和目的，没有则填「无」。'],
@@ -84,7 +59,7 @@ export const fieldsBySection = {
   usage: [
     ['public', '可以公开', '', '经确认可公开的内容和使用条件'],
     ['permit', '授权后使用', '', '写明所需授权和应隐去的信息'],
-    ['internal', '仅限内部', '', '出处仅供内部查阅的材料'],
+    ['internal', '仅限内部', '', '列出仅供内部查阅的资料及使用范围'],
   ],
 };
 export const stageLabels = ['阶段名称', '预计时长', '教学安排', '使用材料', '阶段交付'];
@@ -103,6 +78,18 @@ export function emptyBody() {
     data[g] = Object.fromEntries(rows.map(([k, l, v]) => [k, Array.isArray(v) ? [] : '']));
     if (specs[g]) data[g][specs[g][0]] = [];
   }
+  // 保持原有存储格式，现有版本和草稿的招生、日期字段在编辑时原样保留。
+  data.enroll = {
+    opens: '',
+    closes: '',
+    opening: '',
+    workflow: '',
+    contact: [],
+    first: [],
+    second: [],
+    promo: [],
+  };
+  Object.assign(data.overview, { start: '', end: '' });
   data.study.preclass = false;
   Object.assign(data.price, {
     perPerson: ['', '', ''],
@@ -120,14 +107,13 @@ export function eq(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && eq(a[k], b[k]));
 }
-export const flatten = (doc, admins, people) => {
+export const flatten = (doc, admins) => {
   const o = {},
     x = doc.info;
   Object.assign(o, {
     课程系列: x.series,
     班型: x.format,
     产品编号: x.stem,
-    产品状态: x.status,
     别名: x.alias,
     负责人: x.owners.map((id) => admins.find((a) => a.id === id)?.name).join('、'),
   });
@@ -151,9 +137,8 @@ export const flatten = (doc, admins, people) => {
       o[pre + '班别名称'] = r.name;
       o[pre + '班别代码'] = runCode(r);
     }
-    o[pre + '计划开班数'] = (r || doc.info).planned || '';
     const v = effective(doc, r?.id);
-    for (const [label, val] of Object.entries(flat(v, people))) o[pre + label] = val;
+    for (const [label, val] of Object.entries(flat(v))) o[pre + label] = val;
     if (r)
       v.courses.units.forEach((u, i) => {
         const link = linkFor(doc.courses, u.id, r.id);
@@ -168,16 +153,13 @@ export const flatten = (doc, admins, people) => {
   }
   return o;
 };
-const flat = (data, people) => {
+const flat = (data) => {
   const o = { 课前安排: data.study.preclass ? '已添加' : '待添加' };
   for (const [g, rows] of Object.entries(fieldsBySection)) {
     for (const [k, l] of rows) {
       const v = data[g][k];
       const label = g === 'overview' && k === 'fixed' ? '固定总时长' : l;
-      o[label] =
-        g === 'enroll' && leads.includes(k)
-          ? assignedNames(v, people)
-          : v + (v && g === 'overview' && ['min', 'max', 'fixed'].includes(k) ? ' 小时' : '');
+      o[label] = v + (v && g === 'overview' && ['min', 'max', 'fixed'].includes(k) ? ' 小时' : '');
     }
     if (specs[g]) {
       const [prop, labels] = specs[g];

@@ -29,7 +29,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   const parsed = productInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return Response.json(
-      { message: '请检查产品编号、批次、课件及价格格式，旧页面请刷新后再试。' },
+      { message: '请检查产品编号、班别、课件及价格格式，旧页面请刷新后再试。' },
       { status: 422 },
     );
   try {

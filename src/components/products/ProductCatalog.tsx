@@ -13,12 +13,18 @@ import {
 import { courseTone } from '../../data/course-colors';
 import { showReceipt } from '../../scripts/business-write';
 import { Conflict, Dialog, YearField, type PanelProps, type Saved } from './Dialog';
+import { useProductArchive } from './ProductArchive';
 import { Editor } from './Editor';
 import { Guide } from './Guide';
 import { RuleTable } from './RuleTable';
 
 type Panel =
-  | { kind: 'help' | 'new' | 'rules' | 'year' | 'copy'; year: number; fromRow?: Product; target?: number }
+  | {
+      kind: 'help' | 'new' | 'rules' | 'year' | 'copy';
+      year: number;
+      fromRow?: Product;
+      target?: number;
+    }
   | { kind: 'edit'; product: Product };
 const tone = (series: Series) => courseTone(series, 4);
 
@@ -50,10 +56,16 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
       onDrop(e: React.DragEvent) {
         e.preventDefault();
         endDrag();
-        setPanel({ kind: 'copy', year: dragged.year, target: year, fromRow: dragged });
+        setPanel({
+          kind: 'copy',
+          year: dragged.year,
+          target: year,
+          fromRow: dragged,
+        });
       },
     };
   }
+  const trash = useProductArchive(setCatalog, dragged, dropZone, endDrag, catalog.years[0] + 1);
   const filtering = !!(query.trim() || series);
   function toggle(key: string) {
     setClosed((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
@@ -91,7 +103,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
     if (panel?.kind === 'year' || panel?.kind === 'copy') {
       setSeries('');
       setQuery('');
-      showReceipt(panel.kind === 'year' ? '已新增年度' : '已保留原年度日期和开班计划，请核对。');
+      showReceipt(panel.kind === 'year' ? '已新增年度' : '已复制到 ' + chosen?.year + ' 年。');
     }
   }
   const props: PanelProps = {
@@ -134,11 +146,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
           </select>
         </div>
       </div>
-      {dragged && (
-        <div className="pc-drag-hint" {...dropZone(catalog.years[0] + 1)}>
-          拖到其他年度复制「{productName(dragged.details)}」，或在这里松开并选择新年度
-        </div>
-      )}
+      {trash.render}
       {catalog.years.map((year) => {
         const all = catalog.products.filter((p) => p.year === year);
         const shown = all.filter(
@@ -181,7 +189,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                       <span>课程系列</span>
                       <span>产品名称</span>
                       <span>产品编号</span>
-                      <span>状态</span>
+                      <span>上线状态</span>
                       <span>版本</span>
                     </div>
                     {seriesNames.map((s) => {
@@ -210,9 +218,16 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                                     key={p.id}
                                     className="pc-row"
                                     draggable
-                                    title="点击查看产品，按住拖到其他年度可复制"
+                                    data-id={p.id}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Delete' && !e.repeat) {
+                                        e.preventDefault();
+                                        void trash.remove(p, true);
+                                      }
+                                    }}
+                                    title="点击查看产品，拖到其他年度复制，拖到垃圾桶或按 Delete 删除"
                                     onDragStart={(e) => {
-                                      e.dataTransfer.effectAllowed = 'copy';
+                                      e.dataTransfer.effectAllowed = 'copyMove';
                                       e.dataTransfer.setData('application/x-qiuyun-product', p.id);
                                       drag(p);
                                     }}
@@ -225,7 +240,7 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                                       {p.details.alias && <small>{p.details.alias}</small>}
                                     </span>
                                     <span className="pc-code">{fullCode(p)}</span>
-                                    <span data-state={p.details.status}>{p.details.status}</span>
+                                    <span data-state={p.visibility}>{p.visibility}</span>
                                     <span>
                                       {formatRevision(p.revision)}
                                       {p.hasDraft && <small className="draft-flag">有草稿</small>}
@@ -285,6 +300,13 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
           {...props}
           key={panel.kind === 'edit' ? panel.product.id : 'new'}
           year={panel.kind === 'edit' ? panel.product.year : panel.year}
+          onCopy={(source: Product) =>
+            setPanel({
+              kind: 'copy',
+              year: source.year,
+              fromRow: { ...source, hasDraft: !!source.token },
+            })
+          }
           initial={panel.kind === 'edit' ? panel.product : undefined}
           view={edit}
         />
@@ -326,111 +348,178 @@ function CopyYear({
   fromRow,
   destination,
   ...props
-}: PanelProps & { year: number; view: (p: Product) => void; fromRow?: Product; destination?: number }) {
+}: PanelProps & {
+  year: number;
+  view: (p: Product) => void;
+  fromRow?: Product;
+  destination?: number;
+}) {
   const { catalog } = props;
-  const rows = fromRow ? [fromRow] : catalog.products.filter((p) => p.year === year);
-  const [target, setTarget] = useState(destination ?? year + 1);
-  const [stems, set] = useState<Record<string, string>>(
-    fromRow ? { [fromRow.id]: fromRow.details.stem } : {},
-  );
-  const picked = rows.filter((p) => Object.hasOwn(stems, p.id));
-  const conflict = (p: Product) =>
-    catalog.products.find((x) => x.year === target && x.details.stem === normalizeCode(stems[p.id]));
+  const one = !!fromRow;
+  const rows = one ? [fromRow] : catalog.products.filter((p) => p.year === year);
+  const [target, change] = useState(String(destination ?? year + 1));
+  const [codes, set] = useState(Object.fromEntries(rows.map((p) => [p.id, p.details.stem])));
+  const [selection, choose] = useState(one ? [fromRow.id] : []);
+
+  const picked = rows.filter((p) => selection.includes(p.id));
   const items = picked.map((p) => ({
     id: p.id,
     revision: p.revision,
-    stem: stems[p.id],
+    token: p.token,
+    previousVisibility: p.visibility,
+    stem: normalizeCode(codes[p.id]),
   }));
-  const disabled = !items.length || target === year || picked.some(conflict);
+  const good = /^[1-9]\d{3}$/.test(target),
+    same = +target === year;
+  function conflict(p: Product) {
+    return catalog.products.find((q) => q.year === +target && q.details.stem === normalizeCode(codes[p.id]));
+  }
+  function error(p: Product) {
+    const code = normalizeCode(codes[p.id]);
+    if (!/^[A-Z0-9]+(-[A-Z0-9]+)*$/.test(code)) return '请填写编号主体，使用字母、数字和连字符。';
+    if (items.filter((i) => i.stem === code).length > 1) return '所选产品的编号重复，请修改其中一个。';
+    return '';
+  }
+  const why = !good
+    ? '请输入四位年份'
+    : same
+      ? '请选择其他年度'
+      : catalog.years.includes(+target)
+        ? '已有年度'
+        : '将新建年度';
+  const disabled = !good || same || !items.length || picked.some((p) => !!error(p) || conflict(p));
+  const yy = good ? target : '年份';
+  const date = (
+    <div className="cp-date">
+      <label htmlFor="cp-year">目标年度</label>
+      <div>
+        <div className="cp-year">
+          <input
+            type="text"
+            id="cp-year"
+            aria-label="目标年度"
+            inputMode="numeric"
+            maxLength={4}
+            value={target}
+            onChange={(e) => change(e.target.value.trim())}
+          />
+          <span>年</span>
+        </div>
+        <small data-error={!good || same}>{why}</small>
+      </div>
+    </div>
+  );
+  const title = one ? '跨年复制' : '批量复制产品';
+  function row(p: Product) {
+    const included = selection.includes(p.id);
+    const exists = included && !same && good ? conflict(p) : null;
+    const invalid = included ? error(p) : '';
+    const info = (
+      <div className="cp-identity">
+        <div>
+          <strong>{productName(p.details)}</strong>
+          {one && <em>{formatRevision(p.revision)}</em>}
+        </div>
+        <small>
+          {p.runs?.length ? p.runs.map((r) => r.name).join('、') : '未分班别'}
+          {p.hasDraft ? ' · 有草稿' : ''}
+        </small>
+      </div>
+    );
+    return (
+      <div className="cp-row" key={p.id} data-checked={included}>
+        {one ? (
+          info
+        ) : (
+          <label className="cp-option">
+            <input
+              type="checkbox"
+              checked={included}
+              onChange={(e) =>
+                choose(e.target.checked ? [...selection, p.id] : selection.filter((v) => v !== p.id))
+              }
+            />
+            {info}
+          </label>
+        )}
+        <div className="cp-number">
+          {one && (
+            <div className="cp-label">
+              <label htmlFor={'num-' + p.id}>新产品编号</label>
+            </div>
+          )}
+          <div className="cp-id" data-error={!!exists || !!invalid}>
+            <input
+              id={'num-' + p.id}
+              aria-label={productName(p.details) + '编号'}
+              disabled={!included}
+              required
+              value={codes[p.id]}
+              maxLength={80}
+              onChange={(e) => set({ ...codes, [p.id]: e.target.value.toUpperCase() })}
+            />
+            <span>-{yy}</span>
+          </div>
+          {exists && <Conflict p={exists} view={view} />}
+          {invalid && (
+            <div className="cp-error" role="alert">
+              {invalid}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <Dialog
       {...props}
-      title={'从 ' + year + ' 年复制产品'}
-      width={790}
-      dirty={
-        fromRow
-          ? stems[fromRow.id] !== fromRow.details.stem || target !== destination
-          : !!items.length || target !== year + 1
-      }
-      action={{ kind: 'copy', year: target, items }}
-      submit={fromRow ? '确认复制' : '复制所选 ' + picked.length + ' 个产品'}
+      title={title}
+      width={one ? 620 : 790}
+      action={{ kind: 'copy', year: +target, items }}
+      submit={one ? '确认复制' : '复制所选 ' + items.length + ' 个产品'}
       disabled={disabled}
-      footer="仅复制已生效内容，保留全部班别、原日期和开班数。原年度及未生效草稿不变，新年度从草稿 V1.0 开始。"
+      dirty={
+        target !== String(destination ?? year + 1) ||
+        (!one && !!selection.length) ||
+        rows.some((p) => codes[p.id] !== p.details.stem)
+      }
+      footer={<span className="cp-footer">仅更改产品编号，其他内容全部保留。</span>}
     >
-      <div className="pc-target">
-        <label>
-          目标年度
-          <input
-            type="number"
-            required
-            min="1000"
-            max="9999"
-            value={target || ''}
-            onChange={(e) => setTarget(Number(e.target.value))}
-          />
-        </label>
-        <small>
-          {target === year
-            ? '请选择其他年度'
-            : catalog.years.includes(target)
-              ? '添加到已有年度'
-              : '确认时一并创建该年度'}
-        </small>
-      </div>
-      {!fromRow && (
-        <label className="pc-check">
-          <input
-            type="checkbox"
-            checked={picked.length === rows.length}
-            onChange={(e) =>
-              set(
-                e.target.checked
-                  ? Object.fromEntries(rows.map((p) => [p.id, stems[p.id] ?? p.details.stem]))
-                  : {},
-              )
-            }
-          />
-          全选 · {rows.length} 个产品
-        </label>
-      )}
-      {rows.map((p) => {
-        const chosen = Object.hasOwn(stems, p.id);
-        return (
-          <div className="pc-copy" key={p.id}>
-            {fromRow ? (
-              <strong>{productName(p.details)}</strong>
-            ) : (
-              <label className="pc-check">
+      <div className={'transfer' + (one ? ' single' : ' multiple')}>
+        <div className="cp-route">
+          <div className="cp-source">
+            <span>来源年度</span>
+            <strong>{year} 年</strong>
+          </div>
+          <svg width="40" height="18" viewBox="0 0 40 18" aria-hidden="true">
+            <path
+              d="M2 9h34m-6-6 6 6-6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {date}
+        </div>
+        <div className="cp-list">
+          {!one && (
+            <div className="cp-tablehead">
+              <label className="cp-option">
                 <input
                   type="checkbox"
-                  checked={chosen}
-                  onChange={(e) => {
-                    const next = { ...stems };
-                    if (e.target.checked) next[p.id] = p.details.stem;
-                    else delete next[p.id];
-                    set(next);
-                  }}
+                  checked={picked.length === rows.length}
+                  onChange={(e) => choose(e.target.checked ? rows.map((p) => p.id) : [])}
                 />
-                {productName(p.details)}
+                全选 · {rows.length} 个产品
               </label>
-            )}
-            <div>
-              <div className="pc-code-input">
-                <input
-                  aria-label={productName(p.details) + '编号'}
-                  disabled={!chosen}
-                  value={stems[p.id] ?? p.details.stem}
-                  required
-                  maxLength={80}
-                  onChange={(e) => set({ ...stems, [p.id]: e.target.value.toUpperCase() })}
-                />
-                <span>-{target || '年份'}</span>
-              </div>
-              <Conflict p={chosen ? conflict(p) : undefined} view={view} />
+              <span>新产品编号</span>
             </div>
-          </div>
-        );
-      })}
+          )}
+          {rows.map(row)}
+        </div>
+      </div>
     </Dialog>
   );
 }
