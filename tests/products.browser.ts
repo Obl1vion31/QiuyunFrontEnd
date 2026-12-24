@@ -1196,7 +1196,8 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   const forTeacher = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(forTeacher, /本次核对事项/);
-  assert.match(forTeacher, /清单都要核对一次/);
+  assert.match(forTeacher, /最后只问我负责哪些、跳过哪些/);
+  assert.match(forTeacher, /需要确认的内容/);
   await menu('复制产品 JSON');
   await click('只复制 JSON', dialog);
   await dialog.waitFor({ state: 'hidden' });

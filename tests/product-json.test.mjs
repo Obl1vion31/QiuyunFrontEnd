@@ -217,7 +217,7 @@ test('复制给老师同时带提问说明、清单核对和可原样解析的�
   assert.match(guide, /讲义已列 2 项，复数、数列。清单齐了吗/);
   assert.match(guide, /「分章」使用「讲义」下的全部资料，以后新增的也会自动关联/);
   assert.match(guide, /「模考」逐份选用了.*试卷一/);
-  assert.match(guide, /模考的预计时长还没填/);
+  assert.match(guide, /「模考」 → 预计时长/);
   assert.doesNotMatch(message, /641\.50|已有答案不用再问/);
   assert.equal(JSON.parse(json).师资与定价.教师档位.一档.底价, '700');
   assert.deepEqual(JSON.parse(json), copy(doc));
@@ -240,4 +240,42 @@ test('空白产品先问是否适用，多班别共同核对课件、分别确�
   assert.match(guide, /单独核对「基础班」/);
   assert.match(guide, /单独核对「过 Con 班」/);
   assert.equal(guide.match(/阶段齐了吗/g)?.length, 2);
+});
+
+test('首次核对逐轮、逐档列全待补项，另列未确认的文字和已有清单', () => {
+  const doc = sample();
+  doc.study.stages.forEach((s) => (s.cols[1] = ''));
+  doc.price.unit = '按小时';
+  doc.price.rows.forEach((r, i) => (r[0] = String(100 + i)));
+  doc.service.replay = '有效期一年，起算日尚待确认。';
+  const product = copy(doc);
+  product.师资与定价.教师档位.一档.底价 = '代补';
+  const body = teacherMessage(product).split('本次核对事项')[1].split('\n\n产品 JSON')[0];
+  const [gaps, review] = body.split('需要确认的内容');
+  assert.equal((gaps.match(/→ 预计时长/g) || []).length, 2);
+  for (const tier of ['一档', '二档', '三档']) {
+    for (const key of ['优惠价', '底价']) assert(gaps.includes(tier + ' → ' + key));
+  }
+  assert.doesNotMatch(gaps, /最高对外价|起算日|别名|标识/);
+  assert.match(review, /起算日尚待确认/);
+  assert.match(review, /讲义已列 2 项/);
+  assert.doesNotMatch(promptText, /每次只问一组相关问题，优先问/);
+  assert.match(promptText, /第一条回复.*一次列全.*跳过哪些/);
+});
+
+test('多班别和按人报价标明所属班别，自动合计、零、无不要求手填', () => {
+  let doc = sample();
+  doc.price.unit = '按人';
+  doc.price.perPerson = ['100', '90', ''];
+  doc = appendRun(doc, { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
+  doc = appendRun(doc, { id: 'b', name: '过 Con 班', code: 'CON', num: '002' }, 'a');
+  const product = copy(doc);
+  const [a, b] = product.班别;
+  b.师资与定价.学生报价.底价 = '0';
+  a.教学阶段.正课阶段[0]['授课合计（自动）'] = '待补';
+  a.资料使用范围.可以公开 = '无';
+  const gaps = teacherMessage(product).split('本次核对事项')[1].split('需要确认的内容')[0];
+  assert.match(gaps, /基础班.*学生报价 → 底价/);
+  assert.doesNotMatch(gaps, /过 Con 班.*学生报价 → 底价|教师档位|自动|基础班.*可以公开/);
+  assert.match(gaps, /过 Con 班.*可以公开/);
 });
