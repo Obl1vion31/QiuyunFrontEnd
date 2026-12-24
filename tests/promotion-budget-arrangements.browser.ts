@@ -701,9 +701,13 @@ try {
   assert.equal((await boss.request.post(endpoint,{headers,data:patch})).status(),409);
   assert.equal((await boss.request.post(endpoint,{headers,data:{...patch,revision:2,changes:[{...patch.changes[0],stage:'scaling'}]}})).status(),422);
   await viewer.goto(baseURL+'/business/operations-schedule?display=ledger&month=2026-12&row='+sample.schedule.id);
+  const link=viewer.locator('[data-promotion-history-link]');
+  await link.waitFor();
+  assert.equal(await check.count(),0);
+  await link.click();
   await check.waitFor();
   assert.equal(await check.locator('[data-budget-cap]').innerText(),'¥864.00');
-  await capture('24-schedule-active');
+  await capture('24-history-from-schedule');
   await boss.close();
   assert.deepEqual(errors,[]);
   await writeFile(resolve(folder,'layout.json'),JSON.stringify(geometry,null,2)+'\n');

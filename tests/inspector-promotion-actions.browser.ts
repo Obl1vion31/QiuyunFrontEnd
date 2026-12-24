@@ -7,27 +7,128 @@ import {seedLinkPost} from './monthly-plan-links.fixture';
 import {admin,employee} from './auth.fixture';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
-const dir='.tools/test-artifacts/inspector-promotion-actions';await mkdir(dir,{recursive:true});
-const clock=resolvePath(dir, 'clock.txt');await writeFile(clock,'2026-11-11T12:00:00+08:00');
-const f=await startPostgresFixture({clockFile:clock,entry:'.tools/serve-vercel.mjs'});
-const {chromium}=await import('./playwright.mjs');const browser=await chromium.launch({headless:true});
+const dir=process.env.PROMOTION_ACTIONS_DIR;
+assert.ok(dir,'请指定本轮验收目录 PROMOTION_ACTIONS_DIR');
+await mkdir(dir,{recursive:true});
+const clock=resolvePath(dir,'clock.txt');
+await writeFile(clock,'2026-12-25T01:29:00+08:00');
+const f=await startPostgresFixture({clockFile:clock,entry:'tests/vercel-server.fixture.mjs'});
+const {chromium}=await import('./playwright.mjs');
+const browser=await chromium.launch({headless:true,executablePath:process.env.PROMOTION_CHROMIUM}).catch(async (error:unknown)=>{
+ await f.stop();throw error;
+});
 try{
  for(const [role,actor]of [['admin',admin],['employee',employee]] as const){
-  const post=await seedLinkPost(f.db,'面试课讲义 · 待确认首次推广 '+role,'2026-10-29T10:00');
-  await f.db.update(s.operationsContent).set({operationType:'promotion_only'}).where(eq(s.operationsContent.id,post.content.id));
-  await f.db.update(s.operationsContentSchedule).set({isPromoted:true,promotionStatus:'awaiting_promotion',actualPublishAt:new Date('2026-10-29T02:00Z'),completionStatus:'on_time'}).where(eq(s.operationsContentSchedule.id,post.schedule.id));
-  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});await context.addInitScript({content:'window.__name = value => value;'});
+  const post=await seedLinkPost(f.db,'面试课讲义 · 首轮 '+role,'2026-12-22T18:00');
+  const note=role==='admin'?'a'.repeat(24):'b'.repeat(24);
+  const id=post.schedule.id;
+  await f.db.update(s.operationsContent).set({operationType:'promotion_only',platformNoteId:note}).where(eq(s.operationsContent.id,post.content.id));
+  await f.db.update(s.operationsContentSchedule).set({
+   isPromoted:true,promotionStatus:'awaiting_promotion',actualPublishAt:new Date('2026-12-22T11:00Z'),
+   publicationUrl:'https://www.xiaohongshu.com/explore/'+note,completionStatus:'on_time',
+  }).where(eq(s.operationsContentSchedule.id,id));
+  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:role==='employee'?'reduce':'no-preference'});
   assert.equal((await context.request.post(f.baseURL+'/api/auth/sign-in/username',{headers:{Origin:f.baseURL},data:actor})).status(),200);
-  const page=await context.newPage();await page.goto(f.baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id);
-  const host=page.locator('[data-promotion-state-history]');await host.waitFor({state:'visible'});const form=host.locator('[data-timeline-form][data-fingerprint]').first();
-  const disclosure=form.locator('xpath=ancestor::details[1]');if(await disclosure.getAttribute('open')===null)await disclosure.locator(':scope>summary').click();
-  await form.locator('[name=action]').selectOption('wait');await form.locator('[name=reviewDate]').fill('2026-10-29');await form.locator('[name=waitingThrough]').fill('2026-11-15');await form.locator('[name=reason]').fill('等待例会核对测试素材');
-  const sent=page.waitForResponse((res:any)=>res.url().endsWith('/api/promotion-timeline')&&res.request().method()==='POST');
-  await form.locator('[type=submit]').click();const response=await sent;assert(response.ok(),await response.text());
-  await page.waitForFunction(()=>!!document.querySelector('[data-promotion-state-history] form')&&!document.querySelector('[data-promotion-state-history] button[type=submit]:disabled'));
-  await settleBusinessUI(page);await host.screenshot({path:dir+'/'+role+'-first-arrangement.png'});
-  assert.equal((await f.db.select().from(s.operationsPromotionStartPlan).where(eq(s.operationsPromotionStartPlan.scheduleId,post.schedule.id)))[0].waitingThrough,'2026-11-15');
-  await context.close();
+  const page=await context.newPage(),errors:string[]=[];
+  page.setDefaultTimeout(7500);
+  page.on('pageerror',(e:Error)=>errors.push(e.message));
+  const shot=async(name:string)=>{
+   await settleBusinessUI(page);
+   await page.screenshot({path:dir+'/'+role+'-'+name+'.png',animations:'disabled'});
+  };
+  const panel=page.locator('#schedule-panel[open]');
+  const history=panel.getByRole('link',{name:'查看推广历史'});
+  const schedule=f.baseURL+'/business/operations-schedule?month=2026-12&row='+id;
+  const daily=f.baseURL+'/business/daily-promotion-review#daily-table';
+  const row=page.locator('[data-initial-row][data-timeline-row="'+id+'"]');
+  const first=row.locator('[data-initial-panel]');
+  const next=row.locator('.review-initial-next');
+  const metric=page.locator('form[data-metric-form][data-schedule-id="'+id+'"]:not(:has([data-continue-review]))');
+  const save=async(button:any,endpoint='/api/promotion-timeline')=>{
+   const [result]=await Promise.all([page.waitForResponse((r:any)=>r.url().endsWith(endpoint)&&r.request().method()==='POST'),button.click()]);
+   assert.ok(result.ok(),await result.text());
+  };
+  const checkHistory=async(key:string,stage:string)=>{
+   await page.goto(schedule);
+   await history.waitFor();
+   await panel.locator('[data-schedule-workflow][data-ready=true]').waitFor({state:'attached'});
+   assert.equal(await panel.locator('[data-timeline-form],[data-promotion-budget-panel],[data-wait-range-form]').count(),0);
+   const url=new URL(await history.evaluate((a:HTMLAnchorElement)=>a.href));
+   assert.equal(url.searchParams.get('view'),'history');
+   assert.equal(url.searchParams.get('campaign'),key);
+   await shot('schedule-'+stage);
+   await history.press('Enter');
+   const inspector=page.locator('[data-promotion-inspector].is-open');
+   await inspector.waitFor();
+   assert.match(await inspector.locator('[data-inspector-title]').innerText(),new RegExp(role));
+   assert.equal(await inspector.locator('[data-timeline-form],[data-wait-range-form]').count(),0);
+   await shot('history-'+stage);
+   await page.keyboard.press('Escape');
+   await inspector.waitFor({state:'hidden'});
+  };
+  try{
+   await checkHistory('unstarted:'+id,'start');
+   await page.goto(daily);
+   await row.locator('[data-initial-toggle]').press('Enter');
+   await first.locator('select[name=action]').selectOption('wait');
+   assert.equal(await first.locator('[name=waitingThrough]').inputValue(),'2026-12-22');
+   assert.match(await first.innerText(),/2026-12-23/);
+   await shot('first');
+   await save(first.locator('button[type=submit]'));
+   await next.waitFor();
+   assert.equal((await f.db.select().from(s.operationsPromotionStartPlan).where(eq(s.operationsPromotionStartPlan.scheduleId,id)))[0].waitingThrough,'2026-12-22');
+   await page.reload();
+   assert.equal(await next.locator('time').getAttribute('datetime'),'2026-12-23');
+   assert.equal(await row.evaluate((el:HTMLElement)=>getComputedStyle(el,'::before').content),'none');
+   await shot('next');
+   await checkHistory('unstarted:'+id,'wait');
+   await page.goto(daily);
+   await next.locator('select').selectOption('wait_continue');
+   assert.equal(await next.locator('[name=waitingThrough]').inputValue(),'2026-12-23');
+   await shot('continue');
+   await next.locator('[data-cancel-plan]').click();
+   assert.equal(await next.locator('select').inputValue(),'');
+   for(const width of [390,1024,1440]){
+    await page.setViewportSize({width,height:920});
+    await next.locator('select').selectOption('start_testing');
+    await next.locator('button[type=submit]').click();
+    await next.locator('[name=testBudget]').fill('300');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await shot('budget-'+width);
+    if(width!==1440)await page.keyboard.press('Escape');
+   }
+   await save(next.locator('[data-budget-complete]'));
+   await metric.first().waitFor();
+   const [campaign]=await f.db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,id));
+   assert.equal(campaign.startedOn,'2026-12-23');
+   await page.goto(daily);
+   await page.reload();
+   await metric.first().waitFor();
+   assert.equal(await metric.first().locator('[name=metricDate]').inputValue(),'2026-12-23');
+   await shot('metrics');
+   await checkHistory(campaign.id,'testing');
+   await page.goto(daily);
+   for(const [date,decision] of [['2026-12-23','test_continue'],['2026-12-24','test_discarded']]){
+    const form=page.locator('form[data-metric-form][data-schedule-id="'+id+'"]:has(input[name=metricDate][value="'+date+'"])');
+    await form.waitFor();
+    for(const name of ['spend','impressionCount','clickCount','platformOpenCount','platformLeadCount','actualOpenCount','actualLeadCount']){
+     const input=form.locator('input[name="'+name+'"]');
+     if(await input.count()&&await input.isEnabled())await input.fill('0');
+    }
+    await form.locator('select[name=reviewDecision]').selectOption(decision);
+    await save(form.locator('[type=submit]:visible'),'/api/promotion-daily');
+    await settleBusinessUI(page);
+   }
+   await page.reload();
+   const metrics=await f.db.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.campaignId,campaign.id));
+   assert.deepEqual(metrics.map(m=>m.metricDate).sort(),['2026-12-23','2026-12-24']);
+   await shot('saved');
+   await checkHistory(campaign.id,'close');
+   assert.deepEqual(errors,[]);
+   console.log(role,'排期与推广历史只查看，首次待定、刷新、次日开测、预算、逐日保存和历史回看通过');
+  }catch(e){
+   await shot('failure').catch(()=>{});
+   console.log('page errors',errors);throw e;
+  }finally{await context.close();}
  }
- console.log('双方原首次推广安排表单可见、真实保存成功；与只读合并历史分离。');
 }finally{await browser.close();await f.stop();}

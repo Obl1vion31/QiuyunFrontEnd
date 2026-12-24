@@ -113,7 +113,7 @@ try{
   const timeline=page.locator('[data-schedule-workflow-history] [data-business-history-timeline]');await timeline.waitFor();
   assert.equal(await timeline.getAttribute('open'),null);await timeline.locator(':scope>summary').click();
   const ids=await timeline.locator('[data-history-event]').evaluateAll((nodes:HTMLElement[])=>nodes.map(node=>node.dataset.historyEvent));
-  assert.equal(ids.length,new Set(ids).size);assert(await timeline.locator('input[value=promotion]').count());assert.equal(await page.locator('[data-promotion-state-history] [data-business-history]').count(),0);
+  assert.equal(ids.length,new Set(ids).size);assert.equal(await timeline.locator('input[value=promotion]').count(),0);assert.equal(await schedule.locator('[data-timeline-form],[data-promotion-budget-panel]').count(),0);await schedule.locator('[data-promotion-history-link]').waitFor();
   await page.locator('[data-business-history-timeline]').first().scrollIntoViewIfNeeded();await shot(page,role+'-schedule-history-1440');
   await timeline.locator('input[value=promotion]').check();assert.notEqual(await schedule.locator('[data-inspector]').getAttribute('data-dirty'),'true');await shot(page,role+'-schedule-promotion-filter-1440');
   await schedule.locator('[data-close-inspector]').click();await schedule.waitFor({state:'hidden'});

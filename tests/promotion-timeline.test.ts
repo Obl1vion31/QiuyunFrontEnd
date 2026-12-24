@@ -135,10 +135,26 @@ test('更正发布时间也须确认首次待定影响，确认后清理计划�
  const audit=await db.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.scheduleId,row.id));assert.ok(audit.some(row=>row.action==='publication_reset'&&row.before.plan));
 });
 
-test('持续待定区分显式null与旧省略，清理旧截止，T+1开始且不补造事实',async()=>{
+test('首次待定只覆盖所选日，补登不跳日，继续待定默认只多一天',async()=>{
+ const post=await seed();
+ await changePromotionTimeline(db,await input(post.id,{target:'initial',action:'wait',waitingThrough:null}),staff,now);
+ const [initial]=await readPromotionTimeline(db,now,post.id);
+ assert.equal(initial.date,'2026-10-17');
+ assert.equal(initial.waitingThrough,'2026-10-17');
+ await changePromotionTimeline(db,await input(post.id,{action:'plan',nextDecision:'wait_continue'}),staff,now);
+ const [continued]=await readPromotionTimeline(db,now,post.id);
+ assert.equal(continued.date,'2026-10-18');
+ assert.equal(continued.waitingThrough,'2026-10-18');
+ await changePromotionTimeline(db,await input(post.id,{action:'plan',reviewDate:continued.date,nextDecision:'start_testing'}),staff,now);
+ const snapshot=await promotionSnapshot(db,post.id);
+ assert.equal(snapshot.campaigns[0].startedOn,'2026-10-19');
+ assert.equal(snapshot.metrics.length,0);
+});
+
+test('已有无截止的待定仍按昨天读取，不补造事实，主动更正后按指定日期处理',async()=>{
  const legacy=await seed();await changePromotionTimeline(db,await input(legacy.id,{action:'wait'}),staff,now);
  assert.equal((await promotionSnapshot(db,legacy.id)).plan?.waitingThrough,'2026-10-17');
- const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:null}),staff,now);
+ const row=await seed();await db.insert(s.operationsPromotionStartPlan).values({scheduleId:row.id,waitingThrough:null});
  let [view]=await readPromotionTimeline(db,now,row.id);
  assert.equal(view.initialWaiting,true);assert.equal(view.date,'2026-10-20');assert.equal(view.plan?.waitingThrough,null);assert.equal(view.campaign,null);
  assert.equal((await readPromotionTimeline(db,new Date('2026-10-22T12:00:00+08:00'),row.id))[0].date,'2026-10-21');
@@ -148,8 +164,8 @@ test('持续待定区分显式null与旧省略，清理旧截止，T+1开始且�
  assert.equal((await promotionSnapshot(db,row.id)).metrics.length,0);
  await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-23',reason:'设置截止'}),staff,now);
  await assert.rejects(changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:null}),staff,now),/修改原因/);
- await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:null,reason:'清空截止'}),staff,now);
- let snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.schedule.promotionDeferredThrough,null);assert.equal(snapshot.plan?.waitingThrough,null);
- await changePromotionTimeline(db,await input(row.id,{action:'plan',reviewDate:'2026-10-20',nextDecision:'start_testing'}),staff,now);
- snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.campaigns[0].startedOn,'2026-10-21');assert.equal(snapshot.metrics.length,0);assert.equal(snapshot.plan?.waitingThrough,'2026-10-20');
+ await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:null,reason:'改回单日待定'}),staff,now);
+ let snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.schedule.promotionDeferredThrough,'2026-10-17');assert.equal(snapshot.plan?.waitingThrough,'2026-10-17');
+ await changePromotionTimeline(db,await input(row.id,{action:'plan',reviewDate:'2026-10-17',nextDecision:'start_testing'}),staff,now);
+ snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.campaigns[0].startedOn,'2026-10-18');assert.equal(snapshot.metrics.length,0);assert.equal(snapshot.plan?.waitingThrough,'2026-10-17');
 });
