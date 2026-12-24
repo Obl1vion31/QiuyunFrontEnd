@@ -296,7 +296,7 @@ export function initializeAnnualOrder(
     const away = !!current.trashLabel && (over || dx > 90 || !current.canSort);
     if (current.trashLabel) {
       bin.dataset.hover = String(over);
-      hint.textContent = (over ? '松开停用' : '拖到垃圾桶停用') + current.trashLabel;
+      hint.textContent = (over ? '松开后停用整行' : '拖到垃圾桶停用整行') + current.trashLabel;
     }
     if (ghost) {
       ghost.classList.toggle('leaving-table', away);

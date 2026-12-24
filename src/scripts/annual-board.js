@@ -560,7 +560,7 @@ export function initializeAnnualBoard() {
           name +
           '" aria-describedby="annual-order-help" ' +
           (r.active && data.permissions['annual.toggle'] === 'direct'
-            ? val('trash-label', '「' + rLabel(r) + '」整行' + (otherYears(r) ? '，其他年份也会停用' : ''))
+            ? val('trash-label', '「' + rLabel(r) + '」' + (otherYears(r) ? '，其他年份也会停用' : ''))
             : '') +
           a,
       ) +

@@ -55,6 +55,8 @@
 .annualBoard .annual-row-drag-overlay[hidden] { display:none !important; }
 .annualBoard .annual-row-drag-overlay.leaving-table {
   display: block;
+  box-sizing: border-box;
+  min-height: 0;
   width: max-content !important;
   max-width: min(360px,68vw);
   height: auto !important;
