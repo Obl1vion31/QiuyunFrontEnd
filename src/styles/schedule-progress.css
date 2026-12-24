@@ -41,8 +41,9 @@
 #schedule-panel [data-review-plan-panel]>.business-read-feedback{position:static;justify-self:start}
 #schedule-panel [data-progress-view]{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 #schedule-panel .progress-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-#schedule-panel .progress-heading a{color:var(--console-blue);font:500 12px/20px var(--console-font);text-decoration:none}
-#schedule-panel .progress-heading a:hover{text-decoration:underline}
+#schedule-panel .schedule-promotion-status{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px 12px}
+#schedule-panel [data-promotion-history-link]{color:var(--console-blue);font:500 13px/20px var(--console-font);text-decoration:none}
+#schedule-panel [data-promotion-history-link]:hover{text-decoration:underline}
 #schedule-panel .promotion-stage-nodes{position:relative;align-items:start;gap:5px}
 #schedule-panel .promotion-stage-connector{margin:26px 4px 0 0;min-width:13px}
 #schedule-panel .promotion-stage-node{grid-auto-rows:20px}

@@ -17,6 +17,7 @@ function initialize(){
  if(!panel||!publication||panel.dataset.ready)return;panel.dataset.ready='true';
  const events=new AbortController();document.addEventListener('astro:before-swap',()=>events.abort(),{once:true});const listen=(name:string,handler:(event:Event)=>void)=>document.addEventListener(name,handler,{signal:events.signal});
  const inspector=panel.closest<HTMLElement>('[data-inspector]')!,form=panel.querySelector<HTMLFormElement>('[data-review-plan-form]')!,add=panel.querySelector<HTMLFormElement>('[data-review-node-add]')!,list=panel.querySelector<HTMLElement>('[data-review-node-list]')!;
+ const promotionHistory=inspector.querySelector<HTMLAnchorElement>('[data-promotion-history-link]')!;
  const progress=panel.querySelector<HTMLElement>('[data-progress-view]')!;
  const managementGroup=panel.querySelector<HTMLDetailsElement>('[data-review-management]')!;
  const pubFields=publication.querySelector<HTMLElement>('[data-review-plan-fields]')!;
@@ -39,7 +40,12 @@ function initialize(){
  };
  const read=async(record:RecordView,target:HTMLElement,isCurrent?:()=>boolean)=>readBusiness(target,async context=>{const response=await fetch('/api/non-promotion-checkpoints?'+new URLSearchParams({scheduleId:record.id,...(target===panel?{progress:"1"}:{})}),{signal:context.signal});const result=await response.json();if(!response.ok)throw new Error(result.message||'读取复盘计划失败');return result as View;},{signal:events.signal,isCurrent});
  const render=(data:View)=>{
-  view=data;panel.hidden=!current?.actualPublishAt||!data.progress;if(panel.hidden)return;
+  view=data;
+  const key=data.progress?.promotionHistoryKey;
+  promotionHistory.hidden=!key;
+  if(key)promotionHistory.href='/business/daily-promotion-review?'+new URLSearchParams({view:'history',campaign:key});
+  panel.hidden=!current?.actualPublishAt||!data.progress||!!key&&!data.reviewActive&&data.operationType!=='promotion_then_continuous'&&data.isPromoted;
+  if(panel.hidden)return;
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
   renderProgress(progress,data,mode);
   const canAdjust=!data.finalReviewOn&&data.nodes.some(n=>!n.cancelledAt&&!n.completed);
@@ -86,6 +92,8 @@ function initialize(){
    form.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled=false;
    delete form.dataset.dirty;
   }
+  promotionHistory.hidden=true;
+  promotionHistory.removeAttribute('href');
   current=record;view=undefined;panel.hidden=true;(form.querySelector('[data-review-plan-fields]') as HTMLFieldSetElement).disabled=true;add.hidden=true;add.dataset.businessEligible='false';form.closest<HTMLDetailsElement>('details')!.dataset.businessEligible='false';list.replaceChildren();
   managementGroup.hidden=true;
   managementGroup.open=false;

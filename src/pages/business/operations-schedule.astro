@@ -385,7 +385,7 @@ const clientCategories=subjectCategories;
               <div class="inspector-body">
                 <section class="inspector-title"><p data-inspector-category></p></section>
                 <dl class="detail-list">
-                  <div><dt>推广状态</dt><dd data-inspector-promotion></dd></div>
+                  <div><dt>推广状态</dt><dd class="schedule-promotion-status"><span data-inspector-promotion></span><a data-promotion-history-link hidden>查看推广历史</a></dd></div>
                   <div><dt>应发时间</dt><dd data-inspector-planned></dd></div>
                   <div><dt>实发时间</dt><dd data-inspector-actual></dd></div>
                   <div data-inspector-completion-row><dt>发布状态</dt><dd><span class="inspector-completion" data-inspector-completion role="status"></span></dd></div>
@@ -404,7 +404,6 @@ const clientCategories=subjectCategories;
                   <div class="non-plan-nodes" data-review-node-list></div>
                   </details>
                 </section>
-                <section class="schedule-detail-section" data-promotion-state-history hidden></section>
                 <section class="schedule-detail-section inspector-version" hidden>
                   <div class="schedule-section-heading"><h3>版本记录</h3><div class="version-path" data-inspector-path aria-label="版本关系"></div></div>
                   <div class="inspector-revision" data-inspector-revision-section><p><b>本次改动</b> <span data-inspector-revision-summary></span></p></div>

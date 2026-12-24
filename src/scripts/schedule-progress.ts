@@ -58,39 +58,20 @@ export function renderProgress(host: HTMLElement, data: View, mode: ReviewMode) 
   host.replaceChildren();
   const p = data.progress;
   if (!p) return;
-  const {promotion, historical, nodes} = p;
+  const {historical, nodes} = p;
   const continuous = data.operationType === 'promotion_then_continuous';
-  const promoted = !!promotion || data.isPromoted;
-  const title = continuous || (promotion && data.reviewActive) ? '推广与复盘进度' : promoted ? '推广生命周期' : '复盘进度';
+  const title = continuous ? '持续复盘进度' : '复盘进度';
   const heading = element('div');
   heading.className = 'progress-heading';
   heading.append(element('h3',title));
-  if (promotion) {
-    const link = element('a', promotion.closed ? '查看推广历史 ↗' : '查看推广计划 ↗');
-    link.href = '/business/daily-promotion-review?' + new URLSearchParams({
-      view:promotion.closed ? 'history' : 'daily',campaign:promotion.campaign
-    });
-    heading.append(link);
-  }
   host.append(heading);
-  const inherited=!promoted && p.original && p.originalPublishedOn;
+  const inherited=!data.isPromoted && p.original && p.originalPublishedOn;
   const steps: Step[] = [{date:inherited||p.publishedOn,label:inherited?'原帖发布':'已发布',kind:'published'}];
-  for (const event of promotion?.events ?? []) steps.push({
-    date:event.effectiveOn,label:event.label,kind:event.kind,
-    current:event.isCurrent && !p.activatedOn && !historical
-  });
   if (p.activatedOn) steps.push({date:p.activatedOn,label:'持续复盘',kind:'continuous',current:!historical});
   const summary=element('div');
   summary.dataset.reviewPlanSummary='';
   const line=(text:string)=>summary.append(element('p',text));
   if (historical) line('历史版本 · 复盘只读');
-  if (promotion) {
-    if (!promotion.closed) line(promotion.currentLabel);
-  } else if (promoted) {
-    const state=host.closest('[data-inspector]')?.querySelector('[data-inspector-promotion]');
-    if (state && state.textContent==='待发布') state.textContent='待安排推广';
-    line('已发布 · 待安排推广');
-  }
   if (inherited) line('复盘日期沿用原帖');
   if (!continuous && (data.reviewActive || historical)) {
     const next = nodes.find(n=>n.status==='待复盘') ?? nodes.find(n=>n.status==='未到期');

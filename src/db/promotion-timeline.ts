@@ -182,7 +182,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       }
     }else if(input.action==='wait'){
       if(campaign)throw new WorkflowError('已开始的活动请使用当日暂停。');
-      const end=input.waitingThrough===null?null:input.waitingThrough??date;
+      const end=input.waitingThrough??date;
       if(existingPlan&&(existingPlan.waitingThrough!==end||existingPlan.plannedOn)&&!input.reason)throw new WorkflowError('请填写修改原因。',422);
       if(end&&end<date)throw new WorkflowError('待定截止日不能早于该行日期。',422);
       const expected=waitingThrough??publishedOn;
@@ -193,7 +193,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       if(campaign||!existingPlan&& !waitingThrough||waitingThrough&&date!==waitingThrough||!waitingThrough&&date>previousDateKey(today))throw new WorkflowError('请在已开放的待定日期选择下一步。');
       if(!['wait_continue','start_testing'].includes(input.nextDecision??''))throw new WorkflowError('请选择下一步。',422);
       if(input.nextDecision==='wait_continue'){
-        const end=input.waitingThrough===undefined?waitingThrough:input.waitingThrough;
+        const end=input.waitingThrough??nextDateKey(date);
         if(end&&end<nextDateKey(date))throw new WorkflowError('次日待定截止日不能早于次日。',422);
         await savePlan({waitingThrough:end,plannedOn:null,plannedStage:null});
         await tx.update(s.operationsContentSchedule).set({promotionDeferredThrough:end,updatedAt:now}).where(eq(s.operationsContentSchedule.id,schedule.id));

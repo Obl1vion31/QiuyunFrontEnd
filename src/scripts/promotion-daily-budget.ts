@@ -66,7 +66,7 @@ export function syncDailyBudget(form:HTMLFormElement,box:HTMLElement,field:strin
   }
   if((locked||field!==box.dataset.field)&&box.matches(':popover-open'))box.hidePopover();
   box.dataset.field=field;
-  if(!locked&&!trigger.hasAttribute('data-success'))trigger.textContent=field?'添加预算':form.matches('.review-initial-next')?'保存':box.dataset.submitLabel;
+  if(!locked&&!trigger.hasAttribute('data-success'))trigger.textContent=field?'添加预算':box.dataset.submitLabel;
   if(field){
     trigger.setAttribute('aria-haspopup','dialog');
     trigger.setAttribute('aria-controls',box.id);

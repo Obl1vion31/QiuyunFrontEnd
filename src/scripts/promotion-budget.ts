@@ -22,16 +22,15 @@ export function syncPromotionBudgetChoice(form:HTMLFormElement, locked=false) {
   const history=form.hasAttribute('data-history-edit-form');
   const dayState=history||form.hasAttribute('data-day-state-form');
   const correction=meeting||dayState;
-  const waitRange=form.hasAttribute('data-wait-range-form');
   const rowStatus=form.closest<HTMLElement>('[data-timeline-row]')?.dataset.promotionStatus;
-  const currentStatus=history?form.dataset.originalDayStatus:correction||waitRange?form.dataset.actualStatus:value('actualStatusSnapshot')??
+  const currentStatus=history?form.dataset.originalDayStatus:correction?form.dataset.actualStatus:value('actualStatusSnapshot')??
     (action==='next'&&next==='scaling_continue'?'scaling_paused':rowStatus);
   const target=value(history?'dayStatus':'targetStatus');
   let decision=timelineDecision;
   if(meeting) decision=currentStatus&&target&&target!==form.dataset.expectedTarget?meetingNextDecision(currentStatus,target)??undefined:undefined;
   if(dayState) decision=target===currentStatus?undefined:target==='testing'?'start_testing':target==='scaling'?'start_scaling':undefined;
   const nextDay=!!metricDate||action==='next'||action==='plan';
-  const effectiveOn=waitRange?value('nextEffectiveOn'):correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
+  const effectiveOn=correction?form.dataset.effectiveOn:day&&nextDay?nextDateKey(day):day;
   const active=form.dataset.pendingDue!=='false'&&form.dataset.editing!=='false'&&!!effectiveOn;
   const transition=active?promotionDecisionBudget(decision,currentStatus):null;
   const starting=transition?.startsStage===true&&!!effectiveOn&&effectiveOn>=promotionBudgetStartsOn;
@@ -211,7 +210,7 @@ function initializeBudgetEditors() {
           if(cached)applyBudget(cached,budget);
         }
         applyBudget(form,budget);
-        const row=panel.closest('[data-timeline-row]')??panel.closest('[data-promotion-state-history]');
+        const row=panel.closest('[data-timeline-row]');
         row?.querySelectorAll<HTMLElement>('[data-promotion-budget-choice]').forEach(choice=>{
           choice.dataset.budgetEntries=JSON.stringify(budget.entries);
           const parent=choice.closest('form');if(parent)syncPromotionBudgetChoice(parent);

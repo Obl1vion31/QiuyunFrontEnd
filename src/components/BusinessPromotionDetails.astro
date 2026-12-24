@@ -37,7 +37,12 @@ const holds=context.holds.filter(r=>entry.campaigns.some(c=>c.id===r.campaignId)
  </details>
  {metric&&<BusinessPromotionMetric metric={metric} entry={entry}
    tested={hasReviewedTest(entry.campaigns.find(c=>c.id===metric.campaignId)!,context,metric.metricDate)}/>}
- {(ranges.length>0||holds.length>0||!entry.closed&&entry.latest)&&<details class="promotion-detail-extra"><summary>待定与暂停记录</summary><BusinessPromotionWaitRanges campaigns={entry.campaigns.map(c=>({...c,contentName:entry.post.contentName,versionNumber:entry.post.versionNumber}))} ranges={ranges} context={context} budget={entry.post.budget} historical readOnly={!!metric}/>{holds.map(hold=><p>{hold.stageType==='testing'?'测试待定':'推广暂停'}：{hold.startedOn} 至 {hold.endedOn??'尚未恢复'}</p>)}</details>}
- <BusinessPromotionTimeline history embedded rows={[entry.post]} audits={audits} businessDate={metric?.metricDate}/>
+ {(ranges.length>0||holds.length>0)&&<details class="promotion-detail-extra"><summary>待定与暂停记录</summary><BusinessPromotionWaitRanges campaigns={entry.campaigns.map(c=>({...c,contentName:entry.post.contentName,versionNumber:entry.post.versionNumber}))} ranges={ranges} context={context}/>{holds.map(hold=><p>{hold.stageType==='testing'?'测试待定':'推广暂停'}：{hold.startedOn} 至 {hold.endedOn??'尚未恢复'}</p>)}</details>}
+ {!metric&&entry.post.canArrangeInitial&&entry.post.initialWaiting&&<p class="initial-wait-period">
+   {entry.post.waitingThrough
+     ? entry.post.waitingThrough===entry.post.publishedOn ? entry.post.publishedOn+' 待定' : entry.post.publishedOn+' 至 '+entry.post.waitingThrough+' 待定'
+     : entry.post.publishedOn+' 起持续待定'}
+ </p>}
+ <BusinessPromotionTimeline audits={audits} businessDate={metric?.metricDate}/>
 
 </div>

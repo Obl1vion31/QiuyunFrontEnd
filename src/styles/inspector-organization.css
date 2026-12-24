@@ -35,9 +35,6 @@
 #schedule-panel .schedule-section-heading .version-path{margin:0}
 #schedule-panel .inspector-revision{margin-top:6px}
 #schedule-panel .inspector-revision p{margin:0;color:var(--console-muted);font:400 13px/21px var(--console-font)}
-#schedule-panel [data-promotion-state-history]>h3{margin:0 0 10px;font:500 15px/24px var(--console-font)}
-#schedule-panel [data-promotion-state-history] .promotion-timeline{margin:0}
-#schedule-panel [data-promotion-state-history] .promotion-timeline article{padding:0;border:0;border-radius:0;background:transparent}
 .lookup-detail-section.lookup-identity{padding-top:0}
 .lookup-body .lookup-detail-section h3{font:500 15px/24px var(--console-font);margin-bottom:10px}
 .lookup-body .lookup-detail-section.lookup-identity h3{font:600 18px/27px var(--console-font)}

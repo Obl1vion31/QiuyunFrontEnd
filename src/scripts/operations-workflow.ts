@@ -5,7 +5,7 @@ import {createRecordDisclosure} from './business-record-disclosure';
 import {dailyDelayPeriods} from '../db/schedule-delay-periods';
 import {createDailyDelayEditor,type DailyReasonDraft} from './daily-delay-editor';
 import {businessConfirm} from './business-dialog';
-import {appendBusinessHistory,historyViewState,mergeInspectorHistory} from './schedule-business-history';
+import {appendBusinessHistory,historyViewState} from './schedule-business-history';
 import type {ScheduleBusinessEvent} from '../db/schedule-business-history';
 import type {ScheduleExecutionEvent as ExecutionEntry} from '../db/schedule-history';
 import {setPublicationNote,updatePublicationNote} from './publication-note-identity';
@@ -13,7 +13,6 @@ import type {PublicationNoteIdentity} from '../db/note-identity-rules';
 import type {ScheduleHistoryGroups} from '../db/schedule-history';
 import '../styles/schedule-history.css';
 import type {PublicationMomentsConfirmation} from '../db/schema';
-import './promotion-timeline';
 import './schedule-approvals';
 import {appendChangeDiff} from './business-change-diff';
 import {mayOperate} from './business-permissions';
@@ -120,22 +119,9 @@ function initialize() {
     const cleanup=read.finish;stopLoading=read.cancel;
     if(retained.size)panel!.dispatchEvent(new Event('input',{bubbles:true}));
     try {
-      const [workflow,timelineResponse] = await Promise.all([getWorkflow(id,read.signal),fetch(`/api/operations-content/${id}/promotion-timeline`,{cache:'no-store',signal:read.signal})]);
-      const timelineHtml=timelineResponse.ok?await timelineResponse.text():'';
+      const workflow=await getWorkflow(id,read.signal);
       if (!read.isCurrent()) return;
       historyHost.replaceChildren();
-      const timelineHost=document.querySelector<HTMLElement>('[data-promotion-state-history]');
-      const timelineDocument=new DOMParser().parseFromString(timelineHtml,'text/html');
-      const promotionEvents=JSON.parse(timelineDocument.querySelector('[data-promotion-history]')?.textContent??'[]');
-      if(timelineHost){
-        timelineHost.replaceChildren();
-        const timeline=timelineDocument.querySelector('.promotion-timeline');
-        const budget=timeline?.querySelector('[data-promotion-budget-panel]');
-        if(budget)timelineHost.append(budget);
-        if(timeline?.querySelector('form'))timelineHost.append(element('h3','推广安排'),timeline);
-        timelineHost.hidden=!timelineHost.childElementCount;
-        document.dispatchEvent(new CustomEvent('business:promotion-fragment-updated'));
-      }
       panel!.replaceChildren();
       const {plannedPublishAt,actualPublishAt,delayThresholdHours}=workflow.schedule;
       const completionState=workflow.registrationState==='missing'?'missing'
@@ -205,7 +191,7 @@ function initialize() {
           panel!.append(row);
         }
       }
-      appendBusinessHistory(historyHost,mergeInspectorHistory(workflow.historyEvents,promotionEvents),{state:historyState});
+      appendBusinessHistory(historyHost,workflow.historyEvents,{state:historyState});
       if(panel!.childElementCount){panel!.prepend(element('h3','待处理'));panel!.hidden=false;}
       panel!.dataset.loadedScheduleId=id;panel!.dataset.ready='true';
       if(retained.size)(panel!.querySelector('form[data-dirty=true]')??delayHost.querySelector('form[data-dirty=true]'))?.dispatchEvent(new Event('input',{bubbles:true}));

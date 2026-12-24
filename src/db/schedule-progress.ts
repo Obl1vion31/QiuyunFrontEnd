@@ -4,8 +4,6 @@ import {operationsNonPromotionReview as reviews, operationsNonPromotionCheckpoin
 import {anchorReviewPosts, type Plan, type CustomNode} from './non-promotion-plan';
 import {buildReviewQueueRow} from './non-promotion-read-model';
 import {latestCheckpointEvents} from './non-promotion-workflow';
-import {promotionProgress} from './promotion-overview';
-import {effectivePromotionStatus,promotionStateOn} from './promotion-state.mjs';
 import type {readPromotionContext} from './promotion-pauses';
 import {shanghaiDateKey} from './stage-review-rules.mjs';
 import type {OperationType} from './operation-types';
@@ -13,33 +11,18 @@ import type {OperationType} from './operation-types';
 type Post={id:string;contentId:string;versionNumber:number;isPromoted:boolean;actualPublishAt:Date|null;operationType:OperationType|null};
 type Context=Awaited<ReturnType<typeof readPromotionContext>>;
 
-function promotionFor(post:Post,context:Context,today:string,now:Date) {
- const campaigns=context.campaigns.filter(c=>c.scheduleId===post.id&&c.startedOn<=today)
-  .sort((a,b)=>a.startedOn.localeCompare(b.startedOn)||a.createdAt.getTime()-b.createdAt.getTime())
-  .map(c=>{
-   if(!context.waitRanges.some(r=>r.campaignId===c.id))return c;
-   const state=promotionStateOn(c,context,today);
-   return state?{...c,currentStage:state.currentStage,currentStatus:state.currentStatus,endedOn:state.endedOn}:c;
-  });
- const latest=campaigns.at(-1);
- if(!latest)return null;
- const status=effectivePromotionStatus(latest.currentStatus,latest.currentStage,latest.id,context,now);
- const closed=!post.isPromoted||['ended','test_discarded','formal_discarded'].includes(status);
- const metrics=context.metrics.filter(m=>campaigns.some(c=>c.id===m.campaignId));
- const {events,currentLabel}=promotionProgress({context,today},campaigns,metrics,status,closed);
- return {campaign:latest.id,closed,currentLabel,events};
-}
-
 export async function scheduleProgress(db:Database,id:string,published:Post[],plan:Plan|undefined,custom:CustomNode[],context:Context,now:Date){
  const post=published.find(p=>p.id===id)!;
  if(!post.actualPublishAt||post.actualPublishAt>now)return null;
  const today=shanghaiDateKey(now);
  const historical=published.some(p=>p.versionNumber>post.versionNumber&&p.actualPublishAt&&p.actualPublishAt<=now);
- const promotion=promotionFor(post,context,today,now);
+ const latest=context.campaigns.filter(c=>c.scheduleId===post.id)
+  .sort((a,b)=>a.startedOn.localeCompare(b.startedOn)).at(-1);
+ const promotionHistoryKey=latest?.id??(post.isPromoted?'unstarted:'+post.id:null);
  // 持续复盘按实际发布的版本分段，普通非推广沿用原帖节点。
  const segmented=post.operationType==='promotion_then_continuous';
  const [anchor]=anchorReviewPosts(segmented?[post]:published,plan?[plan]:[],context,today,now);
- const result={historical,promotion,publishedOn:shanghaiDateKey(post.actualPublishAt),
+ const result={historical,promotionHistoryKey,publishedOn:shanghaiDateKey(post.actualPublishAt),
   originalPublishedOn:anchor?shanghaiDateKey(anchor.actualPublishAt):null,
   original:anchor?.id!==id&&!segmented,activatedOn:anchor?.activatedOn??null};
  if(!anchor||(!anchor.reviewActive&&!segmented))return {...result,nodes:[]};

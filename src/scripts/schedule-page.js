@@ -30,11 +30,6 @@ function initialize(){
       const message = document.querySelector('.form-message');
       const submitButton = form.querySelector('button[type="submit"]');
       const inspector = root.closest('[data-inspector]');
-      inspector.addEventListener('business:promotion-state-updated',event=>{
-        const {id,label,status}=event.detail;const record=rows.find(row=>row.id===id);if(record){record.promotionLabel=label;record.promotionStatus=status;}
-        if(inspector.dataset.selectedId===id)inspector.querySelector('[data-inspector-promotion]').textContent=label;
-        for(const node of document.querySelectorAll(`.schedule-row[data-inspect-id="${id}"] td:nth-child(4)>small`))node.textContent=label;
-      });
       const inspectorEdit = document.querySelector('[data-inspector-edit]');
       const inspectorRevise = document.querySelector('[data-inspector-revise]');
       const inspectorDerived = document.querySelector('[data-inspector-derived]');
