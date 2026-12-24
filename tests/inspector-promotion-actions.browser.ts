@@ -134,7 +134,8 @@ try{
    await shot('metrics');
    await checkHistory(campaign.id,'testing');
    await page.goto(daily);
-   const sample:Record<string,string>={spend:'120.25',impressionCount:'1000',clickCount:'20',actualOpenCount:'5',actualLeadCount:'2'};
+   // 此用例没有聚光报表，曝光和点击保留为零。手填消耗和人数来核对成本。
+   const sample:Record<string,string>={spend:'120.25',actualOpenCount:'5',actualLeadCount:'2'};
    for(const [date,decision] of [['2026-12-23','test_continue'],['2026-12-24','test_discarded']]){
     const form=page.locator('form[data-metric-form][data-schedule-id="'+id+'"]:has(input[name=metricDate][value="'+date+'"])');
     await form.waitFor();
