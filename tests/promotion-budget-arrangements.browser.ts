@@ -448,7 +448,7 @@ try {
   await settleBusinessUI(page);
   const aligned:Array<Array<number|null>>=await wholeTable.locator('.review-pilot-grid.metric-form').evaluateAll((rows:Element[])=>rows.map(row=>['.review-entry-identity','.review-calculated','.review-decision select','.review-submit:not([hidden])'].map(sel=>row.querySelector(sel)?.getBoundingClientRect().left)));
   assert.ok(aligned.length>=3&&aligned.every(row=>row.every((x,i)=>x==null||Math.abs(x-aligned[0][i]!)<1)),JSON.stringify(aligned));
-  const firstRows=await wholeTable.locator('[data-initial-row]').evaluateAll((rows:Element[])=>rows.map(row=>({
+  const firstRows:Array<{title:number;action?:number;status:number}>=await wholeTable.locator('[data-initial-row]').evaluateAll((rows:Element[])=>rows.map(row=>({
     title:row.querySelector('.review-entry-identity')!.getBoundingClientRect().left,
     action:row.querySelector('.review-submit')?.getBoundingClientRect().right,
     status:row.querySelector('[data-initial-toggle]')!.getBoundingClientRect().right,
