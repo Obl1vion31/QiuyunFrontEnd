@@ -17,19 +17,23 @@ export const contentConfigurationInput=z.object({
 export async function readContentConfigurations(db:Database) {
  const [subjectRows,categoryRows,mappingRows,rows,legacy]=await Promise.all([db.select().from(subjects).orderBy(asc(subjects.sortOrder),asc(subjects.name)),db.select().from(categories).orderBy(asc(categories.sortOrder),asc(categories.name)),db.select().from(mappings),db.select({subjectId:configs.subjectId,config:configs.config,revision:configs.revision,updatedAt:configs.updatedAt}).from(configs),db.select({entries:legacyMapping.entries}).from(legacyMapping).where(eq(legacyMapping.id,'global'))]);
  return {subjects:subjectRows.map(namedCourse),postCategories:categoryRows.map(namedCourse),subjectCategoryMappings:mappingRows,configurations:subjectRows.map(subject=>{
-  const row=rows.find(r=>r.subjectId===subject.id);
+  const row=rows.find(r=>r.subjectId===subject.id && r.revision>=0);
   const config=withCorePromotionPurposes(row?.config??initialContentConfiguration(subject.id,categoryRows,mappingRows,legacy[0]?.entries));
-  return {subjectId:subject.id,revision:row?.revision??-1,config:{...config,types:config.types.map(namedCourse)},updatedAt:row?.updatedAt.toISOString()??null};
+  return {subjectId:subject.id,revision:row?.revision??-1,config:{purposes:config.purposes,types:config.types.map(namedCourse)},updatedAt:row?.updatedAt.toISOString()??null};
  })};
 }
 /** SQL读取与表单字典共用同一份按学科配置；冻结JSON从不调用此入口重写。 */
 export const subjectLabel = (column: SQLWrapper) => sql<string>`${column}`.mapWith((name: string) => courseName(name));
 export const effectiveCategoryName=(subject:SQLWrapper,category:SQLWrapper,fallback:SQLWrapper)=>sql<string>`coalesce((select t.value->>'name' from operations_content_config c cross join lateral jsonb_array_elements(c.config->'types') t(value) where c.subject_id=${subject} and t.value->>'id'=${category}),${fallback})`.mapWith((name: string) => courseName(name));
 
+export async function lockContentConfiguration(db:Database) {
+ await db.execute(sql`select pg_advisory_xact_lock(739214503)`);
+}
+
 export async function saveContentConfiguration(db:Database,input:z.infer<typeof contentConfigurationInput>,actor:OperationsUser) {
  requireAdmin(actor);
  return db.transaction(async tx=>{
-  await tx.execute(sql`select pg_advisory_xact_lock(739214503)`);
+  await lockContentConfiguration(tx);
   const current=await readContentConfigurations(tx),existing=current.configurations.find(c=>c.subjectId===input.subjectId);
   if(!existing)throw new WorkflowError('学科不存在，请重新选择。',422);
   if(existing.revision!==input.expectedRevision)throw new StaleWriteError('此学科配置已更新，请重新载入后核对；当前输入已保留。');
@@ -50,7 +54,8 @@ export async function saveContentConfiguration(db:Database,input:z.infer<typeof 
   const [old]=await tx.select().from(configs).where(eq(configs.subjectId,input.subjectId)).for('update');
   const now=new Date(),revision=existing.revision+1;
   const event={at:now.toISOString(),actorId:actor.id,actor:actor.username,before:existing.config,config};
-  const values={config,revision,updatedAt:now,updatedById:actor.id,updatedBy:actor.username,history:[...(old?.history??[]),event]};
+  const stored=old?.config.annualPositions ? {...config,annualPositions:old.config.annualPositions} : config;
+  const values={config:stored,revision,updatedAt:now,updatedById:actor.id,updatedBy:actor.username,history:[...(old?.history??[]),event]};
   if(old)await tx.update(configs).set(values).where(eq(configs.subjectId,input.subjectId));else await tx.insert(configs).values({subjectId:input.subjectId,...values});
   return {subjectId:input.subjectId,config,revision,updatedAt:now.toISOString()};
  });

@@ -408,7 +408,7 @@ validation-messages 在字段错误和首条校验错误输出处补齐中文与
 
 非推广时间列表由`non-promotion-read-model`统一SSR与异步筛选／排序，`NonPromotionReviewRow`保留同一节点DOM。`review-statistics`区分新累计与旧口径；接口先读取真实运营类型再选校验，不能靠客户端字段改类型。持续录入省略3秒率和结论；`NonPromotionSections`供编辑、冻结周会及PDF共用，`ContinuousReviewMeetingCard`按排期版本取最新节点主值。阅读历史只连接同版同口径起点；已保存后读取失败仅重读，不重复写入。
 
-`annual-plan-order.ts`（db）复用年度写锁，按年度＋学科校验完整成员和读取指纹，事务内只更新显示顺序及更新时间。对应PATCH为`/api/operations-annual-plans/year/{year}/order`；页面SSR生成同源指纹，[年度时间表](../src/scripts/annual-board.js) 按学科和推广类别渲染，浏览器控制器移动原整行节点，保留其他分组与隐藏行位置，鼠标松手或键盘放下时有变化就提交一次，失败保留位置并提供重试和恢复。编辑／恢复在服务端保留当前顺序，新建追加末尾，快照内容比较忽略行级sortOrder（时间块及链接序号仍参与内容比较）。已有配置在首发前按旧界面排序初始化。
+`annual-plan-order.ts`（db）复用年度写锁，按当前年表的 14 个月及学科校验所有规划行和读取指纹，事务内只更新显示顺序及更新时间。对应PATCH为`/api/operations-annual-plans/year/{year}/order`；页面SSR生成同源指纹，[年度时间表](../src/scripts/annual-board.js) 按学科和推广类别渲染，浏览器控制器移动原整行节点，保留其他分组与隐藏行位置，鼠标松手或键盘放下时有变化就提交一次，失败保留位置并提供重试和恢复。编辑／恢复在服务端保留当前顺序，新建追加末尾，快照内容比较忽略行级sortOrder（时间块及链接序号仍参与内容比较）。已有配置在首发前按旧界面排序初始化。 本年规划沿用原排序，相邻年度规划在本表中的位置按学科和年份单独保存在内容配置的 `annualPositions`。分类表单不读写位置，排序也不改分类编辑历史。
 
 私域大类通过`withCorePromotionPurposes`保留原目录身份、顺序并补齐内置项；实时映射未指定的实际推广进入“临时”。`promotionFactKeys`只作为录入页读取信息，决定自动行是否可移除，不能混入保存的`sourceData`。
 

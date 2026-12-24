@@ -3,6 +3,10 @@ import {isPromotionType,defaultOperationType,type OperationType} from './operati
 export type PromotionPurpose={id:string;name:string};
 export type ContentTypeConfig={promotionKind?:'s'|'h';id:string;name:string;defaultOperationType:OperationType;purposeId:string|null};
 export type ContentConfiguration={purposes:PromotionPurpose[];types:ContentTypeConfig[]};
+// 学科的年表显示顺序独立于帖子分类。仅保存相邻年度规划在本年表中的位置。
+export type StoredContentConfiguration = ContentConfiguration & {
+  annualPositions?: Record<string, Record<string, number>>;
+};
 export const initialPurposes:PromotionPurpose[]=[{id:'course',name:'课程'},{id:'handout',name:'讲义'},{id:'mock',name:'模考'},{id:'real-question',name:'真题'},{id:'temporary',name:'临时'}];
 /** 只补齐缺失的内置大类，保留已有身份、名称与顺序。 */
 export function withCorePromotionPurposes(config:ContentConfiguration):ContentConfiguration {

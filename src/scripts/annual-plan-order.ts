@@ -20,7 +20,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   if(!group)return;
   const before=new Map(nodes(group).map(row=>[row.dataset.rowId!,rect(row).top]));
   animations.forEach(animation=>animation.cancel());animations=[];
-  const elements=new Map(nodes(group).map(node=>[node.dataset.rowId,node]));const carry=group.querySelector(':scope > .carryRows');for(const id of ids)group.insertBefore(elements.get(id)!,carry);
+  const elements=new Map(nodes(group).map(node=>[node.dataset.rowId,node]));for(const id of ids)group.append(elements.get(id)!);
   if(animate&&!reduced())for(const row of nodes(group)){
    if(row===gesture?.row)continue;
    const delta=(before.get(row.dataset.rowId!)??rect(row).top)-rect(row).top;

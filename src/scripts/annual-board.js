@@ -56,10 +56,7 @@ export function initializeAnnualBoard() {
   );
   sections.sort((a, b) => Number(b.subjectId === 'step') - Number(a.subjectId === 'step'));
   const subjects = Object.fromEntries(
-    sections.map((t) => [
-      t.subjectId || t.key,
-      data.subjects.find((s) => s.id === t.subjectId)?.name || t.label,
-    ]),
+    sections.map((t) => [t.subjectId || t.key, data.subjects.find((s) => s.id === t.subjectId)?.name || t.label]),
   );
   const kinds = { h: '硬推广', s: '软推广', n: '非推广' };
   const options = (r) => data.categories.filter((t) => t.subjectId === r.s && t.kind === r.kind);
@@ -233,15 +230,7 @@ export function initializeAnnualBoard() {
       act = 'readSop';
     }
     return (
-      '<button type="button" data-act="' +
-      act +
-      '" class="rvBtn ' +
-      cls +
-      '" ' +
-      attrs +
-      '>' +
-      txt +
-      '</button>'
+      '<button type="button" data-act="' + act + '" class="rvBtn ' + cls + '" ' + attrs + '>' + txt + '</button>'
     );
   };
   const val = (name, x) => ' data-' + name + '="' + esc(x) + '" ';
@@ -279,9 +268,7 @@ export function initializeAnnualBoard() {
     (b > visibleEnd ? '<b class="tipR">' + icon('right', 17) + '</b>' : '');
   const shades = '<div class="monthShade" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
   const grid = () => '<div class="rvGrid" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
-  const belongsToYear = (r) => r.raw.year === year;
   const grp = (s, k) => rows().filter((r) => r.s === s && r.kind === k && (r.active || showOff));
-  const sortable = (r) => grp(r.s, r.kind).filter(belongsToYear);
   const rLabel = (r) => r.name || r.type || kinds[r.kind];
   const rangeBar = (a, b, cls, content, act, tit, extra = '') =>
     btn(
@@ -339,11 +326,7 @@ export function initializeAnnualBoard() {
           ? smallDate(a) + ' 起'
           : shortRange(a, b);
     return (
-      '<span class="tagDate">' +
-      label +
-      '</span><span class="tagBrief">' +
-      label.replaceAll(' ', '') +
-      '</span>'
+      '<span class="tagDate">' + label + '</span><span class="tagBrief">' + label.replaceAll(' ', '') + '</span>'
     );
   }
   const expandedAds = new Set();
@@ -440,11 +423,7 @@ export function initializeAnnualBoard() {
           '" aria-hidden="true">' +
           track +
           '</div>'
-        : '<div class="rvTrack" role="group" aria-label="' +
-          esc(subjects[s] + label) +
-          '">' +
-          track +
-          '</div>';
+        : '<div class="rvTrack" role="group" aria-label="' + esc(subjects[s] + label) + '">' + track + '</div>';
       return (
         '<div class="rvLine sumline ' +
         (total ? 'adLine' : child ? 'subAd' : 'naturalLine') +
@@ -496,13 +475,7 @@ export function initializeAnnualBoard() {
       a = angle(b.a),
       width = angle(b.b, 1) - a;
     const cl =
-      (r.kind === 'n'
-        ? 'neutral'
-        : b.mode === ''
-          ? 'pending'
-          : b.mode === 'org'
-            ? 'organicOnly'
-            : 'organic') +
+      (r.kind === 'n' ? 'neutral' : b.mode === '' ? 'pending' : b.mode === 'org' ? 'organicOnly' : 'organic') +
       (b.guess ? ' approximate' : '') +
       (b.a === b.b ? ' single' : '');
     const layer =
@@ -539,7 +512,7 @@ export function initializeAnnualBoard() {
         : rangeTag(b.a, b.b);
     const lines = [
       rLabel(r),
-      (b.fromHalf ? '原半月范围 · ' : '') + label,
+      label,
       b.mode === 'two' ? '付费至 ' + pretty(b.stop) + '，次日起看自然流' : '',
       b.caption,
     ]
@@ -577,23 +550,15 @@ export function initializeAnnualBoard() {
       '" data-tone="' +
       tone(r.s) +
       '"><div class="rvLeft">' +
-      (belongsToYear(r)
-        ? btn(
-            'order',
-            hnd,
-            'rvGrip',
-            'data-order-handle aria-label="调整顺序" aria-pressed="false" data-row-name="' +
-              name +
-              '" aria-describedby="annual-order-help" ' +
-              a,
-          )
-        : '<a class="sourceYear" title="在原年度调整顺序" href="?year=' +
-          r.raw.year +
-          '&amp;row=' +
-          r.id +
-          '">' +
-          r.raw.year +
-          '</a>') +
+      btn(
+        'order',
+        hnd,
+        'rvGrip',
+        'data-order-handle aria-label="调整顺序" aria-pressed="false" data-row-name="' +
+          name +
+          '" aria-describedby="annual-order-help" ' +
+          a,
+      ) +
       btn(
         'sop',
         links ? icon('stack', 16) : '—',
@@ -602,11 +567,7 @@ export function initializeAnnualBoard() {
       ) +
       btn(
         'inspect',
-        '<span>' +
-          name +
-          '</span>' +
-          (!r.active ? stamp('已停用') : '') +
-          (r.blocks.length > 1 ? '<small>' + r.blocks.length + ' 段</small>' : ''),
+        '<span>' + name + '</span>' + (!r.active ? stamp('已停用') : ''),
         'rvName',
         a + 'data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + (selected === r.id) + '"',
       ) +
@@ -641,20 +602,10 @@ export function initializeAnnualBoard() {
             (data.permissions['annual.edit'] === 'direct') +
             '"><div class="rvBand">' +
             btn('fold', arrow(open) + title, 'rvFold', val('grp', id) + 'aria-expanded="' + open + '"') +
-            (k !== 'n'
-              ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k))
-              : '') +
+            (k !== 'n' ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k)) : '') +
             tools +
             '</div>' +
-            (open
-              ? items.filter(belongsToYear).map(line).join('') +
-                '<div class="carryRows">' +
-                items
-                  .filter((r) => !belongsToYear(r))
-                  .map(line)
-                  .join('') +
-                '</div>'
-              : '') +
+            (open ? items.map(line).join('') : '') +
             '</section>'
           );
         })
@@ -666,12 +617,7 @@ export function initializeAnnualBoard() {
     outerNav.innerHTML =
       Object.entries({ all: '全部学科', ...subjects })
         .map(([s, n]) =>
-          btn(
-            'subject',
-            esc(n),
-            sub === s ? 'active' : '',
-            val('s', s) + 'aria-pressed="' + (sub === s) + '"',
-          ),
+          btn('subject', esc(n), sub === s ? 'active' : '', val('s', s) + 'aria-pressed="' + (sub === s) + '"'),
         )
         .join('') + btn('inactive', showOff ? '隐藏已停用' : '显示已停用', 'textOnly');
     const list = subjectsShown();
@@ -737,28 +683,10 @@ export function initializeAnnualBoard() {
           (p.classes.length ? ' · ' + p.classes.join('、') : ''),
       )
       .join('、');
-  const identity = (r) =>
-    [subjects[r.s], kinds[r.kind], (r.raw?.year ?? year) + ' 年'].map((t) => stamp(t)).join('');
   const fact = (k, v) => '<div class="fact"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
-  const hlabel = (b) =>
-    b.fromHalf
-      ? month(b.a) +
-        ' 月' +
-        (day(b.a) === 1 ? '上半月' : '下半月') +
-        ' 至 ' +
-        month(b.b) +
-        ' 月' +
-        (day(b.b) === 15 ? '上半月' : '下半月')
-      : dateName(b);
-  const blockLabel = (b) =>
-    b.fromHalf && +b.a.slice(0, 4) !== year
-      ? span(b.a, b.b)
-      : b.fromHalf && month(b.a) === month(b.b)
-        ? month(b.a) +
-          ' 月' +
-          (day(b.a) === 1 && day(b.b) > 15 ? '全月' : day(b.a) === 1 ? '上半月' : '下半月')
-        : hlabel(b);
-  const exactLabel = (b) => (b.guess ? '预估 · ' : b.fromHalf ? '按原半月折算 · ' : '') + span(b.a, b.b);
+  const blockLabel = (b) => (b.guess ? '预计 ' + b.guess : span(b.a, b.b));
+  // 只筛选要显示的安排。编辑仍按完整列表中的位置取值，避免改到没显示的早期安排。
+  const visiblePeriods = (r, render) => r.blocks.map((b, i) => (overlaps(b.a, b.b) ? render(b, i) : '')).join('');
   function drawPanel(id) {
     const editButton = q('[data-edit-row]', panel);
     const month = id.match(/^month-([0-9]|1[0-3])$/);
@@ -780,59 +708,53 @@ export function initializeAnnualBoard() {
     body.classList.add('rvDetail');
     const prod =
       r.kind !== 'h'
-        ? fact('帖子类型', r.type || '待补充')
-        : !r.products.length
-          ? fact('推广产品', '未绑定产品')
-          : r.products.length === 1 && r.name === productTitle(r)
-            ? fact('推广范围', r.products[0].classes.join('、') || '整个产品')
-            : fact('关联产品', prodStr(r.products));
-
-    const nums = r.ver;
+        ? r.type && r.type !== r.name
+          ? fact('帖子类型', r.type)
+          : ''
+        : '<section class="planProduct"><div class="between"><h3>推广产品</h3>' +
+          btn('bind', r.products.length ? '更改产品' : '选择产品', 'link', val('id', id)) +
+          '</div><div class="productValue">' +
+          (r.products.length ? esc(prodStr(r.products)) : '<span class="rvSoft">暂未关联</span>') +
+          '</div></section>';
     body.innerHTML =
-      '<div class="idlist">' +
-      identity(r) +
       (!r.active ? stamp('已停用') : '') +
-      '</div><div class="dcard">' +
       prod +
-      '</div>' +
       '<div class="between"><h3>时间安排</h3>' +
       btn('time', icon('more', 16) + '添加时间段', 'link', val('id', id)) +
       '</div>' +
-      (r.blocks
-        .map((b, i) => {
-          const f = fees(b),
-            n = days(b.a, b.b);
-          const segments =
-            b.mode === 'two'
-              ? '<div class="rvSplit"><i style="width:' +
-                (days(b.a, b.stop) * 100) / n +
-                '%"></i></div>' +
-                fact('付费投放', span(b.a, b.stop)) +
-                fact('自然流观察', span(shift(b.stop, 1), b.b))
-              : b.mode === 'old'
-                ? f.map((pair) => fact('付费投放', span(...pair))).join('')
-                : '';
-          return (
-            '<section class="dcard ' +
-            (selectBlock === i ? 'active' : '') +
-            '" data-block="' +
-            i +
-            '"><div class="between"><h4>' +
-            esc(blockLabel(b)) +
-            '</h4>' +
-            btn('time', icon('edit', 14) + '编辑', 'link', val('id', id) + val('idx', i)) +
-            '</div><div class="rvSoft">' +
-            (b.fromHalf || b.guess ? exactLabel(b) + '<br>' : '') +
-            (n === 1 ? '当日' : '共 ' + n + ' 天') +
-            '　·　' +
-            labelMode(b) +
-            '</div>' +
-            segments +
-            (b.caption ? fact('说明', b.caption) : '') +
-            '</section>'
-          );
-        })
-        .join('') || '<div class="rvSoft">还没有安排时间</div>') +
+      (visiblePeriods(r, (b, i) => {
+        const f = fees(b),
+          n = days(b.a, b.b);
+        const segments =
+          b.mode === 'two'
+            ? '<div class="rvSplit"><i style="width:' +
+              (days(b.a, b.stop) * 100) / n +
+              '%"></i></div>' +
+              fact('付费投放', span(b.a, b.stop)) +
+              fact('自然流观察', span(shift(b.stop, 1), b.b))
+            : b.mode === 'old'
+              ? f.map((pair) => fact('付费投放', span(...pair))).join('')
+              : '';
+        return (
+          '<section class="dcard ' +
+          (selectBlock === i ? 'active' : '') +
+          '" data-block="' +
+          i +
+          '"><div class="between"><h4>' +
+          esc(blockLabel(b)) +
+          '</h4>' +
+          btn('time', '修改时间', 'link', val('id', id) + val('idx', i)) +
+          '</div><div class="rvSoft">' +
+          (b.guess ? span(b.a, b.b) + '<br>' : '') +
+          (n === 1 ? '当日' : '共 ' + n + ' 天') +
+          '　·　' +
+          labelMode(b) +
+          '</div>' +
+          segments +
+          (b.caption ? '<p class="periodNote">' + esc(b.caption) + '</p>' : '') +
+          '</section>'
+        );
+      }) || '<div class="rvSoft">还没有安排时间</div>') +
       '<details class="dcard" id="dsop"><summary>SOP 链接与备注' +
       (r.links.length ? ' · ' + r.links.length : '') +
       '</summary><p>' +
@@ -841,29 +763,12 @@ export function initializeAnnualBoard() {
       r.links.map((t, i) => btn('visit', esc(t.title || t.url), 'link', val('i', i))).join('') +
       btn('sop', '编辑资料', 'link', val('id', id)) +
       '</details>' +
-      '<details class="dcard" data-history><summary>版本历史 · V' +
-      nums +
-      '</summary><div></div></details>' +
-      '<div class="between">' +
-      (belongsToYear(r)
-        ? btn('order', '调整顺序', 'link', val('id', id))
-        : '<a class="rvBtn link" href="?year=' +
-          r.raw.year +
-          '&amp;row=' +
-          id +
-          '">在 ' +
-          r.raw.year +
-          ' 年调整顺序</a>') +
+      '<details class="dcard" data-history><summary>版本历史</summary><div></div></details>' +
+      '<div class="rowStatus">' +
       btn('activate', r.active ? '停用此行' : '重新启用', 'link') +
       '</div>';
     const foot = q('footer', panel);
     foot.classList.add('rvPanelFoot');
-    q('[data-act=bind]', foot)?.remove();
-    if (r.kind === 'h')
-      foot.insertAdjacentHTML(
-        'afterbegin',
-        btn('bind', r.products.length ? '更改产品' : '关联产品', 'secondary'),
-      );
     q('[data-edit-row]', foot).dataset.act = 'edit';
 
     const versions = q('[data-history]', body);
@@ -945,9 +850,7 @@ export function initializeAnnualBoard() {
             '</small><details data-version="' +
             v.versionNumber +
             '"><summary>查看内容</summary><div></div></details>' +
-            (v.versionNumber !== r.ver
-              ? btn('restore', '恢复此版本', 'link', val('i', v.versionNumber))
-              : '') +
+            (v.versionNumber !== r.ver ? btn('restore', '恢复此版本', 'link', val('i', v.versionNumber)) : '') +
             '</article>',
         )
         .join('');
@@ -1098,13 +1001,7 @@ export function initializeAnnualBoard() {
   }
   async function commit(r, message, open = true) {
     try {
-      await send(
-        r.id ? '/' + r.id : '',
-        r.id ? 'PATCH' : 'POST',
-        payload(r, !open),
-        message,
-        open ? r.id : null,
-      );
+      await send(r.id ? '/' + r.id : '', r.id ? 'PATCH' : 'POST', payload(r, !open), message, open ? r.id : null);
     } catch (error) {
       (draft ? say : toast)(error.message);
     }
@@ -1162,15 +1059,7 @@ export function initializeAnnualBoard() {
   });
   const field = (lab, x) => '<label class="vField"><span>' + lab + '</span>' + x + '</label>';
   const input = (key, value, hint = '', extra = '') =>
-    '<input data-field="' +
-    key +
-    '" value="' +
-    esc(value) +
-    '" placeholder="' +
-    esc(hint) +
-    '" ' +
-    extra +
-    '>';
+    '<input data-field="' + key + '" value="' + esc(value) + '" placeholder="' + esc(hint) + '" ' + extra + '>';
   const note = (s) => '<span class="hint">' + s + '</span>';
   const card = (...parts) => '<div class="paper">' + parts.join('') + '</div>';
   const pair = (x, y) => '<div class="between">' + x + y + '</div>';
@@ -1232,9 +1121,10 @@ export function initializeAnnualBoard() {
       across(
         select(
           'catalogYear',
-          [...new Set([year, ...data.products.map((p) => p.year), ...r.products.map((k) => k.year)])].map(
-            (y) => [y, y + ' 年'],
-          ),
+          [...new Set([year, ...data.products.map((p) => p.year), ...r.products.map((k) => k.year)])].map((y) => [
+            y,
+            y + ' 年',
+          ]),
           d.catalogYear || year,
           '产品年度',
         ),
@@ -1303,9 +1193,7 @@ export function initializeAnnualBoard() {
   const method = (d) =>
     '<div class="approach"><div class="rail">' +
     ['按产品新建', '不关联产品']
-      .map((n, i) =>
-        btn('method', n, (d.choice === 'yes') === !i ? 'on' : '', val('choice', i ? 'no' : 'yes')),
-      )
+      .map((n, i) => btn('method', n, (d.choice === 'yes') === !i ? 'on' : '', val('choice', i ? 'no' : 'yes')))
       .join('') +
     '</div>' +
     note(d.choice === 'yes' ? '行名跟随产品，选好后直接排时间。' : '可以先保存时间，产品以后再补。') +
@@ -1328,7 +1216,7 @@ export function initializeAnnualBoard() {
   function fallbackName(r, d) {
     if (r.kind !== 'h') return r.type || '';
     if (d?.choice !== 'no' && r.products.length) return productTitle(r);
-    const a = d?.block?.a || r.blocks[0]?.a;
+    const a = d?.block?.a || r.blocks.find((b) => overlaps(b.a, b.b))?.a;
     return a ? month(a) + ' 月硬推广' : '';
   }
   function nameUI(r, d) {
@@ -1365,38 +1253,31 @@ export function initializeAnnualBoard() {
   function contentUI(r) {
     if (r.kind === 'h')
       return card(
-        pair(
-          '<h3>关联产品</h3>',
-          btn('chooseProd', esc(prodStr(r.products) || '未绑定产品') + '　›', 'link'),
-        ),
+        pair('<h3>关联产品</h3>', btn('chooseProd', esc(prodStr(r.products) || '未绑定产品') + '　›', 'link')),
         nameUI(r),
       );
     const types = listed(r);
     return card(
-      field(
-        '帖子类型',
-        select('type', [['', '请选择帖子类型'], ...types.map((v) => [v, v])], r.type, '帖子类型'),
-      ),
+      field('帖子类型', select('type', [['', '请选择帖子类型'], ...types.map((v) => [v, v])], r.type, '帖子类型')),
       nameUI(r),
     );
   }
   function timesUI(r) {
     return card(
       pair('<h3>时间安排</h3>', btn('addblock', icon('more', 15) + '添加时间段', 'link')),
-      r.blocks
-        .map(
-          (b, i) =>
-            '<div class="rangeRow"><div><strong>' +
-            esc(blockLabel(b)) +
-            '</strong><div class="rvSoft">' +
-            labelMode(b) +
-            (b.mode === 'two' ? ' · 付费至 ' + pretty(b.stop) : '') +
-            '</div></div>' +
-            btn('editblock', '编辑', 'link', val('idx', i)) +
-            btn('removeblock', '移除', 'rem', val('idx', i)) +
-            '</div>',
-        )
-        .join('') || note('可以先建行，日期确定后再添加。'),
+      visiblePeriods(
+        r,
+        (b, i) =>
+          '<div class="rangeRow"><div><strong>' +
+          esc(blockLabel(b)) +
+          '</strong><div class="rvSoft">' +
+          labelMode(b) +
+          (b.mode === 'two' ? ' · 付费至 ' + pretty(b.stop) : '') +
+          '</div></div>' +
+          btn('editblock', '修改时间', 'link', val('idx', i)) +
+          btn('removeblock', '移除', 'rem', val('idx', i)) +
+          '</div>',
+      ) || note('可以先建行，日期确定后再添加。'),
     );
   }
 
@@ -1669,24 +1550,6 @@ export function initializeAnnualBoard() {
           end('saveCopy', '复制年度'),
           610,
         ];
-      case 'order':
-        return [
-          '调整顺序',
-          card(
-            '<h3>' + esc(r.name) + '</h3>',
-            field(
-              '排在同类中的第几行',
-              select(
-                'order',
-                sortable(r).map((k, i) => [i, '第 ' + (i + 1) + ' 行']),
-                d.order,
-                '排序',
-              ),
-            ),
-          ),
-          end('saveOrder', '确定'),
-          500,
-        ];
     }
   }
   function showTimeWithin(idx) {
@@ -1794,7 +1657,7 @@ export function initializeAnnualBoard() {
       }
       return;
     }
-    if (k === 'src' || k === 'order') d[k] = +v;
+    if (k === 'src') d[k] = +v;
     if (k === 'pickS') d.s = v;
     if (k === 'pickK') d.k = v;
     if (k === 'month') switchMonth(+v);
@@ -1845,26 +1708,6 @@ export function initializeAnnualBoard() {
   main.addEventListener('change', takeInputs);
   const yes = (title, body, action, red = false) =>
     businessConfirm(body, { title, confirmLabel: action, cancelLabel: '取消', danger: red });
-  function moveRow(r, before) {
-    let list = sortable(r);
-    const i = list.indexOf(r);
-    if (i < 0 || i === before) return;
-    list.splice(i, 1);
-    list.splice(before, 0, r);
-
-    const sectionKey = r.raw.sectionKey;
-    const orderedIds = rows()
-      .filter((t) => belongsToYear(t) && t.raw.sectionKey === sectionKey)
-      .map((t) => (t.kind === r.kind && (t.active || showOff) ? list.shift() : t).id);
-    return send(
-      '/year/' + year + '/order',
-      'PATCH',
-      { sectionKey, orderedIds, expectedFingerprint: data.orderFingerprints[sectionKey] },
-      '顺序已保存',
-      r.id,
-    );
-  }
-
   const tip = document.createElement('div');
   tip.className = 'barTip';
   tip.hidden = true;
@@ -2008,10 +1851,7 @@ export function initializeAnnualBoard() {
     const content = list
       .map(({ r, pieces }, j) => {
         const prefix = (s === 'interview' ? '面试课' : subjects[s]) + ' ';
-        const name = (r.name.startsWith(prefix) ? r.name.slice(prefix.length) : r.name).replace(
-          / \[帖集\]$/,
-          '',
-        );
+        const name = (r.name.startsWith(prefix) ? r.name.slice(prefix.length) : r.name).replace(/ \[帖集\]$/, '');
         const whom = btn(
           'focusedRow',
           '<b>' + esc(name) + '</b>',
@@ -2027,7 +1867,7 @@ export function initializeAnnualBoard() {
             const start = pos(x),
               w = len(x, y);
             const actual = stageNames[code] + '　' + span(x, y);
-            const full = (t.fromHalf ? '原半月范围　' : t.guess ? '预估　' : '') + span(t.a, t.b);
+            const full = (t.guess ? '预估　' : '') + span(t.a, t.b);
             const clipped = l < x || h > y;
             const help = esc(
               r.name +
@@ -2120,10 +1960,7 @@ export function initializeAnnualBoard() {
     const h = Math.min(50, Math.max(38, rect.height + 14));
     const goal = rect.top + rect.height / 2 - h / 2 - 7;
     const height = focusItems(f).length * (mobile ? 37 : 40) + h + 105;
-    const y = Math.max(
-      margin,
-      Math.min(goal, Math.max(36, vh - height - margin, Math.min(vh - 278, goal - 155))),
-    );
+    const y = Math.max(margin, Math.min(goal, Math.max(36, vh - height - margin, Math.min(vh - 278, goal - 155))));
     const origin = mobile ? 0 : label + inset;
     const realW = mobile ? width : track;
     const body = lens.style;
@@ -2287,12 +2124,6 @@ export function initializeAnnualBoard() {
         await shut(true);
         start(emptyRow(d.s, d.k), d.k === 'h' ? 'prod' : 'info');
         break;
-      case 'order':
-        fly({ stage: 'order', r, order: sortable(r).indexOf(r) });
-        break;
-      case 'saveOrder':
-        await moveRow(d.r, d.order);
-        break;
       case 'bind':
       case 'edit':
       case 'sop':
@@ -2304,11 +2135,7 @@ export function initializeAnnualBoard() {
       case 'activate':
         if (
           !r.active ||
-          (await yes(
-            '停用「' + r.name + '」',
-            '这条规划将退出总规划汇总，仍可通过「显示已停用」找回。',
-            '停用',
-          ))
+          (await yes('停用「' + r.name + '」', '这条规划将退出总规划汇总，仍可通过「显示已停用」找回。', '停用'))
         ) {
           const copy = clone(r);
           copy.active = !r.active;
@@ -2509,11 +2336,7 @@ export function initializeAnnualBoard() {
     if (t) inspect(t.dataset.openrow);
   });
   render();
-  initializeAnnualOrder(
-    data.rows.filter((r) => r.year === year),
-    year,
-    data.orderFingerprints,
-  );
+  initializeAnnualOrder(data.rows, year, data.orderFingerprints);
   const initialId = new URL(location.href).searchParams.get('row');
   if (rowBy(initialId)) {
     if (!rowBy(initialId).active) {

@@ -1107,7 +1107,7 @@ export const operationsMonthlyPrivate = pgTable('operations_monthly_private', {
 });
 export const operationsContentConfig = pgTable('operations_content_config', {
   subjectId:text('subject_id').primaryKey().references(()=>operationsSubject.id,{onDelete:'restrict'}),
-  config:jsonb('config').$type<import('./content-config-values').ContentConfiguration>().notNull(),
+  config:jsonb('config').$type<import('./content-config-values').StoredContentConfiguration>().notNull(),
   revision:integer('revision').notNull().default(0),
   updatedById:text('updated_by_id').references(()=>authUser.id,{onDelete:'set null'}),
   updatedBy:text('updated_by').notNull(),

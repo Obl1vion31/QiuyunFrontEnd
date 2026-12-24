@@ -1565,9 +1565,6 @@ body.annualBoard #row-inspector .rvPanelFoot button {
   font-size: 14px !important;
   box-sizing: border-box;
 }
-body.annualBoard #row-inspector .rvPanelFoot:has([data-act='bind']) {
-  grid-template-columns: minmax(106px, 38%) minmax(0, 1fr);
-}
 body.annualBoard #row-dialog .rvActions button {
   font-size: 14px !important;
   font-weight: 535 !important;
@@ -3048,17 +3045,30 @@ body.annualBoard #row-inspector footer.rvPanelFoot[hidden] {
 .annualBoard .rvBody .rvBar:has(i:not(.afterFee):last-of-type) b.tipR {
   color: white;
 }
-.annualBoard .sourceYear {
+.annualBoard .planProduct {
   display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 550;
-  color: #426384;
-  text-decoration: none;
+  gap: 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #dce6ee;
 }
-.annualBoard .sourceYear:hover {
-  text-decoration: underline;
+.annualBoard .productValue {
+  font: 540 15px/23px var(--console-font);
+  overflow-wrap: anywhere;
 }
-.annualBoard .carryRows:empty {
-  display: none;
+.annualBoard .rvDetail p.periodNote {
+  margin: 0;
+  font: 500 14px/21px var(--console-font);
+}
+.annualBoard .rvDetail .rowStatus {
+  text-align: right;
+}
+.annualBoard .rowStatus .link {
+  color: #536b82;
+}
+.annualBoard .rvDetail .between h4 {
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.annualBoard .rvDetail .between .link {
+  flex-shrink: 0;
 }
