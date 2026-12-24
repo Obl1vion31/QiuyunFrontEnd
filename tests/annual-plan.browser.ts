@@ -430,12 +430,63 @@ try {
   assert.doesNotMatch(await panel.innerText(), /按自然年/);
   await shot('detail');
   await panel.locator('[data-act=time][data-idx="0"]').click();
+  const startInput = page.locator('.rvDatePair [data-field=a]');
+  const endInput = page.locator('.rvDatePair [data-field=b]');
+  const pickDay = (date: string) => page.locator('[data-act=day][data-v="' + date + '"]').click();
+  const openMonth = (m: number) => page.locator('select[data-field=month]').first().selectOption(String(m));
+  const expectDates = async (a: string, b: string, field = 'b') => {
+    assert.deepEqual([await startInput.inputValue(), await endInput.inputValue()], [a, b]);
+    assert.equal(await page.locator('.rvDatePair').getAttribute('data-picking'), field);
+    assert.match(await page.locator('#rv-date-hint').innerText(), field === 'a' ? /选开始日期/ : /选结束日期/);
+  };
+  // 已有日期默认只改结束。改早、改晚、重复点击都保留前一年的开始日。
+  await expectDates('2026-12-20', '2027-04-15');
+  await openMonth(15);
+  await pickDay('2027-04-30');
+  await pickDay('2027-04-29');
+  await pickDay('2027-04-30');
+  await pickDay('2027-04-30');
+  await expectDates('2026-12-20', '2027-04-30');
+  assert.equal(await page.locator('[data-field=stop]').inputValue(), '2027-01-31');
+  await openMonth(12);
+  await startInput.click();
+  await expectDates('2026-12-20', '2027-04-30', 'a');
+  await pickDay('2026-12-21');
+  await expectDates('2026-12-21', '2027-04-30');
+  await pickDay('2026-12-19');
+  await expectDates('2026-12-21', '2027-04-30');
+  assert.match(await page.locator('[data-rverror]').innerText(), /结束日期不能早于开始日期/);
+  await startInput.focus();
+  await endInput.click();
+  await expectDates('2026-12-21', '2027-04-30');
+  await page.locator('[data-act=clearDate]').click();
+  await expectDates('', '', 'a');
+  await shot('date-blank');
   await page.locator('[data-act=quick][data-v="12:3"]').click();
+  await expectDates('2026-12-21', '2026-12-31');
+  for (let n = 0; n < 3; n++) await page.getByRole('button', { name: '下一月', exact: true }).click();
+  await pickDay('2027-04-30');
+  await pickDay('2027-04-30');
+  await expectDates('2026-12-21', '2027-04-30');
+  assert.match(await page.locator('.rvDateSummary').innerText(), /12月下旬.*4 月 30 日/);
+  await shot('date-april');
+  await page.locator('[data-act=clearDate]').click();
+  await startInput.fill('2026-12-21');
+  await expectDates('2026-12-21', '2026-12-21');
+  await openMonth(15);
+  await pickDay('2027-04-30');
+  await expectDates('2026-12-21', '2027-04-30');
+  await endInput.fill('2027-04-26');
+  await expectDates('2026-12-21', '2027-04-26');
+  await openMonth(12);
+  await startInput.focus();
+  await page.locator('[data-act=quick][data-v="12:3"]').press('Enter');
   await page.locator('[data-act=quick][data-v="13:1"]').click();
-  assert.equal(await page.locator('input[data-field=a]').inputValue(), '2026-12-21');
-  assert.equal(await page.locator('input[data-field=b]').inputValue(), '2027-01-10');
-  await page.locator('[data-act=day][data-v="2026-12-21"]').click();
-  await page.locator('[data-act=day][data-v="2027-01-10"]').click();
+  await expectDates('2026-12-21', '2027-01-10');
+  await startInput.click();
+  await pickDay('2026-12-21');
+  await pickDay('2027-01-10');
+  assert.match(await page.locator('.rvDateSummary').innerText(), /共 21 天/);
   await page.locator('[data-field=mode]').selectOption('full');
   await shot('calendar');
   const savedCross = page.waitForResponse(
@@ -545,6 +596,7 @@ try {
   await page.locator('[data-close-row]').click();
   await panel.getByRole('button', { name: '修改时间' }).click();
   assert.equal(await page.locator('input[data-field=a]').inputValue(), '2034-12-01');
+  await startInput.click();
   await page.locator('[data-act=day][data-v="2034-12-05"]').click();
   await page.locator('[data-act=day][data-v="2034-12-31"]').click();
   const change = page.waitForResponse(
@@ -837,6 +889,60 @@ try {
   assert.equal(cloned.length, 1);
   assert.deepEqual(cloned[0].productTargets?.[0].classes, ['B班']);
   console.log('通过：暂停、撤销、重新启用、单行删除、取消、权限、旧版本保护、合并行按日期选择和删除。');
+  // 详情里的删除只修改一个时间段，保留其他年份、备注、SOP 和规划行。
+  const periodPlan = await request(
+    '/api/operations-annual-plans',
+    'POST',
+    {
+      ...row('TMUA 成功案例', [block(1, 2, '一月'), block(19, 24, '四季度')]),
+      year: 2048,
+      note: '保留整行备注',
+    },
+    cookie,
+    201,
+  );
+  const periodView = route.replace('2026', '2048');
+  await openView(periodView);
+  await annualRow(periodPlan.id).locator('.rvName').click();
+  const deleteDate = panel.locator('[data-act=deletePeriod]');
+  const periodCards = panel.locator('[data-block]');
+  await deleteDate.first().waitFor();
+  assert.equal(await deleteDate.count(), 2);
+  assert.equal(await panel.locator('.periodActions [data-act=time]').count(), 2);
+  await shot('delete-period');
+  await deleteDate.first().click();
+  const confirmation = page.locator('[data-business-confirm][open]');
+  await confirmation.waitFor();
+  assert.match(await confirmation.innerText(), /2048\.01\.01.*2048\.01\.31/);
+  await shot('delete-period-confirm');
+  await respondToBusinessConfirm(page);
+  assert.equal(await periodCards.count(), 2);
+  const deleteAndWait = async (id: string) => {
+    const patch = page.waitForResponse(
+      (res: any) => res.url().endsWith('/' + id) && res.request().method() === 'PATCH',
+    );
+    await deleteDate.first().press('Enter');
+    await respondToBusinessConfirm(page, true);
+    assert.equal((await patch).status(), 200);
+    await page.waitForLoadState('networkidle');
+  };
+  await deleteAndWait(periodPlan.id);
+  await panel.getByText('四季度', { exact: true }).waitFor();
+  assert.equal(await periodCards.count(), 1);
+  assert.equal((await findPlan(periodPlan.id)).note, '保留整行备注');
+  assert.match(await panel.locator('#dsop').textContent(), /验收 SOP/);
+  await deleteAndWait(periodPlan.id);
+  await panel.getByText('还没有安排时间').waitFor();
+  assert.equal(await deleteDate.count(), 0);
+  assert.equal((await findPlan(periodPlan.id)).currentVersionNumber, 2);
+  assert.equal((await db.select().from(blocks).where(eq(blocks.planId, periodPlan.id))).length, 0);
+  await openView(newView);
+  await annualRow(prior.id).locator('.rvBar').click();
+  await panel.locator('[data-block="1"]').waitFor();
+  await deleteAndWait(prior.id);
+  const hiddenDates = await db.select().from(blocks).where(eq(blocks.planId, prior.id));
+  assert.deepEqual(hiddenDates.map((item) => item.note), ['年初原计划']);
+  console.log('通过：单段删除、取消、键盘确认、保留其他时间段和最后的空行、跨年只删可见安排。');
   await context.close();
   for (const width of [390, 320]) {
     const mobile = await browser.newContext({
