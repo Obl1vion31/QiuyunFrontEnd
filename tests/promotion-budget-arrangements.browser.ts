@@ -532,17 +532,25 @@ try {
   const legacy={scheduleId:held.schedule.id,reviewDate:'2026-11-30'};
   await changePromotionTimeline(db,timelineSchema.parse({...legacy,action:'start_testing'}),actor,now);
   await changePromotionTimeline(db,timelineSchema.parse({...legacy,action:'pause',reason:'示例待定'}),actor,now);
+  // 旧待定区间从启用每日复盘的第一天接续，不在详情里直接安排。
+  await db.update(schema.operationsPromotionCampaign).set({dailyReviewEnabledOn:yesterday})
+    .where(eq(schema.operationsPromotionCampaign.scheduleId,held.schedule.id));
   await openWorkspace();
   const heldCard=page.locator('[data-lifecycle-schedule="'+held.schedule.id+'"]');
   await heldCard.locator('header [data-inspector-key]').click();
-  const range=page.locator('[data-inspector] form.timeline-next-form:visible').filter({has:page.locator('select[name=nextDecision]')});
-  await range.locator('[name=nextDecision]').selectOption('restart_testing');
+  await page.locator('[data-inspector] summary').filter({hasText:'待定与暂停记录'}).click();
+  await page.locator('[data-inspector] .wait-ranges').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-inspector] [data-timeline-form]').count(),0);
+  await page.locator('[data-inspector] [data-close-inspector]:visible').click();
+  const range=normalForm(held);
+  assert.equal(await range.locator('input[name=metricDate]').inputValue(),yesterday);
+  await fillDaily(range);
+  await range.locator('[name=reviewDecision]').selectOption('restart_testing');
   await checkTest(range,'810','待定区间到期后重测');
   assert.equal(await range.locator('option[value=test_continue]').count(),0);
-  await screenshot(range,'13-held-next-retest');
-  await save(range,'/api/promotion-timeline');
+  await screenshot(range.locator('[data-daily-budget]'),'13-held-next-retest');
+  await save(range,'/api/promotion-daily',[201]);
   assert.equal((await budget(held)).testPlanFen,81_000);
-  await page.locator('[data-inspector] [data-close-inspector]:visible').click();
 
   const fromMeeting=await dailyCase('示例 · 更正例会次日放量','test_paused',true);
   await db.update(schema.operationsContent).set({operationType:'promotion_then_continuous'}).where(eq(schema.operationsContent.id,fromMeeting.content.id));
