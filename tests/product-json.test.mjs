@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportProduct, importProduct } from '../src/components/products/product-json.js';
+import { promptText, teacherMessage } from '../src/components/products/product-prompt.js';
 import { emptyBody } from '../src/components/products/model.js';
 import { appendRun, effective } from '../src/components/products/batch.js';
 import { tally } from '../src/components/products/composition.js';
@@ -202,4 +203,41 @@ test('换缴费模式不静默清空已有报价，敏感值不影响校对码',
   d.price.rows[0][3] = '678';
   assert.deepEqual(copy(d), original);
   assert.throws(() => apply(d, { 师资与定价: { 缴费模式: '按人' } }), /切换/);
+});
+
+test('复制给老师同时带提问说明、清单核对和可原样解析的产品 JSON', () => {
+  const doc = sample();
+  doc.price.unit = '按小时';
+  doc.price.rows[0] = ['890', '800', '700', '641.50'];
+  doc.study.stages[1].cols[1] = '';
+  const product = copy(doc);
+  const message = teacherMessage(product);
+  const [guide, json] = message.split('\n\n产品 JSON\n');
+  assert(guide.startsWith(promptText));
+  assert.match(guide, /讲义已列 2 项，复数、数列。清单齐了吗/);
+  assert.match(guide, /「分章」使用「讲义」下的全部资料，以后新增的也会自动关联/);
+  assert.match(guide, /「模考」逐份选用了.*试卷一/);
+  assert.match(guide, /模考的预计时长还没填/);
+  assert.doesNotMatch(message, /641\.50|已有答案不用再问/);
+  assert.equal(JSON.parse(json).师资与定价.教师档位.一档.底价, '700');
+  assert.deepEqual(JSON.parse(json), copy(doc));
+  assert.deepEqual(apply(doc, JSON.parse(json)).changes, []);
+});
+test('空白产品先问是否适用，多班别共同核对课件、分别确认阶段和项目', () => {
+  const empty = teacherMessage(copy(fresh())).split('本次核对事项')[1].split('\n\n产品 JSON')[0];
+  assert.match(empty, /会用到哪些资料/);
+  assert.match(empty, /正课是否分阶段/);
+  assert.doesNotMatch(empty, /待补|undefined|已列/);
+  let doc = appendRun(sample(), {
+    id: 'a',
+    name: '基础班',
+    code: 'BASIC',
+    num: '001',
+  });
+  doc = appendRun(doc, { id: 'b', name: '过 Con 班', code: 'CON', num: '002' }, 'a');
+  const guide = teacherMessage(copy(doc)).split('\n\n产品 JSON')[0];
+  assert.equal(guide.match(/讲义已列/g)?.length, 1);
+  assert.match(guide, /单独核对「基础班」/);
+  assert.match(guide, /单独核对「过 Con 班」/);
+  assert.equal(guide.match(/阶段齐了吗/g)?.length, 2);
 });

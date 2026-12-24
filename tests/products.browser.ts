@@ -1191,7 +1191,17 @@ try {
   // 从真实菜单取出草稿，经预览补充一轮。引用副本不被重写。
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await menu('复制产品 JSON');
+  await shot('product-copy-options');
+  await click('复制给老师', dialog);
+  await dialog.waitFor({ state: 'hidden' });
+  const forTeacher = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(forTeacher, /本次核对事项/);
+  assert.match(forTeacher, /清单都要核对一次/);
+  await menu('复制产品 JSON');
+  await click('只复制 JSON', dialog);
+  await dialog.waitFor({ state: 'hidden' });
   const copied = await page.evaluate(async () => JSON.parse(await navigator.clipboard.readText()));
+  assert.deepEqual(JSON.parse(forTeacher.split('\n\n产品 JSON\n').at(-1)!), copied);
   assert.equal(copied.产品组成[0].数量, '7');
   assert.doesNotMatch(JSON.stringify(copied), /到手价|到手占比|snapshot/);
   await menu('JSON 导入');
