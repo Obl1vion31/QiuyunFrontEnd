@@ -1,4 +1,4 @@
-import HoursCheck from './Hours';
+import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
 import { linkFor } from './batch';
@@ -29,7 +29,7 @@ export function Note({ text, label, change, placeholder }) {
   );
 }
 const num = (x) => Number(x).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-import { check, good, validHours, durationIssue } from './validate.js';
+import { check, good, durationIssue } from './validate.js';
 export function ratio(pay, price) {
   if (!good(pay) || !good(price) || Number(price) === 0) return '—';
   return ((100 * Number(pay)) / Number(price)).toFixed(1).replace(/\.0$/, '') + '%';
@@ -136,13 +136,13 @@ export function missing(body) {
     add('overview', 'duration', '预计总时长', '选择区间或固定时长，再填写小时数。');
   if (!body.overview.handouts.some((h) => !h.isGroup))
     add('overview', 'catalogue', '课件资料', '添加资料类型，再把需要单独关联的资料分行填写。');
-  let lack = body.study.stages.filter((r) => !r.cols[1]);
-  if (lack.length)
+  const lack = body.study.stages.filter((r) => !r.cols[1]);
+  if (body.overview.mode === '固定时长' && lack.length)
     add(
       'study',
       'hrs-' + lack[0].id,
       '各阶段预计小时数',
-      lack.map((s) => s.cols[0]).join('、') + '。可按实际安排填范围。',
+      lack.map((s) => s.cols[0]).join('、') + '。请为每个阶段填写固定小时数。',
     );
   const cols = payLabels.filter(
     (_, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
@@ -172,22 +172,6 @@ function Heading({ children, source, action }) {
       {source && <Source>{source}</Source>}
       {action}
     </div>
-  );
-}
-function Hours({ label, v, onChange }) {
-  return (
-    <span className="hours">
-      <input
-        aria-label={label}
-        value={v}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!validHours(v)}
-        onBlur={() => {
-          if (validHours(v)) onChange(v.trim().replace(/\s*[-—~至]\s*/, '–'));
-        }}
-      />
-      <span>小时</span>
-    </span>
   );
 }
 function Field({ item, x }) {
@@ -327,7 +311,11 @@ function Rows({ x }) {
   return (
     <div
       className={
-        'structured ' + g + (editing ? ' in-edit' : '') + (course && x.stages.length ? ' with-stage' : '')
+        'structured ' +
+        g +
+        (editing ? ' in-edit' : '') +
+        (course && x.stages.length ? ' with-stage' : '') +
+        (x.fixedHours ? '' : ' flexible-hours')
       }
     >
       <Heading
@@ -472,7 +460,8 @@ function Rows({ x }) {
               );
             if (!editing) return course && j === 1 && v ? <>{showHours(v)}</> : short(v);
 
-            if ((stage || course) && j === 1) return <Hours label={label} v={v} onChange={assign} />;
+            if ((stage || course) && j === 1)
+              return <HoursInput label={label} value={v} change={assign} fixed={x.fixedHours} />;
             if (stage && j > 1)
               return (
                 <Note
@@ -544,12 +533,19 @@ function Rows({ x }) {
                     <div inert={!opened}>
                       {editing ? (
                         <div className="step-form">
-                          {labels.map((l, j) => (
-                            <label key={l} id={j === 1 ? 'note-hrs-' + id : undefined}>
-                              {j === 3 ? '材料说明（选填）' : l}
-                              {cell(j)}
-                            </label>
-                          ))}
+                          {labels.map((l, j) =>
+                            j === 1 ? (
+                              <div key={l} className="step-hours" id={'note-hrs-' + id}>
+                                {l}
+                                {cell(j)}
+                              </div>
+                            ) : (
+                              <label key={l}>
+                                {j === 3 ? '材料说明（选填）' : l}
+                                {cell(j)}
+                              </label>
+                            ),
+                          )}
                           <BookLink x={x} row={items[i]} patch={patch} />
                         </div>
                       ) : (
@@ -689,6 +685,7 @@ function Duration({ x }) {
             <span>预计总时长{flag}</span>
             <strong>{desc ? showHours(desc) : short('')}</strong>
           </div>
+          <HoursCheck x={x} />
           <div className="full-note">
             <span>排课原则</span>
             <p>{v.schedule.trim() || short('')}</p>
@@ -731,6 +728,7 @@ function Duration({ x }) {
           </div>
         )}
       </div>
+      <HoursCheck x={x} />
       <div className="writing full-note" key="schedule">
         <Field item={note} x={x} />
       </div>
@@ -821,7 +819,6 @@ export function Content(x) {
       return (
         <>
           <Duration key={editing ? 'duration-form' : 'duration-read'} x={x} />
-          <HoursCheck x={x} />
           {(editing || v.handouts.length > 0) && <Materials x={x} />}
         </>
       );

@@ -13,7 +13,7 @@ import {
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Guide } from './Guide';
 import { businessDateTime } from '../../scripts/business-date';
-import { validateBody } from './validate';
+import { hourChecks, publicationHoursIssue, validateBody } from './validate';
 import { Dialog, Conflict } from './Dialog';
 import { showReceipt } from '../../scripts/business-write';
 import {
@@ -259,6 +259,7 @@ export function Editor(props) {
           </>
         }
         disabled
+        showSaveAll
         submit="更新版本"
       >
         <div className="pc-document mother pc-loading" aria-busy={!message}>
@@ -334,6 +335,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const active = doc.runs.find((r) => r.id === chosen) || doc.runs[0];
   const run = active?.id || '';
   const body = effective(doc, run);
+  const totals = hourChecks(body);
   const pasting = clips.all || '',
     paste = (v) => setClips({ all: v });
   const rule = choices.find((r) => r.id === d.ruleId) || choices.find((r) => r.name === d.format);
@@ -633,7 +635,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
               !which.includes('courses') &&
               allUnits(work).some((r) => r.id === k)
             )
-              throw Error('请用 Ctrl + S 一起保存新子课程和定价。');
+              throw Error('请点底部「保存全部草稿」，一起保存新子课程和定价。');
             delete next.price.special[k];
           }
       }
@@ -648,7 +650,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
               available.study.stages.some((s) => s.id === u.stageId),
           )
         )
-          throw Error('请用 Ctrl + S 一起保存新阶段和子课程。');
+          throw Error('请点底部「保存全部草稿」，一起保存新阶段和子课程。');
         for (const stage of v.study.stages)
           if (
             stage.books?.some(
@@ -657,7 +659,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                 available.overview.handouts.some((h) => h.id === k),
             )
           )
-            throw Error('课件资料尚未保存，请用 Ctrl + S 一起保存。');
+            throw Error('课件资料尚未保存，请点底部「保存全部草稿」。');
       }
       tidy(next);
       valid(next);
@@ -702,6 +704,8 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
 
   async function publish() {
     if (!base || dirty || !pending || tab || showLive || panel || saving.current) return;
+    const issue = publicationHoursIssue(saved);
+    if (issue) return warn(issue);
     try {
       const p = await send({ kind: 'publish' }, '已更新至 ' + ver(base.revision + 1));
       write(clone(snapshot(p)));
@@ -814,6 +818,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         dirty={dirty}
         stay
         saveDraft={() => save()}
+        showSaveAll={!!base && !tab && !showLive}
         publish={publish}
         updateHint={hint}
         submit="更新版本"
@@ -1175,6 +1180,8 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         value: body[g],
                         set: (t) => changeGroup(g, t),
                         base: effective(live, run)[g],
+                        totals,
+                        fixedHours: body.overview.mode === '固定时长',
                         stages: body.study.stages,
                         units: body.courses.units,
                         openEdit,

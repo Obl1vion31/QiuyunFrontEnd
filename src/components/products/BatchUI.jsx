@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { validHours } from './validate.js';
+import { validHours, hourParts } from './validate.js';
+import { HoursInput } from './Hours';
 import { Dialog } from './Dialog';
 import { uid, tiers, positions, payLabels } from './model';
 import { effective, runCode, labelRun, updateLinks, matchUnit, linkedUnit } from './batch';
@@ -420,7 +421,9 @@ export function JoinPanel({ doc, request, close, apply }) {
     const hrs = [...new Set(counts(u))];
     return values[u.id] ?? (hrs.length === 1 ? hrs[0] : undefined);
   }
-  const validShared = (v) => !!v?.trim() && validHours(v) && Number.parseFloat(v) > 0;
+  const fixed = picked.some((r) => doc.overview.byRun[r.id].mode === '固定时长');
+  const validShared = (v) =>
+    !!v?.trim() && validHours(v) && Number.parseFloat(v) > 0 && (!fixed || hourParts(v).length === 1);
   const invalid = !reset && (ids.length < 2 || list.some((u) => !validShared(result(u))));
   function finish() {
     if (invalid) return;
@@ -508,7 +511,7 @@ export function JoinPanel({ doc, request, close, apply }) {
                             key={r.id}
                             className="pc-btn"
                             type="button"
-                            disabled={!counts(u)[i]}
+                            disabled={!validShared(counts(u)[i])}
                             aria-pressed={result(u) === counts(u)[i]}
                             onClick={() => assign({ ...values, [u.id]: counts(u)[i] })}
                           >
@@ -518,17 +521,18 @@ export function JoinPanel({ doc, request, close, apply }) {
                       </span>
                     </p>
                   )}
-                  <div>
-                    <input
-                      aria-label={u.cols[0] + '共用时长'}
-                      placeholder="小时数"
-                      value={result(u) ?? ''}
-                      onChange={(e) => assign({ ...values, [u.id]: e.target.value })}
-                    />{' '}
-                    小时
-                  </div>
+                  <HoursInput
+                    fixed={fixed}
+                    label={u.cols[0] + '共用时长'}
+                    value={result(u) ?? ''}
+                    change={(v) => assign({ ...values, [u.id]: v })}
+                  />
                   {result(u) !== undefined && !validShared(result(u)) && (
-                    <p className="field-err">请填写大于 0 的共用时长。</p>
+                    <p className="field-err">
+                      {fixed
+                        ? '合班中有固定时长的班别，请填一个确定的小时数。'
+                        : '请填写大于 0 的小时数或完整区间。'}
+                    </p>
                   )}
                 </div>
               ))}

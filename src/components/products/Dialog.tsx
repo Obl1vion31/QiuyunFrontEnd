@@ -23,6 +23,7 @@ export type DialogProps = {
   submit?: string;
   busy?: boolean;
   saveDraft?: () => void;
+  showSaveAll?: boolean;
   publish?: () => void;
   updateHint?: string;
   draftSubmit?: boolean;
@@ -188,6 +189,16 @@ export function Dialog(p: DialogProps) {
         <output role="status" data-error={!!error}>
           {error || p.footer}
         </output>
+        {p.showSaveAll && (
+          <button
+            type="button"
+            className="primary save-all-drafts"
+            disabled={!p.dirty || p.busy || busy || !p.saveDraft}
+            onClick={p.saveDraft}
+          >
+            保存全部草稿
+          </button>
+        )}
         <button type="button" onClick={() => void close()}>
           {p.focusView ? '返回目录' : p.dirty ? '取消' : '返回'}
         </button>

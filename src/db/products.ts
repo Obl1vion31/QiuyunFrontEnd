@@ -26,7 +26,7 @@ import { StaleWriteError, WorkflowError } from './schedule-workflow';
 import { businessDate } from '../scripts/business-date';
 import { documentSchema, withQuestionHeaders, type ProductDocument } from '../data/product-document';
 import { emptyBody, eq as equal, names } from '../components/products/model.js';
-import { validateBody } from '../components/products/validate.js';
+import { publicationHoursIssue, validateBody } from '../components/products/validate.js';
 import { removeRun } from '../components/products/batch.js';
 
 const year = z.int().min(1000).max(9999);
@@ -459,6 +459,8 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
         if (!draft) throw new WorkflowError('没有待更新的草稿。', 422);
         const doc = draft.document;
         checkDocument(state, doc, p);
+        const issue = publicationHoursIssue(doc);
+        if (issue) throw new WorkflowError(issue, 422);
         if (!equal(live, doc)) {
           const { info, ...body } = doc;
           const changes = names(live, doc);

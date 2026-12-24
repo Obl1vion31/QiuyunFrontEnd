@@ -7,9 +7,10 @@ export function check(row) {
   if (hi && floor && Number(hi) < Number(floor)) return '底价不能高于最高对外价';
   return '';
 }
+export const hourParts = (value) => value.trim().split(/\s*[-–—~至]\s*/);
 export function validHours(x) {
   if (!x) return true;
-  const parts = x.trim().split(/\s*[-–—~至]\s*/);
+  const parts = hourParts(x);
   return (
     parts.length <= 2 &&
     parts.every((n) => /^\d{1,4}(\.\d{1,2})?$/.test(n)) &&
@@ -28,6 +29,51 @@ export function durationIssue(v) {
 
 import { classify, effective, allUnits, validatePlan } from './batch.js';
 import { specs, groups } from './model.js';
+// 草稿允许留空，也保留切换总时长类型前填好的区间。只有更新版本时要求精确相等。
+export function hourChecks({ overview, study, courses }) {
+  if (overview.mode !== '固定时长') return [];
+  const total = overview.fixed && !durationIssue(overview) ? Math.round(Number(overview.fixed) * 100) : null;
+  return [
+    ['study', '正课阶段', study.stages],
+    ['courses', '子课程', courses.units],
+  ].flatMap(([key, name, rows]) => {
+    if (!rows.length) return [];
+    // 按百分之一小时求和，避免 0.1 + 0.2 与 0.3 不相等。
+    let sum = 0;
+    for (const [index, { cols }] of rows.entries()) {
+      const value = cols[1].trim();
+      if (!value || !validHours(value) || hourParts(value).length !== 1 || Number(value) <= 0) {
+        const item = cols[0].trim() || '第 ' + (index + 1) + ' 项';
+        return [{ key, name, issue: '「' + item + '」' + (value ? '请填固定时长' : '未填时长') }];
+      }
+      sum += Math.round(Number(value) * 100);
+    }
+    const diff = total === null ? null : sum - total;
+    const issue =
+      diff === null
+        ? '请填写预计总时长'
+        : diff
+          ? '比总时长' + (diff > 0 ? '多' : '少') + ' ' + Math.abs(diff) / 100 + ' 小时'
+          : '';
+    return [{ key, name, value: sum / 100 + ' 小时', issue }];
+  });
+}
+
+export function publicationHoursIssue(doc) {
+  for (const run of doc.runs.length ? doc.runs : [null]) {
+    // effective 取合班共用的课时，每个班别各核对一次。
+    const body = effective(doc, run?.id);
+    if (body.overview.mode !== '固定时长') continue;
+    const prefix = run ? run.name + ' · ' : '';
+    if (!body.overview.fixed.trim() || durationIssue(body.overview))
+      return prefix + '请填写固定的预计总时长。';
+    const failed = hourChecks(body).find((item) => item.issue);
+    if (failed)
+      return prefix + failed.name + (failed.value ? '合计 ' + failed.value + '，' : '') + failed.issue + '。';
+  }
+  return '';
+}
+
 export function validateBody(next) {
   const runs = new Set(next.runs.map((r) => r.id));
   const unique = (rows) => new Set(rows.map((row) => row.id)).size === rows.length;

@@ -1,48 +1,79 @@
-import React from 'react';
-import { validHours, durationIssue } from './validate';
-import { effective } from './batch';
-function hours(rows) {
-  if (!rows.length) return null;
-  const values = rows.map((r) => r.cols[1].trim());
-  if (values.some((v) => !v || !validHours(v))) return { incomplete: true };
-  const ranges = values.map((s) => s.split(/\s*[-–—~至]\s*/).map((v) => Math.round(Number(v) * 100)));
-  // 分别相加区间的两个端点，保留到 0.01 小时。
-  const a = ranges.reduce((n, p) => n + p[0], 0) / 100,
-    b = ranges.reduce((n, p) => n + p.at(-1), 0) / 100;
-  return { min: a, max: b, value: (a === b ? String(a) : a + '–' + b) + ' 小时' };
-}
-export default function HoursCheck({ x }) {
-  const { overview, study, courses } = effective(x.doc, x.run);
-  const fixed =
-    overview.mode === '固定时长' && overview.fixed && !durationIssue(overview)
-      ? Number(overview.fixed)
-      : null;
-  const interval = overview.mode === '区间' && overview.min && overview.max && !durationIssue(overview);
-  const groups = [
-    { key: 'study', name: '教学阶段', sum: hours(study.stages) },
-    { key: 'courses', name: '子课程', sum: hours(courses.units) },
-  ];
-  const shown = groups.filter(({ key, sum }) => sum && (x.g === 'overview' || key === x.g));
-  if (!shown.length) return null;
+import React, { useState } from 'react';
+import { hourParts, validHours } from './validate.js';
+
+// 仍沿用历史记录中的单个时长字符串。只选了区间、还没有输入时，保持空值。
+export function HoursInput({ label, value, change, fixed }) {
+  const [emptyRange, setEmptyRange] = useState(false);
+  const parts = hourParts(value);
+  const range = !fixed && (value ? parts.length > 1 : emptyRange);
+  const invalid = !validHours(value) || (fixed && !!value && (parts.length > 1 || Number(value) <= 0));
+  function assign(a, b) {
+    if (![a, b].every((v) => /^\d*(?:\.\d*)?$/.test(v))) return;
+    setEmptyRange(true);
+    change(a || b ? a + '–' + b : '');
+  }
+  function field(name, v, update, unit) {
+    return (
+      <span className="hours">
+        <input
+          aria-label={name}
+          inputMode="decimal"
+          autoComplete="off"
+          aria-invalid={invalid}
+          value={v}
+          onChange={(e) => update(e.target.value.trim())}
+        />
+        {unit && <span>小时</span>}
+      </span>
+    );
+  }
   return (
-    <div className="time-check" aria-live="polite">
-      {x.g !== 'overview' && (fixed || interval) && (
-        <span>预计总时长　{fixed || overview.min + '–' + overview.max} 小时</span>
+    <span className={'item-hours' + (range ? ' is-range' : '')}>
+      {!fixed && (
+        <select
+          aria-label={label + '类型'}
+          value={range ? '区间' : '固定'}
+          onChange={(e) => {
+            if (e.target.value === '区间') assign(value, '');
+            else {
+              setEmptyRange(false);
+              change(parts[0]);
+            }
+          }}
+        >
+          <option>固定</option>
+          <option>区间</option>
+        </select>
       )}
-      {shown.map(({ key, name, sum }) => {
-        if (sum.incomplete) return <span key={key}>{name}合计　时长待补</span>;
-        const check = fixed !== null && sum.min === sum.max;
-        const diff = check ? Math.round((sum.min - fixed) * 100) / 100 : null;
-        return (
-          <span key={key} data-match={check ? (diff ? 'warn' : 'ok') : ''}>
-            {name}合计　<b>{sum.value}</b>
-            {check &&
-              (diff
-                ? '，比总时长' + (diff > 0 ? '多' : '少') + ' ' + Math.abs(diff) + ' 小时，请核对'
-                : '　✓ 与总时长一致')}
-          </span>
-        );
-      })}
+      {range ? (
+        <>
+          {field(label + '起点', parts[0], (v) => assign(v, parts[1] || ''), false)}
+          <span aria-hidden="true">–</span>
+          {field(label + '终点', parts[1] || '', (v) => assign(parts[0], v), true)}
+        </>
+      ) : (
+        field(label, value, change, true)
+      )}
+    </span>
+  );
+}
+
+export default function HoursCheck({ x }) {
+  const summary = x.g === 'overview';
+  const checks = x.totals.filter(({ key }) => summary || key === x.g);
+  if (!checks.length) return null;
+  return (
+    <div className={'time-check' + (summary ? ' totals' : '')} aria-live="polite">
+      {checks.map(({ key, name, value, issue }) => (
+        <div key={key} data-match={issue ? 'warn' : 'ok'}>
+          <span>{name}合计</span>
+          <strong>
+            {value}
+            {value && issue && '，'}
+            {issue ? (summary ? issue.replace(/^比总时长/, '') : issue) : ' ✓'}
+          </strong>
+        </div>
+      ))}
     </div>
   );
 }

@@ -844,6 +844,125 @@ try {
   await edit('fit');
   await shot('fit');
   await click('取消', block('fit'));
+  // 合班实际共用 4 小时，各班独立记录仍为 2 小时。穿插课不指定阶段也计入。
+  const allDrafts = button('保存全部草稿', pane);
+  const overview = block('overview');
+  const study = block('study');
+  await pane.locator('[data-num="001"]').click();
+  assert(await allDrafts.isDisabled());
+  await edit('study');
+  const phaseMode = study.getByLabel('阶段1预计时长类型');
+  await phaseMode.selectOption('区间');
+  await study.getByLabel('阶段1预计时长起点').fill('36');
+  await study.getByLabel('阶段1预计时长终点').fill('60');
+  assert(await allDrafts.isEnabled());
+  await study.scrollIntoViewIfNeeded();
+  await shot('stage-range');
+  await edit('courses');
+  await click('＋ 作业讲评课', courses);
+  await courses.getByLabel('子课程2预计时长类型').selectOption('区间');
+  await courses.getByLabel('子课程2预计时长起点').fill('10');
+  await courses.getByLabel('子课程2预计时长终点').fill('12');
+  assert.equal(await pane.locator('.time-check').count(), 0);
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await courses.scrollIntoViewIfNeeded();
+    await shot('range-courses-' + width);
+    assert(
+      await pane.locator('.pc-body').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1),
+    );
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(
+    '**/api/products',
+    (r: any) => r.fulfill({ status: 503, json: { message: '请稍后重试保存' } }),
+    { times: 1 },
+  );
+  await allDrafts.click();
+  await pane.getByText('请稍后重试保存').waitFor();
+  assert.equal(await courses.getByLabel('子课程2预计时长终点').inputValue(), '12');
+  doc = await persist(() => allDrafts.click());
+  assert.equal(doc.draft.study.byRun[basic.id].stages[0].cols[1], '36–60');
+  assert.equal(doc.draft.courses.byRun[basic.id].units[1].cols[1], '10–12');
+  assert.equal(doc.revision, savedBank.revision);
+  assert(await allDrafts.isDisabled());
+
+  await edit('overview');
+  await overview.getByRole('radio', { name: '固定时长' }).check();
+  await overview.getByLabel('固定总时长').fill('60');
+  await save('overview');
+  await click('更新版本', pane);
+  await pane
+    .locator('.local-status')
+    .filter({ hasText: /基础班.*分章学习.*固定时长/ })
+    .waitFor();
+  await edit('study');
+  assert.equal(await phaseMode.count(), 0);
+  const phaseHours = study.getByLabel('阶段1预计时长', { exact: true });
+  assert.equal(await phaseHours.inputValue(), '36–60');
+  await phaseHours.fill('');
+  doc = await save('study');
+  async function rejectedHours(draft: any, pattern: RegExp) {
+    const res = await post({ kind: 'publish', id: draft.id, token: draft.token, revision: draft.revision });
+    assert.equal(res.status(), 422);
+    assert.match((await res.json()).message, pattern);
+  }
+  await rejectedHours(doc, /基础班.*分章学习.*未填时长/);
+  await edit('study');
+  await phaseHours.fill('60');
+  await edit('courses');
+  await click('调整', courses);
+  const common = dialog.getByLabel('模考共用时长', { exact: true });
+  assert.equal(await common.inputValue(), '4');
+  await common.fill('4–6');
+  assert(await button('应用安排', dialog).isDisabled());
+  await shot('fixed-shared');
+  await common.fill('4');
+  await click('应用安排', dialog);
+  await dialog.waitFor({ state: 'hidden' });
+  const lecture = courses.getByLabel('子课程2预计时长', { exact: true });
+  assert.equal(await lecture.inputValue(), '10–12');
+  await lecture.fill('54');
+  await edit('overview');
+  for (const width of [1024, 1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: 950 });
+    await overview.scrollIntoViewIfNeeded();
+    await shot('totals-' + width);
+    const sum = overview.locator('.totals');
+    assert.match(await sum.innerText(), /少 2 小时/);
+    assert.equal(await sum.locator('[data-match="ok"]').count(), 1);
+    const fixed = await overview.getByLabel('固定总时长').boundingBox();
+    const sums = await sum.boundingBox();
+    assert(sums.x > fixed.x && sums.y < fixed.y + fixed.height);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  doc = await persist(() => page.keyboard.press('Control+s'));
+  await rejectedHours(doc, /基础班.*子课程.*58 小时.*少 2 小时/);
+  await click('返回目录', pane);
+  await rows.filter({ hasText: 'WINTER-2034' }).click();
+  await overview.scrollIntoViewIfNeeded();
+  await shot('totals-read');
+  await click('更新版本', pane);
+  await pane
+    .locator('.local-status')
+    .filter({ hasText: /基础班.*少 2 小时/ })
+    .waitFor();
+  await edit('courses');
+  await lecture.fill('58');
+  doc = await save('courses');
+  await rejectedHours(doc, /多 2 小时/);
+  await edit('courses');
+  await lecture.fill('56');
+  await courses.scrollIntoViewIfNeeded();
+  await shot('fixed-courses');
+  await persist(() => allDrafts.click());
+  await overview.scrollIntoViewIfNeeded();
+  await shot('totals-ok');
+  doc = await publish();
+  assert.equal(doc.revision, savedBank.revision + 1);
+  assert.equal(doc.draft, null);
+  assert.equal(doc.history[0].value.courses.byRun[basic.id].units[0].cols[1], '2');
+  assert.equal(doc.history[0].value.courses.links[0].hours, '4');
   await click('返回目录', pane);
   const { history } = await (await second.get(api + '?document&id=' + seed.id)).json();
   const firstDoc = history[0].value;

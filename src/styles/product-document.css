@@ -1109,6 +1109,7 @@
   padding: 10px 2px 6px;
 }
 #product-pane .step-form label,
+#product-pane .step-form .step-hours,
 #product-pane .batch label {
   display: block;
   min-width: 0;
@@ -3859,7 +3860,7 @@
     width: 100%;
     max-width: 100%;
   }
-  #product-pane .mother #block-overview .duration-setting .duration-fields .hour-values {
+  #product-pane .mother #block-overview .duration-setting .duration-fields.range .hour-values {
     flex: 1 0 185px;
   }
 }
@@ -4305,27 +4306,169 @@
   opacity: 0.9;
   cursor: not-allowed;
 }
+/* 课时核对随总时长同行显示，排课原则保留整行。 */
 #product-pane .time-check {
   display: flex;
+  gap: 12px 24px;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 22px;
-  margin: 10px 0 0;
+  font: 500 13px/21px var(--console-font);
+  color: #425f7e;
+  min-width: 0;
+}
+#product-pane .time-check:not(.totals) {
+  margin-top: 10px;
   padding: 8px 13px;
   background: #f5f8fc;
-  color: #425f7e;
   border-radius: 7px;
-  font-size: 13px;
-  line-height: 21px;
 }
-#product-pane .time-check [data-match='ok'] {
+#product-pane .time-check:not(.totals) strong {
+  margin-left: 12px;
+}
+#product-pane .time-check.totals > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+#product-pane .time-check strong {
+  font-weight: 580;
+  font-size: 14px;
+}
+#product-pane .time-check [data-match='ok'] strong {
   color: #107061;
 }
-#product-pane .time-check [data-match='warn'] {
+#product-pane .time-check [data-match='warn'] strong {
   color: #a25005;
 }
-#product-pane .time-check b {
-  font-weight: 600;
+#product-pane .mother #block-overview .duration-setting .duration-fields.fixed {
+  width: min(100%, 294px);
+}
+#product-pane .mother #block-overview .duration-setting:has(.totals),
+#product-pane .mother #block-overview .duration-summary:has(.totals) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 36px;
+  align-items: start;
+}
+#product-pane .mother #block-overview .duration-summary:has(.totals) {
+  grid-template-columns: 138px minmax(0, 1fr);
+}
+#product-pane .mother #block-overview :is(.duration-summary, .duration-setting):has(.totals) .full-note {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+#product-pane .mother #block-overview .time-check.totals {
+  grid-column: 2;
+  grid-row: 1;
+  gap: 8px 36px;
+}
+#product-pane .mother #block-overview .duration-setting .totals strong {
+  display: flex;
+  align-items: center;
+  min-height: 37px;
+  line-height: 20px;
+}
+#product-pane .mother .reading .step-hours .item-hours {
+  margin-top: 5px;
+  max-width: none;
+}
+#product-pane .mother .reading .item-hours,
+#product-secondary .join-unit .item-hours {
+  display: flex;
+  width: 100%;
+  max-width: 280px;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+#product-pane .mother .reading .item-hours .hours,
+#product-secondary .join-unit .hours {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+#product-pane .mother .reading .item-hours.is-range .hours:first-of-type,
+#product-secondary .join-unit .item-hours.is-range .hours:first-of-type {
+  flex: 0.8;
+}
+#product-pane .mother .reading .item-hours .hours input,
+#product-secondary .join-unit .item-hours input {
+  margin: 0;
+  padding-inline: 8px;
+  width: 100%;
+  max-width: none;
+}
+#product-pane .mother .reading .item-hours .hours input:has(+ span),
+#product-secondary .join-unit .item-hours input:has(+ span) {
+  padding-right: 35px;
+}
+#product-pane .mother .reading .item-hours .hours span,
+#product-secondary .join-unit .hours span {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 7px;
+  font-size: 12px;
+  color: #506a84;
+  pointer-events: none;
+}
+#product-pane .mother .reading :is(.step-form, .roster) .item-hours select,
+#product-secondary .join-unit .item-hours select {
+  margin: 0;
+  flex: 0 0 66px;
+  width: 66px;
+  padding-inline: 6px 2px;
+  font-size: 13px;
+}
+#product-secondary .join-unit .item-hours {
+  margin-top: 7px;
+}
+#product-pane .dialog-actions .save-all-drafts:disabled {
+  border-color: #dae3ed;
+  background-color: #f2f5f9;
+  color: #76879b;
+  opacity: 1;
+  cursor: default;
+}
+@container course (min-width:490px) and (max-width:780px) {
+  #product-pane .mother #block-overview .duration-setting:has(.totals) {
+    grid-template-columns: 228px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  #product-pane .mother #block-overview .duration-setting .duration-fields.fixed {
+    width: 228px;
+    gap: 8px;
+  }
+  #product-pane .mother #block-overview .duration-fields.fixed > div:first-child {
+    width: 138px;
+  }
+  #product-pane .mother #block-overview .time-check.totals {
+    gap: 8px 14px;
+    flex-wrap: nowrap;
+  }
+  #product-pane .time-check.totals strong {
+    font-size: 13px;
+  }
+}
+@container course (max-width:489px) {
+  #product-pane .mother #block-overview :is(.duration-summary, .duration-setting):has(.totals) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #product-pane .mother #block-overview .time-check.totals {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  #product-pane .mother #block-overview :is(.duration-summary, .duration-setting):has(.totals) .full-note {
+    grid-row: 3;
+  }
+  #product-pane .mother #block-overview .duration-setting .totals strong {
+    min-height: 21px;
+  }
+}
+@media (max-width: 600px) {
+  #product-pane .dialog-actions output {
+    flex-basis: 100%;
+  }
 }
 #product-pane .q-head {
   margin-bottom: 6px;
@@ -4552,5 +4695,40 @@
   #product-pane .mother #block-courses .record :is(select, input) {
     padding-left: 7px;
     font-size: 13px;
+  }
+}
+
+@container courses (min-width: 601px) {
+  #product-pane
+    .mother
+    #block-courses
+    .structured.courses.flexible-hours.in-edit
+    .roster
+    .tr:is(.record, .th) {
+    grid-template-columns: 30px minmax(95px, 1fr) minmax(230px, 1fr) minmax(126px, 1fr) 36px;
+  }
+  #product-pane
+    .mother
+    #block-courses
+    .structured.courses.flexible-hours.with-stage.in-edit
+    .roster
+    .tr:is(.record, .th) {
+    grid-template-columns: 30px minmax(0, 1fr) 230px minmax(0, 1fr) 82px minmax(140px, 1.15fr) 36px;
+    column-gap: 8px;
+  }
+}
+@container courses (min-width:601px) and (max-width:830px) {
+  #product-pane
+    .mother
+    #block-courses
+    .structured.courses.flexible-hours.with-stage.in-edit
+    .roster
+    .tr:is(.record, .th) {
+    grid-template-columns: 24px minmax(0, 1fr) 200px minmax(0, 1fr) 58px 110px 32px;
+    column-gap: 6px;
+    padding-inline: 6px;
+  }
+  #product-pane #block-courses .flexible-hours .join-link {
+    flex-wrap: wrap;
   }
 }
