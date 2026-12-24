@@ -27,7 +27,12 @@ export function promotionReviewDays<T extends PromotionQueueRow>(rows:T[],contex
   if(!row.isPromoted||row.publishedOn>today)return [];
   const campaign=row.campaign,days:ReviewDay[]=[];
   const period=pendingPromotionPeriod(row,now);
-  if(!campaign&&row.canArrangeInitial&&row.publishedOn<=yesterday){const date=row.waitingThrough?(row.waitingThrough<yesterday?row.waitingThrough:yesterday):row.plan?yesterday:row.publishedOn;days.push({date,kind:'arrangement',stage:null,status:row.plan||row.waitingThrough?'待定':'尚未开始',initialWaiting:!!row.plan||!!row.waitingThrough,waitingThrough:row.waitingThrough??undefined,editable:true,blockedBy:null,opensAt:`${nextDateKey(date)}T00:00:00+08:00`,due:true});}
+  if(!campaign&&row.canArrangeInitial&&row.publishedOn<=yesterday){
+   const waitingThrough=row.waitingThrough??(row.initialWaiting?row.publishedOn:undefined);
+   const date=waitingThrough&&waitingThrough<yesterday?waitingThrough:waitingThrough?yesterday:row.publishedOn;
+   const initialWaiting=!!row.plan||!!waitingThrough;
+   days.push({date,kind:'arrangement',stage:null,status:initialWaiting?'待定':'尚未开始',initialWaiting,waitingThrough,editable:true,blockedBy:null,opensAt:`${nextDateKey(date)}T00:00:00+08:00`,due:true});
+  }
   else if(row.pending||((!row.campaign||!row.campaign.dailyReviewEnabledOn)&&period?.due)){const date=period?.endedOn??row.date;days.push({date,kind:'arrangement',stage:period?.range?.stageType??null,status:period?.state??'待安排',editable:true,blockedBy:null,opensAt:`${nextDateKey(date)}T00:00:00+08:00`,due:true});}
   const owned=(context.campaigns??[]).filter(item=>'scheduleId' in item&&item.scheduleId===row.scheduleId).sort((a,b)=>a.startedOn.localeCompare(b.startedOn));
   for(const active of owned.length?owned:campaign?[campaign]:[]){
@@ -65,7 +70,7 @@ export function promotionReviewDays<T extends PromotionQueueRow>(rows:T[],contex
   if(!ended&&!days.some(d=>d.date===today)){
    const earlier=days.find(d=>d.kind==='metric'||d.kind==='arrangement');
    const range=row.ranges.find(r=>r.startedOn<=today&&(!r.nextEffectiveOn||r.nextEffectiveOn>today));
-   const waiting=!!range&&range.endedOn>=today&&(!campaign?.dailyReviewEnabledOn||today<campaign.dailyReviewEnabledOn)||!campaign&&!!(row.plan||row.waitingThrough)&&!row.plan?.plannedOn&&(!row.waitingThrough||row.waitingThrough>=today);
+   const waiting=!!range&&range.endedOn>=today&&(!campaign?.dailyReviewEnabledOn||today<campaign.dailyReviewEnabledOn)||!campaign&&!row.plan?.plannedOn&&!!row.waitingThrough&&row.waitingThrough>=today;
    const explicit=campaign?.startedOn===today||(context.stateChanges??[]).some(d=>d.campaignId===campaign?.id&&d.businessDate===today);
    const known=waiting||explicit||!earlier;
    days.push({date:today,campaignId:campaign?.id,kind:'preview',initialWaiting:waiting&&!campaign,actualStatus:state?normalizePromotionActualStatus(state.currentStatus,state.currentStage):undefined,waitingThrough:waiting?(range?.endedOn??row.waitingThrough??undefined):undefined,stage:known?state?.currentStage??null:null,status:waiting?(range?.stageType==='scaling'?'暂停':'待定'):known&&state?.currentStage?(state.currentStage==='scaling'?'放量':'测试'):'待安排',editable:false,blockedBy:earlier?.date??null,opensAt:`${nextDateKey(today)}T00:00:00+08:00`,due:false});

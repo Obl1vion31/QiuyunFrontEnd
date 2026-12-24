@@ -11,7 +11,7 @@ import {syncContinuousCheckpoints} from './continuous-schedule';
 import {withoutLegacyDelay} from './schedule-delay-cleanup';
 import {promotionStatusStage,promotionNextOptions} from './promotion-successors.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { and,asc,desc,eq,inArray,isNotNull } from 'drizzle-orm';
+import { and,asc,desc,eq,inArray,isNotNull,or,sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Database } from './client';
 import { type OperationsUser } from '../auth/permissions';
@@ -67,15 +67,37 @@ const promotionQueueColumns={
 type QueueSource={scheduleId:string;actualPublishAt:Date|null;isPromoted:boolean;promotionStatus:string;promotionDeferredThrough:string|null};
 type QueueContext=Awaited<ReturnType<typeof readPromotionContext>>;
 
-function promotionQueueRows<T extends QueueSource>(rows:T[],plans:(typeof s.operationsPromotionStartPlan.$inferSelect)[],context:QueueContext,now:Date) {
+type StartPlan=typeof s.operationsPromotionStartPlan.$inferSelect;
+
+// 旧版允许待定不填截止日。只认实际选择的那天，不能把补录时间当成业务日期。
+async function legacyWaitDates(db:Reader,plans:StartPlan[]) {
+ const ids=plans.filter(p=>!p.waitingThrough&&!p.plannedOn).map(p=>p.scheduleId);
+ const dates=new Map<string,string>();
+ if(!ids.length)return dates;
+ const a=s.operationsPromotionTimelineAudit;
+ const actions=await db.selectDistinctOn([a.scheduleId],{id:a.scheduleId,date:a.businessDate,action:a.action})
+   .from(a).where(and(inArray(a.scheduleId,ids),or(eq(a.action,'wait'),
+     and(eq(a.action,'plan'),sql`${a.after}->'decisionRequest'->>'nextDecision' = 'wait_continue'`))))
+   .orderBy(a.scheduleId,desc(a.createdAt),desc(a.id));
+ for(const event of actions)dates.set(event.id,event.action==='plan'?nextDateKey(event.date):event.date);
+ return dates;
+}
+
+function initialWaitThrough(plan:StartPlan|null|undefined,deferred:string|null,publishedOn:string,legacyDate?:string){
+ if(deferred||plan?.waitingThrough||!plan||plan.plannedOn)return deferred??plan?.waitingThrough??null;
+ return legacyDate&&legacyDate>publishedOn?legacyDate:publishedOn;
+}
+
+async function promotionQueueRows<T extends QueueSource>(db:Reader,rows:T[],plans:StartPlan[],context:QueueContext,now:Date) {
+ const legacy=await legacyWaitDates(db,plans);
  const today=shanghaiDateKey(now),yesterday=previousDateKey(today);
  const pauses=context.pauses.flatMap(pause=>{const window=fullPauseRange(pause);return window?[window]:[];});
  return rows.filter(row=>row.actualPublishAt&&(row.isPromoted||context.campaigns.some(c=>c.scheduleId===row.scheduleId)||plans.some(p=>p.scheduleId===row.scheduleId))).map(row=>{
     const publishedOn=shanghaiDateKey(row.actualPublishAt!), plan=plans.find(p=>p.scheduleId===row.scheduleId);
     const campaign=context.campaigns.filter(c=>c.scheduleId===row.scheduleId).sort((a,b)=>a.startedOn.localeCompare(b.startedOn)).at(-1);
-    const waitingThrough=!campaign&&row.promotionDeferredThrough?row.promotionDeferredThrough:plan?.waitingThrough??(plan?null:row.promotionDeferredThrough);
+    const waitingThrough=campaign?plan?.waitingThrough??null:initialWaitThrough(plan,row.promotionDeferredThrough,publishedOn,legacy.get(row.scheduleId));
     const initialWaiting=!campaign&&!!plan&&!plan.plannedOn;
-    const date=campaign?campaign.startedOn:plan?.plannedOn??(waitingThrough?waitingThrough<yesterday?waitingThrough:yesterday:initialWaiting?yesterday:publishedOn);
+    const date=campaign?campaign.startedOn:plan?.plannedOn??(waitingThrough?waitingThrough<yesterday?waitingThrough:yesterday:publishedOn);
     const canArrangeInitial=row.isPromoted&&row.promotionStatus==='awaiting_promotion'&&!campaign;
     return {...row,publishedOn,plan:plan??null,campaign:campaign??null,waitingThrough,initialWaiting,date,canArrangeInitial,
       pending:canArrangeInitial&&publishedOn<=yesterday&&!dateInWindows(date,pauses),
@@ -91,17 +113,17 @@ export async function readPromotionQueueRows(db:Reader,now:Date,context:Promise<
   db.select().from(s.operationsPromotionStartPlan),
   context,
  ]);
- return promotionQueueRows(rows,plans,state,now);
+ return promotionQueueRows(db,rows,plans,state,now);
 }
 
 export async function readPromotionTimeline(db: Reader, now = new Date(), onlySchedule?: string, existingContext?: Awaited<ReturnType<typeof readPromotionContext>>) {
   const [rows, plans, context, schedules, allMetrics, allStages] = await Promise.all([
     db.select({...promotionQueueColumns,versionId:s.operationsContentVersion.id,contentId:s.operationsContentVersion.contentId,operationType:s.operationsContent.operationType,platformNoteId:s.operationsContent.platformNoteId,categoryName:effectiveCategoryName(s.operationsContentVersion.subjectId,s.operationsContentVersion.categoryId,s.operationsCategory.name),projectDocUrl:s.operationsContentVersion.projectDocUrl,versionNumber:s.operationsContentVersion.versionNumber,subjectName:subjectLabel(s.operationsSubject.name),plannedPublishAt:s.operationsContentSchedule.plannedPublishAt,publicationUrl:s.operationsContentSchedule.publicationUrl}).from(s.operationsContentSchedule).innerJoin(s.operationsContentVersion,eq(s.operationsContentSchedule.contentVersionId,s.operationsContentVersion.id)).innerJoin(s.operationsSubject,eq(s.operationsContentVersion.subjectId,s.operationsSubject.id)).innerJoin(s.operationsContent,eq(s.operationsContentVersion.contentId,s.operationsContent.id)).leftJoin(s.operationsCategory,eq(s.operationsContentVersion.categoryId,s.operationsCategory.id)).where(onlySchedule?eq(s.operationsContentSchedule.id,onlySchedule):undefined).orderBy(asc(s.operationsContentSchedule.actualPublishAt)),
-    db.select().from(s.operationsPromotionStartPlan), existingContext??readPromotionContext(db), db.select().from(s.operationsContentSchedule), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)), db.select().from(s.operationsPromotionStage).orderBy(asc(s.operationsPromotionStage.startedOn)),
+    db.select().from(s.operationsPromotionStartPlan).where(onlySchedule?eq(s.operationsPromotionStartPlan.scheduleId,onlySchedule):undefined), existingContext??readPromotionContext(db), db.select().from(s.operationsContentSchedule), db.select().from(s.operationsPromotionDailyMetric).orderBy(asc(s.operationsPromotionDailyMetric.metricDate)), db.select().from(s.operationsPromotionStage).orderBy(asc(s.operationsPromotionStage.startedOn)),
   ]);
   const today=shanghaiDateKey(now);
   const [noteStates,budgets]=await Promise.all([readVersionNotes(db,rows.map(row=>row.versionId)),readPromotionBudgets(db,rows.map(row=>row.contentId),today)]);
-  return promotionQueueRows(rows,plans,context,now).map(row=>{
+  return (await promotionQueueRows(db,rows,plans,context,now)).map(row=>{
     const noteIdPeriods=noteStates.get(row.versionId)!.periods;
     const platformNoteId=noteIdOn(noteIdPeriods,today);
     const owned=context.campaigns.filter(c=>c.scheduleId===row.scheduleId),ids=new Set(owned.map(c=>c.id));
@@ -151,7 +173,8 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
     const context=await readPromotionContext(tx);
     const removedRanges=new Set<string>();
     const existingPlan=before.plan;
-    const waitingThrough=!campaign&&schedule.promotionDeferredThrough?schedule.promotionDeferredThrough:existingPlan?.waitingThrough??(existingPlan?null:schedule.promotionDeferredThrough);
+    const legacy=existingPlan&&!campaign?await legacyWaitDates(tx,[existingPlan]):null;
+    const waitingThrough=campaign?existingPlan?.waitingThrough??null:initialWaitThrough(existingPlan,schedule.promotionDeferredThrough,publishedOn,legacy?.get(schedule.id));
     const savePlan=async(values:Partial<typeof s.operationsPromotionStartPlan.$inferInsert>)=>{
       await tx.insert(s.operationsPromotionStartPlan).values({scheduleId:schedule.id,waitingThrough,...values,revision:(existingPlan?.revision??-1)+1,updatedAt:now}).onConflictDoUpdate({target:s.operationsPromotionStartPlan.scheduleId,set:{...values,revision:(existingPlan?.revision??-1)+1,updatedAt:now}});
     };
@@ -186,11 +209,11 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       if(existingPlan&&(existingPlan.waitingThrough!==end||existingPlan.plannedOn)&&!input.reason)throw new WorkflowError('请填写修改原因。',422);
       if(end&&end<date)throw new WorkflowError('待定截止日不能早于该行日期。',422);
       const expected=waitingThrough??publishedOn;
-      if(!(existingPlan&&!waitingThrough)&&date>expected&&date!==nextDateKey(expected))throw new WorkflowError(`请先处理 ${expected} 的首次推广安排。`);
+      if(date>expected&&date!==nextDateKey(expected))throw new WorkflowError(`请先处理 ${expected} 的首次推广安排。`);
       await savePlan({waitingThrough:end,plannedOn:null,plannedStage:null});
       await tx.update(s.operationsContentSchedule).set({promotionDeferredThrough:end,updatedAt:now}).where(eq(s.operationsContentSchedule.id,schedule.id));
     }else if(input.action==='plan'){
-      if(campaign||!existingPlan&& !waitingThrough||waitingThrough&&date!==waitingThrough||!waitingThrough&&date>previousDateKey(today))throw new WorkflowError('请在已开放的待定日期选择下一步。');
+      if(campaign||!waitingThrough||date!==waitingThrough||date>previousDateKey(today))throw new WorkflowError('请在已开放的待定日期选择下一步。');
       if(!['wait_continue','start_testing'].includes(input.nextDecision??''))throw new WorkflowError('请选择下一步。',422);
       if(input.nextDecision==='wait_continue'){
         const end=input.waitingThrough??nextDateKey(date);
@@ -219,7 +242,7 @@ export async function changePromotionTimeline(db: Database, input: TimelineInput
       if(!correctingRecordedStart) await checkBudget(input.action,date,
         !initialChanged&&campaign?promotionStateOn(campaign,context,date)?.currentStatus:undefined);
       if(!campaign){
-        if(date>publishedOn&&!(existingPlan&&!waitingThrough)&&(!waitingThrough||waitingThrough<previousDateKey(date)))throw new WorkflowError(`请先明确 ${publishedOn} 至 ${previousDateKey(date)} 的待定安排。`);
+        if(date>publishedOn&&(!waitingThrough||waitingThrough<previousDateKey(date)))throw new WorkflowError(`请先明确 ${publishedOn} 至 ${previousDateKey(date)} 的待定安排。`);
         [campaign]=await tx.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:date,initialStage:stage,currentStage:stage,currentStatus:stage}).returning();
         await attachPromotionToActivePause(tx,campaign.id,stage,now);
       }else if(date<=campaign.startedOn||input.target==='initial'){

@@ -19,7 +19,7 @@ const due=!day.waitingThrough||day.waitingThrough<=day.date;
  <div class="review-entry-identity"><strong class="review-post-name" title={row.contentName}>{row.contentName}</strong><div class="review-version-line"><small>V{row.versionNumber} · {row.subjectName}</small><BusinessPostReferences name={row.contentName} projectDocUrl={row.projectDocUrl} publicationUrl={row.publicationUrl} noteId={row.platformNoteId}/></div></div>
  <div class="review-initial-state">
   <button type="button" class="review-day-state" data-initial-toggle aria-haspopup="dialog" aria-controls={editorId} aria-expanded="false">
-   <strong>{waiting?(day.waitingThrough?'待定':'持续待定'):'尚未开始'}</strong><span>{waiting?'修改':'设置安排'}</span>
+   <strong>{waiting?'待定':'尚未开始'}</strong><span>{waiting?'修改':'设置安排'}</span>
   </button>
  </div>
  {waiting&&due?<form class="business-form review-initial-next" data-timeline-form data-pending-due="true" data-fingerprint={row.fingerprint}>

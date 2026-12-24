@@ -10,7 +10,7 @@ export function pendingPromotionPeriod(row:PromotionQueueRow,now=new Date(),incl
  const range=row.ranges.filter(item=>item.startedOn<=cutoff&&!item.nextDecision).at(-1);
  const initial=row.canArrangeInitial&&(!!row.waitingThrough||!!row.plan)&&!row.plan?.plannedOn;
  if(!range&&!initial)return null;
- const startedOn=range?.startedOn??row.publishedOn,endedOn=range?.endedOn??row.waitingThrough??cutoff;
+ const startedOn=range?.startedOn??row.publishedOn,endedOn=range?.endedOn??row.waitingThrough??row.publishedOn;
  if(startedOn>cutoff)return null;
  const paused=range?.stageType==='scaling';
  return {range,openEnded:!range&&!row.waitingThrough,startedOn,endedOn,days:inclusiveDays(startedOn,endedOn),reviewOn:nextDateKey(endedOn),due:endedOn<=yesterday,
