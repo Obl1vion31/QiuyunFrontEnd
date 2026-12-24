@@ -1,3 +1,9 @@
+## 推广复盘分栏与次日安排（2026-12-25）
+
+应用 `56e9432`，部署 `dpl_GCisdYgrZbU6PtRtVeg3hxmgHY7W`，沿用正式库 0074。[推广帖复盘](https://qiuyun-frontend.vercel.app/business/daily-promotion-review#daily-table)按 C 版分栏显示待定帖的次日安排，在原行填写测试预算，开口成本与留资成本对齐。复盘时，日期只在未选择时提示，展开菜单只能选择推广决定。
+
+正式构建和隔离库浏览器测试通过。核对了员工和管理员操作、待定日期顺延、预算填写、保存失败后重试、实际成本、鼠标展开和键盘选择。两个正式域名已核对版本、11 个页面文件及登录保护。
+
 ## 总周期规划统一显示「投放方式待定」（2026-12-25）
 
 应用 `b370217`，部署 `dpl_2zeXtPuh7hJh1oT3rtJd4BW4MbSC`，沿用正式库 0074。[总周期规划](https://qiuyun-frontend.vercel.app/business/annual-plan?year=2027)的投放方式下拉框、时间安排详情和图例统一显示「投放方式待定」。日期、付费天数统计和月会带入规则不变。
