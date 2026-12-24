@@ -1,3 +1,9 @@
+## 总周期规划短时间条和跨年日期（2026-12-25）
+
+应用 `1effd16`，部署 `dpl_4ywcZz6dqgRwFkhD2NN4aQM7VS8P`，沿用正式库 0074。[总周期规划](https://qiuyun-frontend.vercel.app/business/annual-plan?year=2027)按实际字宽放日期，条内放不下时优先右侧，右侧拥挤时用左侧空位。点旁边的日期和点时间条效果相同。同一项目已有重叠安排时，直接改时间会提示已排的完整日期。
+
+正式构建和隔离库浏览器检查通过，覆盖宽度变化、年表两端、非推广连续跨年及重复日期提示。正式站核对了两个域名、登录保护、短时间条和跨年清单。
+
 ## 推广复盘分栏与次日安排（2026-12-25）
 
 应用 `56e9432`，部署 `dpl_GCisdYgrZbU6PtRtVeg3hxmgHY7W`，沿用正式库 0074。[推广帖复盘](https://qiuyun-frontend.vercel.app/business/daily-promotion-review#daily-table)按 C 版分栏显示待定帖的次日安排，在原行填写测试预算，开口成本与留资成本对齐。复盘时，日期只在未选择时提示，展开菜单只能选择推广决定。
