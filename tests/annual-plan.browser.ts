@@ -439,17 +439,50 @@ try {
   const [updatedCross] = await db.select().from(plans).where(eq(plans.id, crossing.id));
   assert.equal(updatedCross.year, 2027);
   assert.equal(updatedCross.currentVersionNumber, 1);
+  const long = await request(
+    '/api/operations-annual-plans',
+    'POST',
+    {
+      ...row('TMUA 备考攻略', [], 'non-promotional-handout'),
+      year: 2027,
+      promotionKind: 'n',
+      blocks: [{ ...block(1, 24, ''), timing: { a: '2026-11-15', b: '2028-02-29', mode: 'na', stop: '' } }],
+    },
+    cookie,
+    201,
+  );
   await page.goto(route.replace('2026', '2027'));
   await page.locator('[data-act=subject][data-s=tmua]').click();
   await page.locator('[data-subject=tmua] button[data-act=expandAds]').click();
   await crossBar.waitFor();
   assert.equal(await crossBar.locator('.tipR,.tipL').count(), 0);
   assert.match(await crossBar.getAttribute('title'), /2026\.12\.21.*2027\.01\.10/);
+  const longBar = page.locator('.rvMatrix .rvBar[data-id="' + long.id + '"]');
+  assert.equal(await longBar.locator('.tipL, .tipR').count(), 2);
   await shot('cross');
   await months.first().click();
   assert.match(await panel.locator('h2').innerText(), /2026 年 12 月/);
   assert.equal(await panel.locator('.monthEntry').filter({ hasText: '一对一跨年推广' }).count(), 1);
   await shot('month');
+  await panel.locator('[data-close-inspector]').click();
+  await page.locator('[data-subject=tmua] [data-branch=n] button[data-act=phase]').click();
+  await page.locator('dialog[open] .floatBar').waitFor();
+  await shot('focus');
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await longBar.click();
+  await panel.locator('[data-block="0"]').waitFor();
+  assert.match(await panel.innerText(), /2026\.11\.15.*2028\.02\.29/);
+  assert.doesNotMatch(await panel.innerText(), /按自然年/);
+  await shot('both-detail');
+  await request('/api/operations-annual-plans/year/2027/copy', 'POST', { targetYear: 2030 }, cookie, 201);
+  const [copy] = await db
+    .select()
+    .from(plans)
+    .where(and(eq(plans.year, 2030), eq(plans.rowName, 'TMUA 备考攻略')));
+  const [intervalCopy] = await db.select().from(blocks).where(eq(blocks.planId, copy.id));
+  assert.equal(intervalCopy.timing?.a, '2029-11-15');
+  assert.equal(intervalCopy.timing?.b, '2031-02-28');
   console.log('通过：跨年两侧月份、连续时间条、日期编辑及原年度归属。');
   await context.close();
   for (const width of [390, 320]) {

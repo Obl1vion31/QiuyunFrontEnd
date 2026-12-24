@@ -1111,6 +1111,7 @@ body.annualBoard #row-inspector.is-open {
   font-size: 15px;
 }
 .annualBoard .rvDetail .rvBtn.link {
+  text-decoration: none;
   min-height: 26px;
   font-size: 13px;
   overflow-wrap: anywhere;

@@ -279,9 +279,9 @@ export function initializeAnnualBoard() {
     (b > visibleEnd ? '<b class="tipR">' + icon('right', 17) + '</b>' : '');
   const shades = '<div class="monthShade" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
   const grid = () => '<div class="rvGrid" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
-  const local = (r) => r.raw.year === year;
+  const belongsToYear = (r) => r.raw.year === year;
   const grp = (s, k) => rows().filter((r) => r.s === s && r.kind === k && (r.active || showOff));
-  const sortable = (r) => grp(r.s, r.kind).filter(local);
+  const sortable = (r) => grp(r.s, r.kind).filter(belongsToYear);
   const rLabel = (r) => r.name || r.type || kinds[r.kind];
   const rangeBar = (a, b, cls, content, act, tit, extra = '') =>
     btn(
@@ -577,7 +577,7 @@ export function initializeAnnualBoard() {
       '" data-tone="' +
       tone(r.s) +
       '"><div class="rvLeft">' +
-      (local(r)
+      (belongsToYear(r)
         ? btn(
             'order',
             hnd,
@@ -647,10 +647,10 @@ export function initializeAnnualBoard() {
             tools +
             '</div>' +
             (open
-              ? items.filter(local).map(line).join('') +
+              ? items.filter(belongsToYear).map(line).join('') +
                 '<div class="carryRows">' +
                 items
-                  .filter((r) => !local(r))
+                  .filter((r) => !belongsToYear(r))
                   .map(line)
                   .join('') +
                 '</div>'
@@ -845,9 +845,9 @@ export function initializeAnnualBoard() {
       nums +
       '</summary><div></div></details>' +
       '<div class="between">' +
-      (local(r)
+      (belongsToYear(r)
         ? btn('order', '调整顺序', 'link', val('id', id))
-        : '<a class="link" href="?year=' +
+        : '<a class="rvBtn link" href="?year=' +
           r.raw.year +
           '&amp;row=' +
           id +
@@ -1854,7 +1854,7 @@ export function initializeAnnualBoard() {
 
     const sectionKey = r.raw.sectionKey;
     const orderedIds = rows()
-      .filter((t) => local(t) && t.raw.sectionKey === sectionKey)
+      .filter((t) => belongsToYear(t) && t.raw.sectionKey === sectionKey)
       .map((t) => (t.kind === r.kind && (t.active || showOff) ? list.shift() : t).id);
     return send(
       '/year/' + year + '/order',
