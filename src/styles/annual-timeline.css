@@ -1848,11 +1848,6 @@ body.annualBoard .rvBtn[draggable='true'] {
   display: none;
   white-space: nowrap;
 }
-@container (min-width: 98px) {
-  body.annualBoard .rvBar .tagDate {
-    display: block;
-  }
-}
 .annualBoard .rvBar.phase {
   height: 26px;
   top: calc(50% - 13px);
@@ -2052,16 +2047,22 @@ body.annualBoard .rvBtn[draggable='true'] {
 .annualBoard .rvBar .tagBrief {
   display: none;
   font: 515 12px/18px var(--console-font);
+  font-variant-numeric: tabular-nums;
   padding: 0;
 }
 .annualBoard .rvBar.full .tagBrief,
 .annualBoard .rvBar.paid .tagBrief {
   color: white;
 }
-@container (min-width:72px) and (max-width:97.99px) {
-  body.annualBoard .rvBar .tagBrief {
-    display: block;
-  }
+/* 两种写法都保留实际宽度供排版计算，绝对定位不撑开时间条。 */
+.annualBoard .rvBar :is(.tagDate, .tagBrief) {
+  display: block;
+  position: absolute;
+  width: max-content;
+  visibility: hidden;
+}
+.annualBoard .rvBar .shown {
+  visibility: visible;
 }
 .annualBoard .zoomGrid .area {
   position: absolute;
@@ -2424,14 +2425,22 @@ body.annualBoard .rvBtn[draggable='true'] {
   outline-offset: 1px;
   z-index: 2;
 }
+.annualBoard .rvTrack > .beside,
 .annualBoard #rvFocus .beside {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
   padding: 0 7px;
   white-space: nowrap;
-  font: 510 12px/18px var(--console-font);
   color: var(--plan-ink);
+}
+.annualBoard .rvTrack > .beside {
+  font: 515 12px/18px var(--console-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.annualBoard #rvFocus .beside {
+  font: 510 12px/18px var(--console-font);
   pointer-events: none;
 }
 .annualBoard #rvFocus .focusFooter {

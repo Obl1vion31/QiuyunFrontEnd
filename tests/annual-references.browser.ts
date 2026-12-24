@@ -405,7 +405,101 @@ try {
   assert.equal(await page.locator('.rvMatrix [data-row-id]').count(), 29);
   assert.equal(await filter.getAttribute('aria-pressed'), 'true');
   await shot('07-after');
+  // 跨年非推广每次只保存一条。短日期在旁边也能点到对应的安排。
+  const yearly = (year: number) => ({
+    ...template,
+    year,
+    subjectId: 'step',
+    sectionKey: 'subject:step',
+    sectionLabel: 'STEP 细致规划',
+    categoryId: 'success-story',
+    rowName: 'STEP 成功案例',
+    promotionKind: 'n',
+    blocks: [
+      {
+        startSlot: 19,
+        endSlot: 24,
+        note: '每月发一篇',
+        promotionRanges: [],
+        sortOrder: 0,
+        timing: { a: year + '-10-01', b: year + 1 + '-01-31', mode: 'na', stop: '' },
+      },
+    ],
+  });
+  const first = await call(api, yearly(2026));
+  const second = await call(api, yearly(2027));
+  const short = await call(api, {
+    ...template,
+    year: 2027,
+    categoryId: 'exam-information',
+    rowName: 'TMUA 考试信息',
+    promotionKind: 'n',
+    blocks: [
+      {
+        startSlot: 11,
+        endSlot: 11,
+        note: '',
+        promotionRanges: [],
+        sortOrder: 0,
+        timing: { a: '2027-06-01', b: '2027-06-10', guess: '6 月 1 日 至 6月上旬', mode: 'na', stop: '' },
+      },
+      {
+        startSlot: 24,
+        endSlot: 24,
+        note: '',
+        promotionRanges: [],
+        sortOrder: 1,
+        timing: { a: '2028-01-31', b: '2028-01-31', mode: 'na', stop: '' },
+      },
+    ],
+  });
+  await page.goto(url.replace('2026', '2027'));
+  const cases = page.locator('[data-row-id="' + second.id + '"]');
+  await cases.waitFor();
+  assert.equal(await cases.locator('.rvBar').count(), 2);
+  for (const [id, label] of [
+    [first.id, '2026.10.01 — 2027.01.31'],
+    [second.id, '2027.10.01 — 2028.01.31'],
+  ]) {
+    await cases.locator('.rvBar[data-id="' + id + '"]').click();
+    await panel.getByRole('heading', { name: label, exact: true }).waitFor();
+    if (id === second.id) {
+      await panel.locator('[data-act=time][data-idx="0"]').click();
+      await page.locator('.rvDatePair [data-field=a]').fill('2027-01-20');
+      await page.locator('[data-act=saveTime]').click();
+      await page.getByText('「STEP 成功案例」已有 2026.10.01 — 2027.01.31 的安排，日期不能重复。').waitFor();
+      await page.locator('[data-close-row]').click();
+      await respondToBusinessConfirm(page, true);
+    }
+    await panel.locator('[data-close-inspector]').click();
+  }
+  const info = page.locator('[data-row-id="' + short.id + '"]');
+  const beside = info.locator('.beside');
+  for (const width of [2560, 1280]) {
+    await page.setViewportSize({ width, height: 1050 });
+    await beside.filter({ hasText: '6.1–6.10' }).waitFor();
+    assert.deepEqual(await beside.allTextContents(), ['6.1–6.10', '1.31']);
+    const [june, jan] = await info.locator('.rvBar').all();
+    const [juneRect, janRect, right, left] = await Promise.all([
+      june.boundingBox(),
+      jan.boundingBox(),
+      beside.first().boundingBox(),
+      beside.last().boundingBox(),
+    ]);
+    assert.ok(right.x >= juneRect.x + juneRect.width - 1 && left.x + left.width <= janRect.x + 1);
+    await info.scrollIntoViewIfNeeded();
+    await info.screenshot({ path: dir + '/labels-' + width + '.png' });
+  }
+  await beside.first().hover();
+  await page.locator('.barTip:visible').filter({ hasText: 'TMUA 考试信息' }).waitFor();
+  await beside.first().click();
+  await panel.getByRole('button', { name: '删除时间段 2027.06.01 — 2027.06.10' }).waitFor();
+  await panel.locator('[data-close-inspector]').click();
+  await page.setViewportSize({ width: 4500, height: 1050 });
+  await info.locator('.tagBrief.shown').filter({ hasText: '6.1–6.10' }).waitFor();
+  assert.deepEqual(await beside.allTextContents(), ['1.31']);
   assert.deepEqual(errors, []);
+  console.log('通过：非推广跨年连续显示，短条日期能在两侧避让，宽度变化后收回条内。');
   console.log('通过：月会原版、编辑页面及排期日历都保留原规划名称和删除提示。');
 } catch (e) {
   if (dir && browser) {

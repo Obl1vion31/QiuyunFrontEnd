@@ -337,7 +337,7 @@ export function initializeAnnualBoard() {
       ),
     };
   }
-  function rangeTag(a, b) {
+  function rangeTag(a, b, guess = '') {
     if (!overlaps(a, b)) return '';
     const label =
       a < visibleStart
@@ -347,10 +347,57 @@ export function initializeAnnualBoard() {
         : b > visibleEnd
           ? smallDate(a) + ' 起'
           : shortRange(a, b);
+    const description = guess && a >= visibleStart && b <= visibleEnd ? guess : label;
     return (
-      '<span class="tagDate">' + label + '</span><span class="tagBrief">' + label.replaceAll(' ', '') + '</span>'
+      '<span class="tagDate">' + esc(description) + '</span><span class="tagBrief">' + label.replaceAll(' ', '') + '</span>'
     );
   }
+
+  // 按实际字宽排日期。相邻阶段、前后年度的安排共用一行，按画面位置一起避让。
+  const labelOwners = new WeakMap();
+  function positionDates(track) {
+    const bounds = track.getBoundingClientRect();
+    const parts = all('.tagDate', track).map((normal) => {
+      const brief = normal.nextElementSibling;
+      const bar = normal.closest('.rvBar');
+      const rect = normal.parentElement.getBoundingClientRect();
+      const left = rect.left - bounds.left, right = rect.right - bounds.left;
+      const room = rect.width - 6 - (bar.matches('.edgeL') && left < 1 ? 20 : 0)
+        - (bar.matches('.edgeR') && right > bounds.width - 1 ? 20 : 0);
+      return { normal, brief, bar, left, right, room,
+        wide: normal.getBoundingClientRect().width, narrow: brief.getBoundingClientRect().width };
+    }).sort((a, b) => a.left - b.left);
+    if (!parts.length) return;
+    all('.beside', track).forEach((node) => node.remove());
+    let used = 0;
+    for (const [index, p] of parts.entries()) {
+      const full = p.wide <= p.room;
+      p.normal.classList.toggle('shown', full);
+      p.brief.classList.toggle('shown', !full && p.narrow <= p.room);
+      const before = used;
+      used = Math.max(used, p.right);
+      if (full || p.narrow <= p.room) continue;
+      const next = parts[index + 1]?.left ?? bounds.width;
+      const space = p.narrow + 14;
+      const right = next - p.right >= space;
+      if (!right && p.left - before < space) continue;
+      const label = document.createElement('span');
+      label.className = 'beside';
+      label.setAttribute('aria-hidden', 'true');
+      label.textContent = p.brief.textContent;
+      if (right) {
+        label.style.left = p.right + 'px';
+        used = p.right + space;
+      } else label.style.right = bounds.width - p.left + 'px';
+      if (p.bar.matches('button')) labelOwners.set(label, p.bar);
+      track.append(label);
+    }
+  }
+  const dateLayout = new ResizeObserver((entries) => {
+    for (const { target } of entries) positionDates(target);
+  });
+  on(document.fonts, 'loadingdone', () => all('.rvBody .rvTrack').forEach(positionDates));
+  signal.addEventListener('abort', () => dateLayout.disconnect());
   const expandedAds = new Set();
   function subjectLine(s) {
     const opened = expandedAds.has(s);
@@ -528,10 +575,7 @@ export function initializeAnnualBoard() {
             )
             .join('')
         : '');
-    const dates =
-      b.guess && b.a >= visibleStart && b.b <= visibleEnd
-        ? '<span class="tagDate">' + esc(b.guess) + '</span>'
-        : rangeTag(b.a, b.b);
+    const dates = rangeTag(b.a, b.b, b.guess);
     const lines = [
       rLabel(r),
       label,
@@ -694,6 +738,8 @@ export function initializeAnnualBoard() {
       list.map(section).join('') +
       shades +
       '</div></div></section>';
+    dateLayout.disconnect();
+    all('.rvBody .rvTrack').forEach((track) => dateLayout.observe(track));
     document.dispatchEvent(new Event('annual:visibility-change'));
     let containers = all('.rvScroll');
     containers.forEach((el) => {
@@ -1765,6 +1811,13 @@ export function initializeAnnualBoard() {
     if (!t.fromHalf) delete t.fee;
     const conflict = d.r.blocks.find((v, i) => i !== d.idx && t.a <= v.b && t.b >= v.a);
     if (conflict) return say('这段时间与同一行的「' + blockLabel(conflict) + '」重叠，请调整起止日期。');
+    if (!d.back && d.r.id && d.r.active) {
+      const existing = family(d.r)
+        .filter((row) => row.id !== d.r.id)
+        .flatMap((row) => row.blocks)
+        .find((b) => t.a <= b.b && t.b >= b.a);
+      if (existing) return say('「' + rLabel(d.r) + '」已有 ' + fullDates(existing) + ' 的安排，日期不能重复。');
+    }
     // 直接保存时用副本组装请求，断网或冲突后仍可在原表单修改、重试。
     if (!d.back) d = clone(d);
     if (d.idx >= 0) d.r.blocks[d.idx] = t;
@@ -1959,7 +2012,7 @@ export function initializeAnnualBoard() {
     ['pointerover', 'pointerout'],
     ['focusin', 'focusout'],
   ]) {
-    app.addEventListener(a, (e) => showTip(e.target.closest('.rvBar,.itemNote')));
+    app.addEventListener(a, (e) => showTip(labelOwners.get(e.target) || e.target.closest('.rvBar,.itemNote')));
     app.addEventListener(b, (e) => {
       if (tipTarget && !tipTarget.contains(e.relatedTarget)) hideTip();
     });
@@ -2570,7 +2623,7 @@ export function initializeAnnualBoard() {
   }
   on(document, 'click', (e) => {
     if (saving) return;
-    const el = e.target.closest('[data-act]');
+    const el = labelOwners.get(e.target) || e.target.closest('[data-act]');
     if (
       el &&
       ([app, modal, panel, lens].some((host) => host.contains(el)) ||
