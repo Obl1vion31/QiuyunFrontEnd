@@ -54,7 +54,7 @@ try{
   const pending=record(waiting),plan=pending.locator('.review-initial-next'),rowBox=await pending.boundingBox();
   await plan.locator('[name=nextDecision]').selectOption('wait_continue');
   const through=plan.locator('[name=waitingThrough]');
-  assert.equal(await through.inputValue(),'2026-10-28');
+  assert.equal(await through.inputValue(),'2026-10-26');
   await through.fill('2026-10-30');
   const saveButton=plan.locator('[type=submit]');
   const boundsSave=await saveButton.boundingBox();
@@ -63,7 +63,7 @@ try{
   await shot(`wait-date-selected-${width}`);
   let release:()=>void=()=>{};await page.route('**/api/promotion-timeline',async(route:any)=>{await new Promise<void>(resolve=>release=resolve);await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'截止日保存失败，草稿已保留。'})});await page.unroute('**/api/promotion-timeline');});
   await plan.locator('[type=submit]').click();assert.equal(await plan.locator('[name=nextDecision]').isDisabled(),true);assert.equal(await plan.locator('[data-cancel-plan]').isDisabled(),true);await shot(`wait-save-busy-${width}`);release();await plan.getByText('截止日保存失败，草稿已保留。').waitFor();assert.equal(await plan.locator('[name=waitingThrough]').inputValue(),'2026-10-30');await shot(`wait-save-failure-${width}`);
-  await plan.locator('[data-cancel-plan]').click();assert.equal(await plan.locator('[name=nextDecision]').inputValue(),'');assert.equal(await plan.locator('[name=waitingThrough]').inputValue(),'2026-10-28');assert.ok(Math.abs((await pending.boundingBox()).height-rowBox.height)<=1);await shot(`wait-cancelled-${width}`);
+  await plan.locator('[data-cancel-plan]').click();assert.equal(await plan.locator('[name=nextDecision]').inputValue(),'');assert.equal(await plan.locator('[name=waitingThrough]').inputValue(),'2026-10-26');assert.ok(Math.abs((await pending.boundingBox()).height-rowBox.height)<=1);await shot(`wait-cancelled-${width}`);
   await page.locator('[data-review-container=ready]').evaluate((n:HTMLElement)=>n.scrollLeft=0);
   await record(initial).locator('[data-initial-toggle]').click();await shot(`initial-popup-${width}`);
   const bounds=await popup(initial).boundingBox();assert.ok(bounds.x>=11&&bounds.x+bounds.width<=width-11);await page.keyboard.press('Escape');
@@ -100,14 +100,15 @@ try{
  assert.equal(await next.locator('option[value=start_scaling]').count(),0);
  await next.locator('[name=nextDecision]').selectOption('start_testing');await save(next);assert.equal((await db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,initial.id)))[0].startedOn,'2026-10-26');
  await record(initial,'2026-10-26').locator('[data-metric-form]').waitFor({state:'attached'});
- // 跨午夜：带草稿的27日灰行保留，新派生28日行只一条；保存旧草稿仍按原日期生效。
+ // 旧待定跨午夜仍留在原日，保存草稿后从次日开测。
  await page.evaluate(()=>{document.querySelectorAll<HTMLElement>('[data-dirty=true]').forEach(n=>delete n.dataset.dirty);document.documentElement.dataset.unsaved='false';});
  await writeFile(clockFile,'2026-10-28T23:59:50+08:00');await page.clock.install({time:new Date('2026-10-28T23:59:50+08:00')});await page.goto(baseURL+'/business/daily-promotion-review');
- const old=record(waiting,'2026-10-27').locator('.review-initial-next');await old.locator('[name=nextDecision]').selectOption('start_testing');
+ const old=record(waiting,'2026-10-25').locator('.review-initial-next');await old.locator('[name=nextDecision]').selectOption('start_testing');
  await writeFile(clockFile,'2026-10-29T00:00:00+08:00');await page.clock.setFixedTime(new Date('2026-10-29T00:00:00+08:00'));await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
- await record(waiting,'2026-10-28').waitFor({state:'attached'});assert.equal(await old.locator('[name=nextDecision]').inputValue(),'start_testing');
- await save(old);assert.equal((await db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,waiting.id)))[0].startedOn,'2026-10-28');
- await record(waiting,'2026-10-28').locator('[data-metric-form]').waitFor({state:'attached'});await shot('midnight-start-opened-1440');
+ await page.locator('[data-promotion-pending-body][data-server-now^="2026-10-28T16:"]').waitFor({state:'attached'});
+ assert.equal(await record(waiting).count(),1);assert.equal(await old.locator('[name=nextDecision]').inputValue(),'start_testing');
+ await save(old);assert.equal((await db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,waiting.id)))[0].startedOn,'2026-10-26');
+ await record(waiting,'2026-10-26').locator('[data-metric-form]').waitFor({state:'attached'});await shot('midnight-start-opened-1440');
  assert.equal((await db.select().from(s.operationsPromotionDailyMetric)).length,0);
  await writeFile(dir+'/geometry.json',JSON.stringify(geometry,null,2));assert.deepEqual(errors,[]);
  console.log('首次待定、次日安排、截止日更正、失败重试、草稿保护和跨午夜通过。');

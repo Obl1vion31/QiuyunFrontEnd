@@ -77,7 +77,14 @@ try{
    await save(first.locator('button[type=submit]'));
    await next.waitFor();
    assert.equal((await f.db.select().from(s.operationsPromotionStartPlan).where(eq(s.operationsPromotionStartPlan.scheduleId,id)))[0].waitingThrough,'2026-12-22');
+   if(role==='employee'){
+    // 模拟旧版在 25 日补登 22 日待定、未写截止日的存量记录。
+    await f.db.update(s.operationsPromotionStartPlan).set({waitingThrough:null}).where(eq(s.operationsPromotionStartPlan.scheduleId,id));
+    await f.db.update(s.operationsContentSchedule).set({promotionDeferredThrough:null}).where(eq(s.operationsContentSchedule.id,id));
+   }
    await page.reload();
+   assert.equal(await row.locator('.review-date-block').getAttribute('datetime'),'2026-12-22');
+   assert.equal(await row.locator('[data-initial-toggle] strong').innerText(),'待定');
    assert.equal(await next.locator('time').getAttribute('datetime'),'2026-12-23');
    assert.equal(await row.evaluate((el:HTMLElement)=>getComputedStyle(el,'::before').content),'none');
    assert.equal(await page.locator('.review-initial-head').isVisible(),role==='admin');
