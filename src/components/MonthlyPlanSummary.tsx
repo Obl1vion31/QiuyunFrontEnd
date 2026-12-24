@@ -25,7 +25,7 @@ export function MonthlyPlanChipEvidence({month,group,item,schedule,known,additio
   {known?.submittedAt&&<p>{known.timely?'已按时提交':'已逾时提交'}</p>}
   {known?.overdue&&<p>落实已超48小时</p>}
   {group.annualPlanId&&<a href={'/business/annual-plan?year='+month.slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>}
-  {!group.annualPlanId&&group.note&&<p>{group.note}</p>}
+  {group.note&&<p className="monthly-plan-dates">{group.note}</p>}
   {reason&&<p>{reason}</p>}
   {known?.reason&&known.reason!==reason&&<p>{known.reason}</p>}
   {children}

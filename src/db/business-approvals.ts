@@ -63,10 +63,10 @@ async function describe(db:Database,request:Request):Promise<Write>{
       if(!current)throw new Error('没有找到规划行。');
       if(values.isActive!==current.isActive)operations.push('annual.toggle');
       const [blocks,links]=await Promise.all([db.select().from(s.operationsAnnualPlanBlock).where(eq(s.operationsAnnualPlanBlock.planId,current.id)),db.select().from(s.operationsAnnualPlanLink).where(eq(s.operationsAnnualPlanLink.planId,current.id))]);
-      const rowFields=['year','sectionKey','sectionLabel','subjectId','rowName','categoryId','note'] as const;
+      const rowFields=['year','sectionKey','sectionLabel','subjectId','rowName','categoryId','note','promotionKind'] as const;
       const strip=(rows:Record<string,unknown>[],keys:string[])=>rows.sort((a,b)=>Number(a.sortOrder)-Number(b.sortOrder)).map(row=>Object.fromEntries(keys.map(key=>[key,row[key]??null])));
-      const blockKeys=['startSlot','endSlot','promotionRanges','label','note','sortOrder'];const linkKeys=['label','url','sortOrder'];
-      if(rowFields.some(key=>(values[key]??null)!==(current[key]??null))||stable(strip(blocks,blockKeys))!==stable(strip((values.blocks??[]) as Record<string,unknown>[],blockKeys))||stable(strip(links,linkKeys))!==stable(strip((values.links??[]) as Record<string,unknown>[],linkKeys)))operations.push('annual.edit');
+      const blockKeys=['timing','startSlot','endSlot','promotionRanges','label','note','sortOrder'];const linkKeys=['label','url','sortOrder'];
+      if(stable(values.productTargets??[])!==stable(current.productTargets??[])||rowFields.some(key=>(values[key]??null)!==(current[key]??null))||stable(strip(blocks,blockKeys))!==stable(strip((values.blocks??[]) as Record<string,unknown>[],blockKeys))||stable(strip(links,linkKeys))!==stable(strip((values.links??[]) as Record<string,unknown>[],linkKeys)))operations.push('annual.edit');
       if(!operations.length)operations.push('annual.edit');
     }
     return {module:'annual',target:parts[2]==='year'&&parts[4]==='order'?`annual-order:${parts[3]}:${annualPlanOrderInput.parse(values).sectionKey}`:parts[2]==='year'?`year:${parts[3]}`:parts[2]?`annual:${parts[2]}`:`year:${values.year}`,operations,values};

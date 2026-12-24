@@ -1,3 +1,4 @@
+import {validAnnualTargets} from '../../../db/annual-products';
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../db/content-config';
 import type { APIRoute } from 'astro';
@@ -44,6 +45,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
       await lockAnnualPlanWrites(transaction);
       const [current] = await transaction.select({
         id: operationsAnnualPlan.id,
+        targets: operationsAnnualPlan.productTargets,
         version: operationsAnnualPlan.currentVersionNumber,
         year:operationsAnnualPlan.year,sectionKey:operationsAnnualPlan.sectionKey,subjectId:operationsAnnualPlan.subjectId,sortOrder:operationsAnnualPlan.sortOrder,
       }).from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id, params.id!)).limit(1);
@@ -71,6 +73,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         if (!category) return { kind: 'invalid-context' as const };
         categoryName = category.name;
       }
+      if(!await validAnnualTargets(transaction,result.data,subjectName,current.subjectId===result.data.subjectId?current.targets:null))return {kind:'invalid-products' as const};
       result.data.sortOrder=current.year===result.data.year&&current.sectionKey===result.data.sectionKey&&current.subjectId===result.data.subjectId?current.sortOrder:await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const nextSnapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [previousVersion] = await transaction.select({ snapshot: operationsAnnualPlanVersion.snapshot })
@@ -89,6 +92,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         sectionLabel: result.data.sectionLabel,
         subjectId: result.data.subjectId,
         rowName: result.data.rowName,
+        promotionKind:result.data.promotionKind??null,productTargets:result.data.productTargets??null,
         categoryId: result.data.categoryId,
         courseName: null,
         note: result.data.note,
@@ -128,6 +132,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
     });
 
     if (saved.kind === 'missing') return Response.json({ message: '没有找到这条规划行。' }, { status: 404 });
+    if (saved.kind === 'invalid-products') return Response.json({message:'产品、班别或帖子分类有变动，请刷新后重新选择。'},{status:422});
     if (saved.kind === 'invalid-context') return Response.json({ message: '学科或帖子分类关系无效。' }, { status: 422 });
     if (saved.kind === 'conflict') {
       return Response.json({ code:'STALE_WRITE', message: `规划行已更新到 V${saved.version}，请刷新后重试。` }, { status: 409 });

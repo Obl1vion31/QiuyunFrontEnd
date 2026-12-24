@@ -1,0 +1,2376 @@
+const icon = (key, size = 16) =>
+  '<svg width="' +
+  size +
+  '" height="' +
+  size +
+  '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;flex:none"><path d="' +
+  {
+    down: 'M6 9l6 6 6-6',
+    right: 'M9 6l6 6-6 6',
+    left: 'M15 6L9 12l6 6',
+    check: 'M5 12l4 4L19 6',
+    calendar:
+      'M3 7a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2zM7 3v4M17 3v4M3 10h18M8 15h2M14 15h2',
+    more: 'M5 12h14M12 5v14',
+    close: 'M6 6l12 12M6 18L18 6',
+    arr: 'M3 12h17M14 6l6 6-6 6',
+    info: 'M12 17v-5M12 7.8v.5M3 12a9 9 0 1018 0a9 9 0 10-18 0',
+    time: 'M12 7v6l4 2M3 12a9 9 0 1018 0a9 9 0 10-18 0',
+    edit: 'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4',
+    stack: 'M3 7L12 3l9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4',
+    find: 'M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 100-13M16 16l5 5',
+  }[key] +
+  '"/></svg>';
+
+import { getInspector } from './business-inspector.ts';
+import {
+  setBusinessScrollLock,
+  showBusinessDialog,
+  closeBusinessDialog,
+  businessConfirm,
+  bindBusinessBackdrop,
+} from './business-dialog.ts';
+import { courseTone } from '../data/course-colors.ts';
+
+import { initializeAnnualOrder } from './annual-plan-order';
+import { beginWrite } from './business-write';
+import { businessDateTime } from './business-date';
+import { normalizeSnapshot, formatSlotRange } from '../db/annual-plan-rules.mjs';
+
+export function initializeAnnualBoard() {
+  const source = document.getElementById('annual-data');
+  const controller = new AbortController(),
+    signal = controller.signal;
+  const on = (target, type, fn, capture = false) => target.addEventListener(type, fn, { capture, signal });
+  const data = JSON.parse(source.textContent);
+  const can = (op) => data.permissions['annual.' + op] !== 'disabled';
+  const year = data.selectedYear;
+  const sections = data.sections.filter(
+    (t) => (t.subjectId && t.subjectId !== 'temporary') || data.rows.some((r) => r.sectionKey === t.key),
+  );
+  sections.sort((a, b) => Number(b.subjectId === 'step') - Number(a.subjectId === 'step'));
+  const subjects = Object.fromEntries(
+    sections.map((t) => [t.subjectId || t.key, data.subjects.find((s) => s.id === t.subjectId)?.name || t.label]),
+  );
+  const kinds = { h: '硬推广', s: '软推广', n: '非推广' };
+  const options = (r) => data.categories.filter((t) => t.subjectId === r.s && t.kind === r.kind);
+  const q = (s, t = document) => t.querySelector(s),
+    all = (s, t = document) => Array.from(t.querySelectorAll(s));
+  const clone = structuredClone,
+    fmt = JSON.stringify,
+    esc = (x) =>
+      String(x ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+  const tone = (s) => courseTone(subjects[s], 4);
+  const presets = ['月初', '上旬', '中旬', '下旬', '月末'],
+    dates = ['一', '二', '三', '四', '五', '六', '日'];
+  const pad = (n) => String(n).padStart(2, '0'),
+    iso = (y, m, d) => y + '-' + pad(m) + '-' + pad(d),
+    month = (d) => Number(d.slice(5, 7)),
+    day = (d) => Number(d.slice(-2)),
+    last = (m, y = year) => new Date(y, m, 0).getDate();
+  const shift = (s, n) => new Date(Date.parse(s) + n * 86400000).toISOString().slice(0, 10),
+    days = (s, e) => Math.round((Date.parse(e) - Date.parse(s)) / 86400000) + 1;
+  const pretty = (v) => month(v) + ' 月 ' + day(v) + ' 日',
+    span = (a, b) => (a === b ? pretty(a) : pretty(a) + ' — ' + pretty(b));
+  const dateName = (b) => b.guess || span(b.a, b.b),
+    preName = (m, i) => m + (i === 0 || i === 4 ? '' : '月') + presets[i];
+  const refDay = (m, i) =>
+    [
+      [1, 5],
+      [1, 10],
+      [11, 20],
+      [21, last(m)],
+      [last(m) - 4, last(m)],
+    ][i].map((d) => iso(year, m, d));
+  const angle = (d, end = 0) => ((month(d) - 1 + (day(d) - 1 + end) / last(month(d), +d.slice(0, 4))) * 100) / 12;
+  const point = (a, b) => 'left:' + angle(a) + '%;width:' + (angle(b, 1) - angle(a)) + '%';
+  const fees = (b) =>
+    b.fee || (!['full', 'two'].includes(b.mode) ? [] : [[b.a, b.mode === 'full' ? b.b : b.stop]]);
+  const union = (ranges) =>
+    ranges
+      .slice()
+      .sort((x, y) => x[0].localeCompare(y[0]))
+      .reduce((out, [a, b]) => {
+        const z = out.at(-1);
+        if (z && shift(z[1], 1) >= a) {
+          if (b > z[1]) z[1] = b;
+        } else out.push([a, b]);
+        return out;
+      }, []);
+  const labelMode = (b) =>
+    b.mode === 'full'
+      ? '全程付费'
+      : b.mode === 'two'
+        ? '先付费后看自然流'
+        : b.mode === 'old'
+          ? '原有付费区间'
+          : b.mode === 'na'
+            ? '非推广'
+            : b.mode === 'org'
+              ? '原有自然流'
+              : '仅排时间';
+
+  function toPeriod(t, kind) {
+    const props = { caption: t.note, label: t.label, order: t.sortOrder };
+    if (t.timing) return { ...props, ...t.timing };
+    const convert = ({ startSlot: l, endSlot: r }) => [
+      iso(year, Math.ceil(l / 2), l % 2 ? 1 : 16),
+      iso(year, Math.ceil(r / 2), r % 2 ? 15 : last(Math.ceil(r / 2))),
+    ];
+    const [a, b] = convert(t),
+      fee = t.promotionRanges.map(convert),
+      stop = fee[0]?.[1] || '';
+    const mode =
+      kind === 'n'
+        ? 'na'
+        : !fee.length
+          ? 'org'
+          : fee.length === 1 && fee[0][0] === a
+            ? stop === b
+              ? 'full'
+              : 'two'
+            : 'old';
+    return { ...props, a, b, mode, stop, fromHalf: true, fee };
+  }
+  const records = data.rows.map((raw) => {
+    const cat = data.categories.find((t) => t.subjectId === raw.subjectId && t.id === raw.categoryId);
+    const kind = raw.promotionKind || cat?.kind || (raw.countsTowardPromotion ? 'h' : 'n');
+    return {
+      raw,
+      id: raw.id,
+      ver: raw.currentVersionNumber,
+      s: raw.subjectId || raw.sectionKey,
+      kind,
+      past: !raw.promotionKind,
+      type: cat?.title || raw.categoryName || '',
+      name: raw.rowName,
+      active: raw.isActive,
+      note: raw.note,
+      products: raw.productTargets || [],
+      links: raw.links.map((x) => ({ url: x.url, title: x.label, order: x.sortOrder })),
+      blocks: raw.blocks.map((b) => toPeriod(b, kind)),
+    };
+  });
+  let sub = 'all',
+    selected = null,
+    folded = new Set(),
+    summary = true,
+    showOff = false,
+    scroller = 0,
+    toastid,
+    draft = null,
+    selectBlock = -1;
+  const yr = () => ({ memo: data.yearInfo?.instructions || '' }),
+    rows = () => records.slice().sort((a, b) => a.raw.sortOrder - b.raw.sortOrder),
+    rowBy = (id) => records.find((v) => v.id === id),
+    subjectsShown = () => Object.keys(subjects).filter((s) => sub === 'all' || sub === s);
+  const app = q('.business-console-content'),
+    panel = q('.inspector[data-inspector]'),
+    modal = q('#row-dialog'),
+    form = q('#row-form'),
+    main = q('.form-content', modal),
+    footer = q('footer', modal);
+
+  const launch = q('[data-open-new]');
+  launch.dataset.act = 'add';
+  q('[data-copy-year]').dataset.act = 'copy';
+  q('[data-edit-year]').dataset.act = 'memo';
+  main.classList.add('annualForm');
+  modal.setAttribute('data-dialog-cancel-managed', 'true');
+  form.noValidate = true;
+  const outerNav = q('.section-jumps');
+  let notice = document.createElement('div');
+  notice.className = 'rvToast';
+  notice.setAttribute('role', 'status');
+  document.body.append(notice);
+  function toast(m) {
+    notice.textContent = m;
+    notice.classList.add('on');
+    clearTimeout(toastid);
+    toastid = setTimeout(() => notice.classList.remove('on'), 3000);
+  }
+
+  const operation = {
+    add: 'create',
+    time: 'edit',
+    order: 'edit',
+    activate: 'toggle',
+    restore: 'restore',
+    bind: 'edit',
+  };
+  const btn = (act, txt, cls = '', attrs = '') => {
+    if (operation[act] && !can(operation[act])) return cls === 'rvGrip' ? '<span></span>' : '';
+    if (act === 'sop' && !can('edit')) {
+      if (cls === 'link') return '';
+      act = 'readSop';
+    }
+    return (
+      '<button type="button" data-act="' + act + '" class="rvBtn ' + cls + '" ' + attrs + '>' + txt + '</button>'
+    );
+  };
+  const val = (name, x) => ' data-' + name + '="' + esc(x) + '" ';
+  const opt = (a, b) => '<option value="' + esc(a) + '" ' + (b ? 'selected' : '') + '>';
+  const select = (field, pairs, now, lab = '') =>
+    '<select data-field="' +
+    field +
+    '" aria-label="' +
+    esc(lab || field) +
+    '">' +
+    pairs.map(([x, v]) => opt(x, now == x) + esc(v) + '</option>').join('') +
+    '</select>';
+  const stamp = (text, cls = '') => '<span class="rvTag ' + cls + '">' + esc(text) + '</span>';
+  const arrow = (on) => icon(on ? 'down' : 'right', 15);
+
+  const hdr = () =>
+    Array.from(
+      { length: 12 },
+      (_, i) =>
+        '<button type="button" class="rvMonth" data-act="monthList" data-month="' +
+        (i + 1) +
+        '" aria-label="查看 ' +
+        (i + 1) +
+        ' 月安排">' +
+        (i + 1) +
+        ' 月</button>',
+    ).join('');
+  const shades = '<div class="monthShade" aria-hidden="true">' + '<i></i>'.repeat(12) + '</div>';
+  const grid = () => '<div class="rvGrid" aria-hidden="true">' + '<i></i>'.repeat(12) + '</div>';
+  const grp = (s, k) => rows().filter((r) => r.s === s && r.kind === k && (r.active || showOff));
+  const rLabel = (r) => r.name || r.type || kinds[r.kind];
+  const rangeBar = (a, b, cls, content, act, tit, extra = '') =>
+    btn(
+      act,
+      content,
+      'rvBar ' + cls + (a === b ? ' single' : ''),
+      'style="' + point(a, b) + '" title="' + esc(tit) + '" aria-label="' + esc(tit) + '" ' + extra,
+    );
+  const stageNames = { paid: '付费投放', free: '非推广', organicOnly: '自然流观察', undecided: '投放待定' };
+  const smallDate = (x) => month(x) + '.' + day(x);
+  const shortRange = (a, b) => smallDate(a) + (a === b ? '' : ' – ' + smallDate(b));
+  function subtract(pairs, blocked) {
+    return blocked.reduce(
+      (parts, [l, h]) =>
+        parts.flatMap(([a, b]) =>
+          l > b || h < a
+            ? [[a, b]]
+            : [...(a < l ? [[a, shift(l, -1)]] : []), ...(b > h ? [[shift(h, 1), b]] : [])],
+        ),
+      pairs,
+    );
+  }
+
+  function phaseData(s, branch = null) {
+    const items = rows()
+      .filter((r) => r.s === s && r.active)
+      .flatMap((r) => r.blocks.map((t, i) => ({ r, t, i })));
+    const ads = items.filter((o) => o.r.kind !== 'n' && (!branch || o.r.kind === branch));
+    const paid = union(ads.flatMap((o) => fees(o.t)));
+    const free = union(items.filter((o) => o.r.kind === 'n').map(({ t }) => [t.a, t.b]));
+    const pending = union(ads.filter(({ t }) => t.mode === '').map(({ t }) => [t.a, t.b]));
+    const undecided = subtract(pending, paid);
+    const observed = union(
+      ads.filter(({ t }) => t.mode !== '').flatMap(({ t }) => subtract([[t.a, t.b]], fees(t))),
+    );
+    const organicOnly = subtract(observed, [...paid, ...undecided]);
+    return {
+      items,
+      tracks: { paid, free, undecided, organicOnly },
+      paidDays: paid.reduce((n, p) => n + days(...p), 0),
+    };
+  }
+  function rangeTag(a, b) {
+    const compact = shortRange(a, b).replace(' – ', '–');
+    return (
+      '<span class="tagDate">' +
+      esc(shortRange(a, b)) +
+      '</span><span class="tagBrief">' +
+      esc(compact) +
+      '</span>'
+    );
+  }
+  const expandedAds = new Set();
+  function subjectLine(s) {
+    const opened = expandedAds.has(s);
+    function makeRow(which) {
+      const total = which === 'ad',
+        child = which === 's' || which === 'h';
+      const { tracks, paidDays } = phaseData(s, child ? which : null);
+      const keys = which === 'n' ? ['free'] : ['paid', 'organicOnly', 'undecided'];
+      const spans = keys
+        .flatMap((k) => tracks[k].map(([a, b]) => ({ k, a, b })))
+        .sort((x, y) => x.a.localeCompare(y.a));
+      const label = total ? '推广' : kinds[which];
+      const bars = spans
+        .map(({ k, a, b }, i) => {
+          const prev = spans[i - 1],
+            next = spans[i + 1];
+          const cl =
+            'phase ' +
+            k +
+            (prev && shift(prev.b, 1) === a ? ' attachL' : '') +
+            (next && shift(b, 1) === next.a ? ' attachR' : '');
+          if (total)
+            return (
+              '<div class="rvBar totalBar ' + cl + '" style="' + point(a, b) + '">' + rangeTag(a, b) + '</div>'
+            );
+          const caption =
+            subjects[s] +
+            ' · ' +
+            label +
+            (which === 'n' ? '' : ' · ' + stageNames[k]) +
+            '\n' +
+            span(a, b) +
+            '　' +
+            days(a, b) +
+            ' 天\n点击查看' +
+            label +
+            '明细';
+          return rangeBar(
+            a,
+            b,
+            cl,
+            rangeTag(a, b),
+            'phase',
+            caption,
+            val('s', s) +
+              val('k', k) +
+              val('branch', which) +
+              val('a', a) +
+              val('b', b) +
+              'aria-haspopup="dialog" aria-expanded="false" aria-controls="rvFocus"',
+          );
+        })
+        .join('');
+      const meta = which !== 'n' && paidDays ? '付费 ' + paidDays + ' 天' : '';
+      const attr =
+        val('s', s) +
+        'aria-controls="ads-' +
+        s +
+        '" aria-expanded="' +
+        opened +
+        '" aria-label="' +
+        (opened ? '收起' : '展开') +
+        esc(subjects[s]) +
+        '的硬推广和软推广"';
+      const title = total
+        ? btn('expandAds', icon('right', 15) + '<b>推广</b>', 'totToggle', attr)
+        : '<b>' + label + '</b>';
+      const cap =
+        '<div class="sumCaption" data-sub="' +
+        esc(subjects[s]) +
+        '"><span class="subName">' +
+        (total ? esc(subjects[s]) : '') +
+        '</span>' +
+        title +
+        '<span class="sumMeta">' +
+        meta +
+        '</span></div>';
+      const empty = '<span class="rvEmpty">暂无' + label + '安排</span>';
+      const track = grid() + (bars || empty);
+      const graph = total
+        ? '<div class="rvTrack totalStrip" data-act="expandAds" data-s="' +
+          esc(s) +
+          '" aria-hidden="true">' +
+          track +
+          '</div>'
+        : '<div class="rvTrack" role="group" aria-label="' + esc(subjects[s] + label) + '">' + track + '</div>';
+      return (
+        '<div class="rvLine sumline ' +
+        (total ? 'adLine' : child ? 'subAd' : 'naturalLine') +
+        '" data-branch="' +
+        which +
+        '">' +
+        cap +
+        graph +
+        '</div>'
+      );
+    }
+    return (
+      '<div class="subjectBox" data-tone="' +
+      tone(s) +
+      '" data-subject="' +
+      esc(s) +
+      '">' +
+      makeRow('ad') +
+      '<div class="branchDrop ' +
+      (opened ? 'isOpen' : '') +
+      '" id="ads-' +
+      s +
+      '" ' +
+      (opened ? '' : 'inert') +
+      '><div class="branchBody">' +
+      makeRow('h') +
+      makeRow('s') +
+      '</div></div>' +
+      makeRow('n') +
+      '</div>'
+    );
+  }
+  function toggleAds(s) {
+    const drop = q('#ads-' + s);
+    const button = q('[data-subject="' + esc(s) + '"] .totToggle');
+    const opening = !expandedAds.has(s);
+    if (opening) expandedAds.add(s);
+    else expandedAds.delete(s);
+    drop.inert = !opening;
+    drop.classList.toggle('isOpen', opening);
+    button.setAttribute('aria-expanded', String(opening));
+    button.setAttribute('aria-label', (opening ? '收起' : '展开') + subjects[s] + '的硬推广和软推广');
+    button.focus({ preventScroll: true });
+  }
+  function bar(r, b, i) {
+    const paid = fees(b),
+      label = dateName(b) + ' · ' + labelMode(b),
+      a = angle(b.a),
+      width = angle(b.b, 1) - a;
+    const cl =
+      (r.kind === 'n' ? 'neutral' : b.mode === '' ? 'pending' : b.mode === 'org' ? 'organicOnly' : 'organic') +
+      (b.guess ? ' approximate' : '') +
+      (b.a === b.b ? ' single' : '');
+    const layer =
+      paid
+        .map(
+          ([l, h]) =>
+            '<i style="left:' +
+            ((angle(l) - a) / width) * 100 +
+            '%;width:' +
+            ((angle(h, 1) - angle(l)) / width) * 100 +
+            '%">' +
+            (b.mode === 'full' ? '' : rangeTag(l, h)) +
+            '</i>',
+        )
+        .join('') +
+      (['two', 'old'].includes(b.mode)
+        ? subtract([[b.a, b.b]], paid)
+            .map(
+              ([l, h]) =>
+                '<i class="afterFee" style="left:' +
+                ((angle(l) - a) / width) * 100 +
+                '%;width:' +
+                ((angle(h, 1) - angle(l)) / width) * 100 +
+                '%">' +
+                rangeTag(l, h) +
+                '</i>',
+            )
+            .join('')
+        : '');
+    const dates = b.guess ? '<span class="tagDate">' + esc(b.guess) + '</span>' : rangeTag(b.a, b.b);
+    const lines = [
+      rLabel(r),
+      (b.fromHalf ? '原半月范围 · ' : '') + label,
+      b.mode === 'two' ? '付费至 ' + pretty(b.stop) + '，次日起看自然流' : '',
+      b.caption,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    return rangeBar(
+      b.a,
+      b.b,
+      cl + (b.mode === 'full' ? ' full' : ''),
+      layer + (b.mode === 'two' || b.mode === 'old' ? '' : dates),
+      'inspect',
+      lines,
+      val('id', r.id) + val('idx', i),
+    );
+  }
+  const hnd =
+    '<svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor">' +
+    [4, 10, 16]
+      .map((y) => [5, 11].map((x) => '<circle cx="' + x + '" cy="' + y + '" r="1.35"/>').join(''))
+      .flat()
+      .join('') +
+    '</svg>';
+  function line(r) {
+    const a = val('id', r.id),
+      name = esc(rLabel(r)),
+      links = r.links.length;
+    return (
+      '<div class="rvLine rvRow plan-row ' +
+      (selected === r.id ? 'picked ' : '') +
+      (!r.active ? 'muted' : '') +
+      '" data-row="' +
+      r.id +
+      '" data-row-id="' +
+      r.id +
+      '" data-tone="' +
+      tone(r.s) +
+      '"><div class="rvLeft">' +
+      btn(
+        'order',
+        hnd,
+        'rvGrip',
+        'data-order-handle aria-label="调整顺序" aria-pressed="false" data-row-name="' +
+          name +
+          '" aria-describedby="annual-order-help" ' +
+          a,
+      ) +
+      btn(
+        'sop',
+        links ? icon('stack', 16) : '—',
+        'rvSop ' + (links ? 'has' : ''),
+        a + 'aria-label="查看或添加 SOP" title="SOP 链接与备注"',
+      ) +
+      btn(
+        'inspect',
+        '<span>' +
+          name +
+          '</span>' +
+          (!r.active ? stamp('已停用') : '') +
+          (r.blocks.length > 1 ? '<small>' + r.blocks.length + ' 段</small>' : ''),
+        'rvName',
+        a + 'data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + (selected === r.id) + '"',
+      ) +
+      '</div>' +
+      '<div class="rvTrack" data-openrow="' +
+      r.id +
+      '">' +
+      grid() +
+      r.blocks.map((b, i) => bar(r, b, i)).join('') +
+      (!r.blocks.length ? btn('time', '＋ 安排时间', 'plusTime', a) : '') +
+      '</div></div>'
+    );
+  }
+  function section(s) {
+    return (
+      '<div class="rvSub" data-tone="' +
+      tone(s) +
+      '"><h2>' +
+      esc(subjects[s]) +
+      '</h2><div class="keyDetails"><span><i></i>付费投放</span><span><i></i>自然流观察</span><span><i></i>非推广</span><span><i></i>预估时间</span></div></div>' +
+      Object.entries(kinds)
+        .map(([k, title]) => {
+          const tools =
+            '<div class="annual-order-toolbar"><output data-order-announcement class="annual-order-sr-only"></output><output data-order-message></output><div data-order-recovery hidden><button type="button" data-retry-order>重试</button><button type="button">恢复原顺序</button></div></div>';
+          const id = s + '-' + k,
+            open = !folded.has(id),
+            items = grp(s, k);
+          return (
+            '<section data-section="' +
+            esc(sections.find((t) => (t.subjectId || t.key) === s).key) +
+            '" data-reorderable="' +
+            (data.permissions['annual.edit'] === 'direct') +
+            '"><div class="rvBand">' +
+            btn('fold', arrow(open) + title, 'rvFold', val('grp', id) + 'aria-expanded="' + open + '"') +
+            (k !== 'n' ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k)) : '') +
+            tools +
+            '</div>' +
+            (open ? items.map(line).join('') : '') +
+            '</section>'
+          );
+        })
+        .join('')
+    );
+  }
+  function render() {
+    const scroll = q('.rvScroll')?.scrollLeft ?? scroller;
+    outerNav.innerHTML =
+      Object.entries({ all: '全部学科', ...subjects })
+        .map(([s, n]) =>
+          btn('subject', esc(n), sub === s ? 'active' : '', val('s', s) + 'aria-pressed="' + (sub === s) + '"'),
+        )
+        .join('') + btn('inactive', showOff ? '隐藏已停用' : '显示已停用', 'textOnly');
+    const list = subjectsShown();
+    const hasPending = list.some((s) => phaseData(s).tracks.undecided.length);
+    const color = tone(sub === 'all' ? 'step' : sub);
+    const legend =
+      '<div class="rvLegend ' +
+      (sub === 'all' ? 'multi' : '') +
+      '" data-tone="' +
+      color +
+      '"><span><i></i>付费投放</span><span><i class="organicOnly"></i>自然流观察</span>' +
+      (hasPending ? '<span><i class="unknownMark"></i>投放待定</span>' : '') +
+      '<span><i class="free"></i>非推广</span></div>';
+    const group = '<span class="focusHint">点「推广」展开硬推广和软推广，再点时间条查看明细</span>';
+    q('.rvBody').innerHTML =
+      '<section class="rvSummary"><div class="summaryTop">' +
+      btn(
+        'summary',
+        arrow(true) + '<strong>学科总览</strong>',
+        'rvTitle',
+        'aria-controls="subjectList" aria-expanded="' + summary + '"',
+      ) +
+      legend +
+      group +
+      '</div><div class="expander ' +
+      (summary ? 'visible' : '') +
+      '" id="subjectList" ' +
+      (summary ? '' : 'inert') +
+      '><div class="rvWindow"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="sumCaption mainCap"><b>学科</b><span>规划类别</span></div>' +
+      hdr() +
+      '</div>' +
+      list.map(subjectLine).join('') +
+      shades +
+      '</div></div></div></div></section>' +
+      '<section class="rvMatrix"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="rvLeft"><b>排序</b><b>SOP</b><b>规划项目</b></div>' +
+      hdr() +
+      '</div>' +
+      list.map(section).join('') +
+      shades +
+      '</div></div></section>';
+    document.dispatchEvent(new Event('annual:visibility-change'));
+    let containers = all('.rvScroll');
+    containers.forEach((el) => {
+      el.scrollLeft = scroll;
+      el.addEventListener(
+        'scroll',
+        () => {
+          scroller = el.scrollLeft;
+          containers.forEach((o) => {
+            if (o !== el && o.scrollLeft !== scroller) o.scrollLeft = scroller;
+          });
+        },
+        { passive: true },
+      );
+    });
+  }
+  const prodStr = (arr) =>
+    arr
+      .map(
+        (p) =>
+          (p.year !== year ? p.year + ' · ' : '') +
+          p.name +
+          (p.classes.length ? ' · ' + p.classes.join('、') : ''),
+      )
+      .join('、');
+  const identity = (r) => [subjects[r.s], kinds[r.kind], year + ' 年'].map((t) => stamp(t)).join('');
+  const fact = (k, v) => '<div class="fact"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
+  const hlabel = (b) =>
+    b.fromHalf
+      ? month(b.a) +
+        ' 月' +
+        (day(b.a) === 1 ? '上半月' : '下半月') +
+        ' 至 ' +
+        month(b.b) +
+        ' 月' +
+        (day(b.b) === 15 ? '上半月' : '下半月')
+      : dateName(b);
+  const blockLabel = (b) =>
+    b.fromHalf && month(b.a) === month(b.b)
+      ? month(b.a) + ' 月' + (day(b.a) === 1 && day(b.b) > 15 ? '全月' : day(b.a) === 1 ? '上半月' : '下半月')
+      : hlabel(b);
+  const exactLabel = (b) => (b.guess ? '预估 · ' : b.fromHalf ? '按原半月折算 · ' : '') + span(b.a, b.b);
+  function drawPanel(id) {
+    const editButton = q('[data-edit-row]', panel);
+    const month = id.match(/^month-(\d{1,2})$/);
+    const actions = q('footer', panel);
+    actions.hidden = !!month;
+    if (month) return monthPanel(Number(month[1]));
+    editButton.hidden = !can('edit');
+    const r = rowBy(id);
+    if (!r) {
+      q('#inspector-title', panel).textContent = '规划行不可用';
+      q('.inspector-body', panel).textContent = '请重新选择规划行';
+      actions.hidden = true;
+      return;
+    }
+    panel.dataset.tone = String(tone(r.s));
+    const title = q('#inspector-title', panel);
+    title.textContent = title.title = r.name;
+    const body = q('.inspector-body', panel);
+    body.classList.add('rvDetail');
+    const prod =
+      r.kind !== 'h'
+        ? fact('帖子类型', r.type || '待补充')
+        : !r.products.length
+          ? fact('推广产品', '未绑定产品')
+          : r.products.length === 1 && r.name === productTitle(r)
+            ? fact('推广范围', r.products[0].classes.join('、') || '整个产品')
+            : fact('关联产品', prodStr(r.products));
+
+    const nums = r.ver;
+    body.innerHTML =
+      '<div class="idlist">' +
+      identity(r) +
+      (!r.active ? stamp('已停用') : '') +
+      '</div><div class="dcard">' +
+      prod +
+      '</div>' +
+      '<div class="between"><h3>时间安排</h3>' +
+      btn('time', icon('more', 16) + '添加时间段', 'link', val('id', id)) +
+      '</div>' +
+      (r.blocks
+        .map((b, i) => {
+          const f = fees(b),
+            n = days(b.a, b.b);
+          const segments =
+            b.mode === 'two'
+              ? '<div class="rvSplit"><i style="width:' +
+                (days(b.a, b.stop) * 100) / n +
+                '%"></i></div>' +
+                fact('付费投放', span(b.a, b.stop)) +
+                fact('自然流观察', span(shift(b.stop, 1), b.b))
+              : b.mode === 'old'
+                ? f.map((pair) => fact('付费投放', span(...pair))).join('')
+                : '';
+          return (
+            '<section class="dcard ' +
+            (selectBlock === i ? 'active' : '') +
+            '" data-block="' +
+            i +
+            '"><div class="between"><h4>' +
+            esc(blockLabel(b)) +
+            '</h4>' +
+            btn('time', icon('edit', 14) + '编辑', 'link', val('id', id) + val('idx', i)) +
+            '</div><div class="rvSoft">' +
+            (b.fromHalf || b.guess ? exactLabel(b) + '<br>' : '') +
+            (n === 1 ? '当日' : '共 ' + n + ' 天') +
+            '　·　' +
+            labelMode(b) +
+            '</div>' +
+            segments +
+            (b.caption ? fact('说明', b.caption) : '') +
+            '</section>'
+          );
+        })
+        .join('') || '<div class="rvSoft">还没有安排时间</div>') +
+      '<details class="dcard" id="dsop"><summary>SOP 链接与备注' +
+      (r.links.length ? ' · ' + r.links.length : '') +
+      '</summary><p>' +
+      esc(r.note || '暂无备注') +
+      '</p>' +
+      r.links.map((t, i) => btn('visit', esc(t.title || t.url), 'link', val('i', i))).join('') +
+      btn('sop', '编辑资料', 'link', val('id', id)) +
+      '</details>' +
+      '<details class="dcard" data-history><summary>版本历史 · V' +
+      nums +
+      '</summary><div></div></details>' +
+      '<div class="between">' +
+      btn('order', '调整顺序', 'link', val('id', id)) +
+      btn('activate', r.active ? '停用此行' : '重新启用', 'link') +
+      '</div>';
+    const foot = q('footer', panel);
+    foot.classList.add('rvPanelFoot');
+    q('[data-act=bind]', foot)?.remove();
+    if (r.kind === 'h')
+      foot.insertAdjacentHTML(
+        'afterbegin',
+        btn('bind', r.products.length ? '更改产品' : '关联产品', 'secondary'),
+      );
+    q('[data-edit-row]', foot).dataset.act = 'edit';
+
+    const versions = q('[data-history]', body);
+    versions.addEventListener('toggle', () => {
+      if (versions.open) void historyList(r, q('div', versions));
+    });
+  }
+  function monthPanel(m) {
+    const body = q('.inspector-body', panel);
+    body.classList.add('rvDetail');
+    const html = subjectsShown()
+      .map((s) => {
+        const items = Object.entries(kinds)
+          .map(([kind, title]) => {
+            const list = grp(s, kind)
+              .filter((r) => r.active)
+              .map((r) => ({ r, periods: r.blocks.filter((b) => month(b.a) <= m && month(b.b) >= m) }))
+              .filter((o) => o.periods.length);
+            return list.length
+              ? '<div class="monthKind">' +
+                  title +
+                  '</div>' +
+                  list
+                    .map(({ r, periods }) =>
+                      btn(
+                        'inspect',
+                        '<strong>' +
+                          esc(r.name) +
+                          '</strong><span>' +
+                          periods.map((b) => esc(dateName(b))).join('、') +
+                          '</span>',
+                        'monthEntry',
+                        val('id', r.id),
+                      ),
+                    )
+                    .join('')
+              : '';
+          })
+          .join('');
+        return items
+          ? '<section class="dcard" data-tone="' +
+              tone(s) +
+              '"><h3>' +
+              esc(subjects[s]) +
+              '</h3>' +
+              items +
+              '</section>'
+          : '';
+      })
+      .join('');
+    body.innerHTML = html || '<p>本月暂无规划。</p>';
+    q('#inspector-title', panel).textContent =
+      year + ' 年 ' + m + ' 月安排 · ' + all('.monthEntry', body).length + ' 项';
+  }
+  const api = '/api/operations-annual-plans';
+  async function historyList(r, out) {
+    out.textContent = '读取中…';
+    const path = api + '/' + r.id + '/versions';
+    try {
+      const response = await fetch(path, { signal });
+      if (!response.ok) throw Error();
+      const { versions } = await response.json();
+      out.innerHTML = versions
+        .map(
+          (v) =>
+            '<article class="timelineVersion"><strong>V' +
+            v.versionNumber +
+            '　' +
+            businessDateTime(v.createdAt) +
+            '</strong><p>' +
+            esc(v.changeSummary) +
+            '</p><small>' +
+            esc(v.changedByLabel) +
+            ' · ' +
+            esc(v.diffSummary.join('、')) +
+            '</small><details data-version="' +
+            v.versionNumber +
+            '"><summary>查看内容</summary><div></div></details>' +
+            (v.versionNumber !== r.ver ? btn('restore', '恢复此版本', 'link', val('i', v.versionNumber)) : '') +
+            '</article>',
+        )
+        .join('');
+      for (const el of all('[data-version]', out))
+        el.addEventListener('toggle', async () => {
+          if (!el.open) return;
+          const area = q('div', el);
+          area.textContent = '读取中…';
+          try {
+            const res = await fetch(path + '/' + el.dataset.version, { signal });
+            if (!res.ok) throw Error();
+            const snap = normalizeSnapshot((await res.json()).version.snapshot);
+            area.innerHTML =
+              fact('名称', snap.row.rowName) +
+              (snap.row.productTargets?.length ? fact('推广产品', prodStr(snap.row.productTargets)) : '') +
+              snap.blocks
+                .map((b) =>
+                  fact(
+                    formatSlotRange(b),
+                    [b.timing && labelMode(b.timing), b.timing?.stop, b.note].filter(Boolean).join(' · ') ||
+                      b.label,
+                  ),
+                )
+                .join('') +
+              fact('备注', snap.row.note || '—') +
+              snap.links.map((t) => fact(t.label, t.url)).join('');
+          } catch {
+            area.textContent = '暂时无法读取，收起后可重试。';
+          }
+        });
+    } catch {
+      out.textContent = '暂时无法读取，收起后可重试。';
+    }
+  }
+  const setSelected = (id) => {
+    selected = id;
+    all('.rvRow').forEach((n) => {
+      const on = n.dataset.row === id;
+      n.classList.toggle('picked', on);
+      q('.rvName', n).setAttribute('aria-expanded', String(on));
+    });
+  };
+  const inspector = getInspector(panel, { parameter: 'row', select: setSelected, render: drawPanel });
+  function inspect(id, idx = -1, historyOn = true) {
+    if (!rowBy(id)) return;
+    const trigger = q('[data-inspect-id="' + id + '"]');
+    selectBlock = idx;
+    if (selected === id) drawPanel(id);
+    inspector.open(id, trigger, historyOn);
+    if (idx >= 0) q('[data-block="' + idx + '"]', panel)?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function hidePanel() {
+    if (selected) inspector.close();
+  }
+
+  function hardType(r) {
+    const product = data.products.find((p) => p.id === r.products[0]?.id);
+    const byFormat = /一对一|小班/.test(product?.format)
+      ? 'small-class-or-tutoring'
+      : /冲刺/.test(product?.format)
+        ? 'intensive-course'
+        : r.s === 'interview'
+          ? 'interview-course'
+          : 'large-class';
+    const list = options(r);
+    return list.find((t) => t.id === byFormat)?.id || list[0]?.id;
+  }
+  const slot = (date) => month(date) * 2 - (day(date) <= 15 ? 1 : 0);
+  function payload(r, toggle) {
+    const raw = r.raw,
+      section = sections.find((t) => t.key === raw?.sectionKey) || sections.find((t) => t.subjectId === r.s);
+    const keepKind =
+      toggle ||
+      (r.past && !r.products.length && r.blocks.every((b) => b.fromHalf) && r.type === rowBy(r.id)?.type);
+    const categoryId =
+      r.kind === 'h'
+        ? !r.past && r.products.length
+          ? hardType(r)
+          : raw?.categoryId || hardType(r)
+        : options(r).find((t) => t.title === r.type)?.id || raw?.categoryId;
+    if (!toggle && r.kind !== 'h' && raw && r.type !== rowBy(r.id)?.type && !r.type)
+      throw Error('请选择帖子类型。');
+    if (!r.id && rows().some((x) => !x.active && x.s === r.s && x.name === r.name))
+      throw Error('同名规划已停用。请修改行名，或在「显示已停用」中重新启用。');
+    if (!categoryId && !raw) throw Error('请先在系统设置中维护该学科的帖子分类。');
+    return {
+      year,
+      sectionKey: section.key,
+      sectionLabel: raw?.sectionLabel || section.label,
+      subjectId: section.subjectId,
+      categoryId: keepKind ? raw.categoryId : categoryId,
+      rowName: r.name,
+      note: r.note,
+      sortOrder: raw?.sortOrder ?? 0,
+      isActive: r.active,
+      expectedVersionNumber: r.ver ?? 0,
+      promotionKind: keepKind ? raw.promotionKind : r.kind,
+      productTargets: keepKind ? raw.productTargets : r.products.map(({ specific, ...p }) => p),
+      links: r.links.map((t, i) => ({ url: t.url.trim(), label: t.title || 'SOP', sortOrder: t.order ?? i })),
+      blocks: r.blocks.map((t, i) => {
+        const { a, b, mode, guess } = t;
+        const legacy = t.fromHalf;
+        if (!legacy && ['old', 'org'].includes(mode)) throw Error('修改旧日期时，请重新选择投放方式。');
+        return {
+          startSlot: slot(a),
+          endSlot: slot(b),
+          label: t.label || r.name,
+          note: t.caption || '',
+          sortOrder: toggle ? t.order : i,
+          promotionRanges: fees(t).map(([left, right]) => ({ startSlot: slot(left), endSlot: slot(right) })),
+          ...(!legacy ? { timing: { a, b, mode, stop: mode === 'two' ? t.stop : '', guess } } : {}),
+        };
+      }),
+    };
+  }
+  let saving = false;
+  async function send(path, method, body, message, id) {
+    if (saving) return;
+    const button = (draft ? q('.go', footer) : null) || document.activeElement;
+    const write = button instanceof HTMLButtonElement ? beginWrite(button, '保存') : null;
+    saving = true;
+    try {
+      const response = await fetch(api + path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: fmt(body),
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw Error(Object.values(result.fields || {})[0] || result.message || '保存失败，请稍后重试。');
+      const pending = response.status === 202;
+      const next = new URL(location.href);
+      next.searchParams.set('year', pending ? year : result.year || year);
+      const target = pending ? id : result.id || id;
+      if (target) next.searchParams.set('row', target);
+      else next.searchParams.delete('row');
+      document.documentElement.dataset.unsaved = 'false';
+      draft = null;
+      write?.navigate(pending ? '已提交审核' : message, next.href);
+      location.assign(next.href);
+    } catch (e) {
+      saving = false;
+      write?.finish();
+      (draft ? say : toast)(e.message || '保存失败，请稍后重试。');
+    }
+  }
+  async function commit(r, message, open = true) {
+    try {
+      await send(r.id ? '/' + r.id : '', r.id ? 'PATCH' : 'POST', payload(r, !open), message, open ? r.id : null);
+    } catch (error) {
+      (draft ? say : toast)(error.message);
+    }
+  }
+  let startRef = null,
+    rawState = '';
+  const plainData = (d) => fmt({ row: d.r, block: d.block || d.hold, memo: d.memo, links: d.links });
+  const dirty = () => draft && rawState !== plainData(draft);
+  const fly = (d) => {
+    startRef = document.activeElement;
+    draft = d;
+    rawState = plainData(d);
+    refresh();
+    showBusinessDialog(modal, true);
+  };
+  function refresh() {
+    const d = draft;
+    const [title, html, actions, wide = 820] = pageFor(d);
+    q('#row-dialog-title').textContent = title;
+    modal.style.setProperty('--form-dialog-width', wide + 'px');
+    main.innerHTML = html + '<p data-rverror hidden role="alert"></p>';
+    footer.className = 'dialog-actions rvActions';
+    footer.innerHTML = actions;
+    main.scrollTop = 0;
+    if (d.stage === 'prod' || d.stage === 'bind') filterProducts();
+  }
+  const say = (m) => {
+    let t = q('[data-rverror]', main);
+    t.hidden = false;
+    t.textContent = m;
+    t.scrollIntoView({ block: 'nearest' });
+  };
+  async function shut(force = false) {
+    if (!draft || saving) return false;
+    if (!force && dirty() && !(await businessConfirm('要放弃这次修改吗？已保存的安排会保留。'))) return false;
+    draft = null;
+    document.documentElement.dataset.unsaved = 'false';
+    await closeBusinessDialog(modal);
+    if (startRef?.isConnected) startRef.focus({ preventScroll: true });
+    return true;
+  }
+  modal.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    void shut();
+  });
+  q('[data-close-row]', modal).dataset.act = 'cancel';
+  bindBusinessBackdrop(modal, () => void shut(), signal);
+  form.addEventListener('submit', (e) => e.preventDefault());
+  on(window, 'beforeunload', (e) => {
+    if (dirty()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  const field = (lab, x) => '<label class="vField"><span>' + lab + '</span>' + x + '</label>';
+  const input = (key, value, hint = '', extra = '') =>
+    '<input data-field="' + key + '" value="' + esc(value) + '" placeholder="' + esc(hint) + '" ' + extra + '>';
+  const note = (s) => '<span class="hint">' + s + '</span>';
+  const card = (...parts) => '<div class="paper">' + parts.join('') + '</div>';
+  const pair = (x, y) => '<div class="between">' + x + y + '</div>';
+  const call = (act, label, more = '') => btn(act, label, 'primary go', more);
+  const across = (x, y) => '<div class="frow">' + x + y + '</div>';
+  const end = (act, label, left = '', prev = '') =>
+    '<div class="rvFootMsg">' +
+    left +
+    '</div>' +
+    (prev ? btn(prev, '上一步', 'secondary') : '') +
+    btn('cancel', act ? '取消' : '关闭', 'secondary') +
+    (act ? call(act, label) : '');
+  function start(r, action = 'edit', idx) {
+    let d = {
+      r: clone(r),
+      idx,
+      oldName: productTitle(r),
+      act: action,
+      isNew: !r.id,
+      stage: action,
+      choice: r.products.length || !r.id ? 'yes' : 'no',
+      focusMonth: 1,
+    };
+    if (action === 'time') picktime(d, idx);
+    fly(d);
+  }
+
+  const productTitle = (r) => (r.products.length ? prodStr(r.products) + '推广' : '');
+  const sourceName = (r) =>
+    r.name.trim() ||
+    productTitle(r) ||
+    r.type ||
+    (r.blocks.length ? month(r.blocks[0].a) + ' 月硬推广' : '硬推广');
+  const emptyRow = (s, kind) => {
+    const r = {
+      s,
+      kind,
+      name: '',
+      type: '',
+      note: '',
+      links: [],
+      active: true,
+      past: false,
+      products: [],
+      blocks: [],
+    };
+    if (kind === 's') r.type = listed(r)[0] || '';
+    return r;
+  };
+  function listed(r) {
+    return [...new Set([...options(r).map((t) => t.title), r.type].filter(Boolean))];
+  }
+  const available = (d) =>
+    data.products.filter((p) => p.series === subjects[d.r.s] && p.year === (d.catalogYear || year));
+  function productUI(d) {
+    const r = d.r;
+    return card(
+      pair('<h3>这次推广哪些产品？</h3>', note('可多选')),
+      across(
+        select(
+          'catalogYear',
+          [...new Set([year, ...data.products.map((p) => p.year), ...r.products.map((k) => k.year)])].map((y) => [
+            y,
+            y + ' 年',
+          ]),
+          d.catalogYear || year,
+          '产品年度',
+        ),
+        input('search', d.search, '搜索产品名称'),
+      ),
+      '<div class="prodlist">' +
+        available(d)
+          .map(({ name, classes: list, id }, i) => {
+            const checked = r.products.find((p) => p.id === id);
+            const specific = checked?.specific || checked?.classes.length > 0;
+            const pick =
+              list.length && checked
+                ? '<select data-field="scope" data-i="' +
+                  i +
+                  '" aria-label="推广范围">' +
+                  opt('all', !specific) +
+                  '整个产品</option>' +
+                  opt('some', specific) +
+                  '指定班别</option></select>'
+                : note(list.length ? '整个产品或指定班别' : '整个产品');
+            return (
+              '<div class="prodBox" data-product="' +
+              esc(name) +
+              '"><div class="prod ' +
+              (checked ? 'on' : '') +
+              '"><label><input type="checkbox" data-field="product" data-i="' +
+              i +
+              '" ' +
+              (checked ? 'checked' : '') +
+              '><span class="name">' +
+              esc(name) +
+              '</span></label>' +
+              pick +
+              '</div>' +
+              (checked && specific
+                ? '<div class="classlist">' +
+                  list
+                    .map(
+                      (n) =>
+                        '<label><input type="checkbox" data-field="klass" data-i="' +
+                        i +
+                        '" value="' +
+                        esc(n) +
+                        '" ' +
+                        (checked.classes.includes(n) ? 'checked' : '') +
+                        '>' +
+                        esc(n) +
+                        '</label>',
+                    )
+                    .join('') +
+                  '</div>'
+                : '') +
+              '</div>'
+            );
+          })
+          .join('') +
+        '<p class="missing" hidden>没有匹配的产品</p></div>',
+      '<div class="picklist">' +
+        note('已选 ' + r.products.length + ' 个产品') +
+        r.products
+          .map((p, i) => btn('unpick', esc(p.year + ' · ' + p.name) + ' ×', 'chip', val('i', i)))
+          .join('') +
+        '</div>',
+    );
+  }
+  const method = (d) =>
+    '<div class="approach"><div class="rail">' +
+    ['按产品新建', '不关联产品']
+      .map((n, i) => btn('method', n, (d.choice === 'yes') === !i ? 'on' : '', val('choice', i ? 'no' : 'yes')))
+      .join('') +
+    '</div>' +
+    note(d.choice === 'yes' ? '行名跟随产品，选好后直接排时间。' : '可以先保存时间，产品以后再补。') +
+    '</div>';
+  const steps = (d) =>
+    '<div class="steps">' +
+    ['选择产品', '安排时间']
+      .map(
+        (n, i) =>
+          '<div class="h ' +
+          (d.stage === ['prod', 'time'][i] ? 'on' : '') +
+          '"><span class="num">' +
+          (i + 1) +
+          '</span>' +
+          n +
+          '</div>',
+      )
+      .join('<i></i>') +
+    '</div>';
+  function fallbackName(r, d) {
+    if (r.kind !== 'h') return r.type || '';
+    if (d?.choice !== 'no' && r.products.length) return productTitle(r);
+    const a = d?.block?.a || r.blocks[0]?.a;
+    return a ? month(a) + ' 月硬推广' : '';
+  }
+  function nameUI(r, d) {
+    const auto = fallbackName(r, d);
+    const inp = input(
+      'name',
+      r.name || auto,
+      auto || (r.kind === 'h' ? '选定日期后自动命名' : '选择帖子类型后自动填写'),
+      'maxlength="90" aria-describedby="nameHelp"',
+    );
+    const words =
+      r.kind === 'h'
+        ? d?.choice === 'no' || !r.products.length
+          ? '留空时按月份命名'
+          : '留空时按产品命名'
+        : '留空时使用帖子类型名称';
+    return (
+      '<div class="nameArea">' +
+      field('规划行名称（选填）', inp) +
+      '<span class="nameHint" id="nameHelp">' +
+      words +
+      '，' +
+      (r.kind === 'h' ? '可直接修改。' : '按 <kbd>Tab</kbd> 可直接改名。') +
+      '</span></div>'
+    );
+  }
+  main.addEventListener('focusin', (e) => {
+    if (e.target.dataset.field === 'name' && draft?.r && !draft.r.name) e.target.select();
+  });
+  main.addEventListener('focusout', (e) => {
+    if (e.target.dataset.field === 'name' && draft?.r && !e.target.value.trim())
+      e.target.value = fallbackName(draft.r, draft);
+  });
+  function contentUI(r) {
+    if (r.kind === 'h')
+      return card(
+        pair('<h3>关联产品</h3>', btn('chooseProd', esc(prodStr(r.products) || '未绑定产品') + '　›', 'link')),
+        nameUI(r),
+      );
+    const types = listed(r);
+    return card(
+      field(
+        '帖子类型',
+        select('type', [['', '请选择帖子类型'], ...types.map((v) => [v, v])], r.type, '帖子类型'),
+      ),
+      nameUI(r),
+    );
+  }
+  function timesUI(r) {
+    return card(
+      pair('<h3>时间安排</h3>', btn('addblock', icon('more', 15) + '添加时间段', 'link')),
+      r.blocks
+        .map(
+          (b, i) =>
+            '<div class="rangeRow"><div><strong>' +
+            esc(blockLabel(b)) +
+            '</strong><div class="rvSoft">' +
+            labelMode(b) +
+            (b.mode === 'two' ? ' · 付费至 ' + pretty(b.stop) : '') +
+            '</div></div>' +
+            btn('editblock', '编辑', 'link', val('idx', i)) +
+            btn('removeblock', '移除', 'rem', val('idx', i)) +
+            '</div>',
+        )
+        .join('') || note('可以先建行，日期确定后再添加。'),
+    );
+  }
+
+  function picktime(d, idx) {
+    const r = d.r;
+    d.idx = idx;
+    d.block = clone(
+      r.blocks[idx] || {
+        a: '',
+        b: '',
+        mode: r.kind === 'n' ? 'na' : r.kind === 'h' && !r.products.length ? '' : 'full',
+        stop: '',
+      },
+    );
+    d.stage = 'time';
+    d.anchor = null;
+    d.focusMonth = Math.min(11, d.block.a ? month(d.block.a) : d.focusMonth || 1);
+  }
+  const speed = (text, act, token, cl, attrs = '') => btn(act, text, cl, val('v', token) + attrs);
+  function calendarUI(d) {
+    const b = d.block;
+    const cal = (m) => {
+      const dow = (new Date(year, m - 1, 1).getDay() + 6) % 7,
+        total = last(m),
+        useLeft = m === d.focusMonth;
+      const prev = speed(
+        '‹',
+        'turnMonth',
+        -1,
+        'mv',
+        d.focusMonth === 1 ? ' disabled aria-label="上一月"' : ' aria-label="上一月"',
+      );
+      const next = speed(
+        '›',
+        'turnMonth',
+        1,
+        'mv',
+        d.focusMonth === 11 ? ' disabled aria-label="下一月"' : ' aria-label="下一月"',
+      );
+      const monthbar =
+        '<div class="monthbutton">' +
+        (useLeft ? prev : '<i></i>') +
+        select(
+          'month',
+          Array.from({ length: 12 }, (_, i) => [i + 1, year + ' 年 ' + (i + 1) + ' 月']),
+          m,
+          '选择月份',
+        ) +
+        (useLeft ? '<i></i>' : next) +
+        '</div>';
+      const fast = presets
+        .map((v, i) => {
+          const name = preName(m, i),
+            [a, h] = refDay(m, i);
+          return speed(
+            v,
+            'quick',
+            m + '-' + i,
+            b.guess?.split(' 至 ').includes(name) ? 'sel' : '',
+            ' aria-label="' + name + '" title="' + name + ' · ' + span(a, h) + '"',
+          );
+        })
+        .join('');
+      const cells =
+        dates.map((n) => '<div class="dayName">' + n + '</div>').join('') +
+        '<div></div>'.repeat(dow) +
+        Array.from({ length: total }, (_, i) => {
+          const date = iso(year, m, i + 1);
+          const cls =
+            date === b.a || date === b.b
+              ? 'edge ' + (b.a === b.b ? 'single' : date === b.a ? 'begin' : 'end')
+              : date > b.a && date < b.b
+                ? 'middle'
+                : '';
+          return speed(i + 1, 'day', date, cls, ' aria-label="' + date + '"');
+        }).join('');
+      return (
+        '<div class="calendarFace">' +
+        monthbar +
+        '<div class="calbar">' +
+        fast +
+        '</div><div class="calDays">' +
+        cells +
+        '</div></div>'
+      );
+    };
+    const dateInput = (k, title) =>
+      field(title, input(k, b[k], '', 'type="date" min="' + year + '-01-01" max="' + year + '-12-31"'));
+    const paid =
+      d.r.kind !== 'n'
+        ? '<div class="feeOptions">' +
+          field(
+            '投放方式',
+            select(
+              'mode',
+              [
+                ...(d.r.kind === 'h' && (d.choice === 'no' || !d.r.products.length || !b.mode)
+                  ? [['', '仅排时间']]
+                  : []),
+                ['full', '全程付费'],
+                ['two', '先付费后看自然流'],
+                ...(['old', 'org'].includes(b.mode) ? [[b.mode, labelMode(b)]] : []),
+              ],
+              b.mode,
+              '投放方式',
+            ),
+          ) +
+          (b.mode === 'two'
+            ? field(
+                '最后付费日',
+                input(
+                  'stop',
+                  b.stop,
+                  '',
+                  'type="date" min="' +
+                    (b.a || year + '-01-01') +
+                    '" max="' +
+                    (b.b ? shift(b.b, -1) : year + '-12-31') +
+                    '"',
+                ),
+              ) + note('次日起观察自然流')
+            : '') +
+          '</div>'
+        : '';
+    const range =
+      b.a && b.b
+        ? b.guess || b.fromHalf
+          ? stamp((b.fromHalf ? '原计划 · ' : '预估 · ') + blockLabel(b))
+          : stamp(days(b.a, b.b) === 1 ? '当日' : '共 ' + days(b.a, b.b) + ' 天')
+        : note('可用快捷时间或日期');
+    return (
+      '<div class="rvDatePair">' +
+      dateInput('a', '开始') +
+      icon('arr') +
+      dateInput('b', '结束') +
+      range +
+      '</div>' +
+      card('<div class="cals">' + cal(d.focusMonth) + cal(d.focusMonth + 1) + '</div>') +
+      pair(
+        note(
+          d.anchor
+            ? '已选择起点，可选结束日期或直接保存。'
+            : '先选起点，再选终点。只选一天或一个快捷时段也能保存。',
+        ),
+        btn('clearDate', '清空日期', 'link'),
+      ) +
+      paid +
+      field('时间段备注（选填）', input('caption', b.caption, '补充这次安排的说明'))
+    );
+  }
+  function pageFor(d) {
+    const { stage, r } = d;
+    const title = r ? (d.isNew ? '新建' + kinds[r.kind] : '编辑规划行') + '　·　' + subjects[r.s] : '';
+    switch (stage) {
+      case 'choose':
+        return [
+          '新建规划行',
+          card(
+            field('学科', select('pickS', Object.entries(subjects), d.s, '学科')),
+            field('推广类别', select('pickK', Object.entries(kinds), d.k, '推广类别')),
+          ),
+          end('chooseNext', '下一步 →'),
+          530,
+        ];
+      case 'prod':
+        return [
+          '新建硬推广　·　' + subjects[r.s],
+          method(d) + steps(d) + productUI(d),
+          end('nextInfo', '下一步　安排时间 →', esc(productTitle(r) || '请选择产品')),
+          848,
+        ];
+      case 'bind':
+        return [
+          '关联产品　·　' + subjects[r.s],
+          productUI(d),
+          end('savebind', d.act === 'bind' ? '保存关联' : '使用所选产品', note('可多选产品和班别。')),
+          804,
+        ];
+      case 'info':
+        return [title, contentUI(r), end('nextPeriod', '下一步　安排时间 →', ''), 650];
+      case 'periods':
+        return [
+          title,
+          timesUI(r) + btn('editsop', 'SOP 链接与备注　›', 'link'),
+          end('save', '保存规划行', esc(sourceName(r)), 'prevInfo'),
+          848,
+        ];
+      case 'edit':
+        return [
+          title,
+          contentUI(r) + timesUI(r) + btn('editsop', 'SOP 链接与备注　›', 'link'),
+          end('save', '保存修改', r.past ? '原规划名称会保留，除非手动改名。' : ''),
+          836,
+        ];
+      case 'time': {
+        const creating = d.isNew && d.act === 'prod',
+          just = creating && d.choice === 'no';
+        const heading = creating ? (just ? method(d) : steps(d)) + nameUI(r, d) : '';
+        const headingName = creating ? title : '安排时间　·　' + sourceName(r);
+        return [
+          headingName,
+          heading + calendarUI(d),
+          end(
+            'saveTime',
+            d.back ? '使用此时间段' : creating ? '保存规划行' : '保存时间',
+            just ? '产品可以稍后关联' : kinds[r.kind] + '　·　' + esc(subjects[r.s]),
+            d.back ? 'backTime' : creating && !just ? 'prevProd' : '',
+          ),
+          848,
+        ];
+      }
+      case 'sop':
+        return [
+          'SOP 链接与备注',
+          card(
+            field(
+              '规划行备注（选填）',
+              '<textarea data-field="note" rows="3" placeholder="填写说明">' + esc(r.note) + '</textarea>',
+            ),
+            pair('<h3>SOP 链接</h3>', btn('newLink', '＋ 添加链接', 'link')),
+            r.links
+              .map(
+                (a, i) =>
+                  '<div class="rangeRow">' +
+                  input('url', a.url, 'https://…', val('i', i)) +
+                  btn('removeLink', '移除', 'rem', val('i', i)) +
+                  '</div>',
+              )
+              .join(''),
+            note('可添加多个链接，例如企微文档地址。'),
+          ),
+          end('saveSop', d.sopBack ? '完成' : '保存资料', esc(r.name)),
+          640,
+        ];
+      case 'memo':
+        return [
+          year + ' 年度说明',
+          field(
+            '年度安排',
+            '<textarea rows="9" data-field="memo" placeholder="填写年度说明">' + esc(d.memo) + '</textarea>',
+          ),
+          end('saveMemo', '保存说明'),
+          670,
+        ];
+
+      case 'copy':
+        return [
+          '复制年度',
+          card(
+            across(
+              field('来源年度', input('src', year, '', 'readonly')),
+              field('目标年度', input('target', d.target, '', 'type="number" min="2000" max="9999"')),
+            ),
+            note('仅能复制到空白年度。保留规划名称和日期，产品需要重新关联。'),
+          ),
+          end('saveCopy', '复制年度'),
+          610,
+        ];
+      case 'order':
+        return [
+          '调整顺序',
+          card(
+            '<h3>' + esc(r.name) + '</h3>',
+            field(
+              '排在同类中的第几行',
+              select(
+                'order',
+                grp(r.s, r.kind).map((k, i) => [i, '第 ' + (i + 1) + ' 行']),
+                d.order,
+                '排序',
+              ),
+            ),
+          ),
+          end('saveOrder', '确定'),
+          500,
+        ];
+    }
+  }
+  function showTimeWithin(idx) {
+    const d = draft;
+    d.back = d.stage;
+    picktime(d, idx);
+    refresh();
+  }
+  function useTime(d) {
+    const t = d.block;
+    if (!t.a || !t.b || t.a > t.b || ![t.a, t.b].every((x) => x.startsWith(year + '-')))
+      return say('请选本年度的起止日期，结束不能早于开始。');
+    if (t.mode === 'two' && (!t.stop || t.stop < t.a || t.stop >= t.b))
+      return say('最后付费日须在这段时间内，并至少留一天观察自然流。');
+    if (t.mode === 'old' && t.fee.some(([a, b]) => a < t.a || b > t.b))
+      return say('旧付费段超出所选日期，请重新选择投放方式。');
+    if (!t.fromHalf && ['old', 'org'].includes(t.mode)) return say('修改旧日期时，请重新选择投放方式。');
+    if (!t.fromHalf) delete t.fee;
+    const conflict = d.r.blocks.find((v, i) => i !== d.idx && t.a <= v.b && t.b >= v.a);
+    if (conflict) return say('这段时间与同一行的「' + blockLabel(conflict) + '」重叠，请调整起止日期。');
+    // 直接保存时用副本组装请求，断网或冲突后仍可在原表单修改、重试。
+    if (!d.back) d = clone(d);
+    if (d.idx >= 0) d.r.blocks[d.idx] = t;
+    else d.r.blocks.push(t);
+    d.r.blocks.sort((x, y) => x.a.localeCompare(y.a));
+    delete d.block;
+    if (d.back) {
+      d.stage = d.back;
+      d.back = null;
+      refresh();
+    } else saveRow(d);
+  }
+  async function saveRow(d) {
+    const r = clone(d.r);
+    if (r.kind === 'h' && d.choice === 'no' && d.isNew) r.products = [];
+    if (r.products.some((p) => p.specific && !p.classes.length)) return say('请指定至少一个班别。');
+    r.name = r.name.trim() || fallbackName(r, d) || sourceName(r);
+
+    await commit(r, '已保存' + kinds[r.kind]);
+  }
+
+  function switchMonth(m) {
+    draft.focusMonth = Math.min(11, Math.max(1, m));
+    refresh();
+  }
+  function chooseDate(ymd, i) {
+    const d = draft,
+      b = d.block;
+    const [a, z] = i == null ? [ymd, ymd] : refDay(ymd, i),
+      tag = i == null ? '' : preName(ymd, i);
+    b.fromHalf = false;
+    delete b.guess;
+    if (!d.anchor) {
+      d.anchor = { a, z, tag };
+      b.a = a;
+      b.b = z;
+      b.guess = tag;
+    } else {
+      const first = d.anchor;
+      b.a = first.a < a ? first.a : a;
+      b.b = first.z > z ? first.z : z;
+      if (tag || first.tag) {
+        const left = first.a <= a ? first.tag || pretty(first.a) : tag || pretty(a);
+        const right = first.z >= z ? first.tag || pretty(first.z) : tag || pretty(z);
+        b.guess = left === right ? left : left + ' 至 ' + right;
+      }
+      d.anchor = null;
+    }
+    refresh();
+  }
+  function filterProducts() {
+    const d = draft;
+    all('.prodBox', main).forEach(
+      (n) => (n.hidden = !n.dataset.product.toLowerCase().includes((d.search || '').toLowerCase().trim())),
+    );
+    q('.missing', main).hidden = !!q('.prodBox:not([hidden])', main);
+  }
+  function takeInputs(e) {
+    const el = e.target,
+      k = el.dataset.field,
+      d = draft;
+    if (!k || !d) return;
+    const v = el.value,
+      r = d.r,
+      b = d.block,
+      i = +el.dataset.i;
+    if (e.type === 'input') {
+      if (k === 'search') {
+        d.search = v;
+        filterProducts();
+      }
+      if (k === 'name' || k === 'note') r[k] = v;
+      if (k === 'url') r.links[i].url = v;
+      if (k === 'caption') b.caption = v;
+      if (k === 'target' || k === 'memo') d[k] = v;
+      if (['a', 'b', 'stop'].includes(k)) {
+        b[k] = v;
+        b.fromHalf = false;
+        d.anchor = null;
+        if (k !== 'stop') {
+          delete b.guess;
+          b.fromHalf = false;
+        }
+      }
+      return;
+    }
+    if (k === 'src' || k === 'order') d[k] = +v;
+    if (k === 'pickS') d.s = v;
+    if (k === 'pickK') d.k = v;
+    if (k === 'month') switchMonth(+v);
+    if (k === 'mode') {
+      b.mode = v;
+      b.fromHalf = false;
+      delete b.fee;
+      if (v === 'two' && !b.stop && b.a && b.b && b.a < b.b) b.stop = '';
+      refresh();
+    }
+    if ((k === 'a' || k === 'b') && v && v.startsWith(year + '-')) {
+      if (!b.b) b.b = v;
+      if (!b.a) b.a = v;
+      switchMonth(month(v));
+    }
+    if (k === 'type') {
+      const previous = r.type;
+      r.type = v;
+      const el = q('[data-field=name]', main);
+      if (!r.name.trim() || (!r.past && r.name === previous)) {
+        r.name = '';
+        el.value = v;
+      }
+      el.placeholder = v || '选择帖子类型后自动填写';
+    }
+    if (k === 'catalogYear') {
+      d.catalogYear = +v;
+      d.search = '';
+      refresh();
+    }
+    if (['product', 'scope', 'klass'].includes(k)) {
+      const { id, name, year: y, revision } = available(d)[i];
+      const p = r.products.find((p) => p.id === id);
+      if (k === 'product') {
+        if (el.checked) r.products.push({ id, name, year: y, revision, classes: [] });
+        else r.products.splice(r.products.indexOf(p), 1);
+      }
+      if (k === 'scope') {
+        p.specific = v === 'some';
+        if (!p.specific) p.classes = [];
+      }
+      if (k === 'klass') p.classes = el.checked ? [...p.classes, v] : p.classes.filter((x) => x !== v);
+      refresh();
+      filterProducts();
+    }
+  }
+  main.addEventListener('input', takeInputs);
+  main.addEventListener('change', takeInputs);
+  const yes = (title, body, action, red = false) =>
+    businessConfirm(body, { title, confirmLabel: action, cancelLabel: '取消', danger: red });
+  function moveRow(r, before) {
+    let list = grp(r.s, r.kind);
+    const i = list.indexOf(r);
+    if (i < 0 || i === before) return;
+    list.splice(i, 1);
+    list.splice(before, 0, r);
+
+    const sectionKey = r.raw.sectionKey;
+    const orderedIds = rows()
+      .filter((t) => t.raw.sectionKey === sectionKey)
+      .map((t) => (t.kind === r.kind && (t.active || showOff) ? list.shift() : t).id);
+    return send(
+      '/year/' + year + '/order',
+      'PATCH',
+      { sectionKey, orderedIds, expectedFingerprint: data.orderFingerprints[sectionKey] },
+      '顺序已保存',
+      r.id,
+    );
+  }
+
+  const tip = document.createElement('div');
+  tip.className = 'barTip';
+  tip.hidden = true;
+  document.body.append(tip);
+  let tipTarget = null;
+  const hideTip = () => {
+    tip.hidden = true;
+    tipTarget = null;
+  };
+  function showTip(node) {
+    if (!node || tipTarget === node || modal.open) return;
+    if (node.classList.contains('totalBar')) return;
+    const base = node.getAttribute('data-hint') || node.title;
+    const label = base;
+    if (!label) return;
+    node.removeAttribute('title');
+    node.dataset.hint = label;
+    tipTarget = node;
+    const [title, ...parts] = label.split('\n');
+    tip.innerHTML = '<b>' + esc(title) + '</b>' + parts.map((p) => '<span>' + esc(p) + '</span>').join('');
+    tip.hidden = false;
+    const box = node.getBoundingClientRect(),
+      b = tip.getBoundingClientRect();
+    tip.style.left =
+      Math.max(10, Math.min(window.innerWidth - b.width - 12, box.left + (box.width - b.width) / 2)) + 'px';
+    tip.style.top = (box.top >= b.height + 16 ? box.top - b.height - 10 : box.bottom + 10) + 'px';
+  }
+  for (const [a, b] of [
+    ['pointerover', 'pointerout'],
+    ['focusin', 'focusout'],
+  ]) {
+    app.addEventListener(a, (e) => showTip(e.target.closest('.rvBar,.itemNote')));
+    app.addEventListener(b, (e) => {
+      if (tipTarget && !tipTarget.contains(e.relatedTarget)) hideTip();
+    });
+  }
+  on(window, 'scroll', hideTip, true);
+  on(window, 'resize', hideTip);
+  on(document, 'pointerdown', hideTip, true);
+
+  const lens = document.createElement('dialog');
+  lens.id = 'rvFocus';
+  lens.setAttribute('aria-labelledby', 'rvFocusTitle');
+  lens.setAttribute('data-dialog-cancel-managed', 'true');
+  document.body.append(lens);
+  let anchor = null,
+    focusedSpan = null,
+    exiting = false;
+  function focusItems({ s, k, a, b, branch }) {
+    const relevant = rows().filter((r) => r.active && r.s === s && r.kind === branch);
+    const items = relevant
+      .map((r) => {
+        const pieces = r.blocks
+          .flatMap((t, i) => {
+            if (t.a > b || t.b < a) return [];
+            const parts =
+              r.kind === 'n'
+                ? [[t.a, t.b, 'free']]
+                : t.mode === ''
+                  ? [[t.a, t.b, 'undecided']]
+                  : [
+                      ...fees(t).map((p) => [...p, 'paid']),
+                      ...subtract([[t.a, t.b]], fees(t)).map((p) => [...p, 'organicOnly']),
+                    ];
+            return parts
+              .filter(([l, h]) => l <= b && h >= a)
+              .map(([l, h, code]) => ({ t, i, x: l < a ? a : l, y: h > b ? b : h, code, l, h }));
+          })
+          .sort((a, b) => a.x.localeCompare(b.x));
+        return { r, pieces };
+      })
+      .filter((item) => item.pieces.length);
+    const rank = ({ pieces }) => Number(!pieces.some((p) => p.code === k));
+    return items.sort(
+      (u, v) =>
+        rank(u) - rank(v) ||
+        u.pieces[0].x.localeCompare(v.pieces[0].x) ||
+        u.pieces[0].y.localeCompare(v.pieces[0].y) ||
+        u.r.name.localeCompare(v.r.name),
+    );
+  }
+  function renderFocus(f, width) {
+    const { s, k, a, b } = f;
+    const list = focusItems(f);
+    const l = angle(a),
+      total = angle(b, 1) - l;
+    const pos = (d, end = 0) => (100 * (angle(d, end) - l)) / total;
+    const len = (x, y) => pos(y, 1) - pos(x);
+    const marks = [];
+    const months = month(b) - month(a) + 1;
+    if (months >= 3 || (months === 2 && days(a, b) > 35)) {
+      for (let m = month(a); m <= month(b); m++) {
+        const x = m === month(a) ? a : iso(year, m, 1),
+          y = m === month(b) ? b : iso(year, m, last(m));
+        marks.push([pos(x), len(x, y), m + ' 月']);
+      }
+    } else {
+      const n = days(a, b);
+      let count = Math.min(n, Math.max(2, Math.floor(width / 68)));
+      while (count > 1 && (Math.floor(n / count) * width) / n < Math.min(64, width / count - 3)) count--;
+      for (let i = 0; i < count; i++) {
+        const x = shift(a, Math.round((i * n) / count)),
+          y = shift(a, Math.round(((i + 1) * n) / count) - 1);
+        const name =
+          x === y
+            ? months === 1
+              ? day(x) + ' 日'
+              : smallDate(x)
+            : months === 1
+              ? day(x) + '–' + day(y) + ' 日'
+              : month(x) === month(y)
+                ? smallDate(x) + '–' + day(y)
+                : smallDate(x) + '–' + smallDate(y);
+        marks.push([pos(x), len(x, y), name]);
+      }
+    }
+    const scale = marks
+      .map(
+        ([x, w, t]) =>
+          '<span style="left:' + x + '%;width:' + w + '%">' + ((w * width) / 100 >= 37 ? t : '') + '</span>',
+      )
+      .join('');
+    const guide = marks.map(([x, w], i) => '<i style="left:' + x + '%;width:' + w + '%"></i>').join('');
+    const summary = ['h', 's', 'n']
+      .map((kind) => {
+        const n = list.filter((o) => o.r.kind === kind).length;
+        return n ? kinds[kind] + ' ' + n + ' 项' : '';
+      })
+      .filter(Boolean)
+      .join('　');
+    const stages = ['paid', 'organicOnly', 'free', 'undecided'].filter((t) =>
+      list.some((o) => o.pieces.some((p) => p.code === t)),
+    );
+    const head = subjects[s] + '　·　' + kinds[f.branch] + (f.branch === 'n' ? '' : '　' + stageNames[k]);
+    const title = btn(
+      'dismissFocus',
+      '<strong id="rvFocusTitle">' + esc(head) + '</strong><b>' + span(a, b) + '</b>' + icon('close', 18),
+      'floatBar ' + k,
+      'aria-label="' + esc(head + ' ' + span(a, b) + '，点击收起') + '" autofocus',
+    );
+    const content = list
+      .map(({ r, pieces }, j) => {
+        const prefix = (s === 'interview' ? '面试课' : subjects[s]) + ' ';
+        const name = (r.name.startsWith(prefix) ? r.name.slice(prefix.length) : r.name).replace(/ \[帖集\]$/, '');
+        const whom = btn(
+          'focusedRow',
+          '<b>' + esc(name) + '</b>',
+          'focusLabel',
+          val('id', r.id) +
+            val('idx', pieces[0].i) +
+            'title="' +
+            esc(r.name + '　' + pieces.map((t) => span(t.x, t.y)).join('、')) +
+            '"',
+        );
+        const bars = pieces
+          .map(({ x, y, t, i, code, l, h }, ind) => {
+            const start = pos(x),
+              w = len(x, y);
+            const actual = stageNames[code] + '　' + span(x, y);
+            const full = (t.fromHalf ? '原半月范围　' : t.guess ? '预估　' : '') + span(t.a, t.b);
+            const clipped = l < x || h > y;
+            const help = esc(
+              r.name +
+                '\n' +
+                actual +
+                (clipped || t.a !== x || t.b !== y || t.fromHalf || t.guess ? '\n完整安排　' + full : '') +
+                (t.caption ? '\n' + t.caption : ''),
+            );
+            const previous = pieces[ind - 1],
+              next = pieces[ind + 1],
+              left = previous && shift(previous.y, 1) === x,
+              right = next && shift(y, 1) === next.x;
+            const text = shortRange(x, y).replace(' – ', '–');
+            const tiny = (w * width) / 100 < text.length * 6.65 + 10 + (clipped ? 9 : 0);
+            const gapL = ((start - (previous ? pos(previous.y, 1) : 0)) * width) / 100;
+            const gapR = (((next ? pos(next.x) : 100) - start - w) * width) / 100;
+            const outside = tiny && (gapL > (previous ? 165 : 85) || gapR > (next ? 165 : 85));
+            const before = gapL > gapR;
+            const offset = before ? 'right:' + (100 - start) + '%' : 'left:' + (start + w) + '%';
+            const tag = outside ? '<span class="beside" style="' + offset + '">' + text + '</span>' : '';
+            return (
+              btn(
+                'focusedRow',
+                tiny ? '' : '<span>' + text + '</span>',
+                'childBar ' +
+                  code +
+                  (l < x ? ' continuesBefore' : '') +
+                  (h > y ? ' continuesAfter' : '') +
+                  (left ? ' adjacentLeft' : '') +
+                  (right ? ' adjacentRight' : ''),
+                val('id', r.id) +
+                  val('idx', i) +
+                  'title="' +
+                  help +
+                  '" aria-label="' +
+                  help +
+                  '" style="left:' +
+                  start +
+                  '%;width:' +
+                  w +
+                  '%"',
+              ) + tag
+            );
+          })
+          .join('');
+        return (
+          '<div class="focusLine" data-kind="' +
+          r.kind +
+          '" style="--lag:' +
+          Math.min(j, 6) * 15 +
+          'ms">' +
+          whom +
+          '<div class="focusTrack">' +
+          guide +
+          bars +
+          '</div></div>'
+        );
+      })
+      .join('');
+    const continuations = list.some((o) => o.pieces.some((p) => p.x !== p.l || p.y !== p.h));
+    const legend = stages.map((t) => '<span><i class="' + t + '"></i>' + stageNames[t] + '</span>').join('');
+    return (
+      title +
+      '<div class="fall"><div class="focusPaper"><div class="focusLine focusHeader"><strong>' +
+      summary +
+      '</strong><div class="focusTrack">' +
+      scale +
+      '</div></div><div class="focusList">' +
+      content +
+      '</div><div class="focusFooter">' +
+      legend +
+      '<small>' +
+      (continuations ? '‹  › 跨出所选时段　·　' : '') +
+      '点时间条看完整安排</small></div></div></div>'
+    );
+  }
+  function positionFocus(f, source) {
+    const rect = source.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth,
+      vh = window.innerHeight;
+    const mobile = vw < 670;
+    const margin = mobile ? 6 : 10;
+    const label = mobile ? Math.min(vw * 0.35, 165) : vw < 1100 ? 206 : 246;
+    const inset = mobile ? 6 : 14;
+    const minw = mobile ? 0 : rect.width >= 450 ? 450 : Math.min(532, Math.max(448, vw * 0.39));
+    const track = Math.min(Math.max(rect.width, minw), vw - margin * 2 - label - inset * 2);
+    const width = track + label + inset * 2;
+    const cx = rect.left + rect.width * 0.5;
+    const x = Math.max(margin, Math.min(vw - width - margin, cx - track / 2 - label - inset));
+    const h = Math.min(50, Math.max(38, rect.height + 14));
+    const goal = rect.top + rect.height / 2 - h / 2 - 7;
+    const height = focusItems(f).length * (mobile ? 37 : 40) + h + 105;
+    const y = Math.max(
+      margin,
+      Math.min(goal, Math.max(36, vh - height - margin, Math.min(vh - 278, goal - 155))),
+    );
+    const origin = mobile ? 0 : label + inset;
+    const realW = mobile ? width : track;
+    const body = lens.style;
+    for (const [prop, n] of Object.entries({
+      left: x,
+      top: y,
+      width,
+      '--headH': h,
+      '--label': label,
+      '--inset': inset,
+      '--avail': Math.max(80, vh - y - h - 103 - margin),
+      '--fromX': cx - x - origin - realW / 2,
+      '--fromY': rect.top + rect.height / 2 - y - h / 2,
+      '--start': origin,
+      '--barW': realW,
+    })) {
+      body.setProperty(prop, n + 'px');
+    }
+    body.setProperty('--ratioX', Math.min(1, rect.width / realW));
+    body.setProperty('--ratioY', rect.height / h);
+    lens.dataset.tone = tone(f.s);
+    lens.innerHTML = renderFocus(f, track);
+  }
+  function openFocus(source) {
+    if (lens.open) return;
+    hideTip();
+    const { s, k, a, b, branch } = source.dataset;
+    focusedSpan = { s, k, a, b, branch };
+    anchor = source;
+    source.setAttribute('aria-expanded', 'true');
+    positionFocus(focusedSpan, anchor);
+    setBusinessScrollLock(lens, true);
+    showBusinessDialog(lens, true);
+  }
+  async function closeFocus(toRow = false) {
+    if (!lens.open || exiting) return;
+    exiting = true;
+    const fold = lens.querySelector('.fall');
+    const foldStyle = getComputedStyle(fold);
+    const bar = lens.querySelector('.floatBar');
+    fold.style.setProperty('--fold-height', foldStyle.gridTemplateRows);
+    fold.style.setProperty('--fold-alpha', foldStyle.opacity);
+    fold.style.setProperty('--fold-offset', foldStyle.transform);
+    bar.style.setProperty('--bar-position', getComputedStyle(bar).transform);
+    bar.style.setProperty('--letter-alpha', getComputedStyle(bar.firstElementChild).opacity);
+    await closeBusinessDialog(lens);
+    anchor?.setAttribute('aria-expanded', 'false');
+    if (!toRow && anchor?.isConnected) anchor.focus({ preventScroll: true });
+    hideTip();
+    anchor = null;
+    focusedSpan = null;
+    exiting = false;
+  }
+  lens.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    void closeFocus();
+  });
+  bindBusinessBackdrop(lens, () => void closeFocus(), signal);
+  lens.addEventListener('click', (e) => {
+    if (e.target === lens || e.target.classList.contains('fall')) void closeFocus();
+  });
+  on(window, 'resize', () => {
+    if (lens.open && anchor && !exiting) {
+      positionFocus(focusedSpan, anchor);
+      q('.floatBar', lens)?.focus({ preventScroll: true });
+    }
+  });
+  on(window, 'popstate', () => {
+    if (lens.open) void closeFocus();
+  });
+  async function act(el) {
+    hideTip();
+    const { act: a, id, s, k, v, grp: g } = el.dataset,
+      idx = el.dataset.idx === undefined ? -1 : +el.dataset.idx;
+    if (el.hasAttribute('data-order-handle')) return;
+    const r = rowBy(id || selected),
+      d = draft;
+    switch (a) {
+      case 'inspect':
+        inspect(id, idx);
+        break;
+
+      case 'monthList':
+        selectBlock = -1;
+        inspector.open('month-' + el.dataset.month, el);
+        break;
+      case 'readSop':
+        inspect(id);
+        q('#dsop', panel).open = true;
+        break;
+      case 'subject':
+        hidePanel();
+        sub = s;
+        render();
+        q('[data-act=subject][data-s="' + s + '"]')?.focus({ preventScroll: true });
+        break;
+      case 'inactive':
+        hidePanel();
+        showOff = !showOff;
+        render();
+        break;
+      case 'summary': {
+        summary = !summary;
+        el.setAttribute('aria-expanded', String(summary));
+        const area = q('#subjectList');
+        area.inert = !summary;
+        area.classList.toggle('visible', summary);
+        break;
+      }
+      case 'expandAds':
+        if (selected) hidePanel();
+        toggleAds(s);
+        break;
+      case 'phase':
+        if (selected) hidePanel();
+        openFocus(el);
+        break;
+      case 'dismissFocus':
+        await closeFocus();
+        break;
+      case 'focusedRow':
+        if (!exiting) {
+          await closeFocus(true);
+          folded.delete(r.s + '-' + r.kind);
+          if (!q('[data-row="' + id + '"]')) render();
+          inspect(id, idx);
+        }
+        break;
+      case 'fold':
+        if (folded.has(g)) folded.delete(g);
+        else {
+          folded.add(g);
+          if (rowBy(selected) && rowBy(selected).s + '-' + rowBy(selected).kind === g) hidePanel();
+        }
+        render();
+        q('[data-grp="' + g + '"]')?.focus({ preventScroll: true });
+        break;
+      case 'memo':
+        fly({ stage: 'memo', memo: yr().memo });
+        break;
+
+      case 'saveMemo':
+        await send(
+          '/year/' + year,
+          'PATCH',
+          { instructions: d.memo.trim() || null, expectedUpdatedAt: data.yearInfo?.updatedAt || null },
+          '年度说明已保存',
+        );
+        break;
+      case 'copy':
+        fly({ stage: 'copy', src: year, target: year + 1 });
+        break;
+      case 'saveCopy':
+        await send('/year/' + year + '/copy', 'POST', { targetYear: Number(d.target) }, '已复制年度规划');
+        break;
+      case 'add':
+        if (!s) fly({ stage: 'choose', s: sub === 'all' ? Object.keys(subjects)[0] : sub, k: 'h' });
+        else start(emptyRow(s, k), k === 'h' ? 'prod' : 'info');
+        break;
+      case 'chooseNext':
+        await shut(true);
+        start(emptyRow(d.s, d.k), d.k === 'h' ? 'prod' : 'info');
+        break;
+      case 'order':
+        fly({ stage: 'order', r, order: grp(r.s, r.kind).indexOf(r) });
+        break;
+      case 'saveOrder':
+        await moveRow(d.r, d.order);
+        break;
+      case 'bind':
+      case 'edit':
+      case 'sop':
+        start(r, a);
+        break;
+      case 'time':
+        start(r, 'time', idx);
+        break;
+      case 'activate':
+        if (
+          !r.active ||
+          (await yes('停用「' + r.name + '」', '这条规划将退出总规划汇总，仍可通过「显示已停用」找回。', '停用'))
+        ) {
+          const copy = clone(r);
+          copy.active = !r.active;
+          commit(copy, copy.active ? '已启用' : '已停用', false);
+        }
+        break;
+
+      case 'restore':
+        if (
+          await yes(
+            '恢复历史版本',
+            '将 V' + el.dataset.i + ' 恢复为新版本，当前及历史版本都会保留。',
+            '恢复为新版本',
+          )
+        )
+          await send(
+            '/' + r.id + '/restore',
+            'POST',
+            { expectedVersionNumber: r.ver, versionNumber: Number(el.dataset.i) },
+            '已恢复历史版本',
+            r.id,
+          );
+        break;
+      case 'visit': {
+        const item = r.links[+el.dataset.i];
+        if (/^https?:\/\//i.test(item.url)) window.open(item.url, '_blank', 'noopener,noreferrer');
+        break;
+      }
+      case 'cancel':
+        await shut();
+        break;
+      case 'method':
+        if (el.dataset.choice === d.choice) return;
+        d.choice = el.dataset.choice;
+        if (d.choice === 'no') {
+          if (d.hold) {
+            d.block = d.hold;
+            delete d.hold;
+          } else {
+            picktime(d, -1);
+            d.block.mode = '';
+          }
+          d.stage = 'time';
+        } else {
+          d.hold = d.block;
+          delete d.block;
+          d.stage = 'prod';
+        }
+        refresh();
+        break;
+      case 'unpick':
+        d.r.products.splice(+el.dataset.i, 1);
+        refresh();
+        filterProducts();
+        break;
+      case 'nextInfo':
+      case 'savebind': {
+        const rr = d.r;
+        if (a === 'nextInfo' && !rr.products.length) return say('请选择产品，或者切换到「不关联产品」。');
+        if (rr.products.some((p) => p.specific && !p.classes.length))
+          return say('请至少选择一个班别，或选整个产品。');
+        if (a === 'nextInfo') {
+          if (d.hold) {
+            d.block = d.hold;
+            delete d.hold;
+            d.stage = 'time';
+            if (!d.block.mode) d.block.mode = 'full';
+          } else picktime(d, -1);
+          refresh();
+          break;
+        }
+        if (!rr.past && !rr.products.length && rr.name === d.oldName && rr.name)
+          rr.name = rr.blocks.length ? month(rr.blocks[0].a) + ' 月硬推广' : '硬推广';
+        if (
+          !rr.past &&
+          rr.products.length &&
+          (!rr.name || rr.name === d.oldName || rr.name === '硬推广' || /^\d+ 月硬推广$/.test(rr.name))
+        )
+          rr.name = productTitle(rr);
+        if (d.act === 'bind') {
+          await commit(rr, rr.products.length ? '产品已关联' : '已取消关联');
+        } else {
+          d.stage = d.bindBack;
+          refresh();
+        }
+        break;
+      }
+      case 'chooseProd':
+        d.oldName = productTitle(d.r);
+        d.bindBack = d.stage;
+        d.stage = 'bind';
+        refresh();
+        break;
+      case 'prevProd':
+        d.hold = d.block;
+        delete d.block;
+        d.stage = 'prod';
+        refresh();
+        break;
+      case 'nextPeriod':
+        if (!d.r.type) return say('请选择内容。');
+        d.stage = 'periods';
+        refresh();
+        break;
+      case 'prevInfo':
+        d.stage = 'info';
+        refresh();
+        break;
+      case 'addblock':
+      case 'editblock':
+        showTimeWithin(idx);
+        break;
+      case 'backTime':
+        d.stage = d.back;
+        d.back = null;
+        delete d.block;
+        refresh();
+        break;
+      case 'removeblock':
+        if (
+          await yes(
+            '移除时间段',
+            '从本次编辑中移除「' + blockLabel(d.r.blocks[idx]) + '」，保存后生效。',
+            '移除',
+            true,
+          )
+        ) {
+          d.r.blocks.splice(idx, 1);
+          refresh();
+        }
+        break;
+      case 'editsop':
+        d.sopBack = d.stage;
+        d.stage = 'sop';
+        refresh();
+        break;
+      case 'newLink':
+        d.r.links.push({ url: '' });
+        refresh();
+        all('[data-field=url]', main).at(-1)?.focus();
+        break;
+      case 'removeLink':
+        d.r.links.splice(+el.dataset.i, 1);
+        refresh();
+        break;
+      case 'saveSop':
+        d.r.links = d.r.links.filter((t) => t.url.trim());
+        if (d.r.links.some((t) => !/^https?:\/\//i.test(t.url) || !URL.canParse(t.url)))
+          return say('请填写完整的 http 或 https 链接。');
+        if (d.sopBack) {
+          d.stage = d.sopBack;
+          refresh();
+        } else {
+          await commit(d.r, '资料已保存');
+        }
+        break;
+      case 'turnMonth':
+        switchMonth(d.focusMonth + +v);
+        break;
+      case 'quick': {
+        const [m, i] = v.split('-').map(Number);
+        chooseDate(m, i);
+        break;
+      }
+      case 'day':
+        chooseDate(v);
+        break;
+      case 'clearDate':
+        d.block.a = d.block.b = d.block.guess = d.block.stop = '';
+        d.block.fromHalf = false;
+        d.anchor = null;
+        refresh();
+        break;
+      case 'saveTime':
+        useTime(d);
+        break;
+      case 'save':
+        saveRow(d);
+        break;
+    }
+  }
+  on(document, 'click', (e) => {
+    if (saving) return;
+    const el = e.target.closest('[data-act]');
+    if (
+      el &&
+      ([app, modal, panel, lens].some((host) => host.contains(el)) ||
+        el.matches('[data-open-new],[data-edit-year],[data-copy-year]'))
+    ) {
+      e.preventDefault();
+      act(el).catch((err) => {
+        console.error(err);
+        toast('操作未完成，请检查输入后重试。');
+      });
+      return;
+    }
+    const t = e.target.closest('[data-openrow]');
+    if (t) inspect(t.dataset.openrow);
+  });
+  render();
+  initializeAnnualOrder(data.rows, year, data.orderFingerprints);
+  const initialId = new URL(location.href).searchParams.get('row');
+  if (rowBy(initialId)) {
+    if (!rowBy(initialId).active) {
+      showOff = true;
+      render();
+    }
+    inspect(initialId, -1, false);
+  } else if (/^month-([1-9]|1[0-2])$/.test(initialId)) inspector.open(initialId, null, false);
+  function syncDirty() {
+    document.documentElement.dataset.unsaved = String(!!dirty());
+  }
+  on(form, 'input', syncDirty);
+  on(form, 'change', syncDirty);
+  on(form, 'click', () => queueMicrotask(syncDirty));
+  on(document, 'astro:before-swap', () => {
+    controller.abort();
+    clearTimeout(toastid);
+    tip.remove();
+    notice.remove();
+    lens.remove();
+    setBusinessScrollLock(lens, false);
+  });
+}

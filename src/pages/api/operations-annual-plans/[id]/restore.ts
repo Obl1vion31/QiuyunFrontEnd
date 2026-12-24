@@ -71,6 +71,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
           ? 'interview-preparation-guide'
           : sourceSnapshot.row.categoryId,
         note: sourceSnapshot.row.note,
+        promotionKind:sourceSnapshot.row.promotionKind,productTargets:sourceSnapshot.row.productTargets,
         sortOrder: current.year===sourceSnapshot.row.year&&current.sectionKey===sourceSnapshot.row.sectionKey&&current.subjectId===sourceSnapshot.row.subjectId?current.sortOrder:await appendedAnnualPosition(transaction,sourceSnapshot.row.year,sourceSnapshot.row.sectionKey),
         isActive: sourceSnapshot.row.isActive,
         blocks: sourceSnapshot.blocks,
@@ -112,6 +113,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
         categoryId: validated.data.categoryId,
         courseName: null,
         note: validated.data.note,
+        promotionKind:validated.data.promotionKind??null,productTargets:validated.data.productTargets??null,
         sortOrder: validated.data.sortOrder,
         isActive: validated.data.isActive,
         countsTowardPromotion: nextSnapshot.row.countsTowardPromotion,

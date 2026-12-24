@@ -1,3 +1,4 @@
+import {annualKind} from './content-config-values';
 import { and, asc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import { operationTypes } from './operation-types';
@@ -49,16 +50,19 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     )
     .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
   const groups = new Map<string, PlanGroup>();
+  const types=(await readTaxonomy(db)).subjectCategories;
   for (const { row, block } of rows) {
     if (!row.subjectId || !row.categoryId) continue;
+    const type=types.find(t=>t.id===row.categoryId&&t.subjectId===row.subjectId);
     const group = groups.get(row.id) ?? {
       id: row.id,
       annualPlanId: row.id,
+      branch:row.promotionKind??(type?annualKind(type):undefined),
       annualVersion: row.currentVersionNumber,
       name: row.rowName,
       subjectId: row.subjectId,
       categoryId: row.categoryId,
-      note: row.note ?? '',
+      note: [row.note,...(row.productTargets??[]).map(t=>[t.name,...t.classes].join(' · '))].filter(Boolean).join('；'),
       reason: '',
       quantity: null,
     };
@@ -68,6 +72,7 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     ]
       .filter(Boolean)
       .join('；');
+    group.note=group.note.slice(0,4000);
     groups.set(row.id, group);
   }
   return [...groups.values()];

@@ -1,0 +1,2969 @@
+body .annualForm * {
+  box-sizing: border-box;
+}
+body .annualForm {
+  --ink: #20374c;
+  --sub: #5a7087;
+  --ed: #d9e3ec;
+  --bl: #315fd6;
+  --sel: #eaf1ff;
+  background: #f5f8fc !important;
+  display: flex !important;
+  flex-direction: column;
+  gap: 14px !important;
+  padding: 20px 24px !important;
+  overflow: visible !important;
+  flex: 1 !important;
+  font: 430 14px/22px var(--console-font);
+  color: var(--ink);
+}
+.annualForm h4,
+.annualForm p,
+.annualForm label,
+.annualForm strong {
+  margin: 0;
+}
+dialog#row-dialog .annualForm fieldset,
+.annualForm .paper {
+  padding: 18px 20px;
+  background: white;
+  border: 1px solid var(--ed);
+  border-radius: 13px;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  min-width: 0;
+}
+.annualForm .frow {
+  display: grid;
+  gap: 16px;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.annualForm .trio {
+  grid-template-columns: 185px 1fr 230px;
+}
+.annualForm .key {
+  font: 560 14px/19px var(--console-font);
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.annualForm .hint,
+.annualForm .key small {
+  font: 430 13px/19px var(--console-font);
+  color: var(--sub);
+}
+.annualForm .prom {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.annualForm .num {
+  background: var(--sel);
+  color: #2957ae;
+  display: inline-grid;
+  place-items: center;
+  height: 25px;
+  width: 25px;
+  font: 630 13px/17px var(--console-font);
+  border-radius: 7px;
+}
+.annualForm .h {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font: 630 16px/24px var(--console-font);
+  letter-spacing: 0.05px;
+}
+.annualForm .ctrl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  height: 42px;
+  border: 1px solid #bccbda;
+  background: white;
+  padding: 0 12px;
+  border-radius: 9px;
+  font: 475 14px/19px var(--console-font);
+}
+.annualForm .ctrl svg:last-child {
+  color: #59738d;
+}
+.annualForm .ghost {
+  color: #8395a7;
+  font-weight: 400;
+}
+.annualForm .ctrl.on {
+  border-color: #608ce5;
+  box-shadow: 0 0 0 3px #397afa14;
+}
+.annualForm .blue {
+  font: 530 13px/19px var(--console-font);
+  color: var(--console-link);
+}
+.annualForm .rail {
+  background: #eaf0f6;
+  border-radius: 10px;
+  padding: 4px;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  min-height: 42px;
+  width: fit-content;
+}
+.annualForm .rail span {
+  color: #52677e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 15px;
+  font: 500 14px/21px var(--console-font);
+  flex: 1;
+  white-space: nowrap;
+  border-radius: 7px;
+}
+.annualForm .rail span.on {
+  color: #214e9a;
+  font-weight: 630;
+  background: #fff;
+  box-shadow: 0 1px 4px #142c4620;
+}
+.annualForm .options {
+  display: flex;
+  gap: 10px;
+}
+.annualForm .options > span {
+  flex: 1;
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  align-items: center;
+  padding: 9px;
+  border-radius: 9px;
+  white-space: nowrap;
+  font: 500 14px/22px var(--console-font);
+  border: 1px solid var(--ed);
+}
+.annualForm .options > span.on {
+  color: #234f9e;
+  background: #f0f5ff;
+  border-color: #749de5;
+}
+.annualForm .titleHint {
+  color: #5c738b;
+  font: 400 13px/19px var(--console-font);
+}
+.annualForm .openlink {
+  color: #2154ad;
+  font: 520 14px/20px var(--console-font);
+}
+.annualForm .chipish {
+  background: #edf3ff;
+  color: #204d9b;
+  padding: 4px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 6px;
+  font-weight: 530;
+  font-size: 14px;
+}
+.annualForm .inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.annualForm .only {
+  border: 1px dashed #c6d4e1;
+  color: #4b6780;
+  font: 460 14px/20px var(--console-font);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: #fcfdff;
+  border-radius: 9px;
+  gap: 8px;
+}
+.annualForm .steps {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+.annualForm .steps .h {
+  font-size: 14px;
+  font-weight: 530;
+  color: var(--sub);
+}
+.annualForm .steps .h .num {
+  border-radius: 50%;
+  background: #e1e8f0;
+  color: var(--sub);
+}
+.annualForm .steps .h.on {
+  color: #1f51a8;
+  font-weight: 650;
+}
+.annualForm .steps .h.on .num {
+  background: #315fd6;
+  color: white;
+}
+.annualForm .steps i {
+  height: 1px;
+  flex: 1;
+  background: #c9d7e6;
+}
+.annualForm .prodlist {
+  border: 1px solid var(--ed);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.annualForm .prod {
+  padding: 14px 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: white;
+  gap: 12px;
+  border-top: 1px solid #e2e9ef;
+}
+.annualForm .prod:first-child {
+  border-top: 0;
+}
+.annualForm .prod.on {
+  background: #f1f6ff;
+  color: #244e96;
+}
+.annualForm .prod .name {
+  font: 580 15px/20px var(--console-font);
+}
+.annualForm .tick {
+  height: 17px;
+  width: 17px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #fff;
+  border: 1px solid #a1b4ca;
+  color: white;
+}
+.annualForm .prod.on .tick {
+  background: #315fd6;
+  border-color: #315fd6;
+}
+.annualForm .scope {
+  margin-left: auto;
+  font-size: 13px;
+}
+.annualForm .rangeHint {
+  border: 1px solid #d9e3ec;
+  border-radius: 9px;
+  background: #f9fbfd;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #506882;
+  font-size: 13px;
+}
+.annualForm .rangeHint b {
+  color: #20374c;
+  font-size: 14px;
+  font-weight: 600;
+}
+.annualForm .textright {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 6px;
+}
+body dialog#row-dialog::backdrop {
+  background: #10263d61 !important;
+  backdrop-filter: blur(3px) !important;
+}
+body #row-dialog .dialog-head {
+  min-height: 64px !important;
+}
+body #row-dialog .dialog-head h2 {
+  font-size: 19px !important;
+}
+body #row-dialog :focus {
+  outline: none !important;
+}
+body #row-dialog .dialog-actions {
+  min-height: 70px !important;
+  background: white !important;
+}
+body #row-dialog .dialog-actions .footnote {
+  margin-right: auto !important;
+  color: #546b84;
+  font: 465 13px/20px var(--console-font);
+}
+body #row-dialog .dialog-actions .footnote strong {
+  color: #213954;
+  font-weight: 600;
+  font-size: 14px;
+}
+body #row-dialog form {
+  max-height: unset !important;
+}
+.annualForm .titleBanner {
+  padding: 13px 16px;
+  background: #edebf7;
+  color: #532b75;
+  border-radius: 10px;
+  font-weight: 530;
+}
+
+body #row-dialog.business-form-dialog[data-form-editor],
+body #row-dialog.business-form-dialog[data-form-editor] > form#row-form {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+body .business-form-dialog .annualForm {
+  flex: none !important;
+  scrollbar-gutter: auto;
+}
+.annualForm .five {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+}
+.annualForm .five > div {
+  background: #fff;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  border-radius: 9px;
+  border: 1px solid #cdd9e5;
+  font: 540 15px/19px var(--console-font);
+  padding: 12px 0 10px;
+}
+.annualForm .five div.pick {
+  border-color: #5687e9;
+  background: #edf4ff;
+  color: #2253b6;
+}
+.annualForm .five div.pick small {
+  color: #315fc4;
+}
+.annualForm .five small {
+  font-weight: 400;
+  line-height: 18px;
+  color: #657890;
+}
+.annualForm .monthbutton {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  font: 610 16px/24px var(--console-font);
+}
+.annualForm .monthbutton svg {
+  color: #697f95;
+}
+.annualForm .est {
+  padding: 3px 9px;
+  color: #27569a;
+  background: #e9f1ff;
+  font-size: 13px;
+  border-radius: 6px;
+}
+.annualForm .echo {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.annualForm .echo b {
+  font: 650 16px/21px var(--console-font);
+}
+.annualForm .echo em {
+  font-style: normal;
+}
+.annualForm .calendarFace {
+  display: grid;
+  gap: 15px;
+  color: var(--console-ink);
+}
+.annualForm .calendarFace + .calendarFace {
+  padding-left: 24px;
+  border-left: 1px solid #dae3ec;
+}
+.annualForm .calDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 4px;
+  text-align: center;
+  font: 470 14px/34px var(--console-font);
+}
+.annualForm .calDays > div {
+  display: grid;
+  place-items: center;
+  height: 34px;
+}
+.annualForm .calDays .dayName {
+  color: #657a8d;
+  font-weight: 530;
+  height: 27px;
+  font-size: 13px;
+}
+.annualForm .calDays .middle {
+  background: #e5eeff;
+  color: #1c4286;
+}
+.annualForm .calDays .edge {
+  font-weight: 640;
+  color: #fff;
+  background: var(--bl);
+}
+.annualForm .calDays .begin {
+  border-radius: 9px 0 0 9px;
+}
+.annualForm .calDays .end {
+  border-radius: 0 9px 9px 0;
+}
+.annualForm .calDays .single {
+  border-radius: 8px;
+}
+.annualForm .calDays .weak {
+  color: #9dabb6;
+}
+.annualForm .calDays > div:nth-child(7n + 1).middle {
+  border-radius: 8px 0 0 8px;
+}
+.annualForm .calDays > div:nth-child(7n).middle {
+  border-radius: 0 8px 8px 0;
+}
+.annualForm .calbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.annualForm .calbar span {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 5px 2px;
+  border: 1px solid #e0e6ee;
+  background: #f8fafc;
+  border-radius: 6px;
+  font-weight: 510;
+  font-size: 13px;
+  color: #38546d;
+}
+.annualForm .cals {
+  display: grid;
+  grid-template-columns: 1fr 1.07fr;
+  gap: 22px;
+}
+.annualForm .calendarFace .monthbutton {
+  justify-content: space-between;
+  margin: 0 2px;
+}
+.annualForm .softnote {
+  background: #edf3ff;
+  color: #385887;
+  border-radius: 8px;
+  font: 440 13px/20px var(--console-font);
+  padding: 10px 14px;
+}
+.annualForm .outlinedDate {
+  font: 550 15px/20px var(--console-font);
+  background: white;
+  padding: 10px 13px;
+  min-width: 210px;
+  align-items: center;
+  border: 1px solid #cbd6e4;
+  border-radius: 8px;
+  display: flex;
+  gap: 15px;
+}
+.annualForm .outlinedDate.selected {
+  border-color: #5785d6;
+  box-shadow: 0 0 0 3px #3d69c210;
+}
+.annualForm .lineY {
+  line-height: 21px;
+  font-size: 13px;
+  color: #5a7087;
+}
+body .plan-row.placeholderz .section-cell,
+body .plan-row.placeholderz .sop-cell,
+body .plan-row.placeholderz .item-cell,
+body .plan-row.placeholderz .timeline {
+  height: 45px !important;
+}
+body .dbtn {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #2b59b4;
+  font-size: 13px;
+  font-weight: 510;
+}
+body .dbtn .pill {
+  border: 1px solid #ccdbea;
+  color: #526e89;
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 510;
+}
+body .dbtn .pill.gold {
+  background: #fff6e9;
+  border: 1px solid #eedbbf;
+  color: #895524;
+}
+body .legendtext {
+  font-size: 13px !important;
+}
+
+.annualBoard {
+  --fg: #20374c;
+  --muted: #52687c;
+  --edge: #d9e3ec;
+  --accent: #315fd6;
+  --side: 364px;
+  --height: 46px;
+  --ink: #20374c;
+  --sub: #52687c;
+  --ed: #d9e3ec;
+  --bl: #315fd6;
+  --sel: #eaf1ff;
+  font-family: var(--console-font);
+}
+.annualBoard .business-console-content {
+  padding-bottom: 32px !important;
+  max-width: none !important;
+}
+.annualBoard .rvBody *,
+.annualBoard .rvDetail *,
+.annualBoard .annualForm * {
+  box-sizing: border-box;
+}
+.annualBoard [hidden] {
+  display: none !important;
+}
+.annualBoard button.rvBtn {
+  position: relative;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--fg);
+  font: 510 14px/21px var(--console-font);
+  border-radius: 0;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  min-height: 0;
+  outline-offset: -3px;
+}
+.annualBoard .rvBtn:hover {
+  color: #2456b2;
+}
+.annualBoard .rvBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.annualBoard :is(button, select, input, textarea):focus-visible {
+  outline: 2px solid #4575df !important;
+  outline-offset: -2px;
+}
+.annualBoard .business-page-header {
+  min-height: 45px !important;
+  margin: 0 0 8px !important;
+}
+.annualBoard .updated {
+  display: flex !important;
+  align-items: center;
+  gap: 13px;
+  flex-wrap: wrap;
+}
+.annualBoard .updated .srcLabel {
+  font: 470 13px/20px var(--console-font);
+  color: var(--muted);
+}
+.annualBoard .rvTag {
+  display: inline-flex;
+  align-items: center;
+  font: 530 13px/20px var(--console-font);
+  border-radius: 6px;
+  padding: 3px 8px;
+  background: #e8effb;
+  color: #2c5381;
+  white-space: nowrap;
+}
+.annualBoard .rvBtn.reset {
+  font-size: 13px;
+  color: #546985;
+  border-left: 1px solid #cadae8;
+  padding-left: 13px;
+}
+.annualBoard .section-jumps {
+  display: flex !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 0 0 16px !important;
+}
+.annualBoard .section-jumps .rvBtn {
+  min-height: 36px !important;
+  padding: 5px 16px !important;
+  background: white !important;
+  border: 1px solid #c9d7e3 !important;
+  border-radius: 22px !important;
+  color: #455f73 !important;
+  font-size: 14px !important;
+  text-align: center;
+  white-space: nowrap;
+}
+.annualBoard .section-jumps .rvBtn.active,
+.annualBoard .section-jumps .rvBtn:hover {
+  background: #e6f0ff !important;
+  border-color: #9bb8e6 !important;
+  color: #205185 !important;
+  font-weight: 600 !important;
+}
+.annualBoard .section-jumps .rvBtn.textOnly {
+  margin-left: auto;
+  background: none !important;
+  border-color: transparent !important;
+}
+.annualBoard .rvLegend {
+  margin-left: 12px;
+  padding-left: 20px;
+  border-left: 1px solid #cfdae4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: #405974;
+}
+.annualBoard .rvLegend span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 490 13px/20px var(--console-font);
+}
+.annualBoard .rvLegend i {
+  height: 10px;
+  width: 18px;
+  border-radius: 3px;
+  display: inline-block;
+  background: var(--plan-paid);
+}
+.annualBoard .rvLegend span:nth-child(2) i {
+  background: var(--plan-organic);
+  border: 1px solid color-mix(in srgb, var(--plan-paid) 30%, white);
+}
+.annualBoard .rvLegend span:last-child i {
+  background: white;
+  border: 1px dashed #637a94;
+}
+.annualBoard .rvSummary,
+.annualBoard .rvMatrix {
+  border-radius: 16px;
+  background: #fff;
+  overflow: hidden;
+  border: 1px solid #dce5ed;
+  box-shadow:
+    0 4px 13px #25405909,
+    0 1px 2px #25405906;
+  margin: 0 0 15px;
+}
+.annualBoard .rvTitle {
+  display: flex;
+  width: 100%;
+  height: 46px;
+  gap: 13px;
+  align-items: center;
+  padding: 0 16px !important;
+  background: linear-gradient(120deg, #f9fbfc, #f1f6f8) !important;
+}
+.annualBoard .rvTitle strong {
+  font: 620 15px/22px var(--console-font);
+}
+.annualBoard .rvTitle span {
+  font: 465 13px/20px var(--console-font);
+  color: #50697b;
+  margin-left: 8px;
+}
+.annualBoard .rvScroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #bdcbd9 transparent;
+  overscroll-behavior-inline: contain;
+}
+.annualBoard .rvSheet {
+  min-width: 1110px;
+}
+.annualBoard .rvLine {
+  display: grid;
+  grid-template-columns: var(--side) repeat(12, minmax(0, 1fr));
+  min-height: var(--height);
+  width: 100%;
+  position: relative;
+  background: #fff;
+  border-bottom: 1px solid var(--edge);
+}
+.annualBoard .rvLine:last-child {
+  border-bottom-color: transparent;
+}
+.annualBoard .rvRow,
+.annualBoard .sumline {
+  height: var(--height);
+}
+.annualBoard .topRow {
+  background: #ecf3f6;
+  min-height: 43px;
+  height: 43px;
+  border-bottom-color: #bdcfd9;
+}
+.annualBoard .rvLine .rvLeft,
+.annualBoard .rvHeadSum {
+  display: grid;
+  grid-template-columns: 45px 45px minmax(0, 1fr);
+  align-items: stretch;
+  position: sticky !important;
+  left: 0;
+  z-index: 3;
+  background: inherit !important;
+  width: 100%;
+  height: 100%;
+  border-right: 1px solid #c7d6df !important;
+  min-width: 0;
+}
+.annualBoard .rvLeft > b,
+.annualBoard .rvMonth {
+  font: 550 14px/21px var(--console-font);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.annualBoard .rvLeft > b:last-child {
+  justify-content: flex-start;
+  padding-left: 10px;
+}
+.annualBoard .rvMonth {
+  border-right: 1px solid #d7e3ea;
+  font-variant-numeric: tabular-nums;
+}
+.annualBoard .rvMonth:nth-child(3n + 4) {
+  border-right-color: #abc1cc;
+}
+.annualBoard .rvMonth:last-child {
+  border: 0;
+}
+.annualBoard .rvSummary .rvLeft,
+.annualBoard .rvHeadSum {
+  grid-template-columns: 45% 1fr 32px !important;
+}
+.annualBoard .rvSummary .rvLeft > b {
+  text-align: left;
+  justify-content: start;
+  padding: 0 18px;
+}
+.annualBoard .rvHeadSum {
+  align-items: center !important;
+}
+.annualBoard .rvHeadSum span {
+  font: 590 14px/21px var(--console-font);
+  padding-left: 18px;
+  color: var(--plan-ink);
+}
+.annualBoard .rvHeadSum b {
+  font: 505 14px/21px var(--console-font);
+  padding-left: 18px;
+}
+.annualBoard .rvHeadSum:hover {
+  background: #eef5ff !important;
+}
+.annualBoard .rvHeadSum svg {
+  color: #627f94;
+}
+.annualBoard .rvTrack {
+  position: relative;
+  grid-column: 2/-1;
+  overflow: hidden;
+  min-width: 0;
+  isolation: isolate;
+}
+.annualBoard .rvGrid {
+  position: absolute;
+  display: grid;
+  inset: 0;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  pointer-events: none;
+}
+.annualBoard .rvGrid i {
+  border-right: 1px solid #dce6ee;
+  position: relative;
+}
+.annualBoard .rvGrid i:nth-child(3n) {
+  border-right-color: #abc1cc;
+}
+.annualBoard .rvGrid i:last-child {
+  border: 0;
+}
+.annualBoard .rvGrid i:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  inset-block: 0;
+  border-left: 1px dashed #e9eff4;
+}
+.annualBoard .rvGrid i:nth-child(-n + 3),
+.annualBoard .rvGrid i:nth-child(n + 7):nth-child(-n + 9) {
+  background: #456b8704;
+}
+.annualBoard .rvEmpty {
+  display: inline-flex;
+  font: 450 13px/20px var(--console-font);
+  position: relative;
+  align-items: center;
+  height: 100%;
+  color: #667f93;
+  padding: 0 14px;
+}
+.annualBoard .rvBar {
+  display: block;
+  position: absolute !important;
+  top: calc(50% - 12px);
+  height: 24px;
+  min-width: 5px !important;
+  color: var(--plan-ink) !important;
+  border-radius: 5px !important;
+  background: var(--plan-organic) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plan-paid) 15%, transparent);
+  overflow: hidden;
+  text-align: center !important;
+}
+.annualBoard .rvBar.paid,
+.annualBoard .rvBar i {
+  background: var(--plan-paid) !important;
+  color: white !important;
+}
+.annualBoard .rvBar.flow {
+  background: color-mix(in srgb, var(--plan-paid) 22%, white) !important;
+}
+.annualBoard .rvBar.neutral {
+  background: color-mix(in srgb, var(--plan-paid) 13%, white) !important;
+}
+.annualBoard .rvBar.pending {
+  background: #c5d6e6 !important;
+  color: #244563 !important;
+}
+.annualBoard .rvBar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.annualBoard .rvBar span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+  font: 540 12px/20px var(--console-font);
+  padding: 0 5px;
+}
+.annualBoard .rvBar .white {
+  color: white;
+}
+.annualBoard .rvBar.approximate {
+  outline: 1px dashed var(--plan-paid);
+  outline-offset: 2px;
+}
+.annualBoard .rvBar:hover,
+.annualBoard .rvBar:focus-visible {
+  outline: 2px solid var(--plan-paid) !important;
+  outline-offset: 1px;
+}
+.annualBoard .rvSub,
+.annualBoard .rvBand {
+  display: flex;
+  align-items: center;
+  height: var(--height);
+  border-bottom: 1px solid var(--edge);
+  background: #f5f8fb;
+  gap: 18px;
+  padding: 0 16px;
+}
+.annualBoard .rvSub {
+  background: color-mix(in srgb, var(--plan-paid) 7%, white);
+}
+.annualBoard .rvSub h2 {
+  font: 665 17px/25px var(--console-font);
+  color: var(--plan-ink);
+  margin: 0;
+  position: sticky;
+  left: 16px;
+}
+.annualBoard .rvFold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 90px;
+  font-weight: 610 !important;
+  font-size: 15px !important;
+  height: 100%;
+  position: sticky !important;
+  left: 16px;
+  background: inherit !important;
+}
+.annualBoard .rvFold svg {
+  color: #5e7690;
+}
+.annualBoard .rvBtn.link,
+.annualBoard .plusTime {
+  display: inline-flex;
+  gap: 6px;
+  color: #2457bd;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 4px;
+  font-weight: 530;
+}
+.annualBoard .rvBand .link {
+  position: sticky !important;
+  left: 124px;
+}
+.annualBoard .rvBtn.link:hover,
+.annualBoard .rvSop:hover,
+.annualBoard .rvGrip:hover {
+  background: #e9f1ff;
+  border-radius: 6px;
+}
+.annualBoard .rvRow .rvTrack {
+  cursor: pointer;
+}
+.annualBoard .rvBtn.rvName {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 7px;
+  font: 535 14px/22px var(--console-font);
+  overflow: hidden;
+}
+.annualBoard .rvName span:first-child {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.annualBoard .rvName small {
+  margin-left: auto;
+  color: #526985;
+  font: 455 12px/18px var(--console-font);
+  white-space: nowrap;
+}
+.annualBoard .rvRow:hover {
+  background: #f4f8fd;
+}
+.annualBoard .rvRow.picked,
+.annualBoard .rvRow.moveTarget {
+  background: #eaf2ff;
+}
+.annualBoard .rvRow.picked .rvName span {
+  color: #1853ac;
+}
+.annualBoard .rvRow.muted {
+  opacity: 0.6;
+}
+.annualBoard .rvGrip,
+.annualBoard .rvSop {
+  display: grid;
+  place-items: center;
+  color: #758b9d !important;
+}
+.annualBoard .rvGrip {
+  cursor: grab !important;
+  color: #4a6580 !important;
+}
+.annualBoard .rvSop.has {
+  color: #2b59b3 !important;
+}
+.annualBoard .rvBtn.plusTime {
+  margin: 5px 9px;
+}
+.annualBoard .rvToast {
+  position: fixed;
+  bottom: 29px;
+  left: 50%;
+  transform: translate(-50%, 8px);
+  background: #152e4b;
+  color: #fff;
+  padding: 12px 20px;
+  border-radius: 11px;
+  box-shadow: 0 6px 24px #14263528;
+  font: 510 14px/21px var(--console-font);
+  opacity: 0;
+  z-index: 9999;
+  transition: 0.16s;
+  pointer-events: none;
+}
+.annualBoard .rvToast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+body.annualBoard #row-inspector.is-open {
+  width: min(404px, calc(100vw - 32px)) !important;
+  position: fixed !important;
+  top: 90px !important;
+  bottom: auto !important;
+  right: 17px !important;
+  left: auto !important;
+  max-height: calc(100dvh - 106px) !important;
+  min-height: 0 !important;
+  height: auto !important;
+  background: #f5f8fc !important;
+  border-radius: 16px !important;
+  border: 1px solid #cddcec !important;
+  box-shadow: 0 12px 46px #17345032 !important;
+  z-index: 199 !important;
+  margin: 0 !important;
+}
+.annualBoard #row-inspector > header {
+  background: white !important;
+  min-height: 68px !important;
+}
+.annualBoard #row-inspector .rvDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px !important;
+  max-width: 100%;
+  min-height: 0;
+  overflow: auto !important;
+  scrollbar-width: thin;
+  scrollbar-gutter: auto;
+}
+.annualBoard .rvDetail > * {
+  flex-shrink: 0;
+}
+.annualBoard .rvDetail .idlist {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.annualBoard .rvDetail .dcard {
+  background: #fff;
+  border-radius: 11px;
+  padding: 15px;
+  border: 1px solid #d5e1eb;
+  color: #284259;
+  display: grid;
+  gap: 11px;
+}
+.annualBoard .rvDetail .dcard.active {
+  border-color: var(--plan-paid);
+}
+.annualBoard .rvDetail details.dcard {
+  display: block;
+}
+.annualBoard .rvDetail details[open] > summary {
+  margin-bottom: 10px;
+}
+.annualBoard .rvDetail summary {
+  cursor: pointer;
+  font: 535 14px/22px var(--console-font);
+}
+.annualBoard .rvDetail p {
+  white-space: pre-wrap;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.annualBoard .fact,
+.annualBoard .between,
+.annualBoard .rangeRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.annualBoard .fact > span,
+.annualBoard .rvSoft {
+  font: 460 13px/21px var(--console-font);
+  color: #526d84;
+  flex: none;
+}
+.annualBoard .fact > b {
+  font: 530 14px/22px var(--console-font);
+  color: #1e384f;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.annualBoard :is(.rvDetail, .annualForm) :is(h3, h4) {
+  font: 620 16px/24px var(--console-font);
+  margin: 0;
+  color: var(--console-ink);
+  overflow-wrap: anywhere;
+}
+.annualBoard .rvDetail h4 {
+  font-size: 15px;
+}
+.annualBoard .rvDetail .rvBtn.link {
+  min-height: 26px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.annualBoard .rvSplit {
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--plan-organic);
+  height: 18px;
+}
+.annualBoard .rvSplit i {
+  display: block;
+  background: var(--plan-paid);
+  height: 100%;
+}
+.annualBoard #row-inspector footer.rvPanelFoot {
+  display: flex;
+  gap: 10px;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.annualBoard .rvPanelFoot .inspector-edit {
+  flex: 1;
+}
+.annualBoard .rvBtn.secondary,
+.annualBoard .rvBtn.go {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 40px;
+  border: 1px solid #bdcddc;
+  background: #fff;
+  border-radius: 8px;
+  color: #234059;
+  font: 535 14px/21px var(--console-font);
+  padding: 7px 15px;
+  white-space: nowrap;
+}
+.annualBoard .rvBtn.go {
+  border-color: #315fd6;
+  background: #315fd6;
+  color: #fff;
+}
+.annualBoard .rvBtn.go:hover {
+  background: #214ebc;
+}
+.annualBoard .rvBtn.secondary:hover {
+  background: #f1f6ff;
+}
+body.annualBoard dialog#row-dialog.business-form-dialog[open] {
+  width: min(var(--form-dialog-width), calc(100vw - 28px)) !important;
+  max-width: none !important;
+  height: fit-content !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 32px) !important;
+  margin: auto !important;
+  inset: 0 !important;
+  padding: 0 !important;
+}
+body.annualBoard #row-dialog[open] #row-form {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100%;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 34px) !important;
+  overflow: hidden !important;
+}
+body.annualBoard #row-dialog .annualForm {
+  flex: 1 1 auto !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-gutter: auto !important;
+  min-height: 0 !important;
+  gap: 14px !important;
+}
+body.annualBoard #row-dialog .annualForm > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+body.annualBoard #row-dialog .annualForm .paper {
+  gap: 13px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+body.annualBoard #row-dialog .rvActions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: end !important;
+  gap: 10px !important;
+  flex-shrink: 0;
+}
+.annualBoard .rvFootMsg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 480 14px/21px var(--console-font);
+  color: #425871;
+}
+.annualBoard .annualForm .vField {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  font: 530 14px/22px var(--console-font);
+}
+.annualBoard .annualForm :is(input:not([type='checkbox']), select, textarea) {
+  font: 475 14px/21px var(--console-font);
+  border: 1px solid #bdcddd;
+  border-radius: 8px;
+  background: #fff;
+  color: #20384e;
+  padding: 8px 11px;
+  min-width: 0;
+  width: 100%;
+  height: 41px;
+  box-sizing: border-box;
+}
+.annualBoard .annualForm textarea {
+  height: auto !important;
+  min-height: 80px;
+  resize: vertical;
+}
+.annualBoard .annualForm input[readonly] {
+  background: #f3f7fb;
+}
+.annualBoard .annualForm .hint {
+  font: 470 14px/21px var(--console-font);
+  overflow-wrap: anywhere;
+}
+.annualBoard .annualForm .between h3 {
+  flex: none;
+}
+.annualBoard .annualForm .between .link {
+  overflow-wrap: anywhere;
+}
+.annualBoard .annualForm .approach {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.annualBoard .annualForm .approach .rail {
+  padding: 4px;
+  background: #e3ecf6;
+}
+.annualBoard .annualForm .rail button {
+  font-size: 15px;
+  font-weight: 530;
+  color: #516982;
+  padding: 8px 22px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.annualBoard .annualForm .rail button.on {
+  background: #fff;
+  color: #214c9a;
+  box-shadow: 0 1px 5px #16395320;
+  font-weight: 610;
+}
+.annualBoard .annualForm .steps {
+  padding: 5px;
+}
+.annualBoard .annualForm .prod label,
+.annualBoard .annualForm .classlist label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+}
+.annualBoard .annualForm input[type='checkbox'] {
+  margin: 0;
+  accent-color: #315fd6;
+  width: 17px;
+  height: 17px;
+}
+.annualBoard .annualForm .prodBox + .prodBox {
+  border-top: 1px solid var(--edge);
+}
+.annualBoard .annualForm .prodBox select {
+  width: 135px;
+}
+.annualBoard .annualForm .classlist {
+  display: flex;
+  gap: 18px;
+  padding: 11px 17px 13px;
+  background: #f1f6ff;
+}
+.annualBoard .annualForm .picklist {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.annualBoard .annualForm .chip {
+  background: #eef4fd;
+  color: #254f90;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.annualBoard .annualForm .rangeRow {
+  border-top: 1px solid #e2e9ef;
+  padding-top: 10px;
+}
+.annualBoard .annualForm .rangeRow > div {
+  flex: 1;
+}
+.annualBoard .annualForm .rem {
+  color: #ae4242;
+  white-space: nowrap;
+  flex: none;
+}
+.annualBoard .annualForm [data-rverror] {
+  color: #a42525;
+  margin: 0;
+  background: #fff1f1;
+  padding: 10px 12px;
+  border-radius: 7px;
+  font: 520 14px/20px var(--console-font);
+}
+.annualBoard .annualForm .rvDatePair,
+.annualBoard .annualForm .feeOptions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.annualBoard .rvDatePair .vField,
+.annualBoard .feeOptions .vField {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.annualBoard .annualForm .rvDatePair input,
+.annualBoard .annualForm .feeOptions input {
+  width: 172px;
+}
+.annualBoard .annualForm .feeOptions select {
+  width: 185px;
+}
+.annualBoard .rvDatePair .rvTag {
+  margin-left: auto;
+}
+.annualBoard .annualForm .calbar .rvBtn {
+  flex: 1;
+  text-align: center;
+  border: 1px solid #d7e3ef;
+  background: #f8fafc;
+  padding: 4px 0;
+  font-size: 14px;
+  color: #3b5673;
+  border-radius: 6px;
+}
+.annualBoard .annualForm .calbar .rvBtn.sel,
+.annualBoard .annualForm .calbar .rvBtn:hover {
+  color: #214da7;
+  background: #e9f1ff;
+  border-color: #8bb0ee;
+}
+.annualBoard .annualForm .monthbutton {
+  display: grid;
+  grid-template-columns: 34px 1fr 34px;
+  align-items: center;
+  text-align: center;
+}
+.annualBoard .annualForm .monthbutton select {
+  font: 620 16px/24px var(--console-font);
+  width: 160px;
+  height: 34px;
+  padding: 4px;
+  border-color: transparent;
+  justify-self: center;
+  text-align: center;
+}
+.annualBoard .annualForm .mv {
+  font-size: 23px;
+  color: #3c5f84;
+  line-height: 30px;
+  display: block;
+  text-align: center;
+}
+.annualBoard .annualForm .cals {
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.annualBoard .annualForm .calendarFace {
+  align-content: start;
+  gap: 10px;
+}
+.annualBoard .annualForm .calendarFace + .calendarFace {
+  padding-left: 19px;
+}
+.annualBoard .annualForm .calDays button {
+  width: 100%;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font: 510 15px/21px var(--console-font);
+}
+.annualBoard .annualForm .calDays button:hover {
+  box-shadow: inset 0 0 0 2px #729eed;
+  border-radius: 7px;
+}
+.annualBoard .annualForm .calDays .edge {
+  color: #fff;
+  background: #315fd6;
+  border-radius: 8px;
+}
+.annualBoard .annualForm .calDays .middle {
+  color: #184487;
+  background: #e8f1ff;
+}
+.annualBoard .annualForm .calDays .begin {
+  border-radius: 8px 0 0 8px;
+}
+.annualBoard .annualForm .calDays .end {
+  border-radius: 0 8px 8px 0;
+}
+.annualBoard .annualForm .calDays .single {
+  border-radius: 8px;
+}
+.annualBoard .annualForm .calDays {
+  row-gap: 3px;
+}
+.annualBoard .annualForm .calDays .dayName {
+  height: 22px;
+}
+.annualBoard .annualForm .softnote,
+.annualBoard .annualForm .missing {
+  padding: 11px;
+}
+@media (max-width: 1100px) {
+  .annualBoard .rvLegend {
+    order: 8;
+    flex-basis: 100%;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .annualBoard .business-page-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .annualBoard .section-jumps {
+    gap: 6px;
+  }
+}
+@media (max-width: 790px) {
+  .annualBoard {
+    --side: 255px;
+  }
+  .annualBoard .rvLine .rvLeft {
+    grid-template-columns: 32px 35px minmax(0, 1fr);
+  }
+  .annualBoard .rvLeft > b,
+  .annualBoard .rvBtn.rvName,
+  .annualBoard .rvSummary .rvLeft > b,
+  .annualBoard .rvHeadSum b,
+  .annualBoard .rvHeadSum span {
+    font-size: 12px;
+    padding-left: 4px;
+  }
+  .annualBoard .rvSheet {
+    min-width: 1000px;
+  }
+  .annualBoard .rvSummary .rvLeft,
+  .annualBoard .rvHeadSum {
+    grid-template-columns: 42% 1fr 18px !important;
+  }
+  .annualBoard .annualForm .cals,
+  .annualBoard .annualForm .frow {
+    grid-template-columns: 1fr;
+  }
+  .annualBoard .annualForm .calendarFace + .calendarFace {
+    border: 0;
+    padding: 0;
+  }
+  .annualBoard .annualForm .approach,
+  .annualBoard .annualForm .feeOptions,
+  .annualBoard .annualForm .rvDatePair {
+    flex-wrap: wrap;
+  }
+  .annualBoard .rvDatePair svg,
+  .annualBoard .rvFootMsg {
+    display: none;
+  }
+  .annualBoard .annualForm .steps {
+    gap: 4px;
+  }
+  .annualBoard .annualForm .steps .h {
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  body.annualBoard #row-dialog .annualForm {
+    padding: 12px !important;
+  }
+  body.annualBoard #row-dialog .annualForm .paper {
+    padding: 12px;
+  }
+  body.annualBoard #row-dialog .rvActions {
+    padding: 10px !important;
+    flex-wrap: wrap;
+  }
+  body.annualBoard #row-inspector.is-open {
+    top: 12px !important;
+    right: 12px !important;
+    max-height: calc(100dvh - 24px) !important;
+  }
+  .annualBoard .updated {
+    gap: 5px !important;
+  }
+  .annualBoard .business-page-header__meta {
+    width: 100% !important;
+  }
+  .annualBoard .rvLegend {
+    font-size: 12px;
+    gap: 9px;
+  }
+  .annualBoard .rvBtn.go,
+  .annualBoard .rvBtn.secondary {
+    padding: 6px 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard .rvToast {
+    transition: none;
+  }
+}
+
+body.annualBoard #row-inspector footer.rvPanelFoot {
+  display: grid !important;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px !important;
+}
+body.annualBoard #row-inspector .rvPanelFoot button {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 7px 12px !important;
+  height: 42px !important;
+  white-space: nowrap !important;
+  font-size: 14px !important;
+  box-sizing: border-box;
+}
+body.annualBoard #row-inspector .rvPanelFoot:has([data-act='bind']) {
+  grid-template-columns: minmax(106px, 38%) minmax(0, 1fr);
+}
+body.annualBoard #row-dialog .rvActions button {
+  font-size: 14px !important;
+  font-weight: 535 !important;
+  padding: 7px 15px !important;
+}
+body.annualBoard #row-dialog .annualForm .approach .rail button {
+  font-size: 15px !important;
+  min-width: 123px;
+  justify-content: center;
+  text-align: center !important;
+}
+body.annualBoard #row-dialog .frow:has([data-field='catalogYear']) {
+  grid-template-columns: 155px minmax(0, 1fr);
+}
+body.annualBoard #row-dialog [data-field='month'] {
+  text-align-last: center;
+}
+body.annualBoard .annualForm .rangeRow > .link {
+  min-width: 100px;
+  max-width: 60%;
+  overflow-wrap: anywhere;
+}
+body.annualBoard .annualForm .rangeRow > .hint {
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body.annualBoard .rvDetail .fact b {
+  min-width: 0;
+}
+body.annualBoard #row-dialog .annualForm .rangeRow :is(.link, .rem) {
+  min-width: auto;
+}
+@media (max-width: 790px) {
+  body.annualBoard #row-dialog .annualForm .approach .rail button {
+    min-width: 0 !important;
+    padding: 8px 10px !important;
+    font-size: 14px !important;
+  }
+  body.annualBoard #row-dialog .frow:has([data-field='catalogYear']) {
+    grid-template-columns: 1fr;
+  }
+  body.annualBoard #row-dialog .rvActions button {
+    padding: 6px 9px !important;
+  }
+}
+
+body.annualBoard .annualBoardShots {
+  display: flex;
+  gap: 9px 24px;
+  flex-wrap: wrap;
+}
+body.annualBoard .annualBoardShots a {
+  color: #2457b6;
+  text-decoration: none;
+  font: 520 14px/22px var(--console-font);
+}
+body.annualBoard .annualBoardShots a:hover {
+  text-decoration: underline;
+}
+body.annualBoard .rvBar.single {
+  transform: translateX(-1px);
+  min-width: 4px !important;
+}
+body.annualBoard .rvPanelFoot .rvBtn.secondary {
+  flex: 0 0 auto !important;
+}
+body.annualBoard .rvRow.picked .rvTrack {
+  background: #eaf2ff;
+}
+body.annualBoard .rvName > span:first-child {
+  font-weight: 535;
+}
+body.annualBoard .rvBody .rvMonth {
+  font-size: 14px !important;
+  font-weight: 545 !important;
+}
+body.annualBoard #row-dialog .annualForm .hint {
+  white-space: normal;
+}
+body.annualBoard #row-dialog .annualForm .h {
+  font-size: 14px;
+}
+body.annualBoard #row-dialog .annualForm .mv {
+  border: 0 !important;
+  background: transparent !important;
+}
+body.annualBoard #row-dialog .annualForm .monthbutton select {
+  appearance: auto;
+}
+body.annualBoard #row-dialog .annualForm .between:has(h3) .rvBtn.link {
+  min-height: 30px;
+}
+body.annualBoard .rvBtn[draggable='true'] {
+  touch-action: pan-y;
+}
+@media (max-width: 790px) {
+  body.annualBoard .rvSummary .rvHeadSum span {
+    max-width: 105px;
+    white-space: normal;
+  }
+  body.annualBoard .rvHeadSum b {
+    white-space: nowrap;
+  }
+  body.annualBoard .rvToast {
+    bottom: 84px;
+    white-space: nowrap;
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.annualBoard .summaryTop {
+  display: flex;
+  align-items: center;
+  background: #fff;
+  gap: 12px;
+  min-height: 55px;
+  padding: 7px 15px;
+  flex-wrap: wrap;
+}
+.annualBoard .summaryTop .rvTitle {
+  height: 38px;
+  width: auto;
+  padding: 0 !important;
+  background: transparent !important;
+  gap: 9px;
+}
+.annualBoard .rvTitle svg {
+  transition: transform 0.25s ease;
+}
+.annualBoard .rvTitle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.annualBoard .rvLegend {
+  margin-left: 4px;
+  gap: 17px;
+}
+.annualBoard .rvLegend i,
+.annualBoard .keyDetails i {
+  height: 11px;
+  width: 19px;
+  border-radius: 3px;
+}
+.annualBoard .rvLegend span:nth-child(2) i {
+  background: color-mix(in srgb, var(--plan-paid) 20%, white);
+}
+.annualBoard .rvLegend span:last-child i {
+  border: 1px solid #bbcbda;
+}
+.annualBoard .rvLegend i.unknownMark,
+.annualBoard .rvBar.undecided,
+.annualBoard .rvBar.pending {
+  background: repeating-linear-gradient(120deg, #e9eff5 0 4px, #cbd9e6 4px 6px) !important;
+  color: #20364b !important;
+}
+.annualBoard .viewOptions {
+  display: flex;
+  border-radius: 9px;
+  align-items: center;
+  gap: 3px;
+  background: #edf2f6;
+  margin-left: auto;
+  padding: 3px;
+}
+.annualBoard .viewOptions .rvBtn {
+  padding: 4px 13px;
+  font: 510 13px/21px var(--console-font);
+  border-radius: 7px;
+  white-space: nowrap;
+  color: #51687d;
+}
+.annualBoard .viewOptions .rvBtn[aria-pressed='true'] {
+  background: white;
+  box-shadow:
+    0 1px 3px #1f405123,
+    0 0 0 1px #24405009;
+  color: #1a3756;
+  font-weight: 620;
+}
+.annualBoard .viewOptions .rvBtn:hover {
+  color: #2255b8;
+}
+.annualBoard .sumCaption {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  border-right: 1px solid #c7d6df;
+  background: #fff;
+  padding: 0 18px;
+  gap: 7px;
+  white-space: nowrap;
+}
+.annualBoard .sumCaption b {
+  color: var(--plan-ink);
+  font: 635 15px/21px var(--console-font);
+}
+.annualBoard .sumCaption span {
+  font: 495 13px/21px var(--console-font);
+  color: #465f76;
+  font-variant-numeric: tabular-nums;
+}
+.annualBoard .sumCaption.mainCap {
+  background: #ecf3f6;
+}
+.annualBoard .sumCaption.mainCap b {
+  font: 550 14px/21px var(--console-font);
+  color: var(--fg);
+}
+.annualBoard .sumCaption.mainCap span {
+  color: #546b7c;
+  font-size: 13px;
+  font-weight: 460;
+}
+.annualBoard .subjectBox + .subjectBox {
+  border-top: 1px solid #d8e3eb;
+}
+.annualBoard .subjectBox .sumline:has(+ .rvLens) {
+  border-bottom-color: transparent;
+}
+.annualBoard .sumline.both {
+  height: 55px;
+}
+.annualBoard .sumline .rvTrack {
+  overflow: visible;
+}
+.annualBoard .rvBtn.rvBar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 3px !important;
+}
+.annualBoard .rvBar.full .tagDate,
+.annualBoard .rvBar.paid .tagDate {
+  color: white;
+}
+.annualBoard .rvBar .tagDate {
+  padding: 0 !important;
+  font: 550 12px/20px var(--console-font);
+  display: none;
+  white-space: nowrap;
+}
+@container (min-width: 98px) {
+  body.annualBoard .rvBar .tagDate {
+    display: block;
+  }
+}
+.annualBoard .rvBar.phase {
+  height: 26px;
+  top: calc(50% - 13px);
+  border-radius: 5px !important;
+}
+.annualBoard .both .rvBar.phase {
+  height: 29px;
+  top: calc(50% - 14.5px);
+}
+.annualBoard .rvBar.phase.free {
+  background: color-mix(in srgb, var(--plan-paid) 20%, white) !important;
+}
+.annualBoard .rvBar.phase .tagDate {
+  font-size: 13px;
+}
+.annualBoard .rvBar.phase.attachL {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+.annualBoard .rvBar.phase.attachR {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.annualBoard .rvBar.phase.current {
+  outline: 2px solid var(--plan-paid) !important;
+  outline-offset: 2px;
+  z-index: 4;
+  box-shadow: 0 2px 7px #28417926;
+}
+.annualBoard .rvBar.phase:hover,
+.annualBoard .rvBar.phase:focus-visible {
+  z-index: 4;
+}
+.annualBoard .rvRow .rvBar.organic:not(.full) {
+  background: var(--plan-organic) !important;
+}
+.annualBoard .rvRow .rvBar.neutral,
+.annualBoard .keyDetails span:nth-child(3) i {
+  background: color-mix(in srgb, var(--plan-paid) 10%, white) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plan-paid) 21%, transparent);
+}
+.annualBoard .keyDetails {
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
+  align-items: center;
+}
+.annualBoard .keyDetails span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #465d72;
+  font: 490 13px/20px var(--console-font);
+}
+.annualBoard .keyDetails i {
+  display: inline-block;
+  background: var(--plan-paid);
+}
+.annualBoard .keyDetails span:nth-child(2) i {
+  background: var(--plan-organic);
+  border: 1px solid color-mix(in srgb, var(--plan-paid) 26%, white);
+}
+.annualBoard .keyDetails span:last-child i {
+  background: #fff;
+  border: 1px dashed var(--plan-paid);
+}
+.annualBoard .expander {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+  min-height: 0;
+}
+.annualBoard .rvLens.visible,
+.annualBoard .expander.visible {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.31s cubic-bezier(0.18, 0.86, 0.19, 1);
+}
+.annualBoard .rvWindow {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.annualBoard .visible > .rvWindow {
+  opacity: 1;
+  transition: opacity 0.22s ease;
+}
+.annualBoard .barTip {
+  pointer-events: none;
+  position: fixed;
+  z-index: 2001;
+  display: grid;
+  gap: 4px;
+  background: #122c45;
+  color: #fff;
+  border: 1px solid #24405a;
+  border-radius: 9px;
+  text-align: left;
+  padding: 10px 15px;
+  box-shadow: 0 8px 24px #12324f29;
+  max-width: min(440px, 95vw);
+  font: 475 13px/20px var(--console-font);
+  overflow-wrap: anywhere;
+}
+.annualBoard .barTip b {
+  font: 565 14px/20px var(--console-font);
+}
+.annualBoard .barTip span {
+  color: #e3ecf7;
+}
+.annualBoard .rvSheet {
+  overflow-anchor: none;
+}
+@media (max-width: 1450px) {
+  .annualBoard .sumCaption {
+    padding: 0 11px;
+  }
+  .annualBoard .summaryTop {
+    gap: 9px;
+  }
+  .annualBoard .rvLegend {
+    gap: 11px;
+    padding-left: 14px;
+  }
+  .annualBoard .rvLegend span {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1160px) {
+  .annualBoard .viewOptions {
+    margin-left: 0;
+  }
+  .annualBoard .rvLegend {
+    order: 4;
+    flex-basis: 100%;
+    margin-left: 0;
+    border: 0;
+    padding: 0;
+  }
+  .annualBoard .summaryTop {
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+@media (max-width: 650px) {
+  .annualBoard .viewOptions .rvBtn {
+    padding: 4px 7px;
+  }
+  .annualBoard .sumCaption {
+    gap: 4px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .annualBoard .sumCaption b,
+  .annualBoard .sumCaption span {
+    line-height: 17px;
+  }
+  .annualBoard .rvLegend {
+    gap: 9px;
+  }
+  .annualBoard .rvLegend i {
+    width: 11px;
+  }
+  .annualBoard .rvLegend span {
+    gap: 3px;
+  }
+  .annualBoard .summaryTop {
+    padding: 8px 10px;
+  }
+  .annualBoard .rvLine .sumCaption {
+    overflow: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard .rvLens,
+  .annualBoard .rvLens *,
+  .annualBoard .rvTitle svg,
+  .annualBoard .expander,
+  .annualBoard .rvWindow,
+  .annualBoard .rvWindow:before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.annualBoard .rvBar i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+}
+.annualBoard .rvBar i.afterFee {
+  background: transparent !important;
+  color: var(--plan-ink) !important;
+}
+.annualBoard .rvBar .tagBrief {
+  display: none;
+  font: 515 12px/18px var(--console-font);
+  padding: 0;
+}
+.annualBoard .rvBar.full .tagBrief,
+.annualBoard .rvBar.paid .tagBrief {
+  color: white;
+}
+@container (min-width:72px) and (max-width:97.99px) {
+  body.annualBoard .rvBar .tagBrief {
+    display: block;
+  }
+}
+.annualBoard .zoomGrid .area {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--plan-paid) 10%, white);
+  border-inline: 1px solid color-mix(in srgb, var(--plan-paid) 28%, white);
+  z-index: 0;
+}
+.annualBoard .overlap {
+  color: var(--plan-ink);
+  font-weight: 520;
+}
+.annualBoard .rvLegend.multi span:first-child i {
+  background: #375369;
+}
+.annualBoard .rvLegend.multi span:nth-child(2) i {
+  background: #dae4ed;
+  border-color: #bfceda;
+}
+.annualBoard .rvBar.phase.current {
+  outline-width: 1.5px !important;
+  outline-offset: 2px;
+}
+.annualBoard .axisDates span:first-child:not(:only-child) {
+  left: 2px !important;
+}
+.annualBoard .axisDates span:last-child:not(:only-child) {
+  right: 2px !important;
+}
+.annualBoard .rvSheet:has(.rvLens.visible) .sumline .rvBar:not(.current) {
+  opacity: 0.91;
+}
+.annualBoard .rvLens .rvWindow:after {
+  position: absolute;
+  left: var(--center, 50%);
+  top: 2px;
+  transform: translateX(-50%);
+  border-width: 5px 6px 0 6px;
+  border-color: var(--plan-paid) transparent transparent transparent;
+  border-style: solid;
+  content: '';
+}
+.annualBoard .rvRow .rvBar.approximate .tagDate {
+  text-overflow: ellipsis;
+  padding: 0 5px !important;
+}
+
+.annualBoard .focusHint {
+  font: 480 13px/22px var(--console-font);
+  color: #566f82;
+  margin-left: auto;
+}
+.annualBoard .summaryTop {
+  min-height: 51px;
+}
+.annualBoard .subjectBox {
+  position: relative;
+}
+.annualBoard .subjectBox .sumCaption,
+.annualBoard .sumCaption.mainCap {
+  display: grid;
+  grid-template-columns: 44% 1fr auto;
+  justify-content: start;
+  align-items: center;
+  gap: 0;
+}
+.annualBoard .sumCaption.mainCap span {
+  color: var(--fg);
+  font: 550 14px/21px var(--console-font);
+}
+.annualBoard .subjectBox .sumCaption .subName {
+  color: var(--plan-ink);
+  font: 640 15px/22px var(--console-font);
+  display: flex;
+  position: relative;
+  align-items: center;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+.annualBoard .subjectBox .sumCaption b {
+  color: var(--fg);
+  font: 540 14px/21px var(--console-font);
+}
+.annualBoard .sumCaption .sumMeta {
+  font: 470 12px/22px var(--console-font);
+  color: #5b7285;
+}
+.annualBoard .subjectBox .sumline {
+  height: 43px;
+  min-height: 43px;
+}
+.annualBoard .adLine {
+  border-bottom: 0;
+}
+.annualBoard .adLine .sumCaption {
+  z-index: 4;
+}
+.annualBoard .adLine .rvTrack {
+  border-bottom: 1px solid #e1eaf1;
+}
+.annualBoard .subjectBox .naturalLine {
+  border: 0;
+}
+.annualBoard .subjectBox + .subjectBox {
+  border-top: 1px solid #c8d8e4;
+}
+.annualBoard .rvLegend .organicOnly,
+.annualBoard .rvBar.phase.organicOnly,
+.annualBoard #rvFocus .organicOnly {
+  background: repeating-linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--plan-paid) 13%, white) 0px 4px,
+    color-mix(in srgb, var(--plan-paid) 32%, white) 4px 6px
+  ) !important;
+  color: var(--plan-ink) !important;
+  border-color: color-mix(in srgb, var(--plan-paid) 33%, white) !important;
+}
+.annualBoard .rvLegend.multi {
+  --plan-paid: #395b74;
+}
+.annualBoard .rvLegend .free,
+.annualBoard #rvFocus .free {
+  background: color-mix(in srgb, var(--plan-paid) 19%, white) !important;
+  color: var(--plan-ink) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--plan-paid) 25%, transparent);
+}
+.annualBoard .rvLegend span:last-child i {
+  border: none;
+}
+.annualBoard .rvBar.phase {
+  height: 24px;
+  top: calc(50% - 12px);
+}
+.annualBoard #rvFocus {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  overflow: visible;
+  color: #18364c;
+  box-shadow: none;
+  font-family: var(--console-font);
+  --muted: #4c6579;
+  --line: #d6e1ea;
+  --thick: #c4d4e0;
+  --ease: cubic-bezier(0.17, 0.86, 0.21, 1);
+}
+.annualBoard #rvFocus * {
+  box-sizing: border-box;
+}
+.annualBoard #rvFocus[open] {
+  display: block;
+}
+.annualBoard #rvFocus[open]::backdrop {
+  background: rgba(16, 38, 60, 0.31);
+  backdrop-filter: blur(5px) saturate(75%);
+  animation: shadeOn 0.2s ease-out both;
+}
+.annualBoard #rvFocus[open][data-closing] {
+  animation: surfaceOff 0.227s linear both;
+}
+.annualBoard #rvFocus[open][data-closing]::backdrop {
+  animation: shadeOff 0.214s ease-out both;
+}
+.annualBoard #rvFocus .floatBar {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  height: var(--headH);
+  left: var(--start);
+  width: var(--barW);
+  background: var(--plan-paid);
+  color: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+  padding: 0 37px 0 20px;
+  z-index: 6;
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--plan-paid) 75%, black),
+    0 9px 21px #0c223958,
+    0 0 0 1px #ffffffa6,
+    inset 0 1px 0 #ffffff5e;
+  animation: raiseBar 0.22s cubic-bezier(0.2, 0.72, 0.3, 1) both;
+  transform-origin: center;
+  white-space: nowrap;
+}
+.annualBoard #rvFocus .floatBar strong {
+  font: 610 15px/22px var(--console-font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.annualBoard #rvFocus .floatBar b {
+  font: 560 15px/22px var(--console-font);
+  font-variant-numeric: tabular-nums;
+}
+.annualBoard #rvFocus .floatBar svg {
+  position: absolute;
+  right: 12px;
+}
+.annualBoard #rvFocus .floatBar:focus-visible {
+  outline: 1px solid #ffffffa0 !important;
+  outline-offset: -3px;
+}
+.annualBoard #rvFocus .floatBar.free,
+.annualBoard #rvFocus .floatBar.organicOnly {
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--plan-paid) 40%, white),
+    0 12px 20px #0c223952,
+    inset 0 1px 0 #fff !important;
+}
+.annualBoard #rvFocus .undecided {
+  background: repeating-linear-gradient(120deg, #e9eff5 0 4px, #cbd9e6 4px 6px) !important;
+  color: #20364b !important;
+}
+.annualBoard #rvFocus .fall {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  overflow: visible;
+  padding-top: 17px;
+  animation: dropOpen 0.29s cubic-bezier(0.22, 0.66, 0.27, 1) 0.035s both;
+}
+.annualBoard #rvFocus .fall:before {
+  content: '';
+  position: absolute;
+  top: 1px;
+  left: var(--start);
+  width: var(--barW);
+  height: 24px;
+  box-shadow:
+    inset 1px 0 #ffffffa8,
+    inset -1px 0 #ffffffa8;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--plan-paid) 38%, transparent), #ffffff5c);
+}
+.annualBoard #rvFocus .focusPaper {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  align-self: stretch;
+  border-radius: 13px;
+  background: rgba(253, 254, 255, 0.986);
+  box-shadow:
+    inset 0 0 0 1px #ffffffba,
+    0 18px 55px #172f4e3b,
+    0 3px 12px #172f4e1d;
+  overflow: hidden;
+}
+.annualBoard #rvFocus .focusList {
+  max-height: var(--avail);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #bfceda #f4f8fb;
+}
+.annualBoard #rvFocus .focusLine {
+  display: grid;
+  grid-template-columns: var(--label) minmax(0, 1fr);
+  align-items: stretch;
+  padding: 0 var(--inset);
+  height: 40px;
+  position: relative;
+}
+.annualBoard #rvFocus .focusList .focusLine {
+  border-top: 1px solid #e0e8ef;
+  animation: rowDrop 0.185s var(--ease) calc(65ms + var(--lag)) both;
+}
+.annualBoard #rvFocus .focusList .newKind {
+  border-top: 1px solid #acc2d3;
+}
+.annualBoard #rvFocus .focusList .focusLine:hover {
+  background: #eaf2fb;
+}
+.annualBoard #rvFocus .focusHeader {
+  height: 41px;
+  background: #f0f5f9;
+  font: 540 13px/21px var(--console-font);
+}
+.annualBoard #rvFocus .focusHeader > strong {
+  font: 560 13px/20px var(--console-font);
+  align-self: center;
+  padding-left: 4px;
+  white-space: nowrap;
+  color: #24425e;
+}
+.annualBoard #rvFocus .focusTrack {
+  position: relative;
+  border-right: 1px solid var(--line);
+}
+.annualBoard #rvFocus .focusTrack > i,
+.annualBoard #rvFocus .focusTrack > span:not(.beside) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  min-width: 0;
+  inset-block: 0;
+  border-left: 1px solid var(--line);
+  pointer-events: none;
+}
+.annualBoard #rvFocus .focusTrack > i:nth-of-type(even) {
+  background: #42639406;
+}
+.annualBoard #rvFocus .focusLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #1b3951;
+}
+.annualBoard #rvFocus .focusLabel span {
+  font: 480 12px/20px var(--console-font);
+  color: var(--muted);
+}
+.annualBoard #rvFocus .focusLabel b {
+  font: 560 14px/21px var(--console-font);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.annualBoard #rvFocus .focusLabel:hover b {
+  color: #235dbe;
+}
+.annualBoard #rvFocus .childBar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  top: calc(50% - 11px);
+  background: var(--plan-paid);
+  color: white;
+  border-radius: 5px;
+  min-width: 3px;
+  white-space: nowrap;
+  font: 530 12px/20px var(--console-font);
+  font-variant-numeric: tabular-nums;
+}
+.annualBoard #rvFocus .childBar.adjacentLeft {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.annualBoard #rvFocus .childBar.adjacentRight {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.annualBoard #rvFocus .childBar:hover {
+  outline: 1.5px solid var(--plan-ink);
+  outline-offset: 1px;
+  z-index: 2;
+}
+.annualBoard #rvFocus .beside {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 7px;
+  white-space: nowrap;
+  font: 510 12px/18px var(--console-font);
+  color: var(--plan-ink);
+  pointer-events: none;
+}
+.annualBoard #rvFocus .focusFooter {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  min-height: 39px;
+  border-top: 1px solid var(--line);
+  background: #f4f8fb;
+  color: #476178;
+  font: 480 12px/19px var(--console-font);
+  padding: 5px calc(var(--inset) + 4px);
+}
+.annualBoard #rvFocus .focusFooter span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.annualBoard #rvFocus .focusFooter i {
+  display: inline-block;
+  width: 17px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--plan-paid);
+}
+.annualBoard #rvFocus .focusFooter small {
+  margin-left: auto;
+  font: inherit;
+  white-space: nowrap;
+}
+.annualBoard #rvFocus[data-closing] .floatBar {
+  animation: lowerBar 0.19s cubic-bezier(0.38, 0.04, 0.4, 1) 0.027s both;
+}
+.annualBoard #rvFocus[data-closing] .fall {
+  animation: dropShut 0.188s cubic-bezier(0.45, 0, 0.7, 0.45) both;
+}
+@keyframes dropShut {
+  from {
+    grid-template-rows: var(--fold-height);
+    opacity: var(--fold-alpha, 1);
+    transform: var(--fold-offset, none);
+  }
+  55% {
+    opacity: var(--fold-alpha, 1);
+  }
+  to {
+    grid-template-rows: 0px;
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@keyframes surfaceOff {
+  from {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.98;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes raiseBar {
+  from {
+    transform: translate(var(--fromX), var(--fromY)) scale(var(--ratioX), var(--ratioY));
+  }
+  to {
+    transform: translate(0, 0) scale(1);
+  }
+}
+@keyframes lowerBar {
+  from {
+    transform: var(--bar-position, none);
+  }
+  to {
+    transform: translate(var(--fromX), var(--fromY)) scale(var(--ratioX), var(--ratioY));
+  }
+}
+@keyframes dropOpen {
+  0% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  48% {
+    opacity: 1;
+  }
+  100% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rowDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shadeOn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1450px) {
+  .annualBoard .subjectBox .sumCaption .subName {
+    font-size: 14px;
+  }
+  .annualBoard .sumCaption .sumMeta {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1100px) {
+  .annualBoard .focusHint {
+    display: none;
+  }
+  .annualBoard .subjectBox .sumCaption,
+  .annualBoard .sumCaption.mainCap {
+    grid-template-columns: 56% 1fr;
+  }
+  .annualBoard .sumCaption .sumMeta {
+    display: none;
+  }
+}
+@media (max-width: 670px) {
+  .annualBoard .subjectBox .sumCaption .subName {
+    font-size: 13px;
+  }
+  .annualBoard .subjectBox .sumCaption {
+    grid-template-columns: 1fr;
+  }
+  .annualBoard .subjectBox .sumCaption .subName {
+    transform: none;
+    display: none;
+  }
+  .annualBoard .subjectBox .sumCaption:before {
+    content: attr(data-sub);
+    font: 550 12px/17px var(--console-font);
+    color: var(--plan-ink);
+  }
+  .annualBoard .subjectBox .sumCaption b {
+    font-size: 12px;
+  }
+  .annualBoard .sumCaption.mainCap {
+    grid-template-columns: 1fr;
+  }
+  .annualBoard .sumCaption.mainCap span {
+    display: none;
+  }
+  .annualBoard #rvFocus .floatBar {
+    padding: 0 27px 0 6px;
+    gap: 8px;
+  }
+  .annualBoard #rvFocus .floatBar :is(strong, b) {
+    font-size: 12px;
+  }
+  .annualBoard #rvFocus .floatBar svg {
+    right: 7px;
+  }
+  .annualBoard #rvFocus .focusLabel {
+    display: grid;
+    gap: 0;
+    align-content: center;
+  }
+  .annualBoard #rvFocus .focusLabel :is(span, b) {
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .annualBoard #rvFocus .focusLine {
+    height: 37px;
+  }
+  .annualBoard #rvFocus .focusHeader > strong {
+    white-space: normal;
+    font-size: 11px;
+    line-height: 14px;
+  }
+  .annualBoard #rvFocus .focusFooter small {
+    display: none;
+  }
+  .annualBoard #rvFocus .focusFooter {
+    gap: 9px;
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+  .annualBoard #rvFocus .focusFooter i {
+    width: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard #rvFocus[open],
+  .annualBoard #rvFocus[open]::backdrop,
+  .annualBoard #rvFocus[open] * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.annualBoard .keyDetails span:nth-child(2) i,
+body.annualBoard .rvRow .rvBar i.afterFee,
+body.annualBoard .rvRow .rvBar.organicOnly {
+  background: repeating-linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--plan-paid) 13%, white) 0px 4px,
+    color-mix(in srgb, var(--plan-paid) 30%, white) 4px 6px
+  ) !important;
+  color: var(--plan-ink) !important;
+}
+.annualBoard #rvFocus .continuesBefore:before,
+.annualBoard #rvFocus .continuesAfter:after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+}
+.annualBoard #rvFocus .continuesBefore:before {
+  left: 4px;
+  transform: translateY(-50%) rotate(-45deg);
+}
+.annualBoard #rvFocus .continuesAfter:after {
+  right: 4px;
+  transform: translateY(-50%) rotate(135deg);
+}
+.annualBoard #rvFocus .focusFooter small {
+  font: 465 12px/20px var(--console-font);
+}
+.annualBoard #rvFocus .focusTrack:has(.childBar.continuesBefore) .continuesBefore span {
+  padding-left: 4px;
+}
+.annualBoard #rvFocus .focusTrack:has(.childBar.continuesAfter) .continuesAfter span {
+  padding-right: 4px;
+}
+.annualBoard #rvFocus .focusLabel b {
+  font-weight: 560;
+}
+.annualBoard #rvFocus .focusHeader .focusTrack {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 860px) {
+  .annualBoard #rvFocus .focusFooter small {
+    display: none;
+  }
+}
+
+@keyframes shadeOff {
+  0%,
+  58% {
+    opacity: var(--business-backdrop-opacity, 1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes floatLetters {
+  0%,
+  23% {
+    opacity: 0;
+  }
+  78%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes hideLetters {
+  0% {
+    opacity: var(--letter-alpha, 1);
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .annualBoard #rvFocus[open] .floatBar > * {
+    animation: floatLetters 0.219s ease-out both;
+  }
+  .annualBoard #rvFocus[open][data-closing] .floatBar > * {
+    animation: hideLetters 0.19s ease-in both;
+  }
+}
+
+.annualBoard .rvBar.totalBar {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 3px !important;
+  pointer-events: none;
+}
+.annualBoard .totalStrip {
+  cursor: pointer;
+}
+.annualBoard .adLine:has(.totalStrip:hover, .totToggle:hover) .totToggle b {
+  color: var(--plan-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.annualBoard .subjectBox .sumCaption .totToggle {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  position: relative;
+  height: 33px;
+  margin-left: -20px;
+  gap: 5px;
+  padding: 0 5px 0 0;
+  color: var(--plan-ink);
+  border-radius: 5px;
+}
+.annualBoard .totToggle svg {
+  transition: transform 0.18s ease;
+}
+.annualBoard .totToggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.annualBoard .subjectBox .sumCaption .totToggle b {
+  font-weight: 600;
+}
+.annualBoard .subjectBox .sumCaption .subName {
+  transition: transform 0.21s ease;
+}
+.annualBoard .subjectBox:has(.branchDrop.isOpen) .adLine .subName {
+  transform: none;
+}
+.annualBoard .branchDrop {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.21s cubic-bezier(0.27, 0.62, 0.3, 1);
+}
+.annualBoard .branchDrop.isOpen {
+  grid-template-rows: 1fr;
+}
+.annualBoard .branchBody {
+  min-height: 0;
+  overflow: hidden;
+}
+.annualBoard .subjectBox .subAd {
+  border-top: 1px solid #e5ecf2;
+  background: #f8fbfe;
+}
+.annualBoard .subjectBox .subAd .sumCaption {
+  background: linear-gradient(to right, #fff 0% 32%, #f6f9fc 47%);
+}
+.annualBoard .subjectBox .subAd .sumCaption b {
+  padding-left: 19px;
+  position: relative;
+  font-size: 13px;
+}
+.annualBoard .subAd .sumCaption b:before {
+  content: '';
+  position: absolute;
+  bottom: 50%;
+  left: 1px;
+  border-left: 1px solid #b2c6d6;
+  border-bottom: 1px solid #b2c6d6;
+  height: 44px;
+  width: 11px;
+  border-bottom-left-radius: 3px;
+}
+.annualBoard .subAd:first-child .sumCaption b:before {
+  height: 21px;
+}
+.annualBoard .nameArea {
+  display: grid;
+  gap: 7px;
+}
+.annualBoard .nameArea .nameHint {
+  font: 450 13px/21px var(--console-font);
+  color: #536c83;
+}
+.annualBoard .nameHint kbd {
+  font: 560 12px/18px var(--console-font);
+  background: #f3f7fc;
+  border: 1px solid #c5d5e8;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0 6px;
+  color: #274465;
+}
+@media (max-width: 1280px) {
+  .annualBoard .subjectBox .subAd .sumCaption b {
+    padding-left: 15px;
+  }
+}
+@media (max-width: 670px) {
+  .annualBoard .subjectBox .sumCaption .totToggle {
+    margin: 0;
+    height: 20px;
+  }
+  .annualBoard .subjectBox .subAd .sumCaption b:before {
+    display: none;
+  }
+  .annualBoard .subjectBox .subAd .sumCaption b {
+    padding-left: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard .branchDrop,
+  .annualBoard .totToggle svg,
+  .annualBoard .subjectBox .sumCaption .subName {
+    transition: none;
+  }
+}
+@media (min-width: 1240px) and (max-width: 1420px) {
+  .annualBoard .rvSheet {
+    min-width: 925px;
+  }
+}
+@media (min-width: 671px) {
+  .annualBoard .subjectBox .adLine .sumCaption {
+    overflow: visible;
+  }
+  .annualBoard .subjectBox .subAd {
+    border: 0;
+  }
+  .annualBoard .subjectBox .subAd .rvTrack {
+    border-bottom: 1px solid #e1eaf1;
+  }
+  .annualBoard .subjectBox .adLine .sumCaption .subName {
+    transform: translateY(50%);
+    transition: transform 0.21s cubic-bezier(0.27, 0.62, 0.3, 1);
+  }
+  .annualBoard .subjectBox:has(.branchDrop.isOpen) .adLine .sumCaption .subName {
+    transform: translateY(150%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard .subjectBox .adLine .sumCaption .subName {
+    transition: none;
+  }
+}
+.annualBoard .rvScroll {
+  overflow-y: hidden;
+  max-height: none;
+}
+.annualBoard .rvSheet {
+  position: relative;
+}
+.annualBoard button.rvMonth {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid #d7e3ea;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  border-radius: 0;
+  transition: background-color 0.35s;
+}
+.annualBoard button.rvMonth:is(:hover, :focus-visible) {
+  background: #d8e5f1;
+  color: #18448a;
+  transition-duration: 0.1s;
+}
+.annualBoard .monthShade {
+  position: absolute;
+  inset: 43px 0 0 var(--side);
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  z-index: 3;
+  pointer-events: none;
+}
+.annualBoard .monthShade i {
+  background: #1a477f;
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+.annualBoard .rvBody:has(.rvMonth[data-month='1']:is(:hover, :focus-visible)) .monthShade i:nth-child(1),
+.annualBoard .rvBody:has(.rvMonth[data-month='2']:is(:hover, :focus-visible)) .monthShade i:nth-child(2),
+.annualBoard .rvBody:has(.rvMonth[data-month='3']:is(:hover, :focus-visible)) .monthShade i:nth-child(3),
+.annualBoard .rvBody:has(.rvMonth[data-month='4']:is(:hover, :focus-visible)) .monthShade i:nth-child(4),
+.annualBoard .rvBody:has(.rvMonth[data-month='5']:is(:hover, :focus-visible)) .monthShade i:nth-child(5),
+.annualBoard .rvBody:has(.rvMonth[data-month='6']:is(:hover, :focus-visible)) .monthShade i:nth-child(6),
+.annualBoard .rvBody:has(.rvMonth[data-month='7']:is(:hover, :focus-visible)) .monthShade i:nth-child(7),
+.annualBoard .rvBody:has(.rvMonth[data-month='8']:is(:hover, :focus-visible)) .monthShade i:nth-child(8),
+.annualBoard .rvBody:has(.rvMonth[data-month='9']:is(:hover, :focus-visible)) .monthShade i:nth-child(9),
+.annualBoard .rvBody:has(.rvMonth[data-month='10']:is(:hover, :focus-visible)) .monthShade i:nth-child(10),
+.annualBoard .rvBody:has(.rvMonth[data-month='11']:is(:hover, :focus-visible)) .monthShade i:nth-child(11),
+.annualBoard .rvBody:has(.rvMonth[data-month='12']:is(:hover, :focus-visible)) .monthShade i:nth-child(12) {
+  opacity: 0.085;
+  transition-duration: 0.12s;
+}
+.annualBoard .monthKind {
+  font: 540 13px/22px var(--console-font);
+  color: #576f84;
+  margin: 12px 0 2px;
+}
+.annualBoard button.monthEntry {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  width: 100%;
+  padding: 9px 8px;
+  border-radius: 6px;
+}
+.annualBoard button.monthEntry:hover {
+  background: #eef4fa;
+}
+.annualBoard .monthEntry span,
+.annualBoard .timelineVersion small {
+  color: #54708b;
+  font: 460 13px/20px var(--console-font);
+}
+.annualBoard .timelineVersion {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0;
+}
+.annualBoard .timelineVersion summary {
+  margin: 8px 0;
+}
+.annualBoard .timelineVersion p {
+  margin: 4px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .annualBoard .monthShade i,
+  .annualBoard button.rvMonth {
+    transition: none;
+  }
+}
+.annualBoard .copy-label-mobile {
+  display: none;
+}
+
+@media (max-width: 670px) {
+  .annualBoard .copy-label-full {
+    display: none;
+  }
+  .annualBoard .copy-label-mobile {
+    display: inline;
+  }
+}
+
+body.annualBoard #row-inspector footer.rvPanelFoot[hidden] {
+  display: none !important;
+}
+.annualBoard .rvBtn.rvGrip {
+  touch-action: none;
+}
+.annualBoard .rvBand .annual-order-toolbar {
+  margin-left: auto;
+}
+.annualBoard .rvLine.annual-row-drag-overlay {
+  position: fixed;
+  z-index: 1000;
+}
+.annualBoard .rvLine.annual-row-drag-overlay .rvLeft {
+  position: absolute !important;
+}
+.annualBoard .subjectBox .subName:empty {
+  transform: none;
+}
