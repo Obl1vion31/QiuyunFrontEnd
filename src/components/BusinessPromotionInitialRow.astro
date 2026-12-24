@@ -26,7 +26,7 @@ const due=!day.waitingThrough||day.waitingThrough<=day.date;
   <div class="review-plan-line">
    <div class="review-plan-date">生效日期<time datetime={nextOn} title={nextOn}>{dateLabel(nextOn)}</time></div>
    <label class="review-budget-decision">推广安排
-    <select name="nextDecision" aria-label={nextOn+' 的推广安排'} required><option value="" disabled selected>选择安排</option><option value="start_testing">开始测试</option><option value="wait_continue">继续待定</option></select>
+    <select name="nextDecision" aria-label={nextOn+' 的推广安排'} required><option value="" disabled hidden selected>选择安排</option><option value="start_testing">开始测试</option><option value="wait_continue">继续待定</option></select>
    </label>
    <label data-timeline-through hidden>待定至<input type="date" name="waitingThrough" min={nextOn} value={nextOn} disabled/></label>
    <BusinessPromotionBudgetFields budget={row.budget}/>

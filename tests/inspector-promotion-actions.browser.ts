@@ -131,6 +131,16 @@ try{
    await page.reload();
    await metric.first().waitFor();
    assert.equal(await metric.first().locator('[name=metricDate]').inputValue(),'2026-12-23');
+   const decisionField=metric.first().locator('[data-review-decision]');
+   assert.equal(await decisionField.inputValue(),'');
+   assert.ok(await decisionField.evaluate((field:HTMLSelectElement)=>field.validity.valueMissing));
+   assert.deepEqual(await decisionField.getByRole('option').allTextContents(),['继续测试','测试暂停','测试结束待定','测试转放量','测试淘汰']);
+   await decisionField.press('ArrowDown');
+   assert.equal(await decisionField.inputValue(),'test_continue');
+   await decisionField.press('ArrowUp');
+   assert.equal(await decisionField.inputValue(),'test_continue');
+   await page.reload();
+   assert.equal(await decisionField.inputValue(),'');
    await shot('metrics');
    await checkHistory(campaign.id,'testing');
    await page.goto(daily);
