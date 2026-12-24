@@ -308,7 +308,7 @@
 .monthly-plan-kind[data-branch=h]{color:#1e5694;background:#e0ecfc}
 .monthly-plan-kind[data-branch=s]{color:#356563;background:#dbefeb}
 .monthly-chip-name{display:flex;align-items:center;gap:7px}
-.weekly-detail-popover{white-space:normal}
+[data-monthly-plan-editor] .weekly-detail-popover{white-space:normal}
 @media(min-width:1101px){
- [data-monthly-plan-editor] .monthly-plan-compact .monthly-planner{grid-template-columns:minmax(0,1fr) minmax(356px,33%)}
+ [data-monthly-plan-editor].monthly-plan-compact .monthly-planner{grid-template-columns:minmax(0,1fr) minmax(356px,33%)}
 }
