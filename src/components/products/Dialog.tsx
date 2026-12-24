@@ -5,7 +5,11 @@ import type { ProductAction } from '../../db/products';
 import type { Catalog, Product } from '../../data/products';
 
 export type Saved = { catalog: Catalog; selected?: string };
-export type PanelProps = { catalog: Catalog; onClose: () => void; onSaved: (value: Saved) => void };
+export type PanelProps = {
+  catalog: Catalog;
+  onClose: () => void;
+  onSaved: (value: Saved) => void;
+};
 export type DialogProps = {
   title: string;
   subtitle?: string;
@@ -27,6 +31,7 @@ export type DialogProps = {
   publish?: () => void;
   updateHint?: string;
   draftSubmit?: boolean;
+  onApply?: () => void;
   disabled?: boolean;
   stay?: boolean;
   onClose: () => void;
@@ -79,7 +84,8 @@ export function Dialog(p: DialogProps) {
             if (!latest.current.busy) latest.current.saveDraft();
             return;
           }
-          if (!latest.current.disabled && latest.current.action) el.querySelector('form')?.requestSubmit();
+          if (!latest.current.disabled && (latest.current.action || latest.current.onApply))
+            el.querySelector('form')?.requestSubmit();
         }
       },
       { signal },
@@ -99,6 +105,10 @@ export function Dialog(p: DialogProps) {
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
+    if (p.onApply) {
+      if (!p.disabled) p.onApply();
+      return;
+    }
     if (p.saveDraft) {
       if (!p.busy) p.saveDraft();
       return;
@@ -202,7 +212,7 @@ export function Dialog(p: DialogProps) {
         <button type="button" onClick={() => void close()}>
           {p.focusView ? '返回目录' : p.dirty ? '取消' : '返回'}
         </button>
-        {(p.action || p.draftSubmit) && !p.focusView && !p.saveInRow && (
+        {(p.action || p.draftSubmit || p.onApply) && !p.focusView && !p.saveInRow && (
           <button type="submit" disabled={busy || p.disabled}>
             {p.submit || '保存'}
           </button>

@@ -1,7 +1,8 @@
 import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
-import { linkFor } from './batch';
+import { Composition } from './Composition.jsx';
+import { display, applies, asItem } from './composition.js';
 import React, { useState, useRef, useLayoutEffect } from 'react';
 import { fieldsBySection, uid, tiers, payLabels, positions, eq, specs } from './model';
 export function Note({ text, label, change, placeholder }) {
@@ -126,7 +127,7 @@ export function Price({ value, set, editing, run, single }) {
   );
 }
 
-export function missing(body) {
+export function missing(body, table) {
   const list = [];
   const add = (g, k, t, d) => list.push([g, k, t, d]);
   if (
@@ -136,13 +137,14 @@ export function missing(body) {
     add('overview', 'duration', '预计总时长', '选择区间或固定时长，再填写小时数。');
   if (!body.overview.handouts.some((h) => !h.isGroup))
     add('overview', 'catalogue', '课件资料', '添加资料类型，再把需要单独关联的资料分行填写。');
-  const lack = body.study.stages.filter((r) => !r.cols[1]);
+  const lack = body.study.stages.filter((r, i) => (table.derive ? !table.stages[i]?.[0] : !r.cols[1]));
   if (body.overview.mode === '固定时长' && lack.length)
     add(
-      'study',
-      'hrs-' + lack[0].id,
+      table.derive ? 'courses' : 'study',
+      table.derive ? 'composition' : 'hrs-' + lack[0].id,
       '各阶段预计小时数',
-      lack.map((s) => s.cols[0]).join('、') + '。请为每个阶段填写固定小时数。',
+      lack.map((s) => s.cols[0]).join('、') +
+        (table.derive ? '。请在产品组成中补齐本阶段的授课小时。' : '。请为每个阶段填写固定小时数。'),
     );
   const cols = payLabels.filter(
     (_, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
@@ -275,13 +277,11 @@ function reorder(arr, i, j) {
   copy.splice(j, 0, copy.splice(i, 1)[0]);
   return copy;
 }
-function Rows({ x }) {
+function Stages({ x }) {
   const { g, editing, review, seed, value, set } = x;
   const [prop, labels] = specs[g],
     defaults = seed?.[g]?.[prop]?.map((r) => r.cols),
-    items = value[prop],
-    stage = g === 'study',
-    course = g === 'courses';
+    items = value[prop];
   const [sort, toggle] = useState(false),
     [closed, fold] = useState([]);
   React.useEffect(() => {
@@ -295,33 +295,25 @@ function Rows({ x }) {
   const append = (cols) => ({
     id: uid(),
     cols,
-    ...(course ? { stageId: '' } : {}),
   });
   const move = (i, j) => apply(reorder(items, i, j));
-  const noun = stage ? '阶段' : '子课程';
-  const expanded = stage && items.some((i) => !closed.includes(i.id));
+  const noun = '阶段';
+  const expanded = items.some((i) => !closed.includes(i.id));
   const yes = review && seed;
   const btn = (label, click, props = {}) => (
     <button type="button" className="pc-text" onClick={click} {...props}>
       {label}
     </button>
   );
-  const header = stage ? '正课阶段' : '授课内容';
-  const txt = stage ? '母文档 · 三阶段教学' : '母文档 · 分章选题与模考留卷';
+  const header = '正课阶段';
+  const txt = '母文档 · 三阶段教学';
   return (
     <div
-      className={
-        'structured ' +
-        g +
-        (editing ? ' in-edit' : '') +
-        (course && x.stages.length ? ' with-stage' : '') +
-        (x.fixedHours ? '' : ' flexible-hours')
-      }
+      className={'structured ' + g + (editing ? ' in-edit' : '') + (x.fixedHours ? '' : ' flexible-hours')}
     >
       <Heading
         source={
           yes &&
-          (!course || items.length > 0) &&
           (eq(
             items.map((r) => r.cols),
             defaults,
@@ -331,8 +323,7 @@ function Rows({ x }) {
         }
         action={
           <div className="row-actions">
-            {stage &&
-              !sort &&
+            {!sort &&
               items.length > 1 &&
               btn(expanded ? '全部收起' : '全部展开', () => fold(expanded ? items.map((i) => i.id) : []))}
 
@@ -342,68 +333,28 @@ function Rows({ x }) {
       >
         {header}
       </Heading>
-      {editing && stage && (
+      {editing && (
         <p className="mini">
-          按教学顺序填写。勾选本阶段使用的课件资料。选择这个阶段的子课程会自动显示相同资料。
+          按教学顺序填写，勾选本阶段用到的课件。
+          {x.table.derive
+            ? '阶段时长按「产品组成」里的授课小时自动合计。'
+            : '如果按阶段分配子课程课时，这里会自动显示合计。'}
         </p>
       )}
 
-      {editing && course && !sort && (
-        <>
-          <p className="mini">
-            选好阶段后，点击份数查看资料。穿插授课可不指定阶段。
-            {x.doc.runs.length >= 2 ? '整门课一起上时，选「设置合班」指定班别。' : ''}
-          </p>
-          <div className="quick-courses">
-            {['正课', '作业讲评课', '模考', '模考讲评'].map((t) => (
-              <button
-                type="button"
-                className="pc-btn"
-                key={t}
-                disabled={items.some((r) => r.cols[0].trim() === t)}
-                onClick={() => apply([...items, append([t, ''])])}
-              >
-                {items.some((r) => r.cols[0].trim() === t) ? '✓ ' : '＋ '}
-                {t}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
       <div className="roster">
-        {!stage && !sort && (!course || items.length > 0) && (
-          <div className="tr th">
-            <span>序号</span>
-            {labels.map((l) => (
-              <span key={l}>{l}</span>
-            ))}
-            {course && x.stages.length > 0 && (
-              <>
-                <span>所属阶段</span>
-                <span className="doc-col">课件资料</span>
-              </>
-            )}
-            {course && <span>授课安排</span>}
-
-            {editing && <span />}
-          </div>
-        )}
-        {items.map(({ id, cols, stageId }, i) => {
+        {items.map(({ id, cols }, i) => {
           const opened = !closed.includes(id);
           const patch = (change) => apply(items.map((row) => (row.id === id ? { ...row, ...change } : row)));
-          const shared = <JoinLink x={x} row={items[i]} stage={stage} />;
-          const linked = course && x.run && linkFor(x.doc.courses, id, x.run);
+          const shared = <JoinLink x={x} row={items[i]} stage />;
+
           const round =
             '第' + (['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][i] || String(i + 1)) + '轮';
-          const removeMessage =
-            x.run && (stage || course)
-              ? '仅从当前班别移除这项内容。其他班别不受影响。'
-              : stage && x.units.some((u) => u.stageId === id)
-                ? '删除阶段后，关联的子课程会保留，所属阶段将恢复为不指定。'
-                : '从草稿移除「' + (cols[0] || '新' + noun) + '」？取消本板块编辑可恢复。';
+          const removeMessage = x.units.some((u) => applies(asItem(u), { id }))
+            ? '删除本阶段也会移除对应的课时或次数。只在这个阶段安排的项目会保留原数量，改为不分阶段。其他阶段保持原样。'
+            : '从当前草稿移除「' + (cols[0] || '新阶段') + '」？取消本板块编辑可恢复。';
           const serial = String(i + 1).padStart(2, '0');
-          const arranged = !!linked;
+
           const actions =
             editing &&
             (sort ? (
@@ -417,15 +368,6 @@ function Rows({ x }) {
               btn(
                 '删除',
                 async () => {
-                  if (arranged) {
-                    x.join({
-                      targets: [id],
-                      run: x.run,
-                      title: cols[0],
-                      removing: true,
-                    });
-                    return;
-                  }
                   if (
                     await window.businessConfirm(removeMessage, {
                       title: '删除' + noun,
@@ -448,21 +390,9 @@ function Rows({ x }) {
               apply(
                 items.map((r, n) => (n === i ? { ...r, cols: r.cols.map((u, m) => (m === j ? t : u)) } : r)),
               );
-            if (linked && j === 1 && editing)
-              return (
-                <button
-                  type="button"
-                  className="pc-text"
-                  onClick={() => x.join({ targets: [id], run: x.run, title: cols[0] })}
-                >
-                  {v ? showHours(v) : '待补'} · 共用
-                </button>
-              );
-            if (!editing) return course && j === 1 && v ? <>{showHours(v)}</> : short(v);
-
-            if ((stage || course) && j === 1)
-              return <HoursInput label={label} value={v} change={assign} fixed={x.fixedHours} />;
-            if (stage && j > 1)
+            if (!editing) return short(v);
+            if (j === 1) return <HoursInput label={label} value={v} change={assign} fixed={x.fixedHours} />;
+            if (j > 1)
               return (
                 <Note
                   label={label}
@@ -484,7 +414,7 @@ function Rows({ x }) {
           return (
             <div
               key={id}
-              className={sort ? 'sorting' : stage ? 'stage' : 'tr record'}
+              className={sort ? 'sorting' : 'stage'}
               draggable={sort}
               onDragStart={(e) => {
                 drag.current = i;
@@ -506,7 +436,7 @@ function Rows({ x }) {
                   <strong>{cols[0]}</strong>
                   {actions}
                 </>
-              ) : stage ? (
+              ) : (
                 <>
                   <div className="seq-line">
                     <button
@@ -523,8 +453,14 @@ function Rows({ x }) {
                     </button>
                     {shared}
                     {!editing && (
-                      <span className={'duration ' + (!cols[1] ? 'pending' : '')}>
-                        预计时长　{cols[1] ? showHours(cols[1]) : '待补'}
+                      <span
+                        className={
+                          'duration ' + ((x.table.derive ? !x.table.stages[i] : !cols[1]) ? 'pending' : '')
+                        }
+                      >
+                        {x.table.derive
+                          ? '按产品组成合计　' + display(x.table.stages[i])
+                          : '预计时长　' + (cols[1] ? showHours(cols[1]) : '待补')}
                       </span>
                     )}
                     {actions}
@@ -536,8 +472,18 @@ function Rows({ x }) {
                           {labels.map((l, j) =>
                             j === 1 ? (
                               <div key={l} className="step-hours" id={'note-hrs-' + id}>
-                                {l}
-                                {cell(j)}
+                                {x.table.derive ? '根据产品组成合计' : l}
+                                {x.table.derive ? (
+                                  <button
+                                    className="lc-derived"
+                                    type="button"
+                                    onClick={() => x.nav('courses')}
+                                  >
+                                    {display(x.table.stages[i])}　查看分配 ↗
+                                  </button>
+                                ) : (
+                                  cell(j)
+                                )}
                               </div>
                             ) : (
                               <label key={l}>
@@ -567,55 +513,6 @@ function Rows({ x }) {
                       )}
                     </div>
                   </div>
-                </>
-              ) : (
-                <>
-                  <span className="index">{serial}</span>
-                  {cols.map((_, j) => (
-                    <div key={j} className="tcell" data-col={labels[j]}>
-                      {cell(j)}
-                    </div>
-                  ))}
-                  {course && x.stages.length > 0 && (
-                    <div className="tcell" data-col="所属阶段">
-                      <div className="assigned-stage">
-                        {editing ? (
-                          <select
-                            aria-label={'子课程' + (i + 1) + '所属阶段'}
-                            value={stageId || ''}
-                            onChange={(e) => patch({ stageId: e.target.value })}
-                          >
-                            <option value="">不指定阶段</option>
-                            {x.stages.map((s, n) => (
-                              <option value={s.id} key={s.id}>
-                                {s.cols[0] || '阶段 ' + (n + 1)}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          x.stages.find((s) => s.id === stageId)?.cols[0] || '不指定阶段'
-                        )}
-                      </div>
-                    </div>
-                  )}
-                  {course && x.stages.length > 0 && (
-                    <div className="tcell doc-col" data-col="课件资料">
-                      <BookLink
-                        key={stageId}
-                        x={x}
-                        row={x.stages.find((s) => s.id === stageId)}
-                        fromCourse
-                        courseTitle={cols[0] || '子课程 ' + serial}
-                      />
-                    </div>
-                  )}
-                  {course && (
-                    <div className="tcell" data-col="授课安排">
-                      {shared}
-                    </div>
-                  )}
-
-                  {actions}
                 </>
               )}
             </div>
@@ -811,7 +708,7 @@ export function Content(x) {
   )
     return <p className="void">待补</p>;
   const b = (ids, n = 0) => <Blocks x={x} ids={ids} grid={n} />;
-  const rows = <Rows key={String(editing)} x={x} />;
+
   switch (g) {
     case 'fit':
       return <div className="fit-group">{b('focus students foundation')}</div>;
@@ -826,17 +723,12 @@ export function Content(x) {
       return (
         <>
           <Preclass x={x} />
-          {(editing || v.stages.length > 0) && rows}
+          {(editing || v.stages.length > 0) && <Stages key={String(editing)} x={x} />}
           <HoursCheck x={x} />
         </>
       );
     case 'courses':
-      return (
-        <>
-          {rows}
-          <HoursCheck x={x} />
-        </>
-      );
+      return <Composition x={x} />;
     case 'price': {
       const single = x.doc.info.format === '一对一',
         flat = v.unit === '按人';

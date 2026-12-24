@@ -1,10 +1,11 @@
+import { tally, display, applies } from './composition.js';
 import { effective, linkFor, allUnits, materials, runCode } from './batch.js';
 export const groups = {
   info: '产品档案',
   fit: '产品定位',
   overview: '课程概览',
   study: '教学阶段',
-  courses: '子课程',
+  courses: '产品组成',
   price: '师资与定价',
   service: '授课与服务',
   policy: '售后与服务边界',
@@ -79,7 +80,7 @@ export const fieldsBySection = {
       'gift',
       '赠送服务',
       '',
-      '报名后免费提供哪些服务？各包含什么？例如，随课赠送模考，老师批改试卷并讲解错题。',
+      '除「产品组成」已列的项目外，还赠送哪些服务？例如，老师课后整理错题并提供针对性练习。',
       '管理层确认',
     ],
     [
@@ -153,7 +154,7 @@ export const bankLabels = ['用途', '来源及年份'];
 export const specs = {
   study: ['stages', stageLabels],
   overview: ['handouts', handoutLabels],
-  courses: ['units', ['子课程名称', '预计时长']],
+  courses: ['units', ['项目名称', '数量']],
   bank: ['sets', bankLabels],
 };
 export function emptyBody() {
@@ -227,7 +228,8 @@ export const flatten = (doc, admins) => {
     if (r)
       v.courses.units.forEach((u, i) => {
         const link = linkFor(doc.courses, u.id, r.id);
-        o[pre + '子课程 ' + (i + 1) + ' · 授课安排'] = link
+        if (u.kind === '配套') return;
+        o[pre + '产品组成 ' + (i + 1) + ' · 授课安排'] = link
           ? '合班 · ' +
             doc.runs
               .filter((r) => link.ids.includes(r.id))
@@ -239,6 +241,7 @@ export const flatten = (doc, admins) => {
   return o;
 };
 const flat = (data) => {
+  const table = tally(data);
   const o = { 课前安排: data.study.preclass ? '已添加' : '待添加' };
   for (const [g, rows] of Object.entries(fieldsBySection)) {
     for (const [k, l] of rows) {
@@ -257,23 +260,46 @@ const flat = (data) => {
           {
             study: '阶段 ',
             overview: '资料 ',
-            courses: '子课程 ',
+            courses: '产品组成 ',
             bank: '题库 ',
           }[g] +
           (i + 1) +
           ' · ';
+        if (g === 'courses') {
+          const { r: item, direct, skip, result, inputs } = table.marks[i];
+          o[prefix + '名称'] = item.cols[0];
+          o[prefix + '项目类型'] = item.kind === '配套' ? '配套服务或产品' : '子课程';
+          o[prefix + '提供方式'] = item.offer;
+          o[prefix + '计入授课时长'] = item.count ? '是' : '否';
+          o[prefix + '安排'] = direct
+            ? skip
+              ? '整门课'
+              : display(result, item.unit)
+            : table.steps
+                .flatMap((stage, j) =>
+                  applies(item, stage)
+                    ? [stage.cols[0] + (skip ? '' : ' ' + display(inputs[j], item.unit))]
+                    : [],
+                )
+                .join('、');
+          o[prefix + '备注'] = item.note;
+          if (item.src)
+            o[prefix + '引用来源'] =
+              item.src.title + ' · V' + Math.floor(item.src.rev / 10) + '.' + (item.src.rev % 10);
+          return;
+        }
         r.cols.forEach(
           (v, j) =>
-            (o[prefix + labels[j]] = v + ((g === 'study' || g === 'courses') && j === 1 && v ? ' 小时' : '')),
+            (o[prefix + labels[j]] =
+              g === 'study' && j === 1 && table.derive
+                ? display(table.stages[i])
+                : v + (g === 'study' && j === 1 && v ? ' 小时' : '')),
         );
         if (g === 'study')
           o[prefix + '课件资料'] = materials(data.overview)
             .filter((h) => r.books?.includes(h.id))
             .map((h) => h.cols.join(' · '))
             .join('、');
-        if (g === 'courses')
-          o[prefix + '所属阶段'] =
-            data.study.stages.find((stage) => stage.id === r.stageId)?.cols[0] || '不指定';
       });
     }
   }

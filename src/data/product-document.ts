@@ -77,9 +77,30 @@ const study = z.strictObject({
     }),
   ),
 });
-const courses = z.strictObject({
-  units: z.array(z.strictObject({ id, cols: z.tuple([text, text]), stageId: z.string() })),
+// 老版本只记录一门课和一个所属阶段。原始版本保留原样，查看时投影到新表。
+const unitBase = z.strictObject({ id, cols: z.tuple([text, text]) });
+const legacyUnit = unitBase.extend({ stageId: z.string() });
+const item = unitBase.extend({
+  kind: z.enum(['子课程', '配套']),
+  unit: z.enum(['小时', '次', '不计量']),
+  count: z.boolean(),
+  offer: z.enum(['包含在学费内', '赠送', '额外付费']),
+  scope: z.enum(['none', 'some', 'all']),
+  picks: ids,
+  parts: z.record(id, text),
+  note: text,
+  src: z
+    .strictObject({
+      pid: z.uuid(),
+      id,
+      run: id.optional(),
+      title: text,
+      rev: z.int().positive(),
+      snapshot: z.string().max(400000),
+    })
+    .optional(),
 });
+const courses = z.strictObject({ units: z.array(z.union([item, legacyUnit])) });
 const links = z.array(z.strictObject({ ids, members: z.record(id, id), hours: text }));
 const price = z.strictObject({
   unit: z.enum(['', '按人', '按人按小时', '按小时']),

@@ -88,7 +88,8 @@ export function effective(doc, id) {
   out.price.rows = out.price.rows.map((row, i) => [...row, out.price.pay[i] || '']);
   out.courses.units = out.courses.units.map((u) => {
     const l = linkFor(doc.courses, u.id, id);
-    return l ? { ...u, cols: [u.cols[0], l.hours] } : u;
+    // 分阶段时保留各班自己的分配，更新版本前核对共用时长。
+    return l && (!u.kind || u.scope === 'none') ? { ...u, cols: [u.cols[0], l.hours] } : u;
   });
   return out;
 }
@@ -110,8 +111,8 @@ export function edited(doc, k, id, patch) {
   if (k === 'courses' && patch.units)
     patch.units = patch.units.map((u) => {
       const original = local.units.find((o) => o.id === u.id);
-      if (!original || !linkFor(group, u.id, id)) return u;
-      return { ...u, cols: [u.cols[0], original.cols[1]] };
+      if (!original || !linkFor(group, u.id, id) || (u.kind && u.scope !== 'none')) return u;
+      return original.kind && original.scope !== 'none' ? u : { ...u, cols: [u.cols[0], original.cols[1]] };
     });
   for (const [name, value] of Object.entries(patch)) {
     if (sharedFields[k]?.includes(name)) out[name] = value;
@@ -136,7 +137,7 @@ export function replaceSection(dest, k, src, id) {
 }
 // 独立新建的同名课只作为合班候选。保存的是实际选中的课程标识，后续改名不改变合班。
 export function matchUnit(doc, run, unit, other) {
-  const units = doc.courses.byRun[other].units;
+  const units = doc.courses.byRun[other].units.filter((u) => u.kind !== '配套');
   const linked = linkFor(doc.courses, unit.id, run);
   const id = linked?.members[other] || unit.id;
   if (units.some((u) => u.id === id)) return id;
@@ -176,7 +177,7 @@ export function classify(doc) {
     if (l.ids.length < 2) throw Error('合班至少需要两个班别。');
     for (const id of l.ids) {
       if (!known.has(id) || !effective(doc, id).courses.units.some((u) => u.id === l.members[id]))
-        throw Error('请先在「子课程」中解除合班，再移除这门课。');
+        throw Error('请先在「产品组成」中解除合班，再移除这门课。');
       const key = l.members[id] + '/' + id;
       if (seen.has(key)) throw Error('同一班别的一门课只能参加一组合班。');
       seen.add(key);
@@ -212,7 +213,7 @@ export function removeRun(doc, id) {
       if (link.ids.length === 1) {
         const remaining = link.ids[0];
         const u = next.courses.byRun[remaining].units.find((unit) => unit.id === link.members[remaining]);
-        if (u) u.cols[1] = link.hours;
+        if (u && (!u.kind || u.scope === 'none')) u.cols[1] = link.hours;
         continue;
       }
     }

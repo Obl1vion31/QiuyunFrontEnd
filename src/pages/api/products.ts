@@ -1,11 +1,15 @@
 import type { APIRoute } from 'astro';
-import { productDocument, productInput, writeProducts } from '../../db/products';
+import { productSources, productDocument, productInput, writeProducts } from '../../db/products';
 import { getDb } from '../../db/client';
 import { workflowErrorResponse } from '../../db/workflow-api';
 
 export const prerender = false;
 export const GET: APIRoute = async ({ locals, url }) => {
   try {
+    if (url.searchParams.has('composition'))
+      return Response.json(await productSources(getDb(), locals.user!), {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
     const doc = await productDocument(getDb(), locals.user!, url.searchParams.get('id') ?? '');
     return Response.json(
       url.searchParams.has('document')

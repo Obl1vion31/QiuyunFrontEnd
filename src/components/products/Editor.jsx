@@ -13,7 +13,8 @@ import {
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Guide } from './Guide';
 import { businessDateTime } from '../../scripts/business-date';
-import { hourChecks, publicationHoursIssue, validateBody } from './validate';
+import { tally, pruneStages } from './composition.js';
+import { publicationHoursIssue, validateBody } from './validate';
 import { Dialog, Conflict } from './Dialog';
 import { showReceipt } from '../../scripts/business-write';
 import {
@@ -176,8 +177,7 @@ function Archive({ base, dirty, restore, clear, onClose, catalog }) {
   );
 }
 
-function Gaps({ body, go, onClose }) {
-  const rows = missing(body);
+function Gaps({ rows, go, onClose }) {
   return (
     <Dialog
       secondary
@@ -335,7 +335,8 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const active = doc.runs.find((r) => r.id === chosen) || doc.runs[0];
   const run = active?.id || '';
   const body = effective(doc, run);
-  const totals = hourChecks(body);
+  const table = tally(body, run);
+  const totals = table.totals;
   const pasting = clips.all || '',
     paste = (v) => setClips({ all: v });
   const rule = choices.find((r) => r.id === d.ruleId) || choices.find((r) => r.name === d.format);
@@ -435,7 +436,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const pending = !!base?.draft;
   const [at, setAt] = useState('');
   const goal = useRef('');
-  const gaps = resolved ? missing(body) : [];
+  const gaps = resolved ? missing(body, table) : [];
   const anchor = () => rail.current?.parentElement?.parentElement;
   const reset = () => {
     warn('');
@@ -608,7 +609,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       const courses = r ? next.courses.byRun[r.id] : next.courses;
       const stages = new Set(study.stages.map((s) => s.id));
       for (const s of study.stages) if (s.books) s.books = s.books.filter((k) => books.has(k));
-      for (const u of courses.units) if (u.stageId && !stages.has(u.stageId)) u.stageId = '';
+      for (const u of courses.units) pruneStages(u, stages);
     }
   }
   function valid(next) {
@@ -625,9 +626,20 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     try {
       if (which.includes('overview') && Object.values(clips).some((v) => v.trim()))
         throw Error('请先点击「追加」确认粘贴的资料，或清空粘贴框。');
+      if (
+        which.length === 1 &&
+        ['courses', 'study'].includes(which[0]) &&
+        dirtyKeys.includes('study') &&
+        dirtyKeys.includes('courses')
+      )
+        throw Error('教学阶段和产品组成都有修改，请点底部「保存全部草稿」一起保存。');
       const next = clone(which.length === 1 ? assignSection(saved, which[0], work) : work);
       if (which.includes('study') || which.includes('courses') || which.includes('price')) {
-        const known = new Set(allUnits(next).map((u) => u.id));
+        const known = new Set(
+          allUnits(next)
+            .filter((u) => !u.unit || u.unit === '小时')
+            .map((u) => u.id),
+        );
         for (const k of Object.keys(next.price.special || {}))
           if (!known.has(k)) {
             if (
@@ -642,15 +654,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       for (const id of next.runs.length ? next.runs.map((r) => r.id) : ['']) {
         const v = effective(next, id);
         const available = effective(work, id);
-        if (
-          v.courses.units.some(
-            (u) =>
-              u.stageId &&
-              !v.study.stages.some((s) => s.id === u.stageId) &&
-              available.study.stages.some((s) => s.id === u.stageId),
-          )
-        )
-          throw Error('请点底部「保存全部草稿」，一起保存新阶段和子课程。');
         for (const stage of v.study.stages)
           if (
             stage.books?.some(
@@ -1009,7 +1012,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                           >
                             <path d="m2 14 1-4L12 1l3 3-9 9zM10 3l3 3M2 14l4-1" />
                           </svg>
-                          {g === 'courses' && !body.courses.units.length ? '设置子课程' : '编辑'}
+                          {g === 'courses' && !body.courses.units.length ? '编辑产品组成' : '编辑'}
                         </button>
                       ))}
                   </div>
@@ -1181,9 +1184,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         set: (t) => changeGroup(g, t),
                         base: effective(live, run)[g],
                         totals,
+                        table,
+                        dismissPanel,
+                        pid: base?.id,
+                        catalog,
                         fixedHours: body.overview.mode === '固定时长',
                         stages: body.study.stages,
-                        units: body.courses.units,
+                        units:
+                          g === 'price'
+                            ? body.courses.units.filter((u) => !u.unit || u.unit === '小时')
+                            : body.courses.units,
                         openEdit,
                         showLive,
                         review,
@@ -1229,7 +1239,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
           }}
         />
       )}
-      {panel === 'gaps' && <Gaps body={body} go={fill} onClose={dismissPanel} />}
+      {panel === 'gaps' && <Gaps rows={gaps} go={fill} onClose={dismissPanel} />}
     </>
   );
 }

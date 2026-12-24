@@ -122,6 +122,7 @@ try {
   for (const denied of [employee, ordinary]) {
     assert.equal((await denied.get(route)).status(), 403);
     assert.equal((await denied.get(api)).status(), 403);
+    assert.equal((await denied.get(api + '?composition')).status(), 403);
     assert.equal(
       (await denied.post(api, { headers: { Origin: baseURL }, data: { kind: 'year', year: 2030 } })).status(),
       403,
@@ -778,25 +779,35 @@ try {
   await pane.locator('[data-num="001"]').click();
   const courses = block('courses');
   await edit('courses');
-  await click('＋ 作业讲评课', courses);
-  await courses.locator('.record .hours input').last().fill('12');
+  async function addLecture(qty: string) {
+    await click('＋ 添加子课程', courses);
+    await dialog.getByLabel('项目名称', { exact: true }).fill('作业讲评课');
+    await dialog.getByText('只填总时长', { exact: true }).click();
+    await dialog.getByLabel('项目数量').fill(qty);
+    await click('添加', dialog);
+    await dialog.waitFor({ state: 'hidden' });
+  }
+  const lecture = courses.getByLabel('作业讲评课 · 时长（小时）');
+  await addLecture('12');
+  await courses.locator('.lc-name').last().click();
   for (const width of [1440, 1920, 2560]) {
     await page.setViewportSize({ width, height: 950 });
     await courses.scrollIntoViewIfNeeded();
     await shot('courses-' + width);
     const heights = await courses
-      .locator('.record')
+      .locator('.lc-table tbody tr[data-type]')
       .evaluateAll((els: HTMLElement[]) => els.map((e) => e.offsetHeight));
     assert.equal(heights.length, 2);
     assert.equal(heights[0], heights[1]);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  const docs = courses.locator('.course-files .drop-trigger');
+  const docs = courses.getByRole('button', { name: '模考资料 1 份' });
   await docs.click();
   await shot('course-files');
   await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
   await docs.click();
-  await courses.locator('.doc-options button').first().click();
+  await dialog.locator('.lc-books button').first().click();
   await page.locator('#book-notes:focus').waitFor();
   await click('取消', courses);
   await pane.locator('[data-num="002"]').click();
@@ -859,10 +870,7 @@ try {
   await study.scrollIntoViewIfNeeded();
   await shot('stage-range');
   await edit('courses');
-  await click('＋ 作业讲评课', courses);
-  await courses.getByLabel('子课程2预计时长类型').selectOption('区间');
-  await courses.getByLabel('子课程2预计时长起点').fill('10');
-  await courses.getByLabel('子课程2预计时长终点').fill('12');
+  await addLecture('10–12');
   assert.equal(await pane.locator('.time-check').count(), 0);
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -880,7 +888,7 @@ try {
   );
   await allDrafts.click();
   await pane.getByText('请稍后重试保存').waitFor();
-  assert.equal(await courses.getByLabel('子课程2预计时长终点').inputValue(), '12');
+  assert.equal(await lecture.inputValue(), '10–12');
   doc = await persist(() => allDrafts.click());
   assert.equal(doc.draft.study.byRun[basic.id].stages[0].cols[1], '36–60');
   assert.equal(doc.draft.courses.byRun[basic.id].units[1].cols[1], '10–12');
@@ -920,7 +928,7 @@ try {
   await common.fill('4');
   await click('应用安排', dialog);
   await dialog.waitFor({ state: 'hidden' });
-  const lecture = courses.getByLabel('子课程2预计时长', { exact: true });
+
   assert.equal(await lecture.inputValue(), '10–12');
   await lecture.fill('54');
   await edit('overview');
@@ -937,7 +945,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   doc = await persist(() => page.keyboard.press('Control+s'));
-  await rejectedHours(doc, /基础班.*子课程.*58 小时.*少 2 小时/);
+  await rejectedHours(doc, /基础班.*授课.*58 小时.*少 2 小时/);
   await click('返回目录', pane);
   await rows.filter({ hasText: 'WINTER-2034' }).click();
   await overview.scrollIntoViewIfNeeded();
@@ -1041,6 +1049,145 @@ try {
     (await db.select().from(productYear)).some((y) => y.year === 2033),
     false,
   );
+
+  // 产品组成。使用独立年度，按真实设置、保存和生效流程核对。
+  async function sampleProduct(format: string, stem: string) {
+    const rule = (await db.select().from(productCodeOption)).find(
+      (r) => r.scope === 'format' && r.name === format,
+    )!;
+    const response = await post({
+      kind: 'create',
+      year: 2037,
+      info: {
+        format,
+        ruleId: rule.id,
+        series: 'STEP',
+        stem,
+        manual: false,
+        status: '草稿',
+        owners: [],
+        alias: '',
+      },
+    });
+    assert.equal(response.status(), 200, response.ok() ? '' : await response.text());
+    return (await response.json()).editor;
+  }
+  assert.equal((await post({ kind: 'year', year: 2037 })).status(), 200);
+  const example = await sampleProduct('寒假班', 'P-MATH-STEP-1VN-WINTER');
+  await sampleProduct('一对一', 'P-MATH-STEP-1V1');
+  const trial = example.history[0].value;
+  Object.assign(trial.overview, {
+    mode: '固定时长',
+    fixed: '100',
+    handouts: [
+      { id: 'group', isGroup: true, cols: ['讲义', ''] },
+      { id: 'book', cols: ['分章练习', 'group'] },
+    ],
+  });
+  trial.study.stages = ['分章学习', '整卷训练', '考前冲刺'].map((name, i) => ({
+    id: 'st' + i,
+    cols: [name, '', '', '', ''],
+    books: i === 0 ? ['book'] : [],
+  }));
+  const created = await post({ kind: 'draft', id: example.id, revision: 10, token: null, document: trial });
+  assert.equal(created.status(), 200);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(route);
+  await rows.filter({ hasText: 'STEP-1VN-WINTER-2037' }).click();
+  await click('编辑产品组成', courses);
+  const done = async (action = '添加') => {
+    await click(action, dialog);
+    await dialog.waitFor({ state: 'hidden' });
+  };
+  const fillParts = async (name: string, values: string[]) => {
+    await click('＋ 添加子课程', courses);
+    await dialog.getByLabel('项目名称', { exact: true }).fill(name);
+    for (const [i, n] of values.entries()) await dialog.locator('.qd-step .qd-value input').nth(i).fill(n);
+    await done();
+  };
+  await fillParts('正课', ['48', '0', '0']);
+  await fillParts('作业讲评课', ['24', '0', '0']);
+  await fillParts('模考讲评', ['0', '12', '16']);
+  await click('＋ 添加配套服务或产品', courses);
+  await dialog.getByLabel('项目名称', { exact: true }).fill('模考');
+  await dialog.getByLabel('项目数量').fill('14');
+  await dialog
+    .getByLabel('项目备注')
+    .fill('STEP 2 和 STEP 3 各 7 次，每张卷算 1 次。只考 STEP 2 的学生参加其中 7 次。');
+  await done();
+  await click('设置模考', courses);
+  await dialog.getByText('按阶段填写', { exact: true }).click();
+  await dialog.locator('.qd-step input[type=checkbox]').nth(1).check();
+  await dialog.locator('.qd-step input[type=checkbox]').nth(2).check();
+  await dialog.getByLabel('整卷训练次数').fill('6');
+  await dialog.getByLabel('考前冲刺次数').fill('8');
+  await shot('composition-setup');
+  await done('完成设置');
+  const scrollBlock = async (g: string) => {
+    await block(g).evaluate((node: HTMLElement) =>
+      node.scrollIntoView({ block: 'start', behavior: 'instant' }),
+    );
+    await settleBusinessUI(page);
+  };
+  await scrollBlock('courses');
+  assert.equal(await courses.locator('tfoot tr').count(), 1);
+  assert.equal(await courses.locator('tfoot .lc-sum').innerText(), '100');
+  assert.equal(await courses.locator('[data-type="次"] .lc-sum').innerText(), '—');
+  await shot('composition-table');
+  await scrollBlock('study');
+  assert.deepEqual(
+    await study.locator('.duration').allTextContents(),
+    ['72', '12', '16'].map((n) => '按产品组成合计　' + n + ' 小时'),
+  );
+  await shot('composition-teaching');
+  await scrollBlock('courses');
+  const firstCell = courses.getByLabel('正课 · 分章学习（小时）');
+  await firstCell.fill('46');
+  const partial = await save('courses');
+  assert.match(await courses.innerText(), /少 2 小时/);
+  assert.equal(
+    (
+      await post({ kind: 'publish', id: partial.id, revision: partial.revision, token: partial.token })
+    ).status(),
+    422,
+  );
+  await edit('courses');
+  await firstCell.fill('48');
+  await save('courses');
+  const final = await publish();
+  assert.equal(final.history[0].value.courses.units[3].parts.st2, '8');
+  await click('返回目录', pane);
+  await rows.filter({ hasText: 'STEP-1V1-2037' }).click();
+  await click('编辑产品组成', courses);
+  await click('＋ 添加配套服务或产品', courses);
+  await click('引用已有产品', dialog);
+  const options = dialog.locator('select option');
+  const choice = options.filter({ hasText: /STEP 寒假班.*2037/ });
+  await choice.waitFor({ state: 'attached' });
+  await dialog.locator('select').selectOption(await choice.getAttribute('value'));
+  await dialog.locator('.lc-source label').filter({ hasText: '每张卷' }).locator('input').check();
+  await shot('composition-reference');
+  await done('加入本产品');
+  assert.equal(await courses.locator('.lc-name').count(), 1);
+  await click('设置模考', courses);
+  await dialog.getByLabel('项目数量').fill('7');
+  await dialog.getByLabel('项目备注').fill('只提供 STEP 2，每张卷算 1 次。');
+  await done('完成设置');
+  await click('＋ 添加配套服务或产品', courses);
+  await dialog.getByLabel('项目名称', { exact: true }).fill('课后答疑');
+  await dialog.getByLabel('计量单位').selectOption('不计量');
+  await done();
+  const refDoc = await save('courses');
+  assert.equal(refDoc.draft.courses.units[0].cols[1], '7');
+  assert.equal(refDoc.draft.courses.units[1].unit, '不计量');
+  assert.equal(await courses.locator('tfoot').count(), 0);
+  const checkSource = (await (await admin.get(api + '?composition')).json()).find(
+    (p: any) => p.id === example.id,
+  );
+  assert.equal(checkSource.items[3].quantity, '14');
+  assert.equal(checkSource.items[3].src.rev, 11);
+  assert(!('price' in checkSource));
+  await click('返回目录', pane);
   assert.deepEqual(errors, []);
   console.log('产品目录、配置、跨年复制、版本恢复、并发与访问保护通过');
 } catch (e) {

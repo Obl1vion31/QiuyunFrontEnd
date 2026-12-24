@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { canOpenOverview } from '../auth/overview';
 import { AccessDenied, type OperationsUser } from '../auth/permissions';
 import {
+  productName,
   productVisibility,
   normalizeCode,
   seriesNames,
@@ -25,9 +26,10 @@ import { StaleWriteError, WorkflowError } from './schedule-workflow';
 
 import { businessDate } from '../scripts/business-date';
 import { documentSchema, withQuestionHeaders, type ProductDocument } from '../data/product-document';
+import { sourceItems } from '../components/products/composition.js';
 import { emptyBody, eq as equal, names } from '../components/products/model.js';
 import { publicationHoursIssue, validateBody } from '../components/products/validate.js';
-import { removeRun } from '../components/products/batch.js';
+import { removeRun, effective } from '../components/products/batch.js';
 
 const year = z.int().min(1000).max(9999);
 const key = z
@@ -161,6 +163,47 @@ function unpack(row: typeof versions.$inferSelect) {
     ...(row.body ?? emptyBody()),
   } as ProductDocument);
 }
+// 只有打开引用选择器才查。只返回生效版的可选项目，不传草稿正文、价格或历史。
+export async function productSources(db: Database, actor: OperationsUser) {
+  if (!canOpenOverview(actor)) throw new AccessDenied();
+  const rows = await db
+    .select({
+      id: products.id,
+      year: products.year,
+      v: versions,
+      draft: productDraft.productId,
+    })
+    .from(products)
+    .innerJoin(versions, and(eq(versions.productId, products.id), eq(products.revision, versions.revision)))
+    .leftJoin(productDraft, eq(productDraft.productId, products.id))
+    .where(eq(products.archived, false))
+    .orderBy(desc(products.year), asc(products.code));
+  return rows.flatMap(({ id, year, v, draft }) => {
+    const doc = unpack(v);
+    return (doc.runs.length ? doc.runs : [null]).flatMap((run) => {
+      const title = productName(doc.info) + (run ? ' · ' + run.name : '');
+      const items = sourceItems(effective(doc, run?.id), {
+        pid: id,
+        run: run?.id,
+        title: year + ' 年 ' + title,
+        rev: v.revision,
+      });
+      return items.length
+        ? [
+            {
+              id,
+              title,
+              year,
+              revision: v.revision,
+              run: run?.id,
+              hasDraft: !!draft,
+              items,
+            },
+          ]
+        : [];
+    });
+  });
+}
 export async function productDocument(db: Database, actor: OperationsUser, id: string) {
   if (!canOpenOverview(actor)) throw new AccessDenied();
   if (!z.uuid().safeParse(id).success) throw new WorkflowError('请选择产品。', 422);
@@ -242,7 +285,12 @@ function checkLegacyFields(before: ProductDocument, next: ProductDocument) {
     }
     if (!('byRun' in doc.overview))
       return [
-        { planned: doc.info.planned, enroll: doc.enroll, start: doc.overview.start, end: doc.overview.end },
+        {
+          planned: doc.info.planned,
+          enroll: doc.enroll,
+          start: doc.overview.start,
+          end: doc.overview.end,
+        },
       ];
     return [];
   }

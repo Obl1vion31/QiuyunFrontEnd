@@ -1,3 +1,4 @@
+import { tally, text } from './composition.js';
 import React, { useState } from 'react';
 import { validHours, hourParts } from './validate.js';
 import { HoursInput } from './Hours';
@@ -415,8 +416,9 @@ export function JoinPanel({ doc, request, close, apply }) {
       l.ids.some((i) => ids.includes(i) && list.some((u) => match(u, i) === linkedUnit(l, i))) &&
       l.ids.some((i) => !ids.includes(i)),
   );
+  const schedules = picked.map((r) => tally(effective(doc, r.id), r.id));
   const counts = (u) =>
-    picked.map((r) => effective(doc, r.id).courses.units.find((t) => t.id === match(u, r.id))?.cols[1] || '');
+    picked.map((r, i) => text(schedules[i].marks.find((m) => m.r.id === match(u, r.id))?.result));
   function result(u) {
     const hrs = [...new Set(counts(u))];
     return values[u.id] ?? (hrs.length === 1 ? hrs[0] : undefined);
@@ -451,7 +453,7 @@ export function JoinPanel({ doc, request, close, apply }) {
       onClose={close}
       dirty={reset || JSON.stringify(ids) !== JSON.stringify(initial) || Object.keys(values).length > 0}
       saveDraft={finish}
-      footer="应用后，记得保存子课程草稿。"
+      footer="应用后，请在「产品组成」保存草稿。"
       actions={
         <button type="button" className="pc-btn pc-primary" disabled={invalid} onClick={finish}>
           应用安排
@@ -545,7 +547,13 @@ export function JoinPanel({ doc, request, close, apply }) {
 }
 export function JoinLink({ x, row, stage }) {
   const { doc, run, editing } = x;
-  const targets = (stage ? x.units.filter((u) => u.stageId === row.id) : [row]).map((u) => u.id);
+  const targets = (
+    stage
+      ? x.table.marks
+          .filter((m) => m.r.kind !== '配套' && m.active.some((s) => s.id === row.id))
+          .map((m) => m.r)
+      : [row]
+  ).map((u) => u.id);
   if (!targets.length) return stage ? null : <span>本班独立</span>;
   const links = (doc.courses.links || []).filter((l) => targets.includes(linkedUnit(l, run)));
   const tag = links.length
@@ -572,54 +580,32 @@ export function JoinLink({ x, row, stage }) {
     </div>
   );
 }
-export function BookLink({ x, row, patch, fromCourse = false, courseTitle }) {
+export function gotoBook(id) {
+  const el = document.getElementById('book-' + id);
+  if (!el) return;
+  const toggle = el.closest('.resource-type')?.querySelector('.rt-open[aria-expanded=false]');
+  if (toggle) {
+    toggle.click();
+    requestAnimationFrame(() => gotoBook(id));
+    return;
+  }
+  el.scrollIntoView({
+    block: 'center',
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+  el.focus({ preventScroll: true });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+export function BookLink({ x, row, patch }) {
   const options = x.books,
     selected = options.filter((h) => row?.books?.includes(h.id));
-  function goto(id) {
-    const el = document.getElementById('book-' + id);
-    if (!el) return;
-    const toggle = el.closest('.resource-type')?.querySelector('.rt-open[aria-expanded=false]');
-    if (toggle) {
-      toggle.click();
-      requestAnimationFrame(() => goto(id));
-      return;
-    }
-    el.scrollIntoView({
-      block: 'center',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    });
-    el.focus({ preventScroll: true });
-    el.classList.remove('flash');
-    void el.offsetWidth;
-    el.classList.add('flash');
-  }
-  if (fromCourse) {
-    if (!selected.length) return <span className="doc-none">{row ? '暂无资料' : '—'}</span>;
-    return (
-      <Drop
-        variant="course-files"
-        label={courseTitle + '的课件资料，共 ' + selected.length + ' 份'}
-        caption={selected.length + ' 份'}
-      >
-        <div className="doc-list-title">
-          {row.cols[0]} · {selected.length} 份资料
-        </div>
-        {selected.map((h) => (
-          <button type="button" key={h.id} onClick={() => goto(h.id)} title="在课程概览中查看">
-            <span>
-              {h.cols[1]} · {h.cols[0]}
-            </span>
-            <span aria-hidden="true">↗</span>
-          </button>
-        ))}
-      </Drop>
-    );
-  }
   if (!x.editing)
     return selected.length ? (
       <div className="book-links">
         {selected.map((h) =>
-          action(h.cols[1] + ' · ' + h.cols[0] + ' ↗', () => goto(h.id), {
+          action(h.cols[1] + ' · ' + h.cols[0] + ' ↗', () => gotoBook(h.id), {
             key: h.id,
             title: '定位到课程概览中的资料',
           }),
