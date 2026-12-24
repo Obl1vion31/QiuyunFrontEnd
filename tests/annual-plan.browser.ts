@@ -595,6 +595,114 @@ try {
   await openView(oldView);
   assert.deepEqual(await visibleIds(), originalIds);
   console.log('通过：只展示本表涉及的完整推广，改期不影响年初，鼠标和键盘独立排序，保存分类后保留顺序。');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const toBin = async (id: string, solo = false) => {
+    const grip = annualRow(id).locator('[data-order-handle]');
+    await grip.scrollIntoViewIfNeeded();
+    assert(await grip.isEnabled());
+    const pos = await grip.boundingBox();
+    await page.mouse.move(pos.x + 9, pos.y + 9);
+    await page.mouse.down();
+    if (!solo) await page.mouse.move(pos.x + 9, pos.y + 68, { steps: 8 });
+    const bin = page.locator('[data-annual-trash] .trash-square');
+    await bin.waitFor({ timeout: 1800 });
+    const box = await bin.boundingBox();
+    assert.equal(box.width, 50);
+    if (solo) {
+      await page.mouse.move(box.x - 138, box.y - 118, { steps: 6 });
+      if (evidence) await page.screenshot({ path: evidence + '/solo-move.png' });
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+    await page.locator('.trash-square[data-hover=true]').waitFor({ timeout: 1600 });
+  };
+  const undoButton = page.locator('[data-annual-undo] button');
+  const findPlan = async (id: string) => (await db.select().from(plans).where(eq(plans.id, id)))[0];
+  const trashShot = async (name: string) => {
+    if (evidence) {
+      await page.waitForTimeout(185);
+      await page.screenshot({ path: evidence + '/' + name + '.png' });
+    }
+  };
+  await openView(newView);
+  const firstId = firstOrder[0],
+    secondId = firstOrder[1];
+  await toBin(secondId);
+  assert.match(await page.locator('[data-trash-hint]').innerText(), /其他年份/);
+  await trashShot('cross-year-trash');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await visibleIds(), firstOrder);
+  assert((await findPlan(secondId)).isActive);
+  assert.equal(await page.locator('[data-annual-trash]').isVisible(), false);
+  await toBin(secondId);
+  await page.mouse.up();
+  await undoButton.waitFor();
+  assert.equal((await findPlan(secondId)).isActive, false);
+  assert.deepEqual(await visibleIds(), [firstId, firstOrder[2]]);
+  await undoButton.click();
+  await annualRow(secondId).waitFor();
+  assert.deepEqual(await visibleIds(), firstOrder);
+  await toBin(firstId);
+  await page.mouse.up();
+  await undoButton.waitFor();
+  assert.equal((await findPlan(firstId)).isActive, false);
+  assert.deepEqual(await visibleIds(), firstOrder.slice(1));
+  assert.doesNotMatch(await page.locator('.rvSummary').innerText(), /44 天/);
+  await trashShot('undo');
+  await undoButton.click();
+  await annualRow(firstId).waitFor();
+  assert.deepEqual(await visibleIds(), firstOrder);
+  // 不刷新就继续排序，保证撤销后的顺序和并发检查都可用。
+  const recovered = annualRow(firstId).locator('[data-order-handle]');
+  await recovered.press('Space');
+  await recovered.press('ArrowDown');
+  const reorder = page.waitForResponse((r: any) => r.url().endsWith('/2035/order'), { timeout: 6000 });
+  await recovered.press('Enter');
+  assert.equal((await reorder).status(), 200);
+  await page.locator('[data-order-message]').filter({ hasText: '顺序已保存' }).waitFor();
+  await openView(newView);
+  assert.deepEqual(await visibleIds(), [secondId, firstId, firstOrder[2]]);
+  const solo = await oldPromotion('TMUA 单独推广', 2037, [paid(4, 6, '原安排')]);
+  const soloURL = route.replace('2026', '2037');
+  await openView(soloURL);
+  assert.deepEqual(await visibleIds(), [solo.id]);
+  await toBin(solo.id, true);
+  await trashShot('single-trash');
+  await page.mouse.up();
+  await undoButton.waitFor();
+  assert.deepEqual(await visibleIds(), []);
+  await undoButton.click();
+  await annualRow(solo.id).waitFor();
+  assert((await findPlan(solo.id)).isActive);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const singleGrip = annualRow(solo.id).locator('[data-order-handle]');
+  await page.route(
+    '**/operations-annual-plans/' + solo.id + '?boardYear=2037',
+    (route: any) =>
+      route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: '保存失败，稍后重试' }),
+      }),
+    { times: 1 },
+  );
+  await singleGrip.press('Delete');
+  await page.locator('.rvToast.on').filter({ hasText: '保存失败' }).waitFor({ timeout: 4000 });
+  assert((await findPlan(solo.id)).isActive);
+  await singleGrip.press('Delete');
+  await undoButton.waitFor();
+  assert(await undoButton.evaluate((b: HTMLButtonElement) => document.activeElement === b));
+  await undoButton.waitFor({ state: 'detached', timeout: 6800 });
+  await page.reload();
+  await page.locator('[data-act=inactive]').click();
+  await annualRow(solo.id).locator('.rvName').click();
+  await panel.getByRole('button', { name: '重新启用' }).click();
+  await page.waitForURL(soloURL);
+  await annualRow(solo.id).locator('.rvName').waitFor();
+  assert.equal(await page.locator('[data-act=inactive]').innerText(), '显示已停用');
+  assert((await findPlan(solo.id)).isActive);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  console.log('通过：单行拖动、跨年提醒、Esc、撤销后排序、保存失败、Delete、五秒后重新启用。');
   await context.close();
   for (const width of [390, 320]) {
     const mobile = await browser.newContext({
