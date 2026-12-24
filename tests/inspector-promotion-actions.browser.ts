@@ -80,6 +80,8 @@ try{
    await page.reload();
    assert.equal(await next.locator('time').getAttribute('datetime'),'2026-12-23');
    assert.equal(await row.evaluate((el:HTMLElement)=>getComputedStyle(el,'::before').content),'none');
+   assert.equal(await page.locator('.review-initial-head').isVisible(),role==='admin');
+   assert.equal(await page.locator('[data-review-container=ready] [data-juguang-review-header]').isVisible(),role==='employee');
    await shot('next');
    await checkHistory('unstarted:'+id,'wait');
    await page.goto(daily);

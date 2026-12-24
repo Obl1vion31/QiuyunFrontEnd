@@ -446,8 +446,18 @@ try {
   await wholeTable.evaluate((node:HTMLElement)=>{node.scrollLeft=0;});
   await wholeTable.evaluate((node:Element)=>window.scrollBy(0,node.getBoundingClientRect().top-156));
   await settleBusinessUI(page);
-  const aligned:Array<Array<number|null>>=await wholeTable.locator('.review-pilot-grid.review-metric-row').evaluateAll((rows:Element[])=>rows.map(row=>['.review-entry-identity','.review-calculated','.review-decision select','.review-submit:not([hidden])'].map(sel=>row.querySelector(sel)?.getBoundingClientRect().left)));
+  const aligned:Array<Array<number|null>>=await wholeTable.locator('.review-pilot-grid.metric-form').evaluateAll((rows:Element[])=>rows.map(row=>['.review-entry-identity','.review-calculated','.review-decision select','.review-submit:not([hidden])'].map(sel=>row.querySelector(sel)?.getBoundingClientRect().left)));
   assert.ok(aligned.length>=3&&aligned.every(row=>row.every((x,i)=>x==null||Math.abs(x-aligned[0][i]!)<1)),JSON.stringify(aligned));
+  const firstRows=await wholeTable.locator('[data-initial-row]').evaluateAll((rows:Element[])=>rows.map(row=>({
+    title:row.querySelector('.review-entry-identity')!.getBoundingClientRect().left,
+    action:row.querySelector('.review-submit')?.getBoundingClientRect().right,
+    status:row.querySelector('[data-initial-toggle]')!.getBoundingClientRect().right,
+  })));
+  assert.ok(firstRows.some(row=>row.action));
+  for(const row of firstRows){
+    assert.ok(Math.abs(row.title-aligned[0][0]!)<1);
+    if(row.action)assert.ok(row.action>row.status&&row.action<aligned[0][1]!,'待定安排紧跟状态，早于指标行的成本列');
+  }
   await wholeTable.screenshot({path:resolve(folder,'17-daily-table-1920.png'),animations:'disabled'});
   await page.screenshot({path:resolve(folder,'17b-daily-page-1920.png'),animations:'disabled'});
   for (const width of [1440,1024,390]) {

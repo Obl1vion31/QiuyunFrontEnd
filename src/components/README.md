@@ -42,7 +42,7 @@
 
 `BusinessScheduleNotifications.astro` 按账号角色提供审批或业务待办，手机排期角标提示员工尚未登记篇数；刷新逻辑位于 `src/scripts/schedule-notifications.ts`。
 
-- `BusinessPromotionWaitRanges.astro`：每日与历史共用的待定区间和下一步编辑器。
+- `BusinessPromotionWaitRanges.astro`：展示已经记录的待定区间与决定。
 - `BusinessPromotionToolbar.astro`：每日／阶段／历史共同持久化的工具栏；阶段正文由 `BusinessPromotionStageView.astro` 提供。
 - `BusinessPromotionSnapshot.astro`：旧只读阶段快照与来源明细。
 - `BusinessMeetingSnapshot.astro`：五部分定稿的冻结内容及旧格式兼容展示。
@@ -51,7 +51,7 @@
 
 停靠详情通过 `data-inspector-host` 接入公共轨道，开合时保留正文宽度并一同过渡轨道与间距；覆盖详情在退出完成前保持定位。Sheet／Dialog 的面板与遮罩、嵌套滚动锁由 `business-dialog.ts` 统一管理，页面不得提前隐藏或原生移除容器。
 
-`BusinessPromotionTimeline.astro` 每日委托 `BusinessPromotionPendingRows.astro` 表达首次安排和持续区间，历史和排期 Inspector 按需展开更正，共用业务日期、写入控制器与审计；`BusinessScheduleApprovals.astro` 沿用排期台账与共享 Inspector。`BusinessChangeDiff.astro` 与 `src/scripts/business-change-diff.ts` 为 SSR／异步详情提供相同的纵向字段对照，不另建详情开关或横向对比表。
+`BusinessPromotionInitialRow.astro` 在每日主表处理首次安排与待定。`BusinessPromotionPendingRows.astro` 处理旧活动区间。`BusinessPromotionTimeline.astro` 只展示复盘业务历史。排期按版本链接到推广历史。`BusinessScheduleApprovals.astro` 沿用排期台账与共享 Inspector。`BusinessChangeDiff.astro` 与 `src/scripts/business-change-diff.ts` 为 SSR／异步详情提供相同的纵向字段对照，不另建详情开关或横向对比表。
 
 `BusinessPromotionDailyPosts.astro` 按活动与日期组织可填写、待开放与前日未完成分组；`BusinessPromotionMetricForm.astro` 在主表管理当日指标与次日安排，使用稳定列、居中表头和独立状态气泡。名称／版本旁的 `BusinessPostReferences` 就近展示资料和 ID，不复制表单到 Inspector；`WeeklyCardDetails` 与它共享 `business-popover` 的行为与视觉，各自声明容器边界。已有 ID 只读复制，缺失才委托 `promotion-note-id` 补填并随原行复盘保存。例会固定安排以状态／修改两行显示且带上标，普通安排保留下拉；保存独立于指标，保持原行草稿、节点和滚动。
 

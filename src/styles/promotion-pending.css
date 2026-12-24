@@ -72,11 +72,11 @@
 @media(max-width:600px){.review-initial-bubble input[type=date]{font-size:16px}}
 /* 只有首次安排时，按同一组前置列显示简表。开测插入指标行后切回完整表头。 */
 .review-initial-head{display:none}
-#daily-table [data-review-container=ready]:not(:has([data-metric-form])){
+#daily-table [data-review-container=ready]:not(:has(.metric-form)){
   --initial-columns:72px 208px 96px minmax(0,1fr);
 }
-#daily-table [data-review-container=ready]:not(:has([data-metric-form]))>:is(.review-pilot-head,.review-entry-head){display:none}
-#daily-table [data-review-container=ready]:not(:has([data-metric-form])) :is(.review-initial-head,.review-initial-row){
+#daily-table [data-review-container=ready]:not(:has(.metric-form))>:is(.review-pilot-head,.review-entry-head){display:none}
+#daily-table [data-review-container=ready]:not(:has(.metric-form)) :is(.review-initial-head,.review-initial-row){
   display:grid;grid-template-columns:var(--initial-columns);min-width:695px;column-gap:0
 }
 .review-initial-head{

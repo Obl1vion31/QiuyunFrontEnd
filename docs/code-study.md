@@ -147,7 +147,7 @@ flowchart LR
 | 录入表头与角标 | `BusinessPromotionDailyPosts.astro`、`promotion-pending.css` | 每日与残留补录共用 `.review-entry-head`，标题／单位／说明整组在列内居中；数值输入独立右对齐。例会状态用定位上标，不挤偏主文字；`data-meeting-result` 仅包裹安排纯文本，浮层读取不带星号。阅读型表格按 DESIGN 的同类规则接入，不使用全局居中覆盖 |
 | 就近查看帖子资料 | `BusinessPostReferences.astro`、`WeeklyCardDetails.tsx`、`business-popover.ts` | 共享原生气泡开关／定位／键盘与视觉，消费者声明表格或卡片边界；资料只读展示版本文档、排期帖子链接和主体 ID，ID 补填仍委托本行保存。共享行为不复制业务表单 |
 | 例会安排原位更正 | `BusinessPromotionMetricForm.astro`、`meeting-decision.ts`、`promotion-editor-lifecycle.ts` | 安排编辑在原行的锚定气泡完成；指标单条与批量保存先处理安排草稿，保存只更新相关行、保留指标／节点／滚动，决定 ID 与版本用于并发校验 |
-| 推广状态和历史 | [状态组件](../src/components/BusinessPromotionTimeline.astro)、[适配器](../src/scripts/promotion-timeline.ts)、[事务](../src/db/promotion-timeline.ts) | 每日／历史 SSR 与排期认证片段共用；显式业务日期＋指纹＋请求键，保存只替换本篇行，保留其他输入与公共节点 |
+| 推广状态和历史 | [状态组件](../src/components/BusinessPromotionTimeline.astro)、[适配器](../src/scripts/promotion-timeline.ts)、[事务](../src/db/promotion-timeline.ts) | 每日主表填写、历史详情回看，排期只链接到对应版本。显式业务日期＋指纹＋请求键，保存只替换本篇行，保留其他输入与公共节点 |
 | 申请字段对照 | [SSR 组件](../src/components/BusinessChangeDiff.astro)、[异步适配器](../src/scripts/business-change-diff.ts)、[样式](../src/styles/business-changes.css) | 每个字段纵向展示原内容与申请内容，安全文本渲染，不创建横向表格或嵌套滚动 |
 | 排期申请队列 | [审核组件](../src/components/BusinessScheduleApprovals.astro)、[适配器](../src/scripts/schedule-approvals.ts)、[读模型](../src/db/schedule-approvals.ts) | 统一新旧申请，模板复用 Inspector，默认首项和 `request` 深链接；固定 footer 审核，原位更新结果与计数 |
 | 读取反馈与取消 | [共享读取](../src/scripts/business-read.ts)、[排期详情](../src/scripts/operations-workflow.ts)、[年度历史](../src/scripts/annual-plan.ts)、[推广刷新](../src/scripts/promotion-timeline.ts) | `readBusiness(target, task, {isCurrent})` 包含 fetch 与解析；500ms 目标区域单反馈，同目标替换取消，落地前复核代次，关闭、导航及模态内部视图离开均取消读取；落地还须核对对象与当前可见视图 |
@@ -252,11 +252,11 @@ flowchart LR
 
 `BusinessSectionHeader` 的 end 插槽可以是只读统计，也可以接 `<BusinessToolbarActions slot="end" variant="section">`。区块主按钮使用 `primary-action`，轻量按钮和链接无额外 margin；标题、计数、图标和状态变化均验收真实文字中线与可见12px间距。历史筛选的查看／重置共用同一操作组，年度新建的文字与加号由父级 gap 管理。顶部已有消费者省略 variant，保留8px间距及原样式，不将只读统计换成按钮。
 
-每日 `BusinessPromotionDailyPosts` 用 `promotionReviewQueue.main` 在同一 `review-entry-scroll` 内渲染可填、已保存指标和 `BusinessPromotionInitialRow`；`ready` 与 dueCount 继续只统计待填指标。页面已读取的完整 metrics 传给 `promotionReviewDays`，`retainsDailyReview`按上海日期仅保留昨日事实，忽略旧日的更新时间，不扩大公共context查询或增加轮询。原活动＋日期节点在首次保存后保留；编辑中的已存行不被重读覆盖，自己的状态保存以新指纹同步上下文，其他草稿／焦点／滚动保留。初始灰行没有 `data-metric-form`，禁用框无提交名称，不伪造零。状态浮层复用 timeline 保存、公共确认与 promotion editor 生命周期；后者独立于右侧 plan 表单。保存成功通过 `business:operation-receipt` 复用公共通知外壳，不增加一行反馈占位。排期／历史的 `BusinessPromotionPendingRows` 保留自身布局，不复制主表DOM；历史日期与选择按160px可读字段组换行，明确覆盖公共表单的 min-width:0，不能只检查无溢出而保留被裁切的日期。
+每日 `BusinessPromotionDailyPosts` 用 `promotionReviewQueue.main` 在同一 `review-entry-scroll` 内渲染可填、已保存指标和 `BusinessPromotionInitialRow`；`ready` 与 dueCount 继续只统计待填指标。页面已读取的完整 metrics 传给 `promotionReviewDays`，`retainsDailyReview`按上海日期仅保留昨日事实，忽略旧日的更新时间，不扩大公共context查询或增加轮询。原活动＋日期节点在首次保存后保留；编辑中的已存行不被重读覆盖，自己的状态保存以新指纹同步上下文，其他草稿／焦点／滚动保留。首次待定行只填写安排，不产生指标。排期不加载推广表单。
 
-新首次待定用显式 null，省略字段保留旧接口语义。只读模型区分尚未安排与计划已存但截止为空，T+1按业务日期推导，不能按点击日重写草稿日期。局部刷新保留稳定记录键、其他指标节点、焦点及滚动。修改本流程或其共享布局时，按受影响状态与断点检查保存、灰行／真实零值、截止条件、失败重试及草稿保护，实际查看相关图像和必要过程；不固定扩展到五档全矩阵。
+新待定取明确截止日，未指定时仅覆盖本次安排的日期。旧计划截止为空时按昨日推导。局部刷新保留稳定记录键、其他指标节点、焦点及滚动。修改本流程或其共享布局时，按受影响状态与断点检查保存、灰行／真实零值、截止条件、失败重试及草稿保护，实际查看相关图像和必要过程；不固定扩展到五档全矩阵。
 
-共享数据界面的条件态接入：`BusinessPromotionInitialRow` 的下一步日期仍属于原 plan 表单，只通过 `data-deadline-panel` 原生手动气泡查看／编辑，不嵌套表单、不增第二次保存；控制器负责开关、焦点、视口定位，关闭不清空字段，取消才重置该行。`promotion-timeline` 继续负责唯一写入及空截止语义。日期气泡、取消及出错都必须与默认态对照实测，字体与尺寸要在公共 business-form 样式生效后读取。
+选「继续待定」后，截止日期和保存按钮都在同一行。取消恢复本次安排的默认日期，保存失败保留草稿。
 
 排期普通／审批台账共用语义列锚点，资料链接通过自身位置居中，不能只改td文本对齐。移动台账保留卡片布局，时间按完整时分和实发说明分配72px，版本按三字工作类型及内距分配48px，显式覆盖桌面内距；名称与状态共用左锚点，不照搬桌面短状态居中。非推广整行表头及排序继承同一字号，样本／动作按实际内容最小宽度分列；推广只读阶段列容纳最长状态，例会PDF查看／下载直接显示，维护动作进入更多气泡，错误位于所属记录；手动附件复用 business-popover 的顶层气泡及视口避让，避免被横滚容器裁切。权限表分别声明列宽、表头与行标题，不给所有th套同一宽度。审批差异表保留字段与前后值的可读最小列宽，窄屏横滚，不把长字段名挤成一字一行。排期统计条按标签、数字和内距的实际内容确定卡片最小宽度，标签＋数字使用flex整体居中、间距8px，不让数字跨空行或让辅助说明撑开主信息；推广细分直接使用相邻测试／放量卡。空间不足内部横滚，不截断标签或将四字名称拆行。交互计数半角括号同时检查SSR与脚本回显：每日“一键保存 (4)”由页面和promotion-daily-form共同输出，历史分组、查帖和例会折叠入口采用相同格式。年度矩阵及月历保留自身结构，按名称、日期、状态的语义规格验收。
 
@@ -391,7 +391,7 @@ WeeklyReviewCards按contentId分组，selectWeeklyMaterial把同帖对照及未�
 
 浏览器共用`scripts/schedule-business-history.ts`的`appendBusinessHistory`，排期传入延期说明编辑回调，查帖只读；刷新可用`historyViewState`恢复展开、类别与页数。历史筛选的input事件就地消费，不干扰Inspector的表单未保存保护。`BusinessFieldHelp`复用公共popover完成字段解释；`BusinessPromotionMetric`保持原编辑表单和保存控制器，仅重新组织只读日详情。
 
-`db/inspector-history.ts`将既有推广审计投影成阅读事件，保留原分类过滤与归档指标；`mergeInspectorHistory`仅按来源ID合并。排期复用原promotion-timeline读取，在HTML中携带展示JSON，原首次安排／待定／下一步表单仍独立保留；查帖使用原content-search读取，版本切换仍调用openPost，无新增轮询或业务查询。共享资源定义同时供Astro和助手动态DOM使用。
+`db/inspector-history.ts`将既有推广审计投影成阅读事件，保留原分类过滤与归档指标；`mergeInspectorHistory`仅按来源ID合并。排期只通过版本对应的历史链接进入推广帖复盘。查帖使用原content-search读取，版本切换仍调用openPost，无新增轮询或业务查询。共享资源定义同时供Astro和助手动态DOM使用。
 
 `BusinessNoteIdentity`与`inline-note-identity.ts`负责同表面查看、复制、更正和取消，原推广／非推广适配器仍负责原接口、确认及保存范围。非推广已保存结果在原模板中只读展示，编辑时显示原表单；`trackFormChanges`按实际字段判断，保存后局部刷新模板和事实，ID写入成功但展示读取失败只读重试。年度时间块、资料支持区与版本入口沿用annual-plan原控制器及编辑容器。
 
