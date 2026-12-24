@@ -327,6 +327,8 @@ test('一对一只添加模考和不计量的变式训练，跨两轮分配而�
   const [guide, json] = teacherMessage(product).split('\n\n产品 JSON\n');
   assert.match(guide, /产品组成已列模考、错题变式训练/);
   assert.match(guide, /已填的次数和分配优先/);
+  assert.match(guide, /不能按学生选考情况拆算/);
+  assert.doesNotMatch(guide, /单卷|双卷|含计划|计划卷|计划出题/);
   assert.deepEqual(JSON.parse(json), product);
   assert.deepEqual(apply(doc, product).changes, []);
 });
