@@ -766,8 +766,9 @@ try {
   await trashShot('paused');
   await panel.getByRole('button', { name: '重新启用' }).click();
   await page.waitForURL(soloURL);
+  await page.getByText('没有已停用的规划').waitFor();
+  await page.getByRole('button', {name:'返回使用中'}).click();
   await annualRow(solo.id).locator('.rvName').waitFor();
-  assert.equal(await page.locator('[data-act=inactive]').innerText(), '查看已停用');
   assert((await findPlan(solo.id)).isActive);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await request(
@@ -841,14 +842,6 @@ try {
       history: [],
     });
   await request(
-    '/api/operations-annual-plans/' + thisYear.id,
-    'DELETE',
-    { expectedVersionNumber: 0 },
-    cookie,
-    409,
-  );
-  assert.ok(await findPlan(thisYear.id));
-  await request(
     '/api/operations-annual-plans',
     'POST',
     {
@@ -862,6 +855,12 @@ try {
     cookie,
     409,
   );
+  await request('/api/operations-annual-plans/' + thisYear.id, 'DELETE', { expectedVersionNumber: 0 }, cookie, 200);
+  assert.equal(await findPlan(thisYear.id), undefined);
+  const [retained] = await db.select().from(bookings).where(eq(bookings.title,'提前占位'));
+  assert.equal(retained.annualPlanId,null);
+  assert.equal(retained.history.at(-1)?.annualPlanId,thisYear.id);
+  assert.equal(retained.history.at(-1)?.deletedPlanName,'TMUA 寒假班');
   const classA = await oldPromotion('按班推广', 2043, [paid(23, 24, 'A班')]);
   const otherClass = await oldPromotion('按班推广', 2044, [paid(1, 5, 'B班')]);
   const product = { id: crypto.randomUUID(), revision: 1, year: 2043, name: 'TMUA 小班', classes: ['A班'] };
@@ -882,7 +881,8 @@ try {
   await page.locator('[data-act=saveCopy]').waitFor();
   await trashShot('copy');
   await page.locator('[data-act=saveCopy]').click();
-  await page.waitForURL('**/annual-plan?year=2045');
+  await page.locator('.rvToast.on').filter({hasText:'2045'}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('year'),'2044');
   await page.locator('.rvMatrix [data-row-id]').first().waitFor();
   await page.waitForLoadState('networkidle');
   const cloned = await db.select().from(plans).where(eq(plans.year, 2045));
@@ -921,10 +921,14 @@ try {
     const patch = page.waitForResponse(
       (res: any) => res.url().endsWith('/' + id) && res.request().method() === 'PATCH',
     );
+    const before = await page.evaluate(() => [performance.timeOrigin,window.scrollY]);
+    const removed = await deleteDate.first().elementHandle();
     await deleteDate.first().press('Enter');
     await respondToBusinessConfirm(page, true);
     assert.equal((await patch).status(), 200);
-    await page.waitForLoadState('networkidle');
+    await removed.waitForElementState('hidden');
+    assert.deepEqual(await page.evaluate(() => [performance.timeOrigin,window.scrollY]),before);
+    assert.equal(await page.locator('[data-act=subject][data-s=tmua]').getAttribute('aria-pressed'), 'true');
   };
   await deleteAndWait(periodPlan.id);
   await panel.getByText('四季度', { exact: true }).waitFor();

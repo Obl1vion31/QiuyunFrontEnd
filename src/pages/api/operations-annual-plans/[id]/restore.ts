@@ -8,7 +8,7 @@ import { normalizeSnapshot } from '../../../../db/annual-plan-rules.mjs';
 import {
   buildAnnualPlanSnapshot,
   annualPlanBlockValues,
-  createAnnualPlanSchema,
+  savedAnnualPlanSchema,
   diffAnnualPlanSnapshots,
   restoreAnnualPlanSchema,
 } from '../../../../db/annual-plan';
@@ -80,7 +80,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
           ? `恢复自 V${parsed.data.versionNumber}（旧分类自动映射为面试准备须知）`
           : `恢复自 V${parsed.data.versionNumber}`,
       };
-      const validated = createAnnualPlanSchema.safeParse(restoredCandidate);
+      const validated = savedAnnualPlanSchema.safeParse(restoredCandidate);
       if (!validated.success) return { kind: 'invalid-snapshot' as const };
 
       if (await checkProjectDates(transaction, validated.data, params.id)) return { kind: 'date-overlap' as const };

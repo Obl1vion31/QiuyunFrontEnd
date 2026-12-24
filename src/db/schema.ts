@@ -1154,7 +1154,7 @@ export const operationsScheduleBooking = pgTable('operations_schedule_booking', 
   scheduleId: uuid('schedule_id').unique().references(() => operationsContentSchedule.id),
   cancelledAt: timestamp('cancelled_at', {withTimezone:true}),
   updatedAt: timestamp('updated_at', {withTimezone:true}).defaultNow().notNull(),
-  history: jsonb('history').$type<Array<{at:string; actor:string; action:string; title:string;publishOn:string;subjectId:string;categoryId:string;annualPlanId:string|null;operationType?:import('./operation-types').OperationType|null}>>().notNull(),
+  history: jsonb('history').$type<Array<{at:string; actor:string; action:string; title:string;publishOn:string;subjectId:string;categoryId:string;annualPlanId:string|null;deletedPlanName?:string;operationType?:import('./operation-types').OperationType|null}>>().notNull(),
 }, t => [
   foreignKey({columns:[t.subjectId,t.categoryId],foreignColumns:[operationsSubjectCategory.subjectId,operationsSubjectCategory.categoryId]}),
   uniqueIndex('schedule_booking_active_idx').on(t.publishOn,t.subjectId,t.categoryId,t.title).where(sql`${t.cancelledAt} is null`),

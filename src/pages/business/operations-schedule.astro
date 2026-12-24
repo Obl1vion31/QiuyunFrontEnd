@@ -8,7 +8,7 @@ import {contentRevisionStates,type ContentVersionReference} from '../../db/conte
 import BusinessContentRoleFields from '../../components/BusinessContentRoleFields.astro';
 import { operationTypeLabels } from '../../db/operation-types';
 import ScheduleBookingSheet from '../../components/ScheduleBookingSheet.astro';
-import {activeBookings} from '../../db/schedule-bookings';
+import {activeBookings,deletedBookingSource} from '../../db/schedule-bookings';
 import {readMonthlyCalendar} from '../../db/monthly-plan-links';
 import MonthlyCalendarPlan from '../../components/MonthlyCalendarPlan.astro';
 import MonthlyArrangementPanel from '../../components/MonthlyArrangementPanel.astro';
@@ -361,7 +361,7 @@ const clientCategories=subjectCategories;
         <div class="calendar-grid" data-booking-month={!monthCanCreate?selectedMonth:undefined}>
           {calendarCells.map((cell) => <div data-calendar-day={cell.valid?cell.key:undefined} class:list={['calendar-day', { outside: !cell.valid, today: cell.key === dayKey(now) }]}>
             {cell.valid && <><button type="button" class="day-number calendar-new" disabled={!monthCanCreate&&permissions['schedule.create']==='disabled'} data-book-day={!monthCanCreate?cell.key:undefined} data-calendar-new={monthCanCreate?cell.key:undefined} aria-label={cell.key+(monthCanCreate?' 新建帖子':' 提前占位')}><strong>{cell.day}</strong><span aria-hidden="true">＋</span></button><div class="calendar-items">
-              {bookings.filter(b=>b.publishOn===cell.key).map(b=><button type="button" class="booking-item" data-open-booking={b.id}><span>{monthCanCreate?'待补全':'提前占位'}{b.operationType && ' · '+operationTypeLabels[b.operationType]}</span><strong>{b.title}</strong></button>)}
+              {bookings.filter(b=>b.publishOn===cell.key).map(b=><button type="button" class="booking-item" data-open-booking={b.id}><span>{monthCanCreate?'待补全':'提前占位'}{b.operationType && ' · '+operationTypeLabels[b.operationType]}</span><strong>{b.title}</strong>{deletedBookingSource(b)&&<span>原规划已删除</span>}</button>)}
               {cell.rows.map((row) => <button type="button" data-inspect-id={row.id} class:list={['calendar-item', `publish-${rowCompletionState(row)}`]}
                 title={`V${row.versionNumber} ${row.contentName} · ${row.isPromoted?'推广':'非推广'} · ${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?` · 应发 ${displayDateTime(row.plannedPublishAt)}`:''} · ${completionLabels[rowCompletionState(row)]}`}
                 aria-label={`V${row.versionNumber} ${row.contentName}，${row.isPromoted?'推广':'非推广'}，${row.actualPublishAt?'实发':'应发'} ${displayDateTime(scheduleDisplayAt(row))}${row.actualPublishAt?`，应发 ${displayDateTime(row.plannedPublishAt)}`:''}，${completionLabels[rowCompletionState(row)]}`}>

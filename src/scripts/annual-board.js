@@ -158,7 +158,7 @@ export function initializeAnnualBoard() {
             : 'old';
     return { ...props, a, b, mode, stop, fromHalf: true, fee };
   }
-  const records = data.rows.map((raw) => {
+  function toRecord(raw) {
     const cat = data.categories.find((t) => t.subjectId === raw.subjectId && t.id === raw.categoryId);
     const kind = raw.promotionKind || cat?.kind || (raw.countsTowardPromotion ? 'h' : 'n');
     return {
@@ -177,7 +177,8 @@ export function initializeAnnualBoard() {
       links: raw.links.map((x) => ({ url: x.url, title: x.label, order: x.sortOrder })),
       blocks: raw.blocks.map((b) => toPeriod(b, kind, raw.year)),
     };
-  });
+  }
+  const records = data.rows.map(toRecord);
   let sub = 'all',
     selected = null,
     folded = new Set(),
@@ -211,6 +212,7 @@ export function initializeAnnualBoard() {
   notice.setAttribute('role', 'status');
   document.body.append(notice);
   function toast(m) {
+    notice.classList.remove('retry');
     notice.textContent = m;
     notice.classList.add('on');
     clearTimeout(toastid);
@@ -1046,28 +1048,103 @@ export function initializeAnnualBoard() {
       throw Error(Object.values(result.fields || {})[0] || result.message || '保存失败，请稍后重试。');
     return { result, pending: response.status === 202 };
   }
+  // 复用当前年度的读取规则，表格、详情和待审核记录在一次重绘中同步。保留原来的工作台和筛选状态。
+  async function refreshBoard(target, removed, message) {
+    const response = await fetch('/business/annual-plan?year=' + year, { cache: 'no-store', signal });
+    if (!response.ok || response.redirected) throw Error();
+    const view = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const snapshot = view.getElementById('annual-data');
+    if (!snapshot || !view.querySelector('.rvBody')) throw Error();
+    const latest = JSON.parse(snapshot.textContent);
+    if (latest.selectedYear !== year || signal.aborted) return;
+    const top = window.scrollY, inner = app.scrollTop, detail = q('.inspector-body', panel).scrollTop;
+    const same = !!target && selected === target;
+    const opened = same ? all('details[open][id]', panel).map(el => el.id) : [];
+    // 排序控制器持有原数组和校验值的引用。
+    const { rows: incoming, orderFingerprints, ...rest } = latest;
+    Object.assign(data, rest);
+    data.rows.splice(0, data.rows.length, ...incoming);
+    Object.assign(data.orderFingerprints, orderFingerprints);
+    records.splice(0, records.length, ...incoming.map(toRecord));
+    source.textContent = snapshot.textContent;
+    const header = q('.business-page-header', app);
+    const pending = q('.business-pending-changes', app);
+    const freshPending = q('.business-pending-changes', view);
+    if (freshPending) {
+      freshPending.open = !!pending?.open;
+      header.before(freshPending);
+    }
+    pending?.remove();
+    header.replaceWith(q('.business-page-header', view));
+    render();
+    if (target && rowBy(target)) {
+      inspect(target);
+      for (const id of opened) {
+        const section = document.getElementById(id);
+        if (section) section.open = true;
+      }
+      if (same) q('.inspector-body', panel).scrollTop = detail;
+    } else if (selected && (selected === removed || (!rowBy(selected) && !selected.startsWith('month-')))) {
+      hidePanel();
+    } else if (selected) {
+      drawPanel(selected);
+      setSelected(selected);
+    }
+    app.scrollTop = inner;
+    window.scrollTo({ top, behavior: 'instant' });
+    toast(message);
+  }
+  async function syncAfterWrite(target, removed, message) {
+    try {
+      await refreshBoard(target, removed, message);
+    } catch (error) {
+      if (signal.aborted) return;
+      // 写入已成功。重试只读数据，不能再发一遍删除或新建。
+      clearTimeout(toastid);
+      notice.textContent = message + '，列表暂时没更新。';
+      const retry = document.createElement('button');
+      retry.textContent = '重新读取';
+      retry.onclick = async () => {
+        if (saving || draft || order.busy()) return;
+        saving = true;
+        retry.disabled = true;
+        try {
+          await syncAfterWrite(target, removed, message);
+        } finally {
+          saving = false;
+          order.controls();
+        }
+      };
+      notice.append(retry);
+      notice.classList.add('on', 'retry');
+    }
+  }
   async function send(path, method, body, message, id) {
     if (saving) return;
     const button = (draft ? q('.go', footer) : null) || document.activeElement;
-    const write = button instanceof HTMLButtonElement ? beginWrite(button, '保存') : null;
+    const write = button instanceof HTMLButtonElement ? beginWrite(button, method === 'DELETE' ? '删除' : '保存') : null;
     saving = true;
+    order.controls();
     try {
-      const { result, pending } = await writePlan(path, method, body);
-      const next = new URL(location.href);
-      next.searchParams.set('year', pending || (id && rowBy(id)) ? year : result.year || year);
-      const target = pending ? id : result.id || id;
-      if (target) next.searchParams.set('row', target);
-      else next.searchParams.delete('row');
-      document.documentElement.dataset.unsaved = 'false';
-      draft = null;
+      const { result, pending } = await writePlan(path, method, body, { 'X-Business-Feedback': 'local' });
+      if (signal.aborted) return;
       if (path.endsWith('/copy') && !pending)
-        message = result.count ? '已补齐 ' + result.count + ' 项规划' : '目标年度已有这些安排，没有重复添加';
-      write?.navigate(pending ? '已提交审核' : message, next.href);
-      location.assign(next.href);
-    } catch (e) {
-      saving = false;
+        message = result.count ? '已为 ' + body.targetYear + ' 年补齐 ' + result.count + ' 项规划' : '目标年度已有这些安排，没有重复添加';
+      document.documentElement.dataset.unsaved = 'false';
+      if (draft) {
+        draft = null;
+        await closeBusinessDialog(modal);
+      }
+      if (signal.aborted) return;
+      const removed = method === 'DELETE' ? path.slice(1) : null;
+      if (removed && !pending) q('[data-undo="' + removed + '"]', undoStack)?.parentElement.remove();
+      await syncAfterWrite(pending ? id : result.id || id, pending ? null : removed, pending ? '已提交审核' : message);
+    } catch (error) {
+      if (!signal.aborted) (draft ? say : toast)(error.message || '保存失败，请稍后重试。');
+    } finally {
       write?.finish();
-      (draft ? say : toast)(e.message || '保存失败，请稍后重试。');
+      saving = false;
+      if (!signal.aborted) order.controls();
     }
   }
   async function commit(r, message, open = true) {
@@ -1355,11 +1432,11 @@ export function initializeAnnualBoard() {
     );
   }
 
-  // 从相邻年打开时，时间选择器仍以规划行所属年度为基准，避免截去原日期。
+  // 新时间跟随正在看的年表。编辑已有跨年安排时，两端原日期仍可选。
   function calendarRange(d) {
-    const owner = d.r.raw?.year ?? year;
-    const start = indexOfDate(iso(owner - 1, 1, 1));
-    return { start, lastPair: start + 34 };
+    const start = Math.min(-11, d.block?.a ? indexOfDate(d.block.a) : 0);
+    const end = Math.max(24, d.block?.b ? indexOfDate(d.block.b) : 0);
+    return { start, lastPair: end - 1 };
   }
   function clampMonth(d, m) {
     const { start, lastPair } = calendarRange(d);
@@ -1407,7 +1484,7 @@ export function initializeAnnualBoard() {
         (useLeft ? prev : '<i></i>') +
         select(
           'month',
-          Array.from({ length: 36 }, (_, i) => [start + i, yOf(start + i) + ' 年 ' + mo(start + i) + ' 月']),
+          Array.from({ length: lastPair - start + 2 }, (_, i) => [start + i, yOf(start + i) + ' 年 ' + mo(start + i) + ' 月']),
           m,
           '选择月份',
         ) +
@@ -1678,9 +1755,8 @@ export function initializeAnnualBoard() {
   }
   function useTime(d) {
     const t = d.block;
-    const { start, end } = annualWindow(d.r.raw?.year ?? year);
     if (!t.a || !t.b || t.a > t.b) return say('请选起止日期，结束不能早于开始。');
-    if (t.a > end || t.b < start) return say('请至少包含 ' + start + ' 至 ' + end + ' 中的一天。');
+    if (!overlaps(t.a, t.b)) return say('这段时间不在 ' + year + ' 年表内，请切换到 ' + t.a.slice(0, 4) + ' 年安排。');
     if (t.mode === 'two' && (!t.stop || t.stop < t.a || t.stop >= t.b))
       return say('最后付费日须在这段时间内，并至少留一天观察自然流。');
     if (t.mode === 'old' && t.fee.some(([a, b]) => a < t.a || b > t.b))
@@ -2313,9 +2389,8 @@ export function initializeAnnualBoard() {
             '暂停',
           ))
         ) {
-          const copy = clone(r);
-          copy.active = !r.active;
-          commit(copy, copy.active ? '已启用' : '已停用', false);
+          if (data.permissions['annual.toggle'] === 'direct') await setActive(r, !r.active, el, false);
+          else await commit({ ...r, active: !r.active }, r.active ? '已停用' : '已启用', false);
         }
         break;
 
@@ -2535,7 +2610,7 @@ export function initializeAnnualBoard() {
       if (
         await yes(
           '删除「' + rowTitle(row) + '」？',
-          allDates(row) + '。将永久删除以上安排、这份规划的 SOP 链接、备注和版本记录，无法恢复。',
+          allDates(row) + '。规划、SOP 链接、备注和版本记录将永久删除。已有的提前占位、月会记录和排期都会保留。',
           '永久删除',
           true,
         )
@@ -2577,7 +2652,6 @@ export function initializeAnnualBoard() {
       if (saving || draft || order.busy()) return;
       if (await setActive(row, true, button, keyboard)) {
         clearTimeout(timer);
-        item.remove();
       }
     };
     if (keyboard) button.focus({ preventScroll: true });
@@ -2606,6 +2680,7 @@ export function initializeAnnualBoard() {
       if (selected) hidePanel();
       render();
       if (active) {
+        q('[data-undo="' + row.id + '"]', undoStack)?.parentElement.remove();
         toast('已恢复「' + rLabel(row) + '」');
       } else offerUndo(row, keyboard);
       return true;

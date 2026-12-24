@@ -8,6 +8,7 @@ import type { Database } from './client';
 import {
   operationsScheduleBooking as bookings,
   operationsMonthlyPlan as plans,
+  operationsReviewMeeting as meetings,
   operationsAnnualPlan as annual,
   operationsAnnualPlanBlock as blocks,
 } from './schema';
@@ -35,6 +36,34 @@ export const bookingInput = z.discriminatedUnion('action', [
     .strict(),
   z.object({ action: z.literal('cancel'), id: z.uuid(), revision: z.number().int().min(0) }).strict(),
 ]);
+
+type Booking = typeof bookings.$inferSelect;
+export function deletedBookingSource(booking: Booking) {
+  if (booking.annualPlanId) return;
+  const event = booking.history.findLast(item => item.annualPlanId !== null);
+  if (event?.deletedPlanName && event.subjectId === booking.subjectId && event.categoryId === booking.categoryId)
+    return event;
+}
+
+export async function detachAnnualBookings(
+  tx: Parameters<Parameters<Database['transaction']>[0]>[0],
+  plan: typeof annual.$inferSelect,
+  actor: string,
+) {
+  const linked = await tx.select().from(bookings).where(eq(bookings.annualPlanId, plan.id)).for('update');
+  const updatedAt = new Date();
+  for (const row of linked) {
+    const { title, publishOn, subjectId, categoryId, operationType, annualPlanId } = row;
+    const event = {
+      title, publishOn, subjectId, categoryId, operationType, annualPlanId,
+      action: 'annual_plan_deleted', actor, at: updatedAt.toISOString(), deletedPlanName: plan.rowName,
+    };
+    await tx.update(bookings).set({
+      // 名额和约定内容没有变化。已确认的月会仍须能按原占位版本补全排期。
+      annualPlanId: null, history: [...row.history, event], updatedAt,
+    }).where(eq(bookings.id, row.id));
+  }
+}
 
 export async function annualGroups(db: Database, month: string): Promise<PlanGroup[]> {
   const rows = await db
@@ -103,9 +132,19 @@ export async function bookingSources(
   if (!active.length) return [];
   const options = groups ?? (await annualGroups(db, month));
   const { subjectCategories } = await readTaxonomy(db);
-  return active.map(({ id, revision, publishOn, title, subjectId, categoryId, annualPlanId }) => {
+  // 已进入月会的占位留在原来的名额里。删除后重建同名项目也不自动改绑。
+  const [source] = active.some(deletedBookingSource)
+    ? await db.select({ content: plans.content, finalized: plans.firstFinalizedAt, draft: meetings.draftSnapshot })
+        .from(plans).innerJoin(meetings, eq(plans.meetingId, meetings.id)).where(eq(plans.month, month))
+    : [];
+  const existing = source?.finalized ? source.content : source?.draft.monthlyPlan?.content;
+  return active.map((booking) => {
+    const { id, revision, publishOn, title, subjectId, categoryId, annualPlanId } = booking;
+    const deleted = deletedBookingSource(booking);
+    const original = deleted && existing?.groups.find(g => g.annualPlanId === deleted.annualPlanId &&
+      existing.items.some(i => i.groupId === g.id && i.booking?.id === id));
     const matches = options.filter((g) => g.subjectId === subjectId && g.categoryId === categoryId);
-    const chosen = annualPlanId
+    const chosen = deleted ? original : annualPlanId
       ? matches.find((g) => g.id === annualPlanId)
       : matches.length === 1
         ? matches[0]
@@ -113,14 +152,14 @@ export async function bookingSources(
     const name =
       subjectCategories.find((c) => c.id === categoryId && c.subjectId === subjectId)?.name ?? categoryId;
     const group = chosen ?? {
-      id: 'booking:' + encodeURIComponent(subjectId) + ':' + encodeURIComponent(categoryId),
-      name,
+      id: deleted ? 'booking:deleted:' + deleted.annualPlanId : 'booking:' + encodeURIComponent(subjectId) + ':' + encodeURIComponent(categoryId),
+      name: deleted?.deletedPlanName ?? name,
       subjectId,
       categoryId,
       annualPlanId: null,
       annualVersion: null,
       quantity: null,
-      note: '来自排期日历',
+      note: deleted ? '' : '来自排期日历',
       reason: '排期日历提前占位',
     };
     return {
@@ -129,7 +168,7 @@ export async function bookingSources(
       publishOn,
       title,
       group,
-      ambiguous: !chosen && (!!annualPlanId || matches.length > 1),
+      ambiguous: !deleted && !chosen && (!!annualPlanId || matches.length > 1),
     };
   });
 }
@@ -194,9 +233,10 @@ export async function saveBooking(db: Database, input: z.infer<typeof bookingInp
     const groups = (await annualGroups(db, month)).filter(
       (g) => g.subjectId === subjectId && g.categoryId === categoryId,
     );
-    if ((annualPlanId && !groups.some((g) => g.id === annualPlanId)) || (!annualPlanId && groups.length > 1))
+    const detached = old && deletedBookingSource(old) && old.subjectId === subjectId && old.categoryId === categoryId;
+    if ((annualPlanId && !groups.some((g) => g.id === annualPlanId)) || (!annualPlanId && !detached && groups.length > 1))
       throw new WorkflowError('请核对对应的年度规划。', 422);
-    if (!annualPlanId && groups.length === 1) values.annualPlanId = groups[0].id;
+    if (!annualPlanId && !detached && groups.length === 1) values.annualPlanId = groups[0].id;
     const [duplicate] = await db
       .select({ id: bookings.id })
       .from(bookings)

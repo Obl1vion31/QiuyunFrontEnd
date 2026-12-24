@@ -8,8 +8,15 @@ import WeeklyCardDetails from './WeeklyCardDetails';
 type Progress=MonthlyPlanView['items'][number];
 type Candidate={id:string;name:string;plannedAt:string;actualAt:string|null};
 const identity=(item:PlanItem)=>item.scheduleId??item.id;
-export function MonthlyPlanChipEvidence({month,group,item,schedule,known,addition,children}:{
- month:string;group:PlanGroup;item?:PlanItem;schedule?:Candidate|null;known?:Progress;addition?:boolean;children?:React.ReactNode;
+export function deletedSource(group: PlanGroup, deleted?: string[]) {
+ return group.id.startsWith('booking:deleted:') || !!(group.annualPlanId && deleted?.includes(group.annualPlanId));
+}
+function AnnualSource({month,group,deleted}:{month:string;group:PlanGroup;deleted?:string[]}) {
+ if (deletedSource(group, deleted)) return <span className="annual-source-deleted">原规划已删除</span>;
+ return group.annualPlanId && <a href={'/business/annual-plan?year='+month.slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>;
+}
+export function MonthlyPlanChipEvidence({month,group,deleted,item,schedule,known,addition,children}:{
+ month:string;group:PlanGroup;deleted?:string[];item?:PlanItem;schedule?:Candidate|null;known?:Progress;addition?:boolean;children?:React.ReactNode;
 }){
  const scheduleId=item?.scheduleId??schedule?.id;
  const reason=group.id.startsWith('carry:')?'':group.reason;
@@ -24,14 +31,15 @@ export function MonthlyPlanChipEvidence({month,group,item,schedule,known,additio
   {known?.deadline&&!known.submittedAt&&<p>落实截止 {businessDateTime(known.deadline)}</p>}
   {known?.submittedAt&&<p>{known.timely?'已按时提交':'已逾时提交'}</p>}
   {known?.overdue&&<p>落实已超48小时</p>}
-  {group.annualPlanId&&<a href={'/business/annual-plan?year='+month.slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>}
+  {deletedSource(group,deleted)&&item?.booking&&<p>{group.name}</p>}
+  <AnnualSource month={month} group={group} deleted={deleted}/>
   {group.note&&<p className="monthly-plan-dates">{group.note}</p>}
   {reason&&<p>{reason}</p>}
   {known?.reason&&known.reason!==reason&&<p>{known.reason}</p>}
   {children}
  </div>;
 }
-export default function MonthlyPlanSummary({month,content,execution,candidates=[],progressKnown=true,showEmptyWeeks=true,cards=false}:{month:string;content:PlanContent;execution?:Progress[];candidates?:Candidate[];progressKnown?:boolean;showEmptyWeeks?:boolean;cards?:boolean}){
+export default function MonthlyPlanSummary({month,content,deleted,execution,candidates=[],progressKnown=true,showEmptyWeeks=true,cards=false}:{month:string;content:PlanContent;deleted?:string[];execution?:Progress[];candidates?:Candidate[];progressKnown?:boolean;showEmptyWeeks?:boolean;cards?:boolean}){
  const separate=new Set(execution?.filter(item=>item.submittedAt||item.pending||item.schedule||item.history?.length).map(item=>item.id));
  const progress=new Map(execution?.map(item=>[item.id,item]));
  function record(item:PlanItem){
@@ -43,6 +51,8 @@ export default function MonthlyPlanSummary({month,content,execution,candidates=[
  }
  const weeks:[number|null,string,string][]=[...monthWeeks(month).map(w=>[w.week,w.from,w.through] as [number,string,string]),...(content.items.some(i=>!i.week)?[[null,'',''] as [null,string,string]]:[])];
  return <div className={cards?'monthly-plan-summary monthly-plan-board monthly-plan-read-board':'monthly-plan-summary'} data-monthly-plan-summary>
+  {content.groups.filter(g=>deletedSource(g,deleted)&&!content.items.some(i=>i.groupId===g.id)).map(g=>
+   <div className="monthly-deleted-source" key={g.id}><strong>{g.name}</strong><span>{g.quantity==null?'数量待定':g.quantity+' 篇'}</span><AnnualSource month={month} group={g} deleted={deleted}/></div>)}
   {weeks.filter(([week])=>showEmptyWeeks||content.items.some(item=>item.week===week)).map(([week,from,through])=>{
    const items=content.items.filter(item=>item.week===week);
    const groups=content.groups.filter(group=>items.some(item=>item.groupId===group.id));
@@ -54,10 +64,10 @@ export default function MonthlyPlanSummary({month,content,execution,candidates=[
       const {item,known,schedule}=rows[0],name=schedule?.name??(item.booking?item.booking.publishOn.slice(5)+' '+item.booking.title:group.name);
       const kind=item.booking?'占位':item.kind==='carry'?'遗留':item.kind==='existing'?'指定':'新';
       return <div className="monthly-plan-chip" data-plan-project={group.id} key={identity(item)} data-plan-count={rows.length}>
-       <WeeklyCardDetails readOnly fitContent boundary=".monthly-week" label={kind+' '+name} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={item.kind}>{kind}</span><span className="monthly-chip-title">{name}</span></span>{rows.length>1&&<b>×{rows.length}</b>}</>}>
+       <WeeklyCardDetails readOnly fitContent boundary=".monthly-week" label={kind+' '+name} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={item.kind}>{kind}</span><span className="monthly-chip-title">{name}</span>{deletedSource(group,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}</span>{rows.length>1&&<b>×{rows.length}</b>}</>}>
         <div className="monthly-plan-chip-detail">
          <strong>{name}</strong>
-         <MonthlyPlanChipEvidence month={month} group={group} item={item} schedule={schedule} known={known}>
+         <MonthlyPlanChipEvidence deleted={deleted} month={month} group={group} item={item} schedule={schedule} known={known}>
           {!!known?.history?.length&&<details><summary>调整记录 ({known.history.length})</summary>{known.history.map((h,i)=><p key={i}>{businessDateTime(h.at)} · {monthlyAssignmentDescription(h)}</p>)}</details>}
          </MonthlyPlanChipEvidence>
         </div>
@@ -65,9 +75,9 @@ export default function MonthlyPlanSummary({month,content,execution,candidates=[
       </div>;
      }
      return <details key={itemId??group.id} className="monthly-plan-project" data-plan-project={group.id}>
-      <summary><strong>{cards?(rows[0].schedule?.name??`${group.name} · ${content.items.filter(i=>i.groupId===group.id).findIndex(i=>i.id===itemId)+1}`):group.name}</strong><span>{cards?(rows[0].item.kind==='carry'?'上月遗留':rows[0].item.kind==='existing'?'已有排期':'本月新做'):<>计划 <b>{rows.length}</b> 篇</>}</span><span>{cards?(unknown?'登记未记录':pending?'尚未登记':'已登记'):<>未登记 <b>{unknown?'—':pending}</b> 篇</>}</span><span className="monthly-plan-details-action">查看详情</span></summary>
+      <summary><strong>{cards?(rows[0].schedule?.name??`${group.name} · ${content.items.filter(i=>i.groupId===group.id).findIndex(i=>i.id===itemId)+1}`):group.name}</strong>{deletedSource(group,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}<span>{cards?(rows[0].item.kind==='carry'?'上月遗留':rows[0].item.kind==='existing'?'已有排期':'本月新做'):<>计划 <b>{rows.length}</b> 篇</>}</span><span>{cards?(unknown?'登记未记录':pending?'尚未登记':'已登记'):<>未登记 <b>{unknown?'—':pending}</b> 篇</>}</span><span className="monthly-plan-details-action">查看详情</span></summary>
       <div className="monthly-plan-project-detail">
-       {(group.note||group.reason||group.annualPlanId)&&<div className="monthly-plan-source-detail">{group.annualPlanId&&<a href={`/business/annual-plan?year=${month.slice(0,4)}&row=${group.annualPlanId}`} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>}{group.note&&<p>{group.note}</p>}{group.reason&&<p>{group.reason}</p>}</div>}
+       {(group.note||group.reason||group.annualPlanId)&&<div className="monthly-plan-source-detail"><AnnualSource month={month} group={group} deleted={deleted}/>{group.note&&<p>{group.note}</p>}{group.reason&&<p>{group.reason}</p>}</div>}
        <div className="monthly-table-scroll"><table><thead><tr><th>具体帖子</th><th>应发时间</th><th>发布登记</th><th>落实情况</th></tr></thead><tbody>{rows.map(({item,known,schedule,registered})=><tr key={identity(item)}>
         <td>{schedule?.name??(item.booking&&item.booking.publishOn+' '+item.booking.title)??`${group.name} · 名额 ${content.items.filter(i=>i.groupId===group.id).findIndex(i=>i.id===item.id)+1}`}{(schedule?.id||item.scheduleId)&&<a className="monthly-record-link" href={`/business/operations-schedule?display=ledger&row=${schedule?.id??item.scheduleId}`} target="_blank" rel="noreferrer">原排期 ↗</a>}{item.kind!=='new'&&<small className="monthly-deadline">{item.kind==='carry'?'上月遗留':'已有排期'}</small>}</td>
         <td>{schedule?businessDateTime(schedule.plannedAt):item.scheduleId?'未记录':'尚未排期'}</td>

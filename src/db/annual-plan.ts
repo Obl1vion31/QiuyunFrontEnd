@@ -65,7 +65,7 @@ const rowFields = {
   links: z.array(linkSchema).max(30),
   changeSummary: z.string().trim().max(500).default(''),
 };
-const withRowRules = <T extends z.ZodRawShape>(shape: T) => z.object(shape).superRefine((data, context) => {
+const withRowRules = <T extends z.ZodRawShape>(shape: T, existing = false) => z.object(shape).superRefine((data, context) => {
   const row = data as {
     subjectId?: string | null;
     categoryId?: string | null;
@@ -82,7 +82,8 @@ const withRowRules = <T extends z.ZodRawShape>(shape: T) => z.object(shape).supe
     if (!t) continue;
     if (!plan.promotionKind || (t.mode === 'na') !== (plan.promotionKind === 'n'))
       context.addIssue({code:'custom', message:'投放方式与本行不符'});
-    if (t.b < window.start || t.a > window.end || block.startSlot !== annualSlot(t.a, plan.year) || block.endSlot !== annualSlot(t.b, plan.year))
+    // 旧规划可以从相邻年表继续安排，真实日期与建档年可能不同。
+    if ((!existing && (t.b < window.start || t.a > window.end)) || t.b < annualWindow(2000).start || block.startSlot !== annualSlot(t.a, plan.year) || block.endSlot !== annualSlot(t.b, plan.year))
       context.addIssue({code:'custom', message:'请核对规划年度和起止日期'});
     const paid = t.mode === 'two' || t.mode === 'full';
     const ranges = block.promotionRanges;
@@ -100,10 +101,11 @@ const withRowRules = <T extends z.ZodRawShape>(shape: T) => z.object(shape).supe
 });
 
 export const createAnnualPlanSchema = withRowRules(rowFields);
+export const savedAnnualPlanSchema = withRowRules(rowFields, true);
 export const updateAnnualPlanSchema = withRowRules({
   ...rowFields,
   expectedVersionNumber: z.int().min(0),
-});
+}, true);
 export const restoreAnnualPlanSchema = z.object({
   versionNumber: z.int().min(0),
   expectedVersionNumber: z.int().min(0),

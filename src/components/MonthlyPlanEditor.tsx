@@ -1,6 +1,6 @@
 import { beginWrite, showReceipt } from '../scripts/business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
-import MonthlyPlanSummary,{MonthlyPlanChipEvidence} from './MonthlyPlanSummary';
+import MonthlyPlanSummary,{MonthlyPlanChipEvidence,deletedSource} from './MonthlyPlanSummary';
 import WeeklyCardDetails from './WeeklyCardDetails';
 import {useEffect,useState,useRef,type CSSProperties} from 'react';
 import type {MonthlyPlanDraft} from '../db/monthly-plans';
@@ -23,12 +23,14 @@ function PlanQuantity({name,value,max,min=0,total=false,disabled,onChange}:{name
   <button type="button" disabled={disabled||value>=max} aria-label={'增加'+name+label} title={'增加'+label} draggable={false} onClick={()=>{setInput(null);onChange(String(value+1));}}><svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 8h10M8 3v10"/></svg></button>
  </div>;
 }
-export default function MonthlyPlanEditor({draft,material,editable,onChange,onConfirm}:{draft:MonthlyPlanDraft;material:MonthlyMeetingMaterial;editable:boolean;onChange:(next:MonthlyPlanDraft)=>void;onConfirm?:(next:MonthlyPlanDraft)=>Promise<boolean>}){
+export default function MonthlyPlanEditor({draft,material,editable,onChange,onConfirm}:{draft:MonthlyPlanDraft;material:MonthlyMeetingMaterial & {deletedAnnualPlanIds?:string[]};editable:boolean;onChange:(next:MonthlyPlanDraft)=>void;onConfirm?:(next:MonthlyPlanDraft)=>Promise<boolean>}){
  const [locked,setLocked]=useState(!!material.plan?.lockedAt),[finalized,setFinalized]=useState(!!material.plan?.firstFinalizedAt);
  const [effectiveBatches,setEffectiveBatches]=useState(material.plan?.effectiveBatchIds??[]),[execution,setExecution]=useState(material.executionPlan?.items);
  const [revision]=useState(draft.expectedRevision),[canonicalAdditions,setCanonicalAdditions]=useState<MonthlyPlanDraft['additions']>([]);
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[holding,setHolding]=useState<Record<string,Step>>({});
  const [drag,setDrag]=useState<string|null>(null),[dragTarget,setDragTarget]=useState<string|null>(null),[annualSource,setAnnualSource]=useState('');
+ const deleted=material.deletedAnnualPlanIds??material.executionPlan?.deletedAnnualPlanIds;
+ const availableSources=draft.content.groups.filter(g=>g.annualPlanId&&!deletedSource(g,deleted));
  const taxonomy=material.operations.taxonomy,host=useRef<HTMLElement>(null),bin=useRef<HTMLDivElement>(null);
  const [temporary,setTemporary]=useState({name:'',subjectId:taxonomy.subjects[0]?.id??'',categoryId:'',reason:''});
  useEffect(()=>{
@@ -167,7 +169,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   setHolding({});update({...value,editorSteps:{...value.editorSteps,...Object.fromEntries(targets.map(b=>[b.key,'weeks' as Step]))}});
  }
  function addGroup(button:HTMLElement){
-  const original=draft.content.groups.find(g=>g.id===annualSource);
+  const original=availableSources.find(g=>g.id===annualSource);
   if((!original&&(!temporary.name.trim()||!temporary.categoryId))||!temporary.reason.trim()){setMessage('请选择内容并填写增加原因。');return;}
   const group:PlanGroup=original?{...original,id:crypto.randomUUID(),quantity:null,reason:temporary.reason.trim()}:{id:crypto.randomUUID(),annualPlanId:null,annualVersion:null,name:temporary.name.trim(),subjectId:temporary.subjectId,categoryId:temporary.categoryId,note:'',reason:temporary.reason.trim(),quantity:null};
   let value=current();
@@ -177,7 +179,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  }
  function evidence(b:Batch,g:PlanGroup,item?:PlanItem){
   const known=item&&execution?.find(p=>p.id===item.id),schedule=item&&(known?.schedule??material.candidates.find(c=>c.id===item.scheduleId));
-  return <MonthlyPlanChipEvidence month={material.executionMonth} group={g} item={item} schedule={schedule} known={known} addition={!!b.id}/>;
+  return <MonthlyPlanChipEvidence deleted={deleted} month={material.executionMonth} group={g} item={item} schedule={schedule} known={known} addition={!!b.id}/>;
  }
  function quantityInput(b:Batch,g:PlanGroup){
   const items=b.content.items.filter(i=>i.groupId===g.id),available=items.filter(i=>i.kind==='new'&&!i.scheduleId&&!i.week).length;
@@ -201,7 +203,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   const name=item?.booking?item.booking.publishOn.slice(5)+' '+item.booking.title:known?known.name:g.name,carry=items[0]?.kind==='carry',text=(carry?'遗留 ':'新 ')+name,canDrag=!!item&&!item.booking&&b.canEdit&&b.step!=='quantity'&&step!=='quantity'&&!busy;
   return <div className={'monthly-plan-chip'+(pool?' monthly-pool-chip':'')} key={pool?(bound??g.id):item!.id} data-booked={item?.booking?'true':undefined} data-plan-count={pool?left.length:items.length} data-plan-item={pool?undefined:item!.id} data-plan-source={pool?(bound??g.id):undefined} data-plan-kind={items[0]?.kind??'new'} data-exhausted={pool&&!left.length||undefined} draggable={canDrag}
    onDragStart={e=>{if(!canDrag||(e.target as Element).closest('[data-plan-quantity],[data-plan-return]')){e.preventDefault();return;}setDrag(item!.id);e.dataTransfer.setData('text/plain',item!.id);e.dataTransfer.effectAllowed='move';const nameNode=e.currentTarget.querySelector<HTMLElement>('.weekly-detail-trigger>span')!;e.dataTransfer.setDragImage(nameNode,Math.min(60,nameNode.clientWidth/2),nameNode.clientHeight/2);}} onDragEnd={()=>{setDrag(null);setDragTarget(null);}}>
-   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-branch={g.branch} data-kind={carry?'carry':'new'}>{item?.booking?'占位':carry?'遗留':g.branch==='h'?'硬推广':g.branch==='s'?'软推广':g.branch==='n'?'非推广':'新'}</span><span className="monthly-chip-title">{name}</span></span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
+   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-branch={g.branch} data-kind={carry?'carry':'new'}>{item?.booking?'占位':carry?'遗留':g.branch==='h'?'硬推广':g.branch==='s'?'软推广':g.branch==='n'?'非推广':'新'}</span><span className="monthly-chip-title">{name}</span>{deletedSource(g,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}</span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
     <div className="monthly-plan-chip-detail"><strong>{name}</strong>{item?.booking&&<p>{g.name} · 已按约定日期占位，请在排期日历调整。</p>}{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
    </WeeklyCardDetails>
    {pool&&!bound&&quantityInput(b,g)}
@@ -213,7 +215,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  const visibleGroup=(g:PlanGroup)=>!g.id.startsWith('carry:');
  const subjects=[...new Set(combined.groups.filter(visibleGroup).map(g=>g.subjectId))];
  return <section className="monthly-section monthly-plan-compact" ref={host} data-monthly-plan-editor><header><div className="monthly-plan-heading"><h2>{material.executionMonth} 执行月计划</h2>{locked&&editable&&<span className="monthly-status">原计划已锁定</span>}</div></header>
-  {!editable?<MonthlyPlanSummary cards month={material.executionMonth} content={combined} execution={material.executionPlan?.items} progressKnown={'executionPlan' in material} candidates={material.candidates}/>:<div className="monthly-plan-workflow" data-plan-workflow="original" data-plan-step={step}>
+  {!editable?<MonthlyPlanSummary deleted={deleted} cards month={material.executionMonth} content={combined} execution={material.executionPlan?.items} progressKnown={'executionPlan' in material} candidates={material.candidates}/>:<div className="monthly-plan-workflow" data-plan-workflow="original" data-plan-step={step}>
    <div className="monthly-planner" style={{'--monthly-week-count':weeks.length} as CSSProperties}><div className="monthly-plan-board">{weeks.map(w=><section className="monthly-week" key={w.week} data-week={w.week} data-drop-target={dragTarget===String(w.week)||undefined}
     onDragEnter={()=>{if(step!=='quantity'&&drag)setDragTarget(String(w.week));}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragTarget(null);}} onDragOver={e=>{if(step!=='quantity'&&drag)e.preventDefault();}} onDrop={e=>{e.preventDefault();drop(drag??e.dataTransfer.getData('text/plain'),w.week);}}>
     <header><h3>Week {w.week}</h3><span>{w.from.slice(5)} 至 {w.through.slice(5)}</span><b>{combined.items.filter(i=>i.week===w.week).length}篇</b></header>
@@ -241,7 +243,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
      return <div className="monthly-source-card"  data-source-group={g.id} data-source-batch={b.key} key={g.id}>{bookings.length>0&&<div className="booking-count">本月 {items.length} 篇 · 已占 {bookings.length} 篇 · 剩 {free.filter(i=>!i.week).length} 篇待分配</div>}{card(b,g,free,true)}{bound.map(i=>card(b,g,[i],true))}</div>;
     }))}</div>)}
     </div><div className="monthly-plan-add"><WeeklyCardDetails boundary=".monthly-plan-pool" label="新增月计划" triggerContent={<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 4v16M4 12h16"/></svg>}>
-     <div className="monthly-temporary"><strong>新增月计划</strong>{draft.content.groups.some(g=>g.annualPlanId)&&<label>来源<select aria-label="来源" value={annualSource} onChange={e=>setAnnualSource(e.target.value)}><option value="">年度规划外内容</option>{draft.content.groups.filter(g=>g.annualPlanId).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}{!annualSource&&<><label>内容名称<input aria-label="内容名称" value={temporary.name} onChange={e=>setTemporary({...temporary,name:e.target.value})}/></label><label>学科<select aria-label="学科" value={temporary.subjectId} onChange={e=>setTemporary({...temporary,subjectId:e.target.value,categoryId:''})}>{taxonomy.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>帖子分类<select aria-label="帖子分类" value={temporary.categoryId} onChange={e=>setTemporary({...temporary,categoryId:e.target.value})}><option value="">请选择</option>{taxonomy.subjectCategories.filter(c=>c.subjectId===temporary.subjectId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></>}<label>原因<textarea aria-label="原因" value={temporary.reason} onChange={e=>setTemporary({...temporary,reason:e.target.value})}/></label><button type="button" disabled={busy} onClick={e=>addGroup(e.currentTarget)}>添加内容</button></div>
+     <div className="monthly-temporary"><strong>新增月计划</strong>{availableSources.length>0&&<label>来源<select aria-label="来源" value={annualSource} onChange={e=>setAnnualSource(e.target.value)}><option value="">年度规划外内容</option>{availableSources.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}{!annualSource&&<><label>内容名称<input aria-label="内容名称" value={temporary.name} onChange={e=>setTemporary({...temporary,name:e.target.value})}/></label><label>学科<select aria-label="学科" value={temporary.subjectId} onChange={e=>setTemporary({...temporary,subjectId:e.target.value,categoryId:''})}>{taxonomy.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>帖子分类<select aria-label="帖子分类" value={temporary.categoryId} onChange={e=>setTemporary({...temporary,categoryId:e.target.value})}><option value="">请选择</option>{taxonomy.subjectCategories.filter(c=>c.subjectId===temporary.subjectId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></>}<label>原因<textarea aria-label="原因" value={temporary.reason} onChange={e=>setTemporary({...temporary,reason:e.target.value})}/></label><button type="button" disabled={busy} onClick={e=>addGroup(e.currentTarget)}>添加内容</button></div>
     </WeeklyCardDetails></div>
    </aside></div></div>
    <div className="monthly-plan-step-actions">{step==='quantity'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('weeks',e.currentTarget)}>{busy?'正在保存…':'保存数量安排'}</button>:step==='weeks'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('confirmed',e.currentTarget)}>{busy?'正在保存…':remaining?'暂时确认安排':'确认安排'}</button>:active.some(b=>b.content.items.length>0)&&<button type="button" disabled={busy} onClick={()=>void resetWeeks()}>重新排期</button>}</div>

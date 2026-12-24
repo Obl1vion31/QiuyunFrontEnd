@@ -1009,6 +1009,17 @@ body .legendtext {
   transition: 0.16s;
   pointer-events: none;
 }
+.annualBoard .rvToast.retry {
+  pointer-events: auto;
+}
+.annualBoard .rvToast.retry button {
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
 .annualBoard .rvToast.on {
   opacity: 1;
   transform: translate(-50%, 0);

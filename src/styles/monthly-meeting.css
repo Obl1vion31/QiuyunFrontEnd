@@ -312,3 +312,32 @@
 @media(min-width:1101px){
  [data-monthly-plan-editor].monthly-plan-compact .monthly-planner{grid-template-columns:minmax(0,1fr) minmax(356px,33%)}
 }
+
+.monthly-deleted-source {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--console-surface);
+  border: 1px solid var(--console-line);
+  border-radius: 10px;
+}
+.annual-source-deleted {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #fff1dd;
+  color: #864810;
+  font: 600 12px/18px var(--console-font);
+}
+
+.monthly-plan-compact .monthly-chip-name:has(.annual-source-deleted) {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+}
+.monthly-chip-name .annual-source-deleted {
+  white-space: nowrap;
+}

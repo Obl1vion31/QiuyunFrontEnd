@@ -20,6 +20,7 @@ const weeks=monthWeeks(month).map(week=>({...week,items:items.filter(i=>i.week==
    const enabled=!first.booking&&canManage&&!!available&&!groupPending,selected=available??first;
    return <button type="button" class="monthly-calendar-group" data-monthly-plan-source={first.booking?undefined:selected.id} data-open-booking={first.booking?.id} data-monthly-source-kind={first.kind} data-monthly-source-week={week} data-monthly-source-state={first.pending||groupPending?'pending':first.linked?'scheduled':'unassigned'} draggable={enabled} aria-pressed="false" disabled={first.booking?!!first.pending:!enabled}>
     <span class="monthly-source-name"><span class="monthly-source-kind" data-kind={first.kind}>{first.booking?'占位':first.kind==='carry'?'遗留':first.kind==='existing'?'指定':'新'}</span><strong>{first.booking?first.booking.publishOn.slice(5)+' '+first.booking.title:first.schedule?.name??first.group.name}</strong></span>{chunk.length>1&&<b>×{chunk.length}</b>}
+    {(first.group.id.startsWith('booking:deleted:') || first.group.annualPlanId && plan.deletedAnnualPlanIds?.includes(first.group.annualPlanId))&&<small>原规划已删除</small>}
     {(first.pending||groupPending||first.linked||first.kind!=='new')&&<small>{first.pending||groupPending?'待审':first.linked?'已安排':first.schedule?'当前 '+businessDateTime(first.schedule.plannedAt):'待安排'}</small>}
    </button>;
   })}</div>}

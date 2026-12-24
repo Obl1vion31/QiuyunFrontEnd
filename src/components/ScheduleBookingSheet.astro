@@ -2,11 +2,14 @@
 import {operationTypeLabels,operationTypes} from '../db/operation-types';
 import SchedulePanelHeader from './SchedulePanelHeader.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
-import type {activeBookings} from '../db/schedule-bookings';
+import {type activeBookings,deletedBookingSource} from '../db/schedule-bookings';
 interface Props {embedded?:boolean; nextMonth?:string; confirmed:boolean; bookings:Awaited<ReturnType<typeof activeBookings>>;subjects:ReadonlyArray<{id:string;name:string}>}
 const {embedded=false,nextMonth,confirmed,bookings,subjects}=Astro.props;
 const Container=embedded?Fragment:BusinessFormSheet;
-const data=bookings.map(({id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId})=>({id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId}));
+const data=bookings.map(booking=>{
+  const {id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId}=booking;
+  return {id,title,publishOn,subjectId,categoryId,operationType,revision,annualPlanId,deletedPlanName:deletedBookingSource(booking)?.deletedPlanName};
+});
 ---
 <Container {...embedded?{}:{id:"booking-dialog",labelledby:"booking-title"}}>
   <form id="booking-form" hidden={embedded} data-confirmed={String(confirmed&&!embedded)} data-records={JSON.stringify(data)}>

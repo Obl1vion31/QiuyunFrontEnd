@@ -1,3 +1,4 @@
+import { businessFetch } from './business-request.helper';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { startPostgresFixture } from './postgres.fixture';
@@ -126,7 +127,22 @@ try {
   assert.equal((await create({})).status, 422);
   assert.equal((await db.select().from(s.operationsContentSchedule)).length, 0);
   const { planId } = await prepareMonthlyArrangement(db, baseURL, boss, { month, content: current.content });
+  const [snapshot] = await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id, planId));
+  const remove = () => businessFetch(baseURL + '/api/operations-annual-plans/' + annual.id, {
+    method: 'DELETE', headers: { Cookie: boss, Origin: baseURL, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedVersionNumber: annual.currentVersionNumber }),
+  });
+  assert.equal((await remove()).status, 200);
+  assert.equal((await remove()).status, 404);
+  const retained = await db.select().from(s.operationsScheduleBooking);
+  for (const existing of retained) {
+    assert.equal(existing.annualPlanId, null);
+    assert.equal(existing.history.filter(item => item.action === 'annual_plan_deleted').length, 1);
+  }
+  assert.ok(retained.find(b => b.id === other.id)?.cancelledAt);
+  assert.deepEqual((await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id, planId)))[0], snapshot);
   const calendar = await readMonthlyCalendar(db, month);
+  assert.deepEqual(calendar?.deletedAnnualPlanIds,[annual.id]);
   assert(calendar);
   assert.equal(
     calendar.linkGroups.some((g) => g.itemIds.includes(slot.id)),
@@ -158,7 +174,7 @@ try {
   assert.equal(assignment.scheduleId, used.scheduleId);
   assert.equal((await bookingSources(db, month)).length, 0);
   assert.equal((await book({ action: 'cancel', id, revision: used.revision })).status, 409);
-  console.log('PASS 提前占位、跨类型共用名额、旧记录兼容、年度匹配、改周、取消、过期草稿、名额保护、并发转排期');
+  console.log('PASS 提前占位、跨类型共用名额、旧记录兼容、年度匹配、改周、取消、过期草稿、删除年度来源后保留名额、并发转排期');
 } finally {
   await f.stop();
 }

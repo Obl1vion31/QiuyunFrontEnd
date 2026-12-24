@@ -2,6 +2,7 @@
 import { courseName } from '../../data/course-names';
 import viewStyles from '../../styles/workspace-views.css?url';
 import {saveResultUnknownMessage} from '../../db/business-messages';
+import {allPlanGroups,deletedAnnualPlanIds} from '../../db/monthly-plans';
 import {readMonthlyMeeting} from '../../db/monthly-meeting';
 import '../../styles/meeting-print.css';
 import {realtimeEditingEnabled} from '../../db/editing-policy';
@@ -108,6 +109,16 @@ const versionDraft=selectedVersion?.lifecycleStatus==='draft';
 const targetVersionNumber=versionDraft?selectedVersion!.versionNumber:Math.max(-1,...versions.map(v=>v.versionNumber))+1;
 const effectiveOn=selected?meetingEffectiveOn(selected,versions):nextDateKey(today),arrangementsExpired=meetingArrangementsExpired(effectiveOn,now);
 const discussionDraft=selectedVersion?meetingVersionDraft(selectedVersion.snapshot,selected?.draftSnapshot):undefined;
+// 封存版本仍显示当时的内容。仅在本次页面中标明哪些年度来源已删除，不回写快照。
+if (selectedVersion) {
+  const generated = (selectedVersion.snapshot as any).generated;
+  if (generated?.monthly && discussionDraft?.monthlyPlan) {
+    generated.monthly.deletedAnnualPlanIds = await deletedAnnualPlanIds(getDb(), allPlanGroups(discussionDraft.monthlyPlan));
+  }
+  for (const plan of [generated?.monthly?.previousPlan,generated?.monthlyPlanExecution]) {
+    if (plan?.content) plan.deletedAnnualPlanIds = await deletedAnnualPlanIds(getDb(), allPlanGroups(plan));
+  }
+}
 const [monthlyPlanLive]=canEdit&&discussionDraft?.monthlyPlan?await getDb().select().from(monthlyPlanTable).where(eq(monthlyPlanTable.id,discussionDraft.monthlyPlan.id)):[];
 const monthlyPlanLiveState=monthlyPlanLive?{revision:monthlyPlanLive.revision,lockedAt:monthlyPlanLive.lockedAt?.toISOString()??null,firstFinalizedAt:monthlyPlanLive.firstFinalizedAt?.toISOString()??null,effectiveBatchIds:monthlyPlanLive.additions.map(b=>b.id)}:undefined;
 if(discussionDraft&&selectedVersion)discussionDraft.promotionDecisions={...Object.fromEntries(((selectedVersion.snapshot as any).generated?.meetingDecisions??[]).map((d:any)=>[d.campaignId,d.action==='restart_testing'?'restart_testing':d.targetStatus])),...discussionDraft.promotionDecisions};

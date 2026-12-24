@@ -64,12 +64,20 @@ export async function checkMonthlyPlan(db:Database,draft:MonthlyPlanDraft,finali
    eq(s.operationsAnnualPlan.year,Number(plan.month.slice(0,4))),
    inArray(s.operationsAnnualPlan.id,annualPlanIdsInMonths(db,plan.month)),
  )),knownGroups=allPlanGroups(plan);
+ // 月会定稿前，来源还保存在月会草稿中。只允许沿用服务端已经记录的原引用。
+ const incomingGroups=allPlanGroups(draft);
+ if(incomingGroups.some(g=>g.annualPlanId&&!annual.some(a=>a.id===g.annualPlanId))){
+  const [meeting]=await db.select({draft:s.operationsReviewMeeting.draftSnapshot}).from(s.operationsReviewMeeting)
+    .where(eq(s.operationsReviewMeeting.id,plan.meetingId));
+  const original=meeting?.draft.monthlyPlan;
+  if(original?.id===plan.id)knownGroups.push(...allPlanGroups(original));
+ }
  const referencedIds=[...new Set([draft.content,...draft.additions.map(a=>a.content)].flatMap(c=>c.items.flatMap(i=>i.scheduleId?[i.scheduleId]:[])))];
  const referenced=referencedIds.length?await db.select({id:s.operationsContentSchedule.id}).from(s.operationsContentSchedule).where(inArray(s.operationsContentSchedule.id,referencedIds)):[];
  for(const content of [draft.content,...draft.additions.map(a=>a.content)]){
   for(const g of content.groups){if(groupIds.has(g.id)||!taxonomy.some(m=>m.subjectId===g.subjectId&&m.categoryId===g.categoryId))throw new WorkflowError('月计划来源重复或学科分类失效。',422);groupIds.add(g.id);
    if(!g.annualPlanId&&!g.reason.trim())throw new WorkflowError('年度规划外的内容请补充原因。',422);
-   if(g.annualPlanId&&!knownGroups.some(old=>old.id===g.id&&old.annualPlanId===g.annualPlanId)&&!annual.some(a=>a.id===g.annualPlanId&&a.subjectId===g.subjectId&&a.categoryId===g.categoryId))throw new WorkflowError('年度来源与学科分类不匹配。',422);
+   if(g.annualPlanId&&!knownGroups.some(old=>old.id===g.id&&old.annualPlanId===g.annualPlanId&&old.subjectId===g.subjectId&&old.categoryId===g.categoryId)&&!annual.some(a=>a.id===g.annualPlanId&&a.subjectId===g.subjectId&&a.categoryId===g.categoryId))throw new WorkflowError('年度来源与学科分类不匹配。',422);
    const items=content.items.filter(i=>i.groupId===g.id);if(items.length>(g.quantity??0)||finalizing&&items.length!==(g.quantity??0))throw new WorkflowError(`${g.name} 的数量尚未分配完整，请核对总数（已含遗留）。`,422);
   }
   for(const item of content.items){if(ids.has(item.id)||!content.groups.some(g=>g.id===item.groupId)||item.week&&item.week>monthWeeks(plan.month).length||finalizing&&!item.week)throw new WorkflowError('请核对名额身份，并在会后定稿前分完Week。',422);ids.add(item.id);
@@ -97,6 +105,15 @@ export async function publishMonthlyPlan(db:Database,draft:MonthlyPlanDraft,meet
  }
  return {...draft,expectedRevision:plan.revision+(changed?1:0)};
 }
+// 只核对来源是否还存在。停用、跨年或改名都不改变原月会里记录的安排。
+export async function deletedAnnualPlanIds(db: Database, groups: PlanGroup[]) {
+ const ids = [...new Set(groups.flatMap(g => g.annualPlanId ? [g.annualPlanId] : []))];
+ if (!ids.length) return [];
+ const present = await db.select({id:s.operationsAnnualPlan.id}).from(s.operationsAnnualPlan)
+   .where(inArray(s.operationsAnnualPlan.id, ids));
+ const found = new Set(present.map(row => row.id));
+ return ids.filter(id => !found.has(id));
+}
 export async function readMonthlyPlan(db:Database,month:string,now=new Date()){
  const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.month,month));if(!plan)return null;
  const assignments=await db.select().from(s.operationsMonthlyPlanAssignment).where(eq(s.operationsMonthlyPlanAssignment.planId,plan.id));
@@ -109,7 +126,8 @@ export async function readMonthlyPlan(db:Database,month:string,now=new Date()){
   const pending=proposal?.status==='pending',effective=sealed?item.scheduleId:assignment?effectiveMonthlySchedule(assignment.history,assignment.scheduleId,item.scheduleId):item.scheduleId,ready=!!schedule&&!schedule.cancelledAt&&effective===schedule.id&&(dateKey(schedule.plannedAt).startsWith(month)||!!schedule.actualAt&&dateKey(schedule.actualAt).startsWith(month)||assignment?.history.some(h=>h.phase==='applied'));
   return {...item,booking:item.booking&&live.some(r=>r.id===item.booking!.id)?item.booking:undefined,ordinal:allPlanItems(plan).slice(0,index+1).filter(i=>i.groupId===item.groupId).length,group:groups.find(g=>g.id===item.groupId)!,addition:!!batch,reason:batch?.reason??'',deadline,submittedAt:assignment?.firstSubmittedAt?.toISOString()??null,timely:deadline&&assignment?.firstSubmittedAt?assignment.firstSubmittedAt.getTime()<=new Date(deadline).getTime():null,overdue:!!deadline&&now.getTime()>new Date(deadline).getTime()&&!assignment?.firstSubmittedAt,pending,linked:ready,status:pending?'pending':ready?'scheduled':proposal&&['rejected','obsolete'].includes(proposal.status)?'rejected':'unassigned',crossWeek:!!schedule&&(dateKey(schedule.plannedAt).slice(0,7)!==month||weekOf(dateKey(schedule.plannedAt))!==item.week),schedule:schedule?{...schedule,plannedAt:schedule.plannedAt.toISOString(),actualAt:schedule.actualAt?.toISOString()??null}:null,history:assignment?.history??[]};
  });
- return {id:plan.id,month,meetingId:plan.meetingId,revision:plan.revision,content:plan.content,additions:plan.additions,firstFinalizedAt:plan.firstFinalizedAt?.toISOString()??null,sourceVersionId:plan.sourceVersionId,lockedAt:plan.lockedAt?.toISOString()??null,lockedByVersionId:plan.lockedByVersionId,arrangementStatus:plan.arrangementStatus,sealedVersionId:plan.sealedVersionId,items};
+ const deleted = await deletedAnnualPlanIds(db, groups);
+ return {...(deleted.length ? {deletedAnnualPlanIds:deleted} : {}),id:plan.id,month,meetingId:plan.meetingId,revision:plan.revision,content:plan.content,additions:plan.additions,firstFinalizedAt:plan.firstFinalizedAt?.toISOString()??null,sourceVersionId:plan.sourceVersionId,lockedAt:plan.lockedAt?.toISOString()??null,lockedByVersionId:plan.lockedByVersionId,arrangementStatus:plan.arrangementStatus,sealedVersionId:plan.sealedVersionId,items};
 }
 export type MonthlyPlanView=NonNullable<Awaited<ReturnType<typeof readMonthlyPlan>>>;
 async function checkedMonthlyReference(db:Database,ref:{id:string;expectedRevision:number}){

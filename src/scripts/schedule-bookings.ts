@@ -13,6 +13,7 @@ type Entry = {
   subjectId: string;
   categoryId: string;
   annualPlanId: string | null;
+  deletedPlanName?: string;
   operationType: OperationType | null;
 };
 type OptionRow = { id: string; subjectId: string; name: string; categoryId?: string };
@@ -72,12 +73,13 @@ function initialize() {
   let groups: OptionRow[] = [];
   function match(preferred?: string | null) {
     const matches = groups.filter((r) => r.categoryId === category.value && r.subjectId === subject.value);
+    const deleted = entry?.subjectId === subject.value && entry.categoryId === category.value && entry.deletedPlanName;
     annual.replaceChildren(
-      new Option(matches.length ? '选择对应规划' : '暂无匹配规划，按学科和分类占位', ''),
+      new Option(deleted ? deleted + '（原规划已删除）' : matches.length ? '选择对应规划' : '暂无匹配规划，按学科和分类占位', ''),
       ...matches.map((g) => new Option(g.name, g.id)),
     );
-    annual.value = matches.find((m) => m.id === preferred)?.id ?? (matches.length === 1 ? matches[0].id : '');
-    annual.required = !!matches.length;
+    annual.value = matches.find((m) => m.id === preferred)?.id ?? (!deleted && matches.length === 1 ? matches[0].id : '');
+    annual.required = !deleted && !!matches.length;
     annual.disabled = confirmed || !matches.length;
     form.querySelector<HTMLElement>('[data-annual-field]')!.hidden = !category.value || confirmed;
     if (monthLabel && !form.hidden)

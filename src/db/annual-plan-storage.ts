@@ -6,7 +6,7 @@ import { blockDates, annualWindow, normalizeBlock, type PlanBlock } from './annu
 import {
   annualPlanBlockValues,
   buildAnnualPlanSnapshot,
-  createAnnualPlanSchema,
+  savedAnnualPlanSchema,
   diffAnnualPlanSnapshots,
   type AnnualPlanInput,
 } from './annual-plan';
@@ -110,6 +110,11 @@ export async function checkProjectDates(db: Database, input: AnnualPlanInput, ex
   });
 }
 
+function copyYearForDates(year: number, a: string, b: string) {
+  const window = annualWindow(year);
+  return a > window.end ? Number(a.slice(0, 4)) : b < window.start ? Number(b.slice(0, 4)) : year;
+}
+
 export async function copyAnnualYear(
   database: Database,
   sourceYear: number,
@@ -129,8 +134,6 @@ export async function copyAnnualYear(
       .leftJoin(operationsCategory, eq(plans.categoryId, operationsCategory.id))
       .where(ne(plans.sectionKey, 'general'))
       .orderBy(plans.sortOrder, plans.id);
-    const source = rows.filter((p) => p.year === sourceYear);
-    if (!source.length) return { kind: 'missing' as const };
     const classify = await kindOf(tx);
     const [periods, resources, infos] = await Promise.all([
       tx.select().from(blocks).orderBy(blocks.sortOrder),
@@ -171,10 +174,16 @@ export async function copyAnnualYear(
     });
     const changes = new Set<Entry>();
     const invalid = { kind: 'invalid' as const };
-    // 复制开始时固定来源，避免本轮刚补的日期再次成为来源。
-    const seeds = entries
-      .filter((e) => e.snap.row.year === sourceYear)
-      .map((e) => ({ snap: e.snap, kind: e.kind }));
+    // 同一规划可跨年追加。连续跨年的时间只复制一次，后来单独追加的日期跟随实际年度。
+    const seeds = entries.flatMap(({snap, kind}) => {
+      const blocks = snap.blocks.filter(block => {
+        const [a, b] = blockDates(normalizeBlock(block), snap.row.year);
+        return copyYearForDates(snap.row.year, a, b) === sourceYear;
+      });
+      return blocks.length || (!snap.blocks.length && snap.row.year === sourceYear)
+        ? [{snap:{...snap, blocks}, kind}] : [];
+    });
+    if (!seeds.length) return { kind: 'missing' as const };
     for (const { snap, kind } of seeds) {
       const original = snap.row;
       const key = annualProject(original, kind);
@@ -196,9 +205,7 @@ export async function copyAnnualYear(
           const [a, b] = blockDates(piece, targetYear);
           occupied.push([a, b]);
           // 例如 12 月至 4 月已排到 2 月底，补出的 3 至 4 月应能在所在年单独编辑。
-          const window = annualWindow(targetYear);
-          const owner =
-            a > window.end ? Number(a.slice(0, 4)) : b < window.start ? Number(b.slice(0, 4)) : targetYear;
+          const owner = copyYearForDates(targetYear, a, b);
           const group = additions.get(owner) ?? [];
           group.push(owner !== targetYear && piece.timing ? datedBlock(piece, piece.timing, owner) : piece);
           additions.set(owner, group);
@@ -218,7 +225,7 @@ export async function copyAnnualYear(
           )
             ? targetName(base)
             : base.rowName;
-        const parsed = createAnnualPlanSchema.safeParse({
+        const parsed = savedAnnualPlanSchema.safeParse({
           ...base,
           year,
           rowName,

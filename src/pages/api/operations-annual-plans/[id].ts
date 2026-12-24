@@ -1,7 +1,7 @@
 import {isAdmin,deniedResponse} from '../../../auth/permissions';
 import {z} from 'zod';
-import {sql} from 'drizzle-orm';
-import {operationsScheduleBooking,operationsMonthlyPlan} from '../../../db/schema';
+import {lockPromotionWorkflow} from '../../../db/promotion-pauses';
+import {detachAnnualBookings} from '../../../db/schedule-bookings';
 import {validAnnualTargets} from '../../../db/annual-products';
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../db/content-config';
@@ -170,30 +170,23 @@ export const DELETE: APIRoute = async ({params,request,url,locals})=>{
   const id=z.uuid().safeParse(params.id);
   const parsed=z.object({expectedVersionNumber:z.int().nonnegative()}).strict().safeParse(await request.json().catch(()=>null));
   if (!id.success || !parsed.success) return Response.json({message:'请重新打开要删除的规划。'},{status:422});
-  const inUse=()=>Response.json({message:'这条规划已有提前占位或月会记录，不能删除。可以暂停使用，原有记录会保留。'},{status:409});
   try{
     const result=await getDb().transaction(async tx=>{
+      await lockPromotionWorkflow(tx);
       await lockAnnualPlanWrites(tx);
       const [plan]=await tx.select().from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,id.data)).for('update');
       if(!plan)return 'missing';
       if(plan.currentVersionNumber!==parsed.data.expectedVersionNumber)return 'stale';
-      const [booking]=await tx.select({id:operationsScheduleBooking.id}).from(operationsScheduleBooking)
-        .where(eq(operationsScheduleBooking.annualPlanId,plan.id)).limit(1);
-      const [monthly]=await tx.select({id:operationsMonthlyPlan.id}).from(operationsMonthlyPlan)
-        .where(sql`${operationsMonthlyPlan.content} @> ${JSON.stringify({groups:[{annualPlanId:plan.id}]})}::jsonb
-          or ${operationsMonthlyPlan.additions} @> ${JSON.stringify([{content:{groups:[{annualPlanId:plan.id}]}}])}::jsonb`).limit(1);
-      if(booking||monthly)return 'used';
-      // 只删确认过的这一份规划。日期及链接随所属规划删除，月会和排期不级联。
+      // 月会已保存来源名称、版本和日期。保留这些原始内容，只解除占位的外键。
+      await detachAnnualBookings(tx, plan, locals.operationsUser ?? 'unknown');
       await tx.delete(operationsAnnualPlanVersion).where(eq(operationsAnnualPlanVersion.planId,plan.id));
       await tx.delete(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,plan.id));
       return 'deleted';
     });
-    if(result==='used')return inUse();
     if(result==='missing')return Response.json({message:'这条规划已经不存在，请刷新。'},{status:404});
     if(result==='stale')return Response.json({message:'这条规划有更新，请刷新核对后再删除。'},{status:409});
     return Response.json({ok:true});
   }catch(error){
-    if((error as {code?:string}).code==='23503')return inUse();
     console.error('annual plan deletion failed',error);
     return Response.json({message:'删除失败，请稍后重试。'},{status:503});
   }
