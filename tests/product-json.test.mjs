@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { exportProduct, importProduct } from '../src/components/products/product-json.js';
+import { emptyBody } from '../src/components/products/model.js';
+import { appendRun, effective } from '../src/components/products/batch.js';
+import { tally } from '../src/components/products/composition.js';
+import { publicationHoursIssue } from '../src/components/products/validate.js';
+const ctx = { year: 2027 };
+const fresh = () => ({
+  info: { series: 'STEP', format: '一对一', stem: 'P-MATH-STEP-1V1', alias: '', owners: [] },
+  ...emptyBody(),
+});
+const copy = (doc) => exportProduct(doc, ctx);
+const apply = (doc, data) => importProduct(doc, data, ctx);
+const materials = {
+  课件资料: [
+    { 类型: '讲义', 资料: ['复数', '数列'] },
+    { 类型: '真题', 资料: ['试卷一'] },
+  ],
+};
+const steps = {
+  教学阶段: {
+    正课阶段: [
+      { 阶段名称: '分章', 关联类型: ['讲义'], 预计时长: '0–10' },
+      { 阶段名称: '模考', 关联资料: ['试卷一', '数列'], 预计时长: '10–25' },
+    ],
+  },
+};
+const sample = () => apply(fresh(), { ...materials, ...steps, 课程概览: { 预计总时长: '20–60' } }).doc;
+test('空档、已填、空白、否、零与待补含义互不混用', () => {
+  const d = fresh();
+  d.overview.mode = '区间';
+  d.price.rows[0][3] = '999';
+  const blank = copy(d);
+  assert.deepEqual(blank.课件资料, []);
+  assert.equal(blank.产品定位.课程目标, '');
+  assert.equal(blank.课程概览.预计总时长, '');
+  assert.deepEqual(apply(d, blank).doc, d);
+  const { doc } = apply(d, {
+    产品定位: { 课程目标: '测试', 建议基础: '无' },
+    产品组成: [{ 项目名称: '模考', 种类: '配套', 数量: 0, 计入课时: false }],
+  });
+  const out = copy(doc);
+  assert.equal(out.课件资料, '待补');
+  assert.equal(out.产品定位.建议基础, '无');
+  assert.equal(out.产品组成[0].数量, '0');
+  assert.equal(out.产品组成[0].计入课时, false);
+  assert.deepEqual(out.教学阶段.课前安排, {});
+  for (const x of ['待补', '代补', null, '  '])
+    assert.deepEqual(apply(doc, { 产品定位: { 课程目标: x } }).doc, doc);
+  assert.deepEqual(apply(doc, out).doc, doc);
+});
+test('整类跟随新增，单份不跟随，子课程去重，重复导入无变化', () => {
+  const d = sample();
+  const patch = {
+    课件资料: [
+      { 类型: '讲义', 资料: ['几何'] },
+      { 类型: '真题', 资料: ['试卷二'] },
+    ],
+    产品组成: [
+      {
+        种类: '子课程',
+        项目名称: '正课',
+        安排: '全部阶段',
+        阶段分配: [
+          { 阶段: '分章', 数量: '0–10' },
+          { 阶段: '模考', 数量: 20 },
+        ],
+      },
+    ],
+  };
+  const r = apply(d, patch);
+  assert.equal(r.impacts.length, 1);
+  assert.match(r.impacts[0], /分章.*几何/);
+  assert.equal(tally(r.doc).marks[0].books.length, 4);
+  assert.deepEqual(tally(r.doc).stages[0], [0, 1000]);
+  assert.equal(copy(r.doc).教学阶段.正课阶段[0]['授课合计（自动）'], '0–10');
+  assert.deepEqual(apply(r.doc, patch).changes, []);
+  assert.deepEqual(apply(r.doc, copy(r.doc)).doc, r.doc);
+  assert.throws(
+    () => apply(r.doc, { 教学阶段: { 正课阶段: [{ 阶段名称: '分章', 预计时长: '5' }] } }),
+    /产品组成/,
+  );
+});
+test('按标识改名，保留旧关联，重名、错班、错年和不完整区间整次拒绝', () => {
+  const d = sample(),
+    old = structuredClone(d);
+  const id = d.overview.handouts[2].id;
+  const r = apply(d, { 课件资料: [{ 类型: '讲义', 资料: [{ 标识: id, 名称: '新数列' }, '代数'] }] });
+  assert.equal(r.doc.overview.handouts.length, 6);
+  assert.equal(r.impacts.length, 2);
+  assert.deepEqual(r.doc.study, d.study);
+  for (const patch of [
+    { 产品编号: 'OTHER' },
+    { 年度: 2028 },
+    { 班别: [] },
+    { 教学阶段: { 正课阶段: [{ 阶段名称: '首轮', 关联资料: ['未知'] }] } },
+    { 课程概览: { 预计总时长: '10–' } },
+    { 产品定位: { 乱填: '新' } },
+  ])
+    assert.throws(() => apply(d, { ...patch, 课件资料: [{ 类型: '讲义', 资料: ['新增'] }] }));
+  assert.deepEqual(old, d);
+  d.overview.handouts[1].cols[0] = '数列';
+  assert.throws(() => apply(d, { 课件资料: [{ 类型: '讲义', 资料: ['数列'] }] }), /重名/);
+});
+test('报价可改，到手价、占比、内部快照无论如何都不交换', () => {
+  const d = sample();
+  d.price.unit = '按小时';
+  d.price.rows[0] = ['890', '', '', '987.65'];
+  d.courses.units = [{ id: 'u', cols: ['正课', '10'], stageId: '' }];
+  d.price.special.u = ['876.54', '', ''];
+  const data = copy(d);
+  assert.doesNotMatch(JSON.stringify(data), /到手|987.65|876.54|占比|special/);
+  const p = data.师资与定价;
+  Object.assign(p.教师档位.一档, { 教师到手价: 1, 到手占比: 90, 优惠价: 800, 底价: 0 });
+  data.产品组成[0].到手价 = [1, 2, 3];
+  const { doc } = apply(d, data);
+  assert.deepEqual(doc.price.rows[0], ['890', '800', '0', '987.65']);
+  assert.deepEqual(doc.price.special, d.price.special);
+  assert.throws(() => apply(doc, { 师资与定价: { 教师档位: { 一档: { 底价: 880 } } } }), /底价/);
+  assert.deepEqual(apply(doc, copy(doc)).doc, doc);
+});
+test('各班独立按人报价，整类资料共用但选择独立', () => {
+  let d = sample();
+  d.price.unit = '按人';
+  d.price.perPerson = ['900', '800', '700'];
+  d.price.rows[0][3] = '123';
+  d = appendRun(d, { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
+  d = appendRun(d, { id: 'b', name: '过 Con 班', code: 'CON', num: '002' }, 'a');
+  const { doc, impacts } = apply(d, {
+    课件资料: [{ 类型: '讲义', 资料: ['新讲义'] }],
+    班别: [{ 班别代码: 'CON', 师资与定价: { 学生报价: { 优惠价: 750 } } }],
+  });
+  assert.equal(impacts.length, 2);
+  assert.deepEqual(d.price.byRun.a, doc.price.byRun.a);
+  assert.equal(effective(doc, 'b').price.perPerson[1], '750');
+  assert.deepEqual(doc.price.pay, d.price.pay);
+  assert.deepEqual(apply(doc, copy(doc)).doc, doc);
+  assert.throws(() => apply(d, { 班别: [{ 班别代码: 'A' }] }), /班别代码/);
+});
+test('更新同一行原创题量，零题明确保留，旧整份不能覆盖新内容', () => {
+  const d = sample();
+  d.bank.categories = ['纯数', '力学', '概率与统计'];
+  d.bank.sets = [
+    { id: 'a', cols: ['原创模考', '教师组出题', '32', '0', '0'] },
+    { id: 'b', cols: ['留卷', '真题', '32', '8', '8'] },
+  ];
+  const old = copy(d);
+  const { doc } = apply(d, {
+    题库说明: {
+      题量统计: [
+        {
+          用途: '原创模考',
+          来源及年份: '2026 到 2027 教师组出题',
+          题数: { 纯数: 48, 力学: 0, 概率与统计: 0 },
+        },
+      ],
+    },
+  });
+  assert.equal(doc.bank.sets.length, 2);
+  assert.deepEqual(doc.bank.sets[0].cols.slice(2), ['48', '0', '0']);
+  assert.deepEqual(doc.bank.sets[1], d.bank.sets[1]);
+  assert.throws(() => apply(doc, old), /复制后/);
+  assert.deepEqual(apply(doc, copy(doc)).changes, []);
+});
+test('固定阶段课时允许先存草稿，按次项目不计入授课', () => {
+  const patch = {
+    课程概览: { 预计总时长: 60 },
+    教学阶段: {
+      正课阶段: [
+        { 阶段名称: '一', 预计时长: 36 },
+        { 阶段名称: '二', 预计时长: 24 },
+      ],
+    },
+    产品组成: [
+      { 种类: '子课程', 项目名称: '正课', 数量: 48 },
+      { 种类: '子课程', 项目名称: '讲评', 数量: 10 },
+      { 种类: '配套', 项目名称: '模考', 数量: 14 },
+    ],
+  };
+  const r = apply(fresh(), patch);
+  assert.match(publicationHoursIssue(r.doc), /少 2/);
+  const { doc } = apply(r.doc, { 产品组成: [{ 项目名称: '讲评', 数量: 12 }] });
+  assert.equal(publicationHoursIssue(doc), '');
+  assert.equal(copy(doc).产品组成[2].数量, '14');
+});
+
+test('整份交回只改讲义名，旧名称仍指向原资料，旧课件其余不变', () => {
+  const d = sample();
+  const payload = copy(d);
+  payload.课件资料[0].资料[1].名称 = '数列修订版';
+  const { doc, impacts } = apply(d, payload);
+  assert.deepEqual(doc.study, d.study);
+  assert.equal(doc.overview.handouts[2].cols[0], '数列修订版');
+  assert.equal(impacts.length, 2);
+});
+test('换缴费模式不静默清空已有报价，敏感值不影响校对码', () => {
+  const d = sample();
+  d.price.unit = '按小时';
+  d.price.rows[0][0] = '890';
+  const original = copy(d);
+  d.price.rows[0][3] = '678';
+  assert.deepEqual(copy(d), original);
+  assert.throws(() => apply(d, { 师资与定价: { 缴费模式: '按人' } }), /切换/);
+});

@@ -1,3 +1,4 @@
+import { PromptGuide } from './Exchange';
 import { useRef, useState } from 'react';
 import { Dialog } from './Dialog';
 import { options, type Rule } from '../../data/products';
@@ -134,7 +135,7 @@ const steps: [string, Rows][] = [
       ],
       [
         '正课阶段',
-        '按实际顺序添加各轮，填名称、预计时长和教学安排。在「使用材料」中选择课程概览已录的资料。阶段交付写本轮完成后学生拿到什么，如个人计划。STEP 一对一的随堂模考讲评写在教学安排里，使用正常课时，无需另建子课程。',
+        '按实际顺序添加各轮，填名称、预计时长和教学安排。勾选「全部讲义」后，以后新增的讲义会自动跟上。只用几份资料就逐份勾选。阶段交付写本轮完成后学生拿到什么，如个人计划。STEP 一对一的随堂模考讲评写在教学安排里，使用正常课时，无需另建子课程。',
       ],
     ],
   ],
@@ -280,13 +281,15 @@ export function Guide({
     >
       <div className="pc-guide">
         <div ref={top} className="guide-switch" role="group" aria-label="说明章节">
-          {['各项怎么填', '操作与注意事项'].map((label, i) => (
+          {['各项怎么填', '操作与注意事项', 'JSON 与 AI 提问'].map((label, i) => (
             <button type="button" key={label} aria-pressed={tab === i} onClick={() => show(i, step)}>
               {label}
             </button>
           ))}
         </div>
-        {tab === 1 ? (
+        {tab === 2 ? (
+          <PromptGuide />
+        ) : tab === 1 ? (
           operations.map(([t, body]) => (
             <section key={t}>
               <h3>{t}</h3>

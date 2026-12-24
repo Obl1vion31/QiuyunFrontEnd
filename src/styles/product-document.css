@@ -4732,3 +4732,123 @@
     flex-wrap: wrap;
   }
 }
+
+/* 产品 JSON 与填写说明共用原有聚焦框。 */
+.product-dialog .pc-json {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #274562;
+  overflow-wrap: anywhere;
+}
+.product-dialog .pc-json .json-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-weight: 650;
+}
+.product-dialog .pc-json .json-line h3 {
+  margin: 0;
+}
+.product-dialog .pc-json p {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  line-height: 1.8;
+}
+.product-dialog .pc-json textarea {
+  width: 100%;
+  min-height: min(320px, 42vh);
+  border-radius: 8px;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 14px;
+  font:
+    14px/1.7 ui-monospace,
+    monospace;
+  tab-size: 2;
+  color: #183957;
+  border: 1px solid #bed1e8;
+  background: #fbfdff;
+}
+.product-dialog .pc-json .json-file {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+.json-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.json-file:focus-within {
+  outline: 2px solid #2960de;
+}
+.product-dialog .pc-json table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.product-dialog .pc-json th,
+.product-dialog .pc-json td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 12px;
+  border-bottom: 1px solid #d9e6f3;
+  white-space: pre-wrap;
+}
+.product-dialog .pc-json thead {
+  background: #eff5fb;
+}
+.product-dialog .pc-json tbody th {
+  font-weight: 500;
+}
+.product-dialog .pc-json tbody td:nth-child(2) {
+  color: #5c738b;
+}
+.product-dialog .pc-json tbody td:last-child {
+  background: #f2fbf8;
+  color: #086959;
+}
+.product-dialog .pc-json .json-tip,
+.product-dialog .json-error {
+  color: #9b4608;
+}
+.product-dialog .pc-json .json-effects {
+  background: #edf5ff;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.product-dialog .pc-json .json-effects p {
+  font-size: 13px;
+  margin: 2px 0;
+}
+.product-dialog output[aria-busy='true']::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  display: inline-block;
+  margin-right: 8px;
+  border: 2px solid #bed4fb;
+  border-top-color: #235add;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .product-dialog output[aria-busy='true']::before {
+    animation: pc-saving 0.8s linear infinite;
+  }
+}
+@keyframes pc-saving {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.pc-guide .pc-json {padding-top:16px}
+.product-dialog .pc-json .json-position {width:37%}
+.product-dialog .pc-json thead th:nth-child(2){width:24%}

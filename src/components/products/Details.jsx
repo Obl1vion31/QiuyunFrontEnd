@@ -137,14 +137,18 @@ export function missing(body, table) {
     add('overview', 'duration', '预计总时长', '选择区间或固定时长，再填写小时数。');
   if (!body.overview.handouts.some((h) => !h.isGroup))
     add('overview', 'catalogue', '课件资料', '添加资料类型，再把需要单独关联的资料分行填写。');
-  const lack = body.study.stages.filter((r, i) => (table.derive ? !table.stages[i]?.[0] : !r.cols[1]));
-  if (body.overview.mode === '固定时长' && lack.length)
+  const lack = body.study.stages.filter((_, i) => !table.stages[i] || (!table.flex && !table.stages[i][0]));
+  if (lack.length)
     add(
       table.derive ? 'courses' : 'study',
       table.derive ? 'composition' : 'hrs-' + lack[0].id,
       '各阶段预计小时数',
       lack.map((s) => s.cols[0]).join('、') +
-        (table.derive ? '。请在产品组成中补齐本阶段的授课小时。' : '。请为每个阶段填写固定小时数。'),
+        (table.derive
+          ? '。请在产品组成中补齐本阶段的授课小时。'
+          : table.flex
+            ? '。请填写固定小时数或区间，例如 0–10 小时。'
+            : '。请为每个阶段填写固定小时数。'),
     );
   const cols = payLabels.filter(
     (_, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
@@ -716,7 +720,7 @@ export function Content(x) {
       return (
         <>
           <Duration key={editing ? 'duration-form' : 'duration-read'} x={x} />
-          {(editing || v.handouts.length > 0) && <Materials x={x} />}
+          <Materials x={x} />
         </>
       );
     case 'study':

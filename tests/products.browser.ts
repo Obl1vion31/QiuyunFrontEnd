@@ -1187,6 +1187,29 @@ try {
   assert.equal(checkSource.items[3].quantity, '14');
   assert.equal(checkSource.items[3].src.rev, 11);
   assert(!('price' in checkSource));
+
+  // 从真实菜单取出草稿，经预览补充一轮。引用副本不被重写。
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await menu('复制产品 JSON');
+  const copied = await page.evaluate(async () => JSON.parse(await navigator.clipboard.readText()));
+  assert.equal(copied.产品组成[0].数量, '7');
+  assert.doesNotMatch(JSON.stringify(copied), /到手价|到手占比|snapshot/);
+  await menu('JSON 导入');
+  const patch = {
+    产品编号: copied.产品编号,
+    校对码: copied.校对码,
+    课件资料: [{ 类型: '讲义', 资料: ['分章练习'] }],
+    教学阶段: { 正课阶段: [{ 阶段名称: '分章学习', 预计时长: '0–10', 关联类型: ['讲义'] }] },
+  };
+  await dialog.locator('#product-json').fill(JSON.stringify(patch));
+  await click('预览改动', dialog);
+  await dialog.getByText(/分章学习 将使用/).waitFor();
+  const imported = await persist(() => click('确认并保存草稿', dialog));
+  assert.equal(imported.revision, refDoc.revision);
+  assert.deepEqual(imported.draft.courses, refDoc.draft.courses);
+  assert.equal(imported.draft.study.stages[0].cols[1], '0–10');
+  assert.deepEqual(imported.draft.study.stages[0].books, [imported.draft.overview.handouts[0].id]);
+  await dialog.waitFor({ state: 'hidden' });
   await click('返回目录', pane);
   assert.deepEqual(errors, []);
   console.log('产品目录、配置、跨年复制、版本恢复、并发与访问保护通过');

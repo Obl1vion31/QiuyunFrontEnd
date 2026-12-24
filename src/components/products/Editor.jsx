@@ -1,3 +1,5 @@
+import { Exchange } from './Exchange';
+import { exportProduct } from './product-json.js';
 import { Drop, Strip, AddRun, JoinPanel, RunInfo } from './BatchUI';
 import {
   appendRun,
@@ -294,6 +296,8 @@ export function Editor(props) {
 function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy }) {
   const saving = useRef(false);
   const [busy, working] = useState(false);
+  const [savingPart, savingAt] = useState('');
+  const [fallback, setFallback] = useState('');
 
   const [base, selectBase] = useState(initial);
   const choices = options(catalog.rules, 'format'),
@@ -436,7 +440,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const pending = !!base?.draft;
   const [at, setAt] = useState('');
   const goal = useRef('');
-  const gaps = resolved ? missing(body, table) : [];
+  const gaps = base ? missing(body, table) : [];
   const anchor = () => rail.current?.parentElement?.parentElement;
   const reset = () => {
     warn('');
@@ -548,10 +552,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     reset();
   }
 
-  async function send(action, msg) {
+  async function send(action, msg, section) {
     if (saving.current) throw Error('正在保存，请稍候。');
     saving.current = true;
     working(true);
+    savingAt(action.kind === 'draft' ? section || 'all' : action.kind);
     try {
       const request =
         action.kind === 'create'
@@ -569,7 +574,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       });
       const result = await res.json();
       if (!res.ok) throw Error(result.message || '保存失败，请重新打开后核对。');
-      const p = result.editor;
+      const p = action.kind === 'draft' ? { ...base, ...result.editor } : result.editor;
       selectBase(p);
       onSaved(result);
       warn('');
@@ -581,13 +586,15 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       throw e;
     } finally {
       working(false);
+      savingAt('');
       saving.current = false;
     }
   }
-  function stage(next) {
+  function stage(next, section) {
     return send(
-      { kind: 'draft', document: next },
+      { kind: 'draft', compact: true, document: next },
       eq(next, live) ? '与当前版一致，已清除草稿' : '草稿已保存 · 当前版本未变',
+      section,
     );
   }
   async function apply(target) {
@@ -603,7 +610,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     reviewing(false);
   }
   function tidy(next) {
-    const books = new Set(next.overview.handouts.filter((r) => !r.isGroup).map((r) => r.id));
+    const books = new Set(next.overview.handouts.map((r) => r.id));
     for (const r of next.runs.length ? next.runs : [null]) {
       const study = r ? next.study.byRun[r.id] : next.study;
       const courses = r ? next.courses.byRun[r.id] : next.courses;
@@ -681,7 +688,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         return;
       }
       if (!eq(saved, next)) {
-        await stage(next);
+        await stage(next, which.length === 1 ? which[0] : 'all');
         showReceipt('已保存草稿');
       } else {
         warn('');
@@ -723,6 +730,38 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     const el = document.getElementById('product-secondary');
     if (el?.open) await (await import('../../scripts/business-dialog')).closeBusinessDialog(el);
     dialog('');
+  }
+  const context = { year, admins: catalog.admins };
+  async function exchange(copy) {
+    if (dirty) {
+      warn('有未保存的编辑，请先保存全部草稿或取消修改。');
+      return;
+    }
+    if (!copy) {
+      dialog('import');
+      return;
+    }
+    const value = JSON.stringify(exportProduct(saved, context), null, 2);
+    try {
+      await navigator.clipboard.writeText(value);
+      const message = '已复制' + (pending ? '草稿' : '生效版') + ' JSON，含学生报价和底价，不含教师到手价。';
+      notify(message);
+      warn('');
+      showReceipt(message);
+    } catch {
+      setFallback(value);
+      dialog('copy-json');
+    }
+  }
+  async function saveImport(next) {
+    valid(next);
+    await stage(next);
+    write(clone(next));
+    checkpoint.current = {};
+    edits([]);
+    setPasteTargets({});
+    await dismissPanel();
+    showReceipt('已导入草稿，生效版未变');
   }
   const disabled = busy || !!tab || !!panel || showLive || dirty || !pending;
   const isEdit = (g) => editingList.includes(g) && !showLive;
@@ -824,7 +863,8 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         showSaveAll={!!base && !tab && !showLive}
         publish={publish}
         updateHint={hint}
-        submit="更新版本"
+        submit={savingPart === 'publish' ? '更新中…' : '更新版本'}
+        savingAll={savingPart === 'all'}
         disabled={disabled}
         actions={
           <>
@@ -846,9 +886,21 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                   复制到其他年份
                 </button>
               )}
-              <button type="button" disabled>
-                JSON 导入（暂时不可用）
-              </button>
+              {base && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy || !!tab || showLive}
+                    title="含学生报价和销售底价，不含教师到手价"
+                    onClick={() => exchange(true)}
+                  >
+                    复制产品 JSON
+                  </button>
+                  <button type="button" disabled={busy || !!tab || showLive} onClick={() => exchange(false)}>
+                    JSON 导入
+                  </button>
+                </>
+              )}
             </Drop>{' '}
             {base && (
               <button
@@ -924,7 +976,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                     {changedHere(g) ? <i /> : draftHere(g) ? <i className="saved-dot" /> : null}
                   </button>
                 ))}
-                {(pending || (resolved && !showLive)) && (
+                {(pending || (base && !showLive && gaps.length > 0)) && (
                   <div className="side-meta">
                     {pending && (
                       <button
@@ -940,7 +992,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         {showLive ? '回到草稿' : '查看生效版'}
                       </button>
                     )}
-                    {resolved && !showLive && (
+                    {base && !showLive && (
                       <>
                         <button
                           type="button"
@@ -949,14 +1001,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         >
                           待补资料 · {gaps.length}
                         </button>
-                        <label className="origin-switch">
-                          <input
-                            type="checkbox"
-                            checked={review}
-                            onChange={(e) => reviewing(e.target.checked)}
-                          />
-                          显示资料来源
-                        </label>
+                        {resolved && (
+                          <label className="origin-switch">
+                            <input
+                              type="checkbox"
+                              checked={review}
+                              onChange={(e) => reviewing(e.target.checked)}
+                            />
+                            显示资料来源
+                          </label>
+                        )}
                       </>
                     )}
                   </div>
@@ -996,7 +1050,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                             onClick={() => save([g])}
                             disabled={!changedHere(g) && !!base}
                           >
-                            {!base && g === 'info' ? '建立档案' : '保存草稿'}
+                            {savingPart === g || savingPart === 'create'
+                              ? '保存中…'
+                              : !base && g === 'info'
+                                ? '建立档案'
+                                : '保存草稿'}
                           </button>
                         </>
                       ) : (
@@ -1173,6 +1231,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         doc,
                         run,
                         books: materials(body.overview),
+                        bookTypes: body.overview.handouts.filter((h) => h.isGroup),
                         pasteFor: pasteTargets.all || '',
                         target: (v) => setPasteTargets({ all: v }),
                         join: setJoin,
@@ -1213,6 +1272,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         </div>
       </Dialog>
 
+      {(panel === 'import' || panel === 'copy-json') && (
+        <Exchange
+          base={saved}
+          ctx={context}
+          busy={busy}
+          save={saveImport}
+          fallback={panel === 'copy-json' ? fallback : ''}
+          onClose={dismissPanel}
+        />
+      )}
       {panel === 'help' && <Guide rules={catalog.rules} secondary onClose={dismissPanel} />}
       {panel === 'add' && (
         <AddRun

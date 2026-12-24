@@ -28,6 +28,7 @@ export type DialogProps = {
   busy?: boolean;
   saveDraft?: () => void;
   showSaveAll?: boolean;
+  savingAll?: boolean;
   publish?: () => void;
   updateHint?: string;
   draftSubmit?: boolean;
@@ -196,7 +197,7 @@ export function Dialog(p: DialogProps) {
       </header>
       <div className="form-dialog-body pc-body">{p.children}</div>
       <footer className="dialog-actions">
-        <output role="status" data-error={!!error}>
+        <output role="status" data-error={!!error} aria-busy={p.busy}>
           {error || p.footer}
         </output>
         {p.showSaveAll && (
@@ -206,7 +207,7 @@ export function Dialog(p: DialogProps) {
             disabled={!p.dirty || p.busy || busy || !p.saveDraft}
             onClick={p.saveDraft}
           >
-            保存全部草稿
+            {p.savingAll ? '保存中…' : '保存全部草稿'}
           </button>
         )}
         <button type="button" onClick={() => void close()}>

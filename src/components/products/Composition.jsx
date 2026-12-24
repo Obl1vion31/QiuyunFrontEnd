@@ -688,7 +688,7 @@ export function Composition({ x }) {
                   </Btn>
                   <span>
                     {books.active
-                      .filter((s) => s.books?.includes(b.id))
+                      .filter((s) => s.books?.includes(b.id) || s.books?.includes(b.kind))
                       .map((s) => s.cols[0])
                       .join('、')}
                   </span>

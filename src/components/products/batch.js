@@ -43,6 +43,12 @@ export function materials(overview) {
     );
 }
 
+// 保留逐份选择的记录，整类关联在读取时展开，增删或移动资料后立即生效。
+export function selectedBooks(overview, stage) {
+  const ids = new Set(stage.books);
+  return materials(overview).filter((h) => ids.has(h.id) || ids.has(h.kind));
+}
+
 export function appendRun(doc, r, sourceId) {
   const next = structuredClone(doc);
   const first = !doc.runs.length;

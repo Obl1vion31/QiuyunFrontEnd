@@ -56,7 +56,7 @@ export function validateBody(next) {
       throw Error('班别资料不完整。');
   const books = next.overview.handouts;
   const types = new Set(books.filter((r) => r.isGroup).map((r) => r.id));
-  const known = new Set(books.filter((r) => !r.isGroup).map((r) => r.id));
+  const known = new Set(books.map((r) => r.id));
   if (!unique(books) || books.some((r) => !r.isGroup && !types.has(r.cols[1])))
     throw Error('课件资料类型无效。');
   for (const l of next.courses.links || [])

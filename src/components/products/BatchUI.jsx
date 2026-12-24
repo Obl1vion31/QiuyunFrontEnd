@@ -600,33 +600,58 @@ export function gotoBook(id) {
 }
 export function BookLink({ x, row, patch }) {
   const options = x.books,
-    selected = options.filter((h) => row?.books?.includes(h.id));
+    selected = [...x.bookTypes, ...options].filter(
+      (h) => row?.books?.includes(h.id) && !row.books.includes(h.kind),
+    );
   if (!x.editing)
     return selected.length ? (
       <div className="book-links">
         {selected.map((h) =>
-          action(h.cols[1] + ' · ' + h.cols[0] + ' ↗', () => gotoBook(h.id), {
-            key: h.id,
-            title: '定位到课程概览中的资料',
-          }),
+          action(
+            h.isGroup
+              ? '全部' + h.cols[0] + ' · ' + options.filter((o) => o.kind === h.id).length + ' 份 ↗'
+              : h.cols[1] + ' · ' + h.cols[0] + ' ↗',
+            () => gotoBook(h.id),
+            {
+              key: h.id,
+              title: '定位到课程概览中的资料',
+            },
+          ),
         )}
       </div>
     ) : null;
   return (
     <div className="stage-books">
       <span>课件资料</span>
-      {options.length
-        ? Array.from(new Set(options.map((h) => h.kind))).map((id) => {
+      {x.bookTypes.length
+        ? x.bookTypes.map(({ id, cols }) => {
             const items = options.filter((h) => h.kind === id);
+            const whole = !!row.books?.includes(id);
+            const name = cols[0] || '未命名类型';
             return (
               <div key={id} className="book-group">
-                <b>{items[0].cols[1]}</b>
+                <b>{name}</b>
                 <div>
+                  <label title="新增的资料也会自动加入本阶段">
+                    <input
+                      type="checkbox"
+                      checked={whole}
+                      onChange={(e) =>
+                        patch({
+                          books: e.target.checked
+                            ? [...(row.books || []), id]
+                            : row.books.filter((k) => k !== id),
+                        })
+                      }
+                    />
+                    全部{name}（含以后新增）
+                  </label>
                   {items.map((h) => (
                     <label key={h.id}>
                       <input
                         type="checkbox"
-                        checked={!!row.books?.includes(h.id)}
+                        disabled={whole}
+                        checked={whole || !!row.books?.includes(h.id)}
                         onChange={(e) =>
                           patch({
                             books: e.target.checked
@@ -837,7 +862,12 @@ export function Materials({ x }) {
       <div className="resource-head">
         <strong>课件资料</strong>
         <small>
-          {types.length} 类 · {rows.filter((h) => !h.isGroup).length} 份{x.run ? ' · 各班别共用' : ''}
+          {rows.some((h) => !h.isGroup) ? (
+            types.length + ' 类 · ' + rows.filter((h) => !h.isGroup).length + ' 份'
+          ) : (
+            <span className="unfilled">待补</span>
+          )}
+          {x.run ? ' · 各班别共用' : ''}
         </small>
         {editing && action('＋ 添加类型', () => add(null), { className: 'pc-btn' })}
       </div>

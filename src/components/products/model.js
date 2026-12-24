@@ -296,6 +296,11 @@ const flat = (data) => {
                 : v + (g === 'study' && j === 1 && v ? ' 小时' : '')),
         );
         if (g === 'study')
+          o[prefix + '整类关联'] = data.overview.handouts
+            .filter((h) => h.isGroup && r.books?.includes(h.id))
+            .map((h) => '全部' + h.cols[0])
+            .join('、');
+        if (g === 'study')
           o[prefix + '课件资料'] = materials(data.overview)
             .filter((h) => r.books?.includes(h.id))
             .map((h) => h.cols.join(' · '))

@@ -64,6 +64,7 @@ export const productInput = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('draft'),
+    compact: z.boolean().optional(),
     ...expected,
     document: documentSchema,
   }),
@@ -549,14 +550,18 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
           checkLegacyFields(before, doc);
         }
         checkDocument(state, doc, p);
-        if (equal(live, doc)) await drop();
-        else if (!equal(draft?.document, doc)) {
+        let savedToken: string | null = draft?.token ?? null;
+        if (equal(live, doc)) {
+          await drop();
+          savedToken = null;
+        } else if (!equal(draft?.document, doc)) {
           const values = {
             document: doc,
             actor: actor.id,
             token: crypto.randomUUID(),
             savedAt: new Date(),
           };
+          savedToken = values.token;
           await db
             .insert(productDraft)
             .values({ productId: p.id, ...values })
@@ -564,6 +569,24 @@ export async function writeProducts(database: Database, actor: OperationsUser, a
               target: productDraft.productId,
               set: values,
             });
+        }
+        // 同一事务内已锁定目录并校对版本。存草稿不改变生效内容，复用刚读取的目录与客户端版本历史。
+        if (a.kind === 'draft' && a.compact) {
+          p.token = savedToken;
+          p.hasDraft = savedToken !== null;
+          return {
+            catalog: state,
+            selected,
+            editor: {
+              id: p.id,
+              year: p.year,
+              revision: p.revision,
+              details: p.details,
+              token: savedToken,
+              draft: savedToken ? doc : null,
+              visibility: p.visibility,
+            },
+          };
         }
       }
     }

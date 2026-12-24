@@ -1,4 +1,4 @@
-import { linkFor } from './batch.js';
+import { linkFor, selectedBooks } from './batch.js';
 export const course = (name, parts = {}, options = {}) => ({
   id: options.id || crypto.randomUUID(),
   cols: [name, ''],
@@ -79,7 +79,15 @@ export function tally(body, run = '') {
     const link = linkFor(body.courses, r.id, run);
     const target = link ? parse(link.hours, '小时', flex) : null;
     const conflict = !!link && (!target || !result || target[0] !== result[0] || target[1] !== result[1]);
-    const books = [...new Set(active.flatMap((s) => s.books || []))];
+    const books = [
+      ...new Set(
+        active.flatMap((s) =>
+          body.overview.handouts?.some((h) => h.isGroup && s.books?.includes(h.id))
+            ? selectedBooks(body.overview, s).map((h) => h.id)
+            : s.books || [],
+        ),
+      ),
+    ];
     return {
       raw,
       r,
