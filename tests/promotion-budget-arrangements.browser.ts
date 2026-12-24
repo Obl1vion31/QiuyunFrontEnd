@@ -487,17 +487,24 @@ try {
   assert.equal((await budget(retry)).testPlanFen,61_000);
   assert.equal((await budget(retry)).history.at(-1)?.effectiveOn,today);
   assert.equal((await budget(retry)).history[0].after.testPlanFen,74_000);
+  // 等重试成功的行替换完毕，再操作下一批，避免刷新时关闭预算输入框。
+  await savedForm(retry).waitFor({state:'attached'});
+  await settleBusinessUI(page);
+  await page.mouse.move(280,70);
   const filledOnce=normalForm(fillOnce);
   await filledOnce.locator('[name=reviewDecision]').selectOption('test_continue');
   for (const form of [resumed,resumable,filledOnce]) await fillDaily(form);
-  const lastRes=page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST');
   await page.locator('[data-save-all]').click();
   await whole(scales).waitFor({state:'visible'});
   assert.equal(await scales.locator('[data-budget-complete]').innerText(),'继续一键保存');
+  await page.mouse.move(270,70);
+  await settleBusinessUI(page);
   await page.screenshot({path:resolve(folder,'batch-budget.png'),animations:'disabled'});
   await whole(scales).fill('1000');
-  await whole(scales).press('Enter');
-  const batch=await lastRes;
+  const [batch]=await Promise.all([
+    page.waitForResponse((r:any)=>r.url().endsWith('/api/promotion-daily/batch')&&r.request().method()==='POST'),
+    whole(scales).press('Enter'),
+  ]);
   assert.equal(batch.status(),201,await batch.text());
   assert.equal((await budget(resume)).revision,0);
   assert.equal((await budget(active)).scaleCapFen,null);
