@@ -484,6 +484,117 @@ try {
   assert.equal(intervalCopy.timing?.a, '2029-11-15');
   assert.equal(intervalCopy.timing?.b, '2031-02-28');
   console.log('通过：跨年两侧月份、连续时间条、日期编辑及原年度归属。');
+  // 同一行年初和年末各推广一次。在下一年的表里查看、改期、排序都不能动到年初的安排。
+  const oldPromotion = (name: string, year: number, items: ReturnType<typeof block>[]) =>
+    request(
+      '/api/operations-annual-plans',
+      'POST',
+      { ...row(name, items, 'small-class-or-tutoring'), year },
+      cookie,
+      201,
+    );
+  const paid = (start: number, end: number, note: string) =>
+    block(start, end, note, [{ startSlot: start, endSlot: end }]);
+  const prior = await oldPromotion('TMUA 一对一', 2034, [paid(1, 8, '年初原计划'), paid(23, 24, '每月 2 篇')]);
+  const earlier = await oldPromotion('TMUA 大班', 2034, [paid(22, 24, '含十一月')]);
+  const current = await oldPromotion('TMUA 小班', 2035, [paid(4, 6, '当年推广')]);
+  const oldView = route.replace('2026', '2034'),
+    newView = route.replace('2026', '2035');
+  const openView = async (url: string) => {
+    await page.goto(url);
+    await page.locator('[data-act=subject][data-s=tmua]').click();
+    await page.locator('[data-order-handle]').first().waitFor();
+  };
+  const visibleIds = () =>
+    page
+      .locator('.rvMatrix [data-row-id]')
+      .evaluateAll((nodes: HTMLElement[]) => nodes.map((el) => el.dataset.rowId));
+  const annualRow = (id: string) => page.locator('.rvMatrix [data-row-id="' + id + '"]');
+  await openView(oldView);
+  const originalIds = await visibleIds();
+  await openView(newView);
+  const firstOrder = await visibleIds();
+  assert.equal(firstOrder[0], current.id);
+  assert.equal(firstOrder.length, 3);
+  assert.equal(await page.locator('.rvMatrix .sourceYear,.rvMatrix .rvName small').count(), 0);
+  await annualRow(earlier.id).locator('.rvName').click();
+  await panel.locator('[data-block]').waitFor();
+  assert.match(await panel.innerText(), /2034\.11\.16.*2034\.12\.31/);
+  await panel.locator('[data-close-inspector]').click();
+  await annualRow(prior.id).locator('.rvBar').click();
+  await panel.locator('[data-block="1"]').waitFor();
+  assert.equal(await panel.locator('[data-block]').count(), 1);
+  assert.doesNotMatch(await panel.innerText(), /年初原计划|原半月|调整顺序|2034\.01\.01|硬推广/);
+  assert.match(await panel.innerText(), /2034\.12\.01.*2034\.12\.31/);
+  assert.equal(await panel.locator('[data-act=bind]').innerText(), '选择产品');
+  await panel.locator('[data-edit-row]').click();
+  await page.locator('dialog[open] [data-act=editblock][data-idx="1"]').waitFor();
+  assert.equal(await page.locator('dialog[open] [data-act=editblock]').count(), 1);
+  await page.locator('[data-close-row]').click();
+  await panel.getByRole('button', { name: '修改时间' }).click();
+  assert.equal(await page.locator('input[data-field=a]').inputValue(), '2034-12-01');
+  await page.locator('[data-act=day][data-v="2034-12-05"]').click();
+  await page.locator('[data-act=day][data-v="2034-12-31"]').click();
+  const change = page.waitForResponse(
+    (res: any) => res.url().endsWith('/' + prior.id) && res.request().method() === 'PATCH',
+  );
+  await page.locator('[data-act=saveTime]').click();
+  assert.equal((await change).status(), 200);
+  await page.waitForURL(newView + '&row=' + prior.id);
+  await panel
+    .getByText(/2034\.12\.05/)
+    .first()
+    .waitFor();
+  await panel.locator('[data-block="1"]').waitFor();
+  const periods = await db.select().from(blocks).where(eq(blocks.planId, prior.id)).orderBy(blocks.sortOrder);
+  assert.equal(periods.length, 2);
+  assert.deepEqual(
+    [periods[0].startSlot, periods[0].endSlot, periods[0].note, periods[0].timing],
+    [1, 8, '年初原计划', null],
+  );
+  assert.equal(periods[1].timing?.a, '2034-12-05');
+  await openView(newView);
+  const origin = annualRow(firstOrder[1]).locator('[data-order-handle]');
+  const target = annualRow(current.id).locator('[data-order-handle]');
+  const left = await origin.boundingBox(),
+    top = await target.boundingBox();
+  await page.mouse.move(left.x + 7, left.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(top.x + 7, top.y + 6, { steps: 12 });
+  const reordered = page.waitForResponse((r: any) => r.url().endsWith('/2035/order'), { timeout: 7000 });
+  await page.mouse.up();
+  assert.equal((await reordered).status(), 200);
+  await page.locator('[data-order-message]').filter({ hasText: '顺序已保存' }).waitFor();
+  const expected = [firstOrder[1], current.id, firstOrder[2]];
+  await openView(newView);
+  assert.deepEqual(await visibleIds(), expected);
+  await openView(oldView);
+  assert.deepEqual(await visibleIds(), originalIds);
+  const cfgPath = '/api/business-settings/content-config';
+  const cfg = await (await fetch(baseURL + cfgPath, { headers: { Cookie: cookie } })).json();
+  const subject = cfg.configurations.find((c: any) => c.subjectId === 'tmua');
+  assert.equal(subject.config.annualPositions, undefined);
+  await request(
+    cfgPath,
+    'PATCH',
+    { subjectId: 'tmua', expectedRevision: subject.revision, config: subject.config },
+    cookie,
+    200,
+  );
+  await openView(newView);
+  assert.deepEqual(await visibleIds(), expected);
+  const previous = annualRow(firstOrder[1]).locator('[data-order-handle]');
+  await previous.press('Space');
+  await previous.press('ArrowDown');
+  const keyboardMove = page.waitForResponse((r: any) => r.url().endsWith('/2035/order'), { timeout: 7000 });
+  await previous.press('Enter');
+  assert.equal((await keyboardMove).status(), 200);
+  await page.locator('[data-order-message]').filter({ hasText: '顺序已保存' }).waitFor();
+  await openView(newView);
+  assert.deepEqual(await visibleIds(), firstOrder);
+  await openView(oldView);
+  assert.deepEqual(await visibleIds(), originalIds);
+  console.log('通过：只展示本表涉及的完整推广，改期不影响年初，鼠标和键盘独立排序，保存分类后保留顺序。');
   await context.close();
   for (const width of [390, 320]) {
     const mobile = await browser.newContext({

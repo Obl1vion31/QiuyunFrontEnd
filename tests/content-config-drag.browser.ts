@@ -98,7 +98,7 @@ try {
  await page.emulateMedia({reducedMotion:'reduce'});const reduceId=(await ids('promotion'))[0];await dragStart('promotion',reduceId);const reduceTarget=await list('promotion').locator('tbody [data-config-row]').last().boundingBox();assert(reduceTarget);await page.mouse.move(x,Math.min(900,reduceTarget.y+reduceTarget.height/2),{steps:5});
  assert.equal(await list('promotion').evaluate((n:HTMLElement)=>n.getAnimations({subtree:true}).filter(a=>a.playState==='running').length),0);await page.keyboard.press('Escape');await page.mouse.up();assert.equal(await page.locator('.content-config-drag-overlay').count(),0);assert.equal(await page.evaluate(()=>document.body.classList.contains('content-config-sorting')),false);
  await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await shot('admin-1440-reduced-motion');
- await page.getByLabel('配置学科').selectOption('step');assert.equal(await list('promotion').getByRole('rowheader',{name:'小班课和一对一',exact:true}).count(),1);
+ await page.getByLabel('配置学科').selectOption('step');assert.equal(await list('promotion').getByRole('rowheader',{name:'小班课和一对一 · 硬推广',exact:true}).count(),1);
  const step=await current(context,'step');step.config.types.forEach((t:any)=>t.defaultOperationType='non_promotion_standard');await api(context,{subjectId:'step',expectedRevision:step.revision,config:step.config});await page.reload();await ready();await page.getByLabel('配置学科').selectOption('step');await list('promotion').getByText('暂无推广类型',{exact:true}).waitFor();await shot('admin-1440-empty-group',true);
  for(const width of [390,320]){await page.setViewportSize({width,height:844});await shot('admin-'+width+'-limited-overflow');}
  mark('减少动态效果保留排序反馈，Esc清理拖动；空分组与手机明显溢出检查通过');
