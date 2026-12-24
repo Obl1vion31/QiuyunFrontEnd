@@ -220,6 +220,7 @@ export function initializeAnnualBoard() {
   const operation = {
     add: 'create',
     time: 'edit',
+    deletePeriod: 'edit',
     order: data.permissions['annual.toggle'] === 'direct' ? 'toggle' : 'edit',
     activate: 'toggle',
     restore: 'restore',
@@ -790,11 +791,17 @@ export function initializeAnnualBoard() {
           (selectBlock === i ? 'active' : '') +
           '" data-block="' +
           i +
-          '"><div class="between"><h4>' +
+          '"><div class="between periodHeading"><h4>' +
           esc(blockLabel(b)) +
-          '</h4>' +
+          '</h4><div class="periodActions">' +
           btn('time', '修改时间', 'link', val('id', id) + val('idx', i)) +
-          '</div><div class="rvSoft">' +
+          btn(
+            'deletePeriod',
+            '删除',
+            'link removePeriod',
+            val('id', id) + val('idx', i) + ' aria-label="删除时间段 ' + esc(fullDates(b)) + '"',
+          ) +
+          '</div></div><div class="rvSoft">' +
           (b.guess ? span(b.a, b.b) + '<br>' : '') +
           (n === 1 ? '当日' : '共 ' + n + ' 天') +
           '　·　' +
@@ -974,13 +981,13 @@ export function initializeAnnualBoard() {
     const list = options(r);
     return list.find((t) => t.id === byFormat)?.id || list[0]?.id;
   }
-  function payload(r, toggle) {
+  function payload(r, preserveDetails) {
     const ownerYear = r.raw?.year ?? year;
     const slot = (date) => annualSlot(date, ownerYear);
     const raw = r.raw,
       section = sections.find((t) => t.key === raw?.sectionKey) || sections.find((t) => t.subjectId === r.s);
     const keepKind =
-      toggle ||
+      preserveDetails ||
       (r.past && !r.products.length && r.blocks.every((b) => b.fromHalf) && r.type === rowBy(r.id)?.type);
     const categoryId =
       r.kind === 'h'
@@ -988,7 +995,7 @@ export function initializeAnnualBoard() {
           ? hardType(r)
           : raw?.categoryId || hardType(r)
         : options(r).find((t) => t.title === r.type)?.id || raw?.categoryId;
-    if (!toggle && r.kind !== 'h' && raw && r.type !== rowBy(r.id)?.type && !r.type)
+    if (!preserveDetails && r.kind !== 'h' && raw && r.type !== rowBy(r.id)?.type && !r.type)
       throw Error('请选择帖子类型。');
     if (
       !r.id &&
@@ -1020,7 +1027,7 @@ export function initializeAnnualBoard() {
           endSlot: slot(b),
           label: t.label || r.name,
           note: t.caption || '',
-          sortOrder: toggle ? t.order : i,
+          sortOrder: preserveDetails ? t.order : i,
           promotionRanges: fees(t).map(([left, right]) => ({ startSlot: slot(left), endSlot: slot(right) })),
           ...(!legacy ? { timing: { a, b, mode, stop: mode === 'two' ? t.stop : '', guess } } : {}),
         };
@@ -1370,11 +1377,11 @@ export function initializeAnnualBoard() {
       },
     );
     d.stage = 'time';
-    d.anchor = null;
+    d.dateField = d.block.a ? 'b' : 'a';
     d.focusMonth = clampMonth(d, d.block.a ? indexOfDate(d.block.a) : 0);
   }
   const speed = (text, act, token, cl, attrs = '') => btn(act, text, cl, val('v', token) + attrs);
-  function calendarUI(d) {
+  function monthFaces(d) {
     const b = d.block;
     const { start, lastPair } = calendarRange(d);
     const cal = (m) => {
@@ -1442,10 +1449,44 @@ export function initializeAnnualBoard() {
         '</div></div>'
       );
     };
+    return cal(d.focusMonth) + cal(d.focusMonth + 1);
+  }
+  const dateHint = (key) =>
+    key === 'a' ? '在日历上选开始日期。' : '在日历上选结束日期。要改开始日期，请点「开始」。';
+  function markDateField(key) {
+    draft.dateField = key;
+    q('.rvDatePair', main).dataset.picking = key;
+    q('#rv-date-hint', main).textContent = dateHint(key);
+  }
+  function targetDateInput(e) {
+    if (e.target.matches('.rvDatePair input')) markDateField(e.target.dataset.field);
+  }
+  on(main, 'focusin', targetDateInput);
+  on(main, 'click', targetDateInput);
+
+  function dateSummary(b) {
+    if (!b.a || !b.b) return note('可用快捷时间或日期');
+    if (b.a > b.b) return note('结束日期不能早于开始日期');
+    if (b.fromHalf) return stamp('原计划 · ' + blockLabel(b));
+    if (b.guess) return stamp('预估 · ' + b.guess);
+    return stamp(b.a === b.b ? '当日' : '共 ' + days(b.a, b.b) + ' 天');
+  }
+  function calendarUI(d) {
+    const b = d.block;
+    const { start, lastPair } = calendarRange(d);
     const dateInput = (k, title) =>
       field(
         title,
-        input(k, b[k], '', 'type="date" min="' + yOf(start) + '-01-01" max="' + yOf(lastPair) + '-12-31"'),
+        input(
+          k,
+          b[k],
+          '',
+          'type="date" aria-describedby="rv-date-hint" min="' +
+            yOf(start) +
+            '-01-01" max="' +
+            yOf(lastPair) +
+            '-12-31"',
+        ),
       );
     const paid =
       d.r.kind !== 'n'
@@ -1483,26 +1524,19 @@ export function initializeAnnualBoard() {
             : '') +
           '</div>'
         : '';
-    const range =
-      b.a && b.b
-        ? b.guess || b.fromHalf
-          ? stamp((b.fromHalf ? '原计划 · ' : '预估 · ') + blockLabel(b))
-          : stamp(days(b.a, b.b) === 1 ? '当日' : '共 ' + days(b.a, b.b) + ' 天')
-        : note('可用快捷时间或日期');
     return (
-      '<div class="rvDatePair">' +
+      '<div class="rvDatePair" data-picking="' +
+      d.dateField +
+      '">' +
       dateInput('a', '开始') +
       icon('arr') +
       dateInput('b', '结束') +
-      range +
-      '</div>' +
-      card('<div class="cals">' + cal(d.focusMonth) + cal(d.focusMonth + 1) + '</div>') +
+      '<div class="rvDateSummary">' +
+      dateSummary(b) +
+      '</div></div>' +
+      card('<div class="cals">' + monthFaces(d) + '</div>') +
       pair(
-        note(
-          d.anchor
-            ? '已选择起点，可选结束日期或直接保存。'
-            : '先选起点，再选终点。可跨年，也可只选一天或一个快捷时段。',
-        ),
+        '<span class="hint" id="rv-date-hint" aria-live="polite">' + dateHint(d.dateField) + '</span>',
         btn('clearDate', '清空日期', 'link'),
       ) +
       paid +
@@ -1680,29 +1714,46 @@ export function initializeAnnualBoard() {
     draft.focusMonth = clampMonth(draft, m);
     refresh();
   }
+  // 修改一端时，只保留另一端仍适用的快捷时间名称。
+  function updateDate(b, key, value, tag = '') {
+    const other = key === 'a' ? 'b' : 'a';
+    const labels = b.guess?.split(' 至 ');
+    const label = labels?.at(other === 'a' ? 0 : -1);
+    const keep =
+      b[other] &&
+      label &&
+      presets.some((preset, i) => {
+        if (!label.endsWith(preset)) return false;
+        const [a, z] = refDay(indexOfDate(b[other]), i);
+        return other === 'a' ? a === b.a && z <= value : z === b.b && a >= value;
+      });
+    b[key] = value;
+    b.fromHalf = false;
+    delete b.guess;
+    if (value && b[other] && (tag || keep)) {
+      const here = tag || pretty(value);
+      const there = keep ? label : pretty(b[other]);
+      b.guess = here === there ? here : key === 'a' ? here + ' 至 ' + there : there + ' 至 ' + here;
+    }
+  }
   function chooseDate(ymd, i) {
     const d = draft,
       b = d.block;
-    const [a, z] = i == null ? [ymd, ymd] : refDay(ymd, i),
-      tag = i == null ? '' : preName(ymd, i);
-    b.fromHalf = false;
-    delete b.guess;
-    if (!d.anchor) {
-      d.anchor = { a, z, tag };
+    const [a, z] = i == null ? [ymd, ymd] : refDay(ymd, i);
+    const tag = i == null ? '' : preName(ymd, i);
+    const start = d.dateField === 'a';
+    // 空白时一次点击即可安排一天或一个快捷时段。此后只改蓝框标出的日期。
+    if (!(start ? b.b : b.a)) {
       b.a = a;
       b.b = z;
+      b.fromHalf = false;
       b.guess = tag;
     } else {
-      const first = d.anchor;
-      b.a = first.a < a ? first.a : a;
-      b.b = first.z > z ? first.z : z;
-      if (tag || first.tag) {
-        const left = first.a <= a ? first.tag || pretty(first.a) : tag || pretty(a);
-        const right = first.z >= z ? first.tag || pretty(first.z) : tag || pretty(z);
-        b.guess = left === right ? left : left + ' 至 ' + right;
-      }
-      d.anchor = null;
+      if (start && a > b.b) return say('开始日期不能晚于结束日期。请先改结束日期，或清空日期重新选。');
+      if (!start && z < b.a) return say('结束日期不能早于开始日期。要改开始日期，请点「开始」。');
+      updateDate(b, d.dateField, start ? a : z, tag);
     }
+    d.dateField = 'b';
     refresh();
   }
   function filterProducts() {
@@ -1730,14 +1781,10 @@ export function initializeAnnualBoard() {
       if (k === 'url') r.links[i].url = v;
       if (k === 'caption') b.caption = v;
       if (k === 'target' || k === 'memo') d[k] = v;
-      if (['a', 'b', 'stop'].includes(k)) {
-        b[k] = v;
+      if (k === 'a' || k === 'b') updateDate(b, k, v);
+      if (k === 'stop') {
+        b.stop = v;
         b.fromHalf = false;
-        d.anchor = null;
-        if (k !== 'stop') {
-          delete b.guess;
-          b.fromHalf = false;
-        }
       }
       return;
     }
@@ -1752,10 +1799,23 @@ export function initializeAnnualBoard() {
       if (v === 'two' && !b.stop && b.a && b.b && b.a < b.b) b.stop = '';
       refresh();
     }
-    if ((k === 'a' || k === 'b') && v && v.length === 10) {
-      if (!b.b) b.b = v;
-      if (!b.a) b.a = v;
-      switchMonth(indexOfDate(v));
+    if (k === 'a' || k === 'b') {
+      // 保留正在输入的日期框，避免键盘输入或用 Tab 切换时丢失焦点。
+      const other = k === 'a' ? 'b' : 'a';
+      if (v && !b[other]) {
+        b[other] = v;
+        q('[data-field=' + other + ']', main).value = v;
+      }
+      if (v) d.focusMonth = clampMonth(d, indexOfDate(v));
+      markDateField(v ? 'b' : k);
+      q('.cals', main).innerHTML = monthFaces(d);
+      q('.rvDateSummary', main).innerHTML = dateSummary(b);
+      q('[data-rverror]', main).hidden = true;
+      const stop = q('[data-field=stop]', main);
+      if (stop) {
+        stop.min = b.a || year + '-01-01';
+        stop.max = b.b ? shift(b.b, -1) : year + '-12-31';
+      }
     }
     if (k === 'type') {
       const previous = r.type;
@@ -2219,6 +2279,23 @@ export function initializeAnnualBoard() {
       case 'time':
         start(r, 'time', idx);
         break;
+      case 'deletePeriod': {
+        const period = r?.blocks[idx];
+        if (!period || !can('edit') || draft || order.busy()) return;
+        const confirmed = await yes(
+          '删除这个时间段？',
+          '「' + rowTitle(r) + '」的 ' + fullDates(period) + ' 将被删除。规划行和其他时间段都会保留。',
+          '删除时间段',
+          true,
+        );
+        if (confirmed) {
+          // 用原始下标移除，保留当前年表没有显示的时间段。
+          const copy = clone(r);
+          copy.blocks.splice(idx, 1);
+          await send('/' + id, 'PATCH', payload(copy, true), '已删除时间段', id);
+        }
+        break;
+      }
       case 'chooseOwner': {
         const { action, keyboard } = d;
         if (await shut(true)) await applyRemoval(r, action, keyboard);
@@ -2405,7 +2482,7 @@ export function initializeAnnualBoard() {
       case 'clearDate':
         d.block.a = d.block.b = d.block.guess = d.block.stop = '';
         d.block.fromHalf = false;
-        d.anchor = null;
+        d.dateField = 'a';
         refresh();
         break;
       case 'saveTime':
@@ -2445,11 +2522,11 @@ export function initializeAnnualBoard() {
       await applyRemoval(row, action, keyboard);
     },
   });
+  function fullDates(b) {
+    return b.a === b.b ? longdate(b.a) : longdate(b.a) + ' — ' + longdate(b.b);
+  }
   function allDates(row) {
-    return (
-      row.blocks.map((b) => (b.a === b.b ? longdate(b.a) : longdate(b.a) + ' — ' + longdate(b.b))).join('、') ||
-      row.raw.year + ' 年，暂未安排时间'
-    );
+    return row.blocks.map(fullDates).join('、') || row.raw.year + ' 年，暂未安排时间';
   }
   async function applyRemoval(row, action, keyboard) {
     if (!row || draft || saving || order.busy()) return;

@@ -1063,6 +1063,22 @@ body.annualBoard #row-inspector.is-open {
   display: grid;
   gap: 11px;
 }
+.annualBoard .rvDetail .periodHeading {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.annualBoard .rvDetail .periodActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.annualBoard .rvDetail .periodActions .removePeriod {
+  color: #aa292c;
+}
+.annualBoard .rvDetail .periodActions .removePeriod:hover {
+  background: #fff0f0;
+}
 .annualBoard .rvDetail .dcard.active {
   border-color: var(--plan-paid);
 }
@@ -1357,8 +1373,13 @@ body.annualBoard #row-dialog .rvActions {
 .annualBoard .annualForm .feeOptions select {
   width: 185px;
 }
-.annualBoard .rvDatePair .rvTag {
+.annualBoard .rvDatePair .rvDateSummary {
   margin-left: auto;
+}
+.annualBoard .annualForm .rvDatePair[data-picking='a'] input[data-field='a'],
+.annualBoard .annualForm .rvDatePair[data-picking='b'] input[data-field='b'] {
+  border-color: #315fd6;
+  box-shadow: 0 0 0 2px #315fd626;
 }
 .annualBoard .annualForm .calbar .rvBtn {
   flex: 1;
