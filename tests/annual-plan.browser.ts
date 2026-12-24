@@ -407,7 +407,7 @@ try {
   const crossBar = page.locator('.rvMatrix .rvBar[data-id="' + crossing.id + '"]');
   await crossBar.waitFor();
   await page.locator('[data-act=subject][data-s=tmua]').click();
-  await page.locator('[data-subject=tmua] [data-act=expandAds]').click();
+  await page.locator('[data-subject=tmua] button[data-act=expandAds]').click();
   assert.equal(await crossBar.locator('.tipR').count(), 1);
   await shot('right');
   await months.last().click();
@@ -441,7 +441,7 @@ try {
   assert.equal(updatedCross.currentVersionNumber, 1);
   await page.goto(route.replace('2026', '2027'));
   await page.locator('[data-act=subject][data-s=tmua]').click();
-  await page.locator('[data-subject=tmua] [data-act=expandAds]').click();
+  await page.locator('[data-subject=tmua] button[data-act=expandAds]').click();
   await crossBar.waitFor();
   assert.equal(await crossBar.locator('.tipR,.tipL').count(), 0);
   assert.match(await crossBar.getAttribute('title'), /2026\.12\.21.*2027\.01\.10/);
