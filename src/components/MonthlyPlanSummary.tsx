@@ -51,8 +51,6 @@ export default function MonthlyPlanSummary({month,content,deleted,execution,cand
  }
  const weeks:[number|null,string,string][]=[...monthWeeks(month).map(w=>[w.week,w.from,w.through] as [number,string,string]),...(content.items.some(i=>!i.week)?[[null,'',''] as [null,string,string]]:[])];
  return <div className={cards?'monthly-plan-summary monthly-plan-board monthly-plan-read-board':'monthly-plan-summary'} data-monthly-plan-summary>
-  {content.groups.filter(g=>deletedSource(g,deleted)&&!content.items.some(i=>i.groupId===g.id)).map(g=>
-   <div className="monthly-deleted-source" key={g.id}><strong>{g.name}</strong><span>{g.quantity==null?'数量待定':g.quantity+' 篇'}</span><AnnualSource month={month} group={g} deleted={deleted}/></div>)}
   {weeks.filter(([week])=>showEmptyWeeks||content.items.some(item=>item.week===week)).map(([week,from,through])=>{
    const items=content.items.filter(item=>item.week===week);
    const groups=content.groups.filter(group=>items.some(item=>item.groupId===group.id));

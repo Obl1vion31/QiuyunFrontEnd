@@ -212,7 +212,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   </div>;
  }
  const remaining=active.reduce((n,b)=>n+b.content.items.filter(i=>!i.week).length,0);
- const visibleGroup=(g:PlanGroup)=>!g.id.startsWith('carry:');
+ const visibleGroup=(g:PlanGroup)=>!g.id.startsWith('carry:')&&
+  (g.quantity!==0||!deletedSource(g,deleted)||combined.items.some(i=>i.groupId===g.id));
  const subjects=[...new Set(combined.groups.filter(visibleGroup).map(g=>g.subjectId))];
  return <section className="monthly-section monthly-plan-compact" ref={host} data-monthly-plan-editor><header><div className="monthly-plan-heading"><h2>{material.executionMonth} 执行月计划</h2>{locked&&editable&&<span className="monthly-status">原计划已锁定</span>}</div></header>
   {!editable?<MonthlyPlanSummary deleted={deleted} cards month={material.executionMonth} content={combined} execution={material.executionPlan?.items} progressKnown={'executionPlan' in material} candidates={material.candidates}/>:<div className="monthly-plan-workflow" data-plan-workflow="original" data-plan-step={step}>

@@ -313,17 +313,6 @@
  [data-monthly-plan-editor].monthly-plan-compact .monthly-planner{grid-template-columns:minmax(0,1fr) minmax(356px,33%)}
 }
 
-.monthly-deleted-source {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 14px;
-  background: var(--console-surface);
-  border: 1px solid var(--console-line);
-  border-radius: 10px;
-}
 .annual-source-deleted {
   display: inline-block;
   padding: 2px 7px;

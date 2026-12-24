@@ -933,11 +933,13 @@ try {
   await deleteAndWait(periodPlan.id);
   await panel.getByText('四季度', { exact: true }).waitFor();
   assert.equal(await periodCards.count(), 1);
+  await shot('delete-period-kept');
   assert.equal((await findPlan(periodPlan.id)).note, '保留整行备注');
   assert.match(await panel.locator('#dsop').textContent(), /验收 SOP/);
   await deleteAndWait(periodPlan.id);
   await panel.getByText('还没有安排时间').waitFor();
   assert.equal(await deleteDate.count(), 0);
+  await shot('delete-period-empty');
   assert.equal((await findPlan(periodPlan.id)).currentVersionNumber, 2);
   assert.equal((await db.select().from(blocks).where(eq(blocks.planId, periodPlan.id))).length, 0);
   await openView(newView);
