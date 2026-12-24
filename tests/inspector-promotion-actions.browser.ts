@@ -89,6 +89,7 @@ try{
    assert.equal(await row.evaluate((el:HTMLElement)=>getComputedStyle(el,'::before').content),'none');
    assert.equal(await page.locator('.review-initial-head').isVisible(),role==='admin');
    assert.equal(await page.locator('[data-review-container=ready] [data-juguang-review-header]').isVisible(),role==='employee');
+   assert.equal(await next.locator('[type=submit]').isVisible(),false);
    await shot('next');
    await checkHistory('unstarted:'+id,'wait');
    await page.goto(daily);
@@ -97,16 +98,32 @@ try{
    await shot('continue');
    await next.locator('[data-cancel-plan]').click();
    assert.equal(await next.locator('select').inputValue(),'');
-   for(const width of [390,1024,1440]){
+   const field=next.locator('[name=testBudget]'),submit=next.locator('[type=submit]');
+   for(const width of [390,1024,1440,1920]){
     await page.setViewportSize({width,height:920});
     await next.locator('select').selectOption('start_testing');
-    await next.locator('button[type=submit]').click();
-    await next.locator('[name=testBudget]').fill('300');
+    assert.equal(await field.isVisible(),true);
+    assert.equal(await next.locator('[data-daily-budget]').count(),0);
+    assert.equal(await submit.innerText(),'保存安排');
+    await field.fill('0');
+    await submit.click();
+    assert.equal(await field.evaluate((input:HTMLInputElement)=>input.validity.rangeUnderflow),true);
+    await field.fill('300');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const bounds=await row.boundingBox(),money=await field.boundingBox(),button=await submit.boundingBox();
+    assert.ok(money.y>=bounds.y&&money.y+money.height<=bounds.y+bounds.height);
+    if(width>=1440)assert.ok(money.x+money.width<=button.x&&Math.abs(money.y-button.y)<=1);
     await shot('budget-'+width);
-    if(width!==1440)await page.keyboard.press('Escape');
+    if(width!==1920){
+     await next.locator('select').selectOption('wait_continue');
+     assert.equal(await field.isEnabled(),false);
+     assert.equal(await next.locator('[name=waitingThrough]').inputValue(),'2026-12-23');
+     await next.locator('[data-cancel-plan]').click();
+     assert.equal(await field.inputValue(),'');
+     assert.ok(await next.locator('select:focus').count());
+    }
    }
-   await save(next.locator('[data-budget-complete]'));
+   await save(submit);
    await metric.first().waitFor();
    const [campaign]=await f.db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,id));
    assert.equal(campaign.startedOn,'2026-12-23');
@@ -117,13 +134,16 @@ try{
    await shot('metrics');
    await checkHistory(campaign.id,'testing');
    await page.goto(daily);
+   const sample:Record<string,string>={spend:'120.25',impressionCount:'1000',clickCount:'20',actualOpenCount:'5',actualLeadCount:'2'};
    for(const [date,decision] of [['2026-12-23','test_continue'],['2026-12-24','test_discarded']]){
     const form=page.locator('form[data-metric-form][data-schedule-id="'+id+'"]:has(input[name=metricDate][value="'+date+'"])');
     await form.waitFor();
     for(const name of ['spend','impressionCount','clickCount','platformOpenCount','platformLeadCount','actualOpenCount','actualLeadCount']){
      const input=form.locator('input[name="'+name+'"]');
-     if(await input.count()&&await input.isEnabled())await input.fill('0');
+     if(await input.count()&&await input.isEnabled())await input.fill(date==='2026-12-23'?sample[name]??'0':'0');
     }
+    assert.equal(await form.locator('[data-open-cost]').innerText(),date==='2026-12-23'?'¥24.05':'—');
+    assert.equal(await form.locator('[data-lead-cost]').innerText(),date==='2026-12-23'?'¥60.13':'—');
     await form.locator('select[name=reviewDecision]').selectOption(decision);
     await save(form.locator('[type=submit]:visible'),'/api/promotion-daily');
     await settleBusinessUI(page);

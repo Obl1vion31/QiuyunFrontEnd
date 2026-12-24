@@ -34,7 +34,7 @@ export function openDailyBudget(form:HTMLFormElement, batch?:HTMLButtonElement) 
 export function syncDailyBudget(form:HTMLFormElement,box:HTMLElement,field:string,locked:boolean) {
   const trigger=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
   if(!box.dataset.submitLabel) {
-    box.dataset.submitLabel=form.matches('.review-initial-next')?'保存安排':trigger.textContent!.trim();
+    box.dataset.submitLabel=trigger.textContent!.trim();
     trigger.addEventListener('click',event=>{
       if(!box.dataset.field||trigger.disabled)return;
       event.preventDefault();

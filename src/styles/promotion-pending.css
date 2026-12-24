@@ -97,24 +97,47 @@
   padding:12px 20px;margin:0;display:grid;gap:5px;background:#f7f9fd;
   font:400 13px/20px var(--console-font);color:var(--console-muted)
 }
-.review-plan-line,.review-initial-next.business-form .review-plan-line>label{
-  display:flex;align-items:center;gap:10px;width:auto;margin:0;white-space:nowrap
+#daily-table .review-initial-row>.review-initial-next{
+  --form-control-height:36px;--form-control-width:160px;
+  padding:13px 16px 13px 22px;border-left:3px solid #82a5e7;background:#f6f9ff;min-width:0
 }
-.review-initial-next.business-form .review-plan-line>label{color:var(--console-ink);font:500 14px/20px var(--console-font)}
-.review-initial-next.business-form .review-plan-line :is(select,input){
-  width:134px;box-sizing:border-box;height:40px;border-radius:6px;border:1px solid #c8d4e3;
-  background:#fff;color:var(--console-ink);padding:0 10px;font:400 14px/20px var(--console-font)
+.review-initial-state .review-day-state strong{padding:3px 8px;border-radius:6px;background:#eef2f6;color:#455e76}
+.review-plan-line{
+  display:flex;align-items:end;flex-wrap:wrap;gap:14px;max-width:max(284px,calc(100cqw - 420px))
 }
-.review-initial-next.business-form .review-plan-line input{width:154px}
-.review-initial-next.business-form .review-plan-line button{width:auto;min-height:40px;white-space:nowrap}
-.review-initial-next .review-plan-cancel{border:0;background:none;color:var(--console-blue);cursor:pointer;font:500 14px/20px var(--console-font)}
+#daily-table .review-plan-line :is(.review-plan-date,.promotion-budget-inputs>div,label:not([for])){
+  display:grid;gap:7px;margin:0;width:auto;white-space:nowrap
+}
+#daily-table .review-plan-line :is(.review-plan-date,label,.promotion-budget-label label){
+  color:#526882;font:450 12px/18px var(--console-font)
+}
+.review-plan-date time{display:flex;align-items:center;min-width:104px;height:36px;color:var(--console-ink);font:550 14px/20px var(--console-font)}
+#daily-table .review-plan-line :is(select,input){
+  width:var(--form-control-width);min-width:0;border-radius:7px;border:1px solid #c8d4e3;
+  background:#fff;color:var(--console-ink);padding:0 10px;font:500 14px/20px var(--console-font)
+}
+#daily-table .review-plan-line select{cursor:pointer;padding-left:15px;color:#36526d}
+#daily-table .review-plan-line :is(select,input):disabled{background:var(--console-control-disabled-bg);color:var(--console-control-disabled-ink);cursor:default}
+#daily-table .review-plan-line :is(select,input):focus{border-color:var(--console-blue);box-shadow:0 0 0 3px #dbe9ff;outline:0}
+.review-plan-line :is(.promotion-budget-unit,.promotion-budget-required){display:none}
+.review-plan-line [data-budget-testing]{position:relative}
+.review-plan-line [data-budget-testing]::after{
+  content:'¥';position:absolute;bottom:0;left:11px;color:#405970;font:500 14px/36px var(--console-font);pointer-events:none
+}
+#daily-table .review-plan-line [data-budget-testing] input{padding-left:26px}
+.review-plan-actions{display:flex;align-items:center;gap:10px}
+#daily-table .review-plan-actions button{box-sizing:border-box;width:auto;height:var(--form-control-height);white-space:nowrap;font:500 14px/20px var(--console-font)}
+#daily-table .review-plan-actions .review-submit{padding:0 16px;border-radius:7px}
+#daily-table .review-plan-cancel{border:0;background:none;color:var(--console-blue);cursor:pointer;padding:0 6px}
 .review-initial-next [data-form-message]:empty{display:none}
 .review-initial-next [data-form-message]{color:#913c35;width:fit-content;max-width:calc(100cqw - 36px);overflow-wrap:anywhere}
 .review-initial-bubble [data-wait-summary]{color:var(--console-muted);font:400 12px/18px var(--console-font)}
-@container review-queue (max-width:900px){
- .review-plan-line{flex-wrap:wrap;width:clamp(275px,calc(100cqw - 420px),480px);gap:8px}
+@container review-queue (max-width:1060px){
+ .review-plan-line{gap:10px}
+ .review-plan-date time{min-width:84px}
+ #daily-table .review-plan-actions .review-submit{padding-inline:10px}
  .review-initial-head>span:last-child{padding-inline:12px}
- #daily-table .review-initial-row>.review-initial-next{padding-inline:12px}
+ #daily-table .review-initial-row>.review-initial-next{--form-control-width:144px;padding-inline:12px}
 }
 
 .review-budget-box {

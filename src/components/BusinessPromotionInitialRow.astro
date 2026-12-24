@@ -1,6 +1,5 @@
 ---
 import {isJuguangMetricDate} from '../integrations/juguang-metric-types';
-import BusinessDailyBudget from './BusinessDailyBudget.astro';
 import BusinessPromotionBudgetFields from './BusinessPromotionBudgetFields.astro';
 import BusinessPostReferences from './BusinessPostReferences.astro';
 import type {PromotionTimelineRow} from '../db/promotion-pending';
@@ -25,14 +24,16 @@ const due=!day.waitingThrough||day.waitingThrough<=day.date;
  {waiting&&due?<form class="business-form review-initial-next" data-timeline-form data-pending-due="true" data-fingerprint={row.fingerprint}>
   <input type="hidden" name="scheduleId" value={row.scheduleId}/><input type="hidden" name="reviewDate" value={day.date}/><input type="hidden" name="action" value="plan"/>
   <div class="review-plan-line">
-   <label class="review-budget-decision">
-    <time datetime={nextOn} title={nextOn}>{dateLabel(nextOn)}安排</time>
-    <select name="nextDecision" aria-label={nextOn+' 的安排'} required><option value="">请选择</option><option value="start_testing">开始测试</option><option value="wait_continue">继续待定</option></select>
+   <div class="review-plan-date">生效日期<time datetime={nextOn} title={nextOn}>{dateLabel(nextOn)}</time></div>
+   <label class="review-budget-decision">推广安排
+    <select name="nextDecision" aria-label={nextOn+' 的推广安排'} required><option value="" disabled selected>选择安排</option><option value="start_testing">开始测试</option><option value="wait_continue">继续待定</option></select>
    </label>
    <label data-timeline-through hidden>待定至<input type="date" name="waitingThrough" min={nextOn} value={nextOn} disabled/></label>
-   <BusinessDailyBudget budget={row.budget}/>
-   <button type="submit" class="business-action-primary review-submit" data-loading-label="保存中">保存安排</button>
-   <button type="button" class="review-plan-cancel" data-cancel-plan aria-label="取消次日安排修改" hidden>取消</button>
+   <BusinessPromotionBudgetFields budget={row.budget}/>
+   <div class="review-plan-actions" hidden>
+    <button type="submit" class="business-action-primary review-submit" data-loading-label="保存中">保存安排</button>
+    <button type="button" class="review-plan-cancel" data-cancel-plan aria-label="取消次日安排修改">取消</button>
+   </div>
   </div>
   <output role="status" data-form-message/>
  </form>:<div class="review-initial-hint">

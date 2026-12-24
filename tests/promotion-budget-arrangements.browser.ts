@@ -155,7 +155,10 @@ async function checkAligned(form:any, field:any, caseName:string) {
   }
   assert.ok(budget.x >= select.x + select.width+3, caseName + ' 预算在安排右侧');
   assert.ok(Math.abs((select.y+select.height/2)-(budget.y+budget.height/2)) <= 2, caseName + ' 安排与预算中线对齐');
-  assert.ok(budget.x+budget.width-select.x <= 306, caseName + ' 安排与预算保持紧凑');
+  if(await form.locator('.review-plan-line').count()){
+    const button=await form.locator('button[type=submit]').boundingBox();
+    assert.ok(budget.x-select.x-select.width<=16 && button.x>=budget.x+budget.width && Math.abs(button.y-budget.y)<=1,caseName+' 分栏紧邻，预算与保存同排');
+  }else assert.ok(budget.x+budget.width-select.x <= 306, caseName + ' 安排与预算保持紧凑');
   const dual=await testing(form).isVisible()&&await whole(form).isVisible();
   assert.ok(select.width>=(dual?84:100) && budget.width>=64, caseName + ' 控件保留可填宽度 ' + JSON.stringify({select,budget}));
   geometry.push({caseName,select,budget});
@@ -450,10 +453,11 @@ try {
   assert.ok(aligned.length>=3&&aligned.every(row=>row.every((x,i)=>x==null||Math.abs(x-aligned[0][i]!)<1)),JSON.stringify(aligned));
   const firstRows:Array<{title:number;action?:number;status:number}>=await wholeTable.locator('[data-initial-row]').evaluateAll((rows:Element[])=>rows.map(row=>({
     title:row.querySelector('.review-entry-identity')!.getBoundingClientRect().left,
-    action:row.querySelector('.review-submit')?.getBoundingClientRect().right,
+    action:row.querySelector('[name=nextDecision]')?.getBoundingClientRect().right,
     status:row.querySelector('[data-initial-toggle]')!.getBoundingClientRect().right,
   })));
-  assert.ok(firstRows.some(row=>row.action));
+  assert.ok(firstRows.some(row=>row.action),'待定帖可直接选择次日安排');
+  assert.equal(await initialScale.locator('[type=submit]').isVisible(),false,'选好安排后才显示保存按钮');
   for(const row of firstRows){
     assert.ok(Math.abs(row.title-aligned[0][0]!)<1);
     if(row.action)assert.ok(row.action>row.status&&row.action<aligned[0][1]!,'待定安排紧跟状态，早于指标行的成本列');

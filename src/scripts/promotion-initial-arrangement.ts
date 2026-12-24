@@ -42,10 +42,11 @@ function initialize(){
   row.dataset.initialReady='true';
   const next=row.querySelector<HTMLFormElement>('.review-initial-next'),cancel=next?.querySelector<HTMLButtonElement>('[data-cancel-plan]');
   if(next&&cancel){
-   const sync=()=>{cancel.hidden=next.dataset.dirty!=='true';};
-   next.addEventListener('input',()=>queueMicrotask(sync));
-   next.addEventListener('change',()=>queueMicrotask(sync));
-   cancel.addEventListener('click',()=>{next.reset();delete next.dataset.dirty;next.querySelector('output')!.textContent='';next.dispatchEvent(new Event('change'));sync();unsaved();next.querySelector<HTMLSelectElement>('select')?.focus({preventScroll:true});});
+   const decision=next.querySelector<HTMLSelectElement>('[name=nextDecision]')!;
+   const actions=next.querySelector<HTMLElement>('.review-plan-actions')!;
+   const sync=()=>{actions.hidden=!decision.value;};
+   next.addEventListener('change',sync);
+   cancel.addEventListener('click',()=>{next.reset();delete next.dataset.dirty;next.querySelector('output')!.textContent='';next.dispatchEvent(new Event('change'));unsaved();decision.focus();});
    sync();
   }
   const form=row.querySelector<HTMLFormElement>('[data-initial-panel]')!;

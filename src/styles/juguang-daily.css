@@ -43,12 +43,12 @@
 .review-entry-head>[data-juguang-column]{display:none}
 #daily-table .review-entry-scroll:not(:has(.review-metric-row.review-pilot-grid))>.review-pilot-head{display:none}
 .review-entry-scroll:has(.review-metric-row.review-pilot-grid)>.review-entry-head{display:none}
-#daily-table .review-pilot-grid{box-sizing:border-box;display:grid;grid-template-columns:72px 208px 96px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) minmax(96px,1.2fr) minmax(96px,1.2fr) minmax(152px,1.6fr) 184px 120px;column-gap:0;align-items:center;width:100%;min-width:1520px;padding-inline:0}
+#daily-table .review-pilot-grid{box-sizing:border-box;display:grid;grid-template-columns:72px 208px 96px minmax(96px,1.15fr) minmax(80px,1fr) minmax(64px,.8fr) minmax(80px,1fr) minmax(88px,1.1fr) minmax(88px,1.1fr) repeat(2,minmax(108px,1.2fr)) 170px 184px 120px;column-gap:0;align-items:center;width:100%;min-width:1570px;padding-inline:0}
 .review-pilot-head{height:82px;grid-template-rows:80px;border-block:1px solid var(--console-line);background:#fafcfe;color:var(--console-muted);font:400 13px/20px var(--console-font)}
 .review-pilot-head>.review-pilot-date{grid-column:1}
 .review-pilot-head>.review-pilot-identity{grid-column:2}
 .review-pilot-head>.review-pilot-state{grid-column:3;text-align:center}
-.review-pilot-head>.review-pilot-cost{grid-column:12;text-align:center}
+.review-pilot-head>.review-pilot-cost{grid-column:12;text-align:center;color:var(--console-ink);font-weight:550}
 .review-pilot-head>.review-pilot-next{grid-column:13;text-align:center;white-space:nowrap}
 .review-pilot-head>.review-pilot-action{grid-column:14}
 .review-pilot-api-heading,.review-pilot-actual-heading{display:grid;grid-template-columns:subgrid;grid-template-rows:40px 40px;align-self:stretch;align-items:center;border-radius:8px 8px 0 0;min-width:0}
@@ -80,11 +80,12 @@
 .review-metric-row.review-pilot-grid [data-review-field=platformLeadCount]{grid-column:9;grid-row:1}
 .review-metric-row.review-pilot-grid [data-review-field=actualOpenCount]{grid-column:10;grid-row:1}
 .review-metric-row.review-pilot-grid [data-review-field=actualLeadCount]{grid-column:11;grid-row:1}
-.review-metric-row.review-pilot-grid>.review-calculated{grid-column:12;grid-row:1;background:none;padding:0 12px;gap:4px}
+.review-metric-row.review-pilot-grid>.review-calculated{grid-column:12;grid-row:1;background:none;padding:0 17px;gap:6px;border-left:1px solid #e6ecf3}
 .review-metric-row.review-pilot-grid>.review-decision{grid-column:13;grid-row:1}
 .review-metric-row.review-pilot-grid>.review-no-next{grid-column:13;grid-row:1;text-align:center}
 .review-metric-row.review-pilot-grid>.review-row-actions{grid-column:14;grid-row:1;padding-inline:8px;box-sizing:border-box}
-.review-pilot-grid>.review-calculated output{font-size:14px;font-weight:400}
+.review-pilot-grid>.review-calculated span{font-size:13px;color:#516781}
+#daily-table .review-pilot-grid>.review-calculated output{margin-inline-start:auto;color:#173853;font-size:14px;font-weight:500;text-align:right}
 .review-pilot-grid>.review-calculated>div{align-items:baseline}
 .review-pilot-grid .review-version-line{gap:5px}
 .review-pilot-grid>.review-day-state>strong{display:inline-flex;align-items:center;min-height:28px;box-sizing:border-box;padding:4px 9px;border-radius:6px;background:var(--day-soft);font-weight:500}
