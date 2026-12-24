@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Dialog } from './Dialog';
 import { importProduct } from './product-json.js';
-import { productPrompt, promptText } from './product-prompt.js';
+import { productPrompt, promptText, teacherMessage } from './product-prompt.js';
 
 export function PromptGuide() {
   const [message, setMessage] = useState('');
@@ -24,12 +24,13 @@ export function PromptGuide() {
         </button>
       </div>
       <p>
-        先保存草稿，在「更多」里点「复制产品
-        JSON」。有草稿时复制最新保存的草稿，否则复制生效版。文件含学生报价和销售底价，请核对接收人。教师到手价及占比不会带出。
+        先保存草稿，点「更多 → 复制产品 JSON」。选「复制给老师」，一次复制 AI 提问说明、这门课的核对清单和产品 JSON。请老师将整段粘贴给 AI。已有部分讲义时，AI 会先问清单是否齐全，再问遗漏的资料和对应阶段。
       </p>
       <p>
-        把 JSON 和下面的说明发给老师。收到回复后，点「更多」里的「JSON
-        导入」，核对后存为草稿。更新版本前都可以继续改。
+        选「只复制 JSON」可以单独复制数据。两种方式都优先取已保存的草稿，没有草稿时取生效版。内容包含学生报价和销售底价，发送前请核对接收人。教师到手价和占比不会带出。
+      </p>
+      <p>
+        收到回复后，在「更多」里点「JSON 导入」，只粘贴 AI 返回的 JSON。核对后存为草稿，点「更新版本」才会生效。
       </p>
       <span role="status">{message}</span>
       {message.startsWith('请') && (
@@ -44,7 +45,70 @@ export function PromptGuide() {
     </div>
   );
 }
-export function Exchange({ base, ctx, busy, save, onClose, fallback }) {
+export function CopyOptions({ product, version, onClose, onCopied }) {
+  const [fallback, setFallback] = useState(null);
+  const [copying, setCopying] = useState(false);
+  async function copy(teacher) {
+    if (copying) return;
+    const value = teacher ? teacherMessage(product) : JSON.stringify(product, null, 2);
+    setCopying(true);
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      setFallback({ value, teacher });
+      setCopying(false);
+      return;
+    }
+    await onCopied(teacher ? '已复制提问说明、核对清单和产品 JSON' : '已复制产品 JSON');
+  }
+  return (
+    <Dialog
+      secondary
+      title="复制产品 JSON"
+      subtitle={product.产品名称 + ' · ' + product.年度 + ' 年 · ' + version}
+      width={560}
+      onClose={onClose}
+      busy={copying}
+      footer="含学生报价和销售底价，不含教师到手价。"
+    >
+      {fallback ? (
+        <div className="pc-json">
+          <p>浏览器未允许自动复制。请按 Ctrl + C 或 ⌘ + C 复制下方内容。</p>
+          <textarea
+            aria-label={fallback.teacher ? '给老师的完整内容' : '产品 JSON'}
+            autoFocus
+            readOnly
+            onFocus={(e) => e.target.select()}
+            value={fallback.value}
+          />
+        </div>
+      ) : (
+        <div className="pc-copy-options">
+          <div>
+            <div>
+              <strong>请老师补充资料</strong>
+              <p>包含 AI 提问说明、核对清单和产品 JSON。</p>
+            </div>
+            <button type="button" className="pc-btn pc-primary" disabled={copying} onClick={() => copy(true)}>
+              复制给老师
+            </button>
+          </div>
+          <div>
+            <div>
+              <strong>自行核对数据</strong>
+              <p>只包含产品数据，可直接用于 JSON 导入。</p>
+            </div>
+            <button type="button" className="pc-btn" disabled={copying} onClick={() => copy(false)}>
+              只复制 JSON
+            </button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+export function Exchange({ base, ctx, busy, save, onClose }) {
   const [raw, setRaw] = useState(''),
     [err, fail] = useState(''),
     [preview, set] = useState(null);
@@ -112,13 +176,13 @@ export function Exchange({ base, ctx, busy, save, onClose, fallback }) {
   return (
     <Dialog
       secondary
-      title={fallback ? '复制产品 JSON' : preview ? '核对导入内容' : 'JSON 导入'}
+      title={preview ? '核对导入内容' : 'JSON 导入'}
       subtitle={base.info.series + ' ' + base.info.format + '  ·  ' + code}
       width={880}
       onClose={onClose}
       busy={busy || reading}
-      dirty={!fallback && !!raw.trim()}
-      onApply={fallback ? undefined : apply}
+      dirty={!!raw.trim()}
+      onApply={apply}
       disabled={!raw.trim() || busy || reading}
       submit={busy ? '保存中…' : preview ? '确认并保存草稿' : '预览改动'}
       footer={
@@ -128,20 +192,13 @@ export function Exchange({ base, ctx, busy, save, onClose, fallback }) {
           </span>
         ) : busy ? (
           '正在保存，请稍候。'
-        ) : fallback ? (
-          '浏览器未允许复制。请选中内容后按 Ctrl + C。'
         ) : (
           '只保存为草稿，生效版保持不变。'
         )
       }
     >
       <div className="pc-json" ref={box}>
-        {fallback ? (
-          <>
-            <p>包含学生报价和底价，不含教师到手价及占比。</p>
-            <textarea autoFocus readOnly onFocus={(e) => e.target.select()} value={fallback} />
-          </>
-        ) : !preview ? (
+        {!preview ? (
           <>
             <div className="json-line">
               <label htmlFor="product-json">粘贴老师或 AI 返回的 JSON</label>

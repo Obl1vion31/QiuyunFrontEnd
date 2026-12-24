@@ -4734,6 +4734,32 @@
 }
 
 /* 产品 JSON 与填写说明共用原有聚焦框。 */
+.product-dialog .pc-copy-options > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 116px;
+  align-items: center;
+  gap: 16px;
+  color: var(--console-ink);
+  font-size: 15px;
+  line-height: 22px;
+}
+.product-dialog .pc-copy-options > div + div {
+  border-top: 1px solid #e0e8f1;
+  margin-top: 18px;
+  padding-top: 18px;
+}
+.product-dialog .pc-copy-options p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--pc-muted);
+}
+@media (max-width: 520px) {
+  .product-dialog .pc-copy-options > div {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
 .product-dialog .pc-json {
   font-size: 14px;
   line-height: 1.7;

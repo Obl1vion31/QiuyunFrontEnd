@@ -1,4 +1,4 @@
-import { Exchange } from './Exchange';
+import { CopyOptions, Exchange } from './Exchange';
 import { exportProduct } from './product-json.js';
 import { Drop, Strip, AddRun, JoinPanel, RunInfo } from './BatchUI';
 import {
@@ -297,7 +297,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const saving = useRef(false);
   const [busy, working] = useState(false);
   const [savingPart, savingAt] = useState('');
-  const [fallback, setFallback] = useState('');
 
   const [base, selectBase] = useState(initial);
   const choices = options(catalog.rules, 'format'),
@@ -732,26 +731,15 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     dialog('');
   }
   const context = { year, admins: catalog.admins };
-  async function exchange(copy) {
-    if (dirty) {
-      warn('有未保存的编辑，请先保存全部草稿或取消修改。');
-      return;
-    }
-    if (!copy) {
-      dialog('import');
-      return;
-    }
-    const value = JSON.stringify(exportProduct(saved, context), null, 2);
-    try {
-      await navigator.clipboard.writeText(value);
-      const message = '已复制' + (pending ? '草稿' : '生效版') + ' JSON，含学生报价和底价，不含教师到手价。';
-      notify(message);
-      warn('');
-      showReceipt(message);
-    } catch {
-      setFallback(value);
-      dialog('copy-json');
-    }
+  function exchange(action) {
+    if (dirty) return warn('有未保存的编辑，请先保存全部草稿或取消修改。');
+    dialog(action);
+  }
+  async function copied(message) {
+    await dismissPanel();
+    notify(message);
+    warn('');
+    showReceipt(message);
   }
   async function saveImport(next) {
     valid(next);
@@ -892,11 +880,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                     type="button"
                     disabled={busy || !!tab || showLive}
                     title="含学生报价和销售底价，不含教师到手价"
-                    onClick={() => exchange(true)}
+                    onClick={() => exchange('copy-json')}
                   >
                     复制产品 JSON
                   </button>
-                  <button type="button" disabled={busy || !!tab || showLive} onClick={() => exchange(false)}>
+                  <button type="button" disabled={busy || !!tab || showLive} onClick={() => exchange('import')}>
                     JSON 导入
                   </button>
                 </>
@@ -1272,15 +1260,16 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         </div>
       </Dialog>
 
-      {(panel === 'import' || panel === 'copy-json') && (
-        <Exchange
-          base={saved}
-          ctx={context}
-          busy={busy}
-          save={saveImport}
-          fallback={panel === 'copy-json' ? fallback : ''}
+      {panel === 'copy-json' && (
+        <CopyOptions
+          product={exportProduct(saved, context)}
+          version={pending ? '已保存的草稿' : '生效版 ' + ver(base.revision)}
+          onCopied={copied}
           onClose={dismissPanel}
         />
+      )}
+      {panel === 'import' && (
+        <Exchange base={saved} ctx={context} busy={busy} save={saveImport} onClose={dismissPanel} />
       )}
       {panel === 'help' && <Guide rules={catalog.rules} secondary onClose={dismissPanel} />}
       {panel === 'add' && (
