@@ -1,3 +1,4 @@
+import TrashSquare from '../TrashSquare';
 import React, { useRef, useState, useEffect } from 'react';
 import { productName, type Product, type Catalog } from '../../data/products';
 import type { ProductAction } from '../../db/products';
@@ -105,8 +106,7 @@ export function useProductArchive(
               拖到其他年度复制「{productName(dragged.details)}
               」，或在这里松开并选择新年度
             </div>
-            <div
-              className="trash-square"
+            <TrashSquare
               data-hover={over}
               title="松开删除本年度产品"
               aria-label="拖到这里删除产品"
@@ -126,25 +126,12 @@ export function useProductArchive(
                 remove(dragged);
               }}
             >
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M3.2 6.5h17.6M9 6V3.7h6V6M5.4 7l.9 12.3a1.6 1.6 0 0 0 1.6 1.5h8.2a1.6 1.6 0 0 0 1.6-1.5L18.6 7M10 10.5v6.2m4-6.2v6.2" />
-              </svg>
               {over && (
                 <span>
                   松开删除 {dragged.year} 年的「{productName(dragged.details)}」
                 </span>
               )}
-            </div>
+            </TrashSquare>
           </div>
         )}
         <div className="undo-stack" style={{ bottom: dragged ? 90 : 22 }} aria-live="polite">

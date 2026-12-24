@@ -2,7 +2,9 @@
 import '../../styles/course-colors.css';
 import { courseTone } from '../../data/course-colors';
 import viewStyles from '../../styles/workspace-views.css?url';
+import '../../styles/drop-actions.css';
 import '../../styles/annual-plan-order.css';
+import TrashSquare from '../../components/TrashSquare';
 import '../../styles/annual-timeline.css';
 import {annualProducts} from '../../db/annual-products';
 import {annualKind, planningTypeName} from '../../db/content-config-values';
@@ -227,7 +229,12 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
           <div class="rvBody"></div>
           </>}
         </main>
-    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下并保存，Esc 取消本次移动。</p>
+    <div class="drop-actions" data-annual-trash hidden aria-hidden="true">
+      <span data-trash-hint></span>
+      <TrashSquare aria-label="拖到这里停用规划行" data-hover="false" />
+    </div>
+    <div class="undo-stack" data-annual-undo aria-live="polite"></div>
+    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下并保存，Esc 取消本次移动。{permissions['annual.toggle']==='direct' && '按 Delete 停用整行。'}</p>
     <BusinessInspector id="row-inspector" class="inspector" label="年度规划详情" parameter="row" data-inspector-overlay>
       <header class="inspector-top">
         <div><h2 id="inspector-title" data-row-name></h2></div>

@@ -2,7 +2,7 @@ import {validAnnualTargets} from '../../../db/annual-products';
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../db/content-config';
 import type { APIRoute } from 'astro';
-import {appendedAnnualPosition} from '../../../db/annual-plan-order';
+import {annualOrderFingerprint, readAnnualOrder, appendedAnnualPosition} from '../../../db/annual-plan-order';
 import { lockAnnualPlanWrites } from '../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -85,6 +85,13 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         return { kind: 'unchanged' as const, version: current.version };
       }
 
+      // 拖动停用后页面不刷新。只有列表仍和用户看到的一致时，才更新这张表的排序凭据。
+      const boardYear = Number(url.searchParams.get('boardYear'));
+      const priorOrder = request.headers.get('X-Annual-Order');
+      const orderRows = priorOrder && Number.isInteger(boardYear) && boardYear >= 2000 && boardYear <= 9999
+        ? await readAnnualOrder(transaction, boardYear, current.sectionKey) : null;
+      const sameOrder = orderRows && annualOrderFingerprint(orderRows) === priorOrder;
+
       const nextVersion = current.version + 1;
       const [updated] = await transaction.update(operationsAnnualPlan).set({
         year: result.data.year,
@@ -128,7 +135,10 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         diffSummary: diffAnnualPlanSnapshots(previousVersion?.snapshot ?? null, nextSnapshot),
         changedByLabel: locals.operationsUser ?? 'unknown',
       });
-      return { kind: 'saved' as const, version: nextVersion };
+      const fingerprint = sameOrder
+        ? annualOrderFingerprint(await readAnnualOrder(transaction, boardYear, current.sectionKey))
+        : undefined;
+      return { kind: 'saved' as const, version: nextVersion, fingerprint };
     });
 
     if (saved.kind === 'missing') return Response.json({ message: '没有找到这条规划行。' }, { status: 404 });
@@ -137,7 +147,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
     if (saved.kind === 'conflict') {
       return Response.json({ code:'STALE_WRITE', message: `规划行已更新到 V${saved.version}，请刷新后重试。` }, { status: 409 });
     }
-    return Response.json({ ok: true, version: saved.version, unchanged: saved.kind === 'unchanged' });
+    return Response.json({ ok: true, version: saved.version, fingerprint: saved.fingerprint, unchanged: saved.kind === 'unchanged' });
   } catch (error) {
     const postgresError = error as { code?: string };
     if (postgresError.code === '23505') {
