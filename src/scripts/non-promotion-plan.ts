@@ -44,7 +44,8 @@ function initialize(){
   const key=data.progress?.promotionHistoryKey;
   promotionHistory.hidden=!key;
   if(key)promotionHistory.href='/business/daily-promotion-review?'+new URLSearchParams({view:'history',campaign:key});
-  panel.hidden=!current?.actualPublishAt||!data.progress||!!key&&!data.reviewActive&&data.operationType!=='promotion_then_continuous'&&data.isPromoted;
+  const promotionOnly=data.isPromoted&&!data.reviewActive&&data.operationType!=='promotion_then_continuous';
+  panel.hidden=!current?.actualPublishAt||!data.progress||promotionOnly;
   if(panel.hidden)return;
   const mode=data.plan?.mode??data.defaults?.mode??'standard',owner=data.anchorScheduleId;
   renderProgress(progress,data,mode);

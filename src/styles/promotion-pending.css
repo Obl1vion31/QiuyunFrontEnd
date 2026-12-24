@@ -70,10 +70,26 @@
 /* 首次推广共用主表列锚点，禁用框只表示无指标，不是零值。 */
 .review-initial-row{min-height:80px;background:#fafbfc}.review-initial-row .review-number input::placeholder{color:#85909d}.review-initial-state{display:grid;justify-items:center;min-width:0}.review-initial-state>small{font:400 12px/18px var(--console-font);color:var(--console-muted);white-space:nowrap}.review-initial-bubble{inset:auto;max-height:calc(100dvh - 24px)}.review-initial-bubble input[type=date]{box-sizing:border-box;width:100%;height:40px;border:1px solid #d2d9e4;border-radius:6px;padding:8px;background:#fff;color:var(--console-ink);font:400 14px/22px var(--console-font)}.review-initial-bubble output{color:#913c35;font:400 13px/20px var(--console-font)}.review-initial-bubble output:empty{display:none}
 @media(max-width:600px){.review-initial-bubble input[type=date]{font-size:16px}}
-/* 待开始的帖子没有投放指标，日期、帖子和状态仍与已开测的行对齐。 */
+/* 只有首次安排时，按同一组前置列显示简表。开测插入指标行后切回完整表头。 */
+.review-initial-head{display:none}
+#daily-table [data-review-container=ready]:not(:has([data-metric-form])){
+  --initial-columns:72px 208px 96px minmax(0,1fr);
+}
+#daily-table [data-review-container=ready]:not(:has([data-metric-form]))>:is(.review-pilot-head,.review-entry-head){display:none}
+#daily-table [data-review-container=ready]:not(:has([data-metric-form])) :is(.review-initial-head,.review-initial-row){
+  display:grid;grid-template-columns:var(--initial-columns);min-width:695px;column-gap:0
+}
+.review-initial-head{
+  align-items:center;min-height:40px;border-block:1px solid var(--console-line);
+  background:#fafcfe;color:var(--console-muted);font:400 13px/20px var(--console-font)
+}
+.review-initial-head>span:nth-child(odd){text-align:center}
+.review-initial-head>span:nth-child(2){padding-inline:12px}
+.review-initial-head>span:last-child{padding-inline:20px}
+
 .review-metric-row>.review-submit{width:100%;justify-self:start}
 .review-initial-row.review-pilot-grid{background:#fff;box-shadow:none}
-.review-initial-row.review-pilot-grid::before,.review-initial-row.review-pilot-grid::after{content:none}
+#daily-table .review-initial-row.review-pilot-grid::before,#daily-table .review-initial-row.review-pilot-grid::after{content:none}
 .review-initial-row>.review-initial-state{grid-area:1/3}
 #daily-table .review-initial-row>.review-initial-next,
 #daily-table .review-initial-row>.review-initial-hint{
@@ -93,10 +109,11 @@
 .review-initial-next.business-form .review-plan-line button{width:auto;min-height:40px;white-space:nowrap}
 .review-initial-next .review-plan-cancel{border:0;background:none;color:var(--console-blue);cursor:pointer;font:500 14px/20px var(--console-font)}
 .review-initial-next [data-form-message]:empty{display:none}
-.review-initial-next [data-form-message]{color:#913c35}
+.review-initial-next [data-form-message]{color:#913c35;width:fit-content;max-width:calc(100cqw - 36px);overflow-wrap:anywhere}
 .review-initial-bubble [data-wait-summary]{color:var(--console-muted);font:400 12px/18px var(--console-font)}
 @container review-queue (max-width:900px){
  .review-plan-line{flex-wrap:wrap;width:clamp(275px,calc(100cqw - 420px),480px);gap:8px}
+ .review-initial-head>span:last-child{padding-inline:12px}
  #daily-table .review-initial-row>.review-initial-next{padding-inline:12px}
 }
 

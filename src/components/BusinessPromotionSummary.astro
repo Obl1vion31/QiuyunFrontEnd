@@ -30,7 +30,7 @@ const totals=[{label:'总消耗',value:entry.totals.spend,unit:''},{label:'实�
    <div class="promotion-data-heading"><h3>推广后持续复盘帖</h3><span>累计起点 {continuation.statisticsFrom}</span><a href={continuation.href}>查看持续复盘 ↗</a></div>
    {continuation.checkpoints.length?<ol class="promotion-continuation-nodes">{continuation.checkpoints.map(node=><li><time datetime={node.dueOn}>{node.dueOn}</time><span>第 {node.index} 次复盘</span><span data-continuation-state={node.state}>{node.label}</span><a href={node.href}>{node.state==='recorded'||node.state==='historical'?'查看结果':node.state==='due'?'前往复盘':'查看安排'} ↗</a></li>)}</ol>:dateConflict?<p>原截止日 {continuation.finalReviewOn} 早于持续复盘开始日 {continuation.start}，未生成任务。<a href={`/business/operations-schedule?row=${entry.scheduleId}&editReview=1`}>修改截止日 ↗</a></p>:<p>待安排复盘日期</p>}
   </section>}</Fragment></BusinessPromotionData>
-  {!entry.metrics.length&&<a class="promotion-empty-detail-link" href={href} data-inspector-key={entry.key}>查看推广安排与业务详情 ↗</a>}
+  {!entry.metrics.length&&<a class="promotion-empty-detail-link" href={href} data-inspector-key={entry.key}>查看推广历史 ↗</a>}
  </details>
 </article>
 <script>import '../scripts/promotion-disclosure';</script>

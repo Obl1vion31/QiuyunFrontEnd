@@ -56,7 +56,7 @@ function initialize(){
   const describeWait=()=>{
    const end=date.value;
    summary.textContent=end&&date.validity.valid?`下一次安排从 ${nextDateKey(end)} 开始`:'';
-   requestAnimationFrame(position);
+   if(!form.hidden)requestAnimationFrame(position);
   };
   for(const event of ['change','input'])form.addEventListener(event,describeWait);
   describeWait();
