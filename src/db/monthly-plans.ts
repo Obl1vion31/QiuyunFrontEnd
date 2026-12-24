@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {staleRecordMessage} from './business-messages';
 import {pendingMonthlyLinks,monthlySubmittedAt} from './monthly-link-state';
 import {assertMeetingMutable} from './monthly-arrangement';
@@ -15,7 +16,7 @@ import {meetingValueKey as sourceHash} from './meeting-discussion-values';
 import {annualGroups,bookingSources,checkBookings,activeBookings} from './schedule-bookings';
 import {withBookings} from './booking-plan';
 
-const groupSchema=z.object({id:z.string().min(1),annualPlanId:z.uuid().nullable(),annualVersion:z.number().int().nullable(),name:z.string().min(1).max(200),subjectId:z.string(),categoryId:z.string(),note:z.string().max(4000),reason:z.string().max(2000),quantity:z.number().int().min(0).max(1000).nullable()}).strict();
+const groupSchema=z.object({branch:z.enum(['h','s','n']).optional(),id:z.string().min(1),annualPlanId:z.uuid().nullable(),annualVersion:z.number().int().nullable(),name:z.string().min(1).max(200),subjectId:z.string(),categoryId:z.string(),note:z.string().max(4000),reason:z.string().max(2000),quantity:z.number().int().min(0).max(1000).nullable()}).strict();
 const itemSchema=z.object({booking:z.object({id:z.uuid(),revision:z.number().int().nonnegative(),publishOn:z.iso.date(),title:z.string().min(1).max(200)}).strict().optional(),id:z.uuid(),groupId:z.string(),week:z.number().int().min(1).max(5).nullable(),kind:z.enum(['new','carry','existing']),scheduleId:z.uuid().nullable()}).strict();
 export const planContentSchema=z.object({groups:z.array(groupSchema).max(200),items:z.array(itemSchema).max(2000)}).strict();
 export const monthlyPlanDraftSchema=z.object({
@@ -42,7 +43,9 @@ export async function createMonthlyPlan(db:Database,meetingId:string,month:strin
  if(existing&&existing.meetingId!==meetingId)throw new WorkflowError('这个执行月已有月计划，请继续原月会，避免重复制定。',409);
  const [plan]=existing?[existing]:await db.insert(s.operationsMonthlyPlan).values({meetingId,month}).returning();
  const groups=await annualGroups(db,month);
- return withBookings({id:plan.id,expectedRevision:plan.revision,content:{groups,items:[]},additions:[]},await bookingSources(db,month,groups));
+ // 每个来源只预填一篇。提前占位复用该名额，已确认或已有的草稿不在这里重新计算。
+ const content={groups:groups.map(g=>({...g,quantity:1})),items:groups.map(g=>({id:randomUUID(),groupId:g.id,week:null,kind:'new' as const,scheduleId:null}))};
+ return withBookings({id:plan.id,expectedRevision:plan.revision,content,editorSteps:{original:'quantity'},additions:[]},await bookingSources(db,month,groups));
 }
 export async function checkMonthlyPlan(db:Database,draft:MonthlyPlanDraft,finalizing=false){
  const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,draft.id)).for('update');if(!plan)throw new WorkflowError('月计划不存在。',404);

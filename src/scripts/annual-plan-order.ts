@@ -12,7 +12,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  const nodes=(section:HTMLElement)=>[...section.querySelectorAll<HTMLElement>(':scope > [data-row-id]')];
  const order=()=>group?nodes(group).map(row=>row.dataset.rowId!):[];
- const rect=(row:HTMLElement)=>row.querySelector<HTMLElement>('.section-cell')!.getBoundingClientRect();
+ const rect=(row:HTMLElement)=>row.getBoundingClientRect();
  const message=(text:string)=>{if(group)group.querySelector<HTMLOutputElement>('[data-order-message]')!.textContent=text;};
  const announce=(text:string)=>{if(group)group.querySelector<HTMLOutputElement>('[data-order-announcement]')!.textContent=text;};
  function mark(){dirty=order().some((id,i)=>id!==original[i]);document.documentElement.dataset.unsaved=String(dirty);}
@@ -75,7 +75,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   gesture={row,handle,original:order(),visible:visible.map(row=>row.dataset.rowId!),centres:visible.map(row=>{const box=rect(row);return box.top+scrollY+box.height/2;}),height:bounds.height,offset:(pointer?.clientY??bounds.top)-bounds.top,pointerY:pointer?.clientY??bounds.top,startY:pointer?.clientY??bounds.top,started:keyboard,keyboard};
   lastHandle=handle;handle.focus({preventScroll:true});message('');
   if(keyboard){row.classList.add('is-keyboard-order');handle.setAttribute('aria-pressed','true');announce('已选中规划行，使用上下方向键移动，空格或回车放下，Esc取消本次移动。');}
-  else if(pointer){gesture.pointerId=pointer.pointerId;gesture.capture=group.closest<HTMLElement>('.matrix-shell')!;gesture.capture.setPointerCapture(pointer.pointerId);}
+  else if(pointer){gesture.pointerId=pointer.pointerId;gesture.capture=group.closest<HTMLElement>('.rvMatrix')!;gesture.capture.setPointerCapture(pointer.pointerId);}
   controls();
  }
  function preview(index:number){
@@ -87,14 +87,14 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   announce(`${current.handle.dataset.rowName??'规划行'}，第${index+1}行，共${visible.length}行。`);
  }
  function makeGhost(current:Gesture){
-  const box=rect(current.row),shell=group!.closest<HTMLElement>('.matrix-shell')!.getBoundingClientRect();
-  ghost=document.createElement('div');ghost.className='annual-row-drag-overlay';ghost.setAttribute('aria-hidden','true');ghost.inert=true;
-  const theme=getComputedStyle(current.row.querySelector<HTMLElement>('.timeline')!);for(const name of theme)if(name.startsWith('--'))ghost.style.setProperty(name,theme.getPropertyValue(name));
+  const box=rect(current.row),shell=group!.closest<HTMLElement>('.rvMatrix')!.getBoundingClientRect();
+  ghost=document.createElement('div');ghost.className='annual-row-drag-overlay rvLine';ghost.dataset.tone=current.row.dataset.tone;ghost.setAttribute('aria-hidden','true');ghost.inert=true;
+  const theme=getComputedStyle(current.row.querySelector<HTMLElement>('.rvTrack')!);for(const name of theme)if(name.startsWith('--'))ghost.style.setProperty(name,theme.getPropertyValue(name));
   Object.assign(ghost.style,{left:`${box.left}px`,top:`${box.top}px`,width:`${Math.min(shell.right,innerWidth-16)-box.left}px`,height:`${box.height}px`});
   for(const cell of current.row.children){
    const bounds=cell.getBoundingClientRect(),copy=cell.cloneNode(true) as HTMLElement,style=getComputedStyle(cell);
    copy.removeAttribute('id');copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
-   Object.assign(copy.style,{padding:style.padding,justifyContent:style.justifyContent,position:'absolute',left:`${bounds.left-box.left}px`,top:'0',width:`${bounds.width}px`,height:`${box.height}px`,minHeight:'0',boxSizing:'border-box',gridColumn:'auto',zIndex:cell.classList.contains('timeline')?'0':'2'});copy.querySelector('[data-order-handle]')?.setAttribute('aria-pressed','true');ghost.append(copy);
+   Object.assign(copy.style,{padding:style.padding,justifyContent:style.justifyContent,position:'absolute',left:`${bounds.left-box.left}px`,top:'0',width:`${bounds.width}px`,height:`${box.height}px`,minHeight:'0',boxSizing:'border-box',gridColumn:'auto',zIndex:cell.classList.contains('rvTrack')?'0':'2'});copy.querySelector('[data-order-handle]')?.setAttribute('aria-pressed','true');ghost.append(copy);
   }
   document.body.append(ghost);current.row.classList.add('is-order-placeholder');controls();document.body.classList.add('annual-plan-sorting');current.handle.setAttribute('aria-pressed','true');
   if(!reduced())ghost.animate([{transform:'translateY(0)'},{transform:'translateY(-1px)'}],{duration:140,easing:'ease-out'});
@@ -141,7 +141,10 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
   if(!group||saving||!dirty)return;
   const section=group;
   const sectionKey=section.dataset.section!;
-  const orderedIds=order();
+  // 只替换可见的同类位置。接口仍接收整个学科，其他组和隐藏行不会被挪动。
+  const visible=order(), members=new Set(visible);
+  let index=0;
+  const orderedIds=rows.filter(row=>row.sectionKey===sectionKey).map(row=>members.has(row.id)?visible[index++]:row.id);
   section.querySelector<HTMLElement>('[data-order-recovery]')!.hidden=true;
   const write=source?beginWrite(source):undefined;
   message('正在保存顺序…');
@@ -174,6 +177,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
      const row=rows.find(row=>row.id===id);
      if(row)row.sortOrder=index;
     });
+    rows.sort((a,b)=>a.sortOrder-b.sortOrder);
     message('顺序已保存');
     end(false);
    }catch(error){
@@ -189,7 +193,7 @@ export function initializeAnnualOrder(rows:Row[],year:number,fingerprints:Record
  document.addEventListener('business:navigation-discard',discard,{signal});
  document.addEventListener('click',event=>{
   if(replaying||!group)return;
-  const target=(event.target as Element).closest<HTMLElement>('[data-inspect-id],[data-open-new],[data-new-section],[data-edit-row],[data-edit-year],[data-copy-year],[data-filter],[data-show-inactive]');
+  const target=(event.target as Element).closest<HTMLElement>('[data-inspect-id],[data-open-new],[data-new-section],[data-edit-row],[data-edit-year],[data-copy-year],[data-filter],[data-show-inactive],[data-act]:not([data-order-handle]),[data-openrow]');
   if(!target)return;event.preventDefault();event.stopImmediatePropagation();void leave().then(ok=>{if(ok){replaying=true;target.click();replaying=false;}});
  },{capture:true,signal});
  document.addEventListener('pointerdown',event=>{

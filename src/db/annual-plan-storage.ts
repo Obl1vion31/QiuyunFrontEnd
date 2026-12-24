@@ -29,8 +29,14 @@ export async function copyAnnualYear(database: Database, sourceYear: number, tar
       transaction.select().from(years).where(eq(years.year, sourceYear)).limit(1),
     ]);
     const copies = source.map(row => {
-      const input = createAnnualPlanSchema.safeParse({ ...row, year: targetYear,
-        blocks: sourceBlocks.filter(block => block.planId === row.id).map(block => normalizeBlock(block, row.countsTowardPromotion)),
+      const input = createAnnualPlanSchema.safeParse({ ...row, year: targetYear, productTargets:[],
+        blocks: sourceBlocks.filter(block => block.planId === row.id).map(block => {
+          const next=normalizeBlock(block,row.countsTowardPromotion);
+          // 闰年 2 月 29 日复制到平年时落在 2 月的最后一天。
+          const redate=(s:string)=>s?String(targetYear)+(s.endsWith('-02-29')&&new Date(targetYear,2,0).getDate()===28?'-02-28':s.slice(4)):'';
+          if(next.timing){ const t=next.timing;next.timing={...t,a:redate(t.a),b:redate(t.b),stop:redate(t.stop)}; }
+          return next;
+        }),
         links: sourceLinks.filter(link => link.planId === row.id), changeSummary: `复制自 ${sourceYear} 年`,
       });
       if (!input.success) return null;

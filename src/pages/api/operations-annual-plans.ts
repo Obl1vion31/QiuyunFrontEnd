@@ -1,3 +1,4 @@
+import {validAnnualTargets} from '../../db/annual-products';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import type { APIRoute } from 'astro';
@@ -59,6 +60,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         if (!category) return { kind: 'invalid-context' as const };
         categoryName = category.name;
       }
+      if(!await validAnnualTargets(transaction,result.data,subjectName))return {kind:'invalid-products' as const};
       result.data.sortOrder=await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const snapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [plan] = await transaction.insert(operationsAnnualPlan).values({
@@ -67,6 +69,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         sectionLabel: result.data.sectionLabel,
         subjectId: result.data.subjectId,
         rowName: result.data.rowName,
+        promotionKind:result.data.promotionKind??null,productTargets:result.data.productTargets??null,
         categoryId: result.data.categoryId,
         note: result.data.note,
         sortOrder: result.data.sortOrder,
@@ -94,6 +97,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       });
       return { kind: 'created' as const, id: plan.id };
     });
+    if (created.kind === 'invalid-products') return Response.json({message:'产品、班别或帖子分类有变动，请刷新后重新选择。'},{status:422});
     if (created.kind === 'invalid-context') {
       return Response.json({ message: '学科或帖子分类关系无效。' }, { status: 422 });
     }

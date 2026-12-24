@@ -1,9 +1,16 @@
 /** 半月格：奇数为上半月，偶数为下半月；所有区间均包含两端。 */
+// 半月旧记录按整格参与比较，同格内两个不同的精确日期可以各自安排。
+function boundary(block, end) {
+  const slot = end ? block.endSlot : block.startSlot;
+  if (!block.timing) return Math.ceil(slot / 2) * 100 + (end ? (slot % 2 ? 15 : 31) : (slot % 2 ? 1 : 16));
+  const date = end ? block.timing.b : block.timing.a;
+  return Number(date.slice(5,7))*100 + Number(date.slice(8,10));
+}
 export function overlappingBlockPairs(blocks) {
   const pairs = [];
   for (let left = 0; left < blocks.length; left++) {
     for (let right = left + 1; right < blocks.length; right++) {
-      if (blocks[left].startSlot <= blocks[right].endSlot && blocks[right].startSlot <= blocks[left].endSlot) pairs.push([left, right]);
+      if (boundary(blocks[left],false) <= boundary(blocks[right],true) && boundary(blocks[right],false) <= boundary(blocks[left],true)) pairs.push([left, right]);
     }
   }
   return pairs;
@@ -21,6 +28,10 @@ export function coverageSpans(slots) {
 }
 
 export function formatSlotRange(range) {
+  if(range.timing){
+    const {a,b,guess}=range.timing;
+    return guess ? '预估 '+guess : (a===b?a:a+' 至 '+b);
+  }
   const start = `${Math.ceil(range.startSlot / 2)} 月${range.startSlot % 2 ? '初' : '中旬'}`;
   const end = `${Math.ceil(range.endSlot / 2)} 月${range.endSlot % 2 ? '中旬' : '末'}`;
   return `${start}—${end}`;
@@ -40,7 +51,7 @@ export function normalizeBlock(block, promoted = false) {
   const endSlot = block.endSlot ?? block.endMonth * 2;
   const modern = block.startSlot != null && block.endSlot != null && block.promotionRanges != null;
   return {
-    startSlot, endSlot, label: block.label ?? '',
+    ...(block.timing ? {timing:block.timing} : {}), startSlot, endSlot, label: block.label ?? '',
     note: modern ? (block.note ?? '') : legacyBlockNote(block),
     promotionRanges: modern ? block.promotionRanges.map(range => ({ ...range })) : promoted ? [{ startSlot, endSlot }] : [],
     sortOrder: block.sortOrder ?? 0,

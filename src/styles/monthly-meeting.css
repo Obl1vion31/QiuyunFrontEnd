@@ -303,3 +303,12 @@
 .monthly-plan-compact .booking-count{font:500 12px/18px var(--console-font);color:#29579a;padding:6px 4px 0}
 .monthly-plan-compact .monthly-plan-chip[data-booked=true]{background:#eff5ff;border:1px dashed #8ca9d8;cursor:default}
 .monthly-plan-compact .monthly-plan-chip[data-booked=true] .monthly-chip-title{white-space:normal;overflow-wrap:anywhere}
+
+.monthly-plan-kind[data-branch]{background:#eff3f8;color:#52667e;min-width:48px;font:520 12px/21px var(--console-font);height:auto;width:auto;flex:none;border:0}
+.monthly-plan-kind[data-branch=h]{color:#1e5694;background:#e0ecfc}
+.monthly-plan-kind[data-branch=s]{color:#356563;background:#dbefeb}
+.monthly-chip-name{display:flex;align-items:center;gap:7px}
+.weekly-detail-popover{white-space:normal}
+@media(min-width:1101px){
+ [data-monthly-plan-editor] .monthly-plan-compact .monthly-planner{grid-template-columns:minmax(0,1fr) minmax(356px,33%)}
+}

@@ -519,6 +519,13 @@
       "when": 1798044179784,
       "tag": "0073_product_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798104549242,
+      "tag": "0074_annual_intervals",
+      "breakpoints": true
     }
   ]
 }

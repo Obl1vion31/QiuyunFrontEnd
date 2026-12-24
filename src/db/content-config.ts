@@ -12,7 +12,7 @@ const name=z.string().trim().min(1,'请填写名称。').max(80,'名称最多80�
 const id=z.string().min(1).max(100);
 export const contentConfigurationInput=z.object({
  subjectId:id,expectedRevision:z.number().int().min(-1),
- config:z.object({purposes:z.array(z.object({id,name}).strict()).min(1).max(100),types:z.array(z.object({id,name,defaultOperationType:z.enum(operationTypes),purposeId:id.nullable()}).strict()).min(1).max(300)}).strict(),
+ config:z.object({purposes:z.array(z.object({id,name}).strict()).min(1).max(100),types:z.array(z.object({id,name,promotionKind:z.enum(['s','h']).optional(),defaultOperationType:z.enum(operationTypes),purposeId:id.nullable()}).strict()).min(1).max(300)}).strict(),
 }).strict();
 export async function readContentConfigurations(db:Database) {
  const [subjectRows,categoryRows,mappingRows,rows,legacy]=await Promise.all([db.select().from(subjects).orderBy(asc(subjects.sortOrder),asc(subjects.name)),db.select().from(categories).orderBy(asc(categories.sortOrder),asc(categories.name)),db.select().from(mappings),db.select({subjectId:configs.subjectId,config:configs.config,revision:configs.revision,updatedAt:configs.updatedAt}).from(configs),db.select({entries:legacyMapping.entries}).from(legacyMapping).where(eq(legacyMapping.id,'global'))]);

@@ -1,3 +1,4 @@
+import {annualKind} from '../db/content-config-values';
 import {Grip} from './Grip';
 import { beginWrite } from '../scripts/business-write';
 import {useId,useLayoutEffect,useEffect,useRef,useState,type PointerEvent,type KeyboardEvent,type ReactNode} from 'react';
@@ -136,7 +137,7 @@ export default function ContentConfigurationTable({rows,kind,purposes,disabled,o
  }
  async function retry(){if(!order)return;await commit({id:movedId.current??order[0],original:rows.map(r=>r.id),order});}
  function cells(row:Row,overlay=false):ReactNode{
-  return <><th scope="row">{row.name}</th>{kind!=='purposes'&&<td>{operationTypeLabels[(row as ContentTypeConfig).defaultOperationType]}</td>}{kind==='promotion'&&<td>{purposes.find(p=>p.id===(row as ContentTypeConfig).purposeId)?.name??'待归类'}</td>}
+  return <><th scope="row">{row.name}{kind==='promotion'&&<small> · {annualKind(row as ContentTypeConfig)==='s'?'软推广':'硬推广'}</small>}</th>{kind!=='purposes'&&<td>{operationTypeLabels[(row as ContentTypeConfig).defaultOperationType]}</td>}{kind==='promotion'&&<td>{purposes.find(p=>p.id===(row as ContentTypeConfig).purposeId)?.name??'待归类'}</td>}
    <td className="cc-edit-cell">{overlay?<span className="content-config-edit-label">编辑</span>:<button type="button" className="business-action-secondary" disabled={disabled||pending} onClick={e=>onEdit(e.currentTarget,row)}>编辑</button>}</td>
    <td className="cc-grip-cell">{overlay?<span className="content-config-handle"><Grip/></span>:<button type="button" className="content-config-handle" aria-label={'拖动'+row.name+'排序'} aria-describedby={hintId} aria-pressed={keyboardId===row.id} data-sort-handle={row.id} disabled={locked} onPointerDown={e=>pointerDown(e,row)} onKeyDown={e=>keyDown(e,row)}><Grip/></button>}</td></>;
  }

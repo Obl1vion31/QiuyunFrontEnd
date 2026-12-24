@@ -163,6 +163,9 @@ export const operationsChangeProposal = pgTable('operations_change_proposal', {
 }, table => [index('operations_proposal_status_idx').on(table.status), index('operations_proposal_owner_idx').on(table.requestedById),
   check('operations_proposal_status_check', sql`${table.status} IN ('pending','approved','rejected','obsolete')`)]);
 
+export type AnnualKind = 'h' | 's' | 'n';
+export type AnnualTarget = {id:string; revision:number; name:string; year:number; classes:string[]};
+export type AnnualTiming = {a:string; b:string; mode:'full'|'two'|'na'|''; stop:string; guess?:string};
 export interface LegacyAnnualPlanSnapshot {
   schemaVersion: 2 | 3;
   row: {
@@ -179,6 +182,8 @@ export interface LegacyAnnualPlanSnapshot {
     sortOrder: number;
     isActive: boolean;
     countsTowardPromotion?: boolean;
+    promotionKind?: AnnualKind | null;
+    productTargets?: AnnualTarget[] | null;
   };
   blocks: Array<{
     startMonth: number;
@@ -205,6 +210,7 @@ export interface AnnualPlanSnapshotV4 {
     endSlot: number;
     label: string;
     note: string;
+    timing?: AnnualTiming | null;
     promotionRanges: Array<{ startSlot: number; endSlot: number }>;
     sortOrder: number;
   }>;
@@ -259,6 +265,8 @@ export const operationsAnnualPlan = pgTable(
     note: text('note'),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
+    promotionKind: text('promotion_kind').$type<AnnualKind>(),
+    productTargets: jsonb('product_targets').$type<AnnualTarget[]>(),
     countsTowardPromotion: boolean('counts_toward_promotion').notNull().default(false),
     currentVersionNumber: integer('current_version_number').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -288,6 +296,7 @@ export const operationsAnnualPlanBlock = pgTable(
     planId: uuid('plan_id').notNull().references(() => operationsAnnualPlan.id, { onDelete: 'cascade' }),
     startSlot: integer('start_slot'),
     endSlot: integer('end_slot'),
+    timing: jsonb('timing').$type<AnnualTiming>(),
     promotionRanges: jsonb('promotion_ranges').$type<Array<{ startSlot: number; endSlot: number }>>(),
     startMonth: integer('start_month').notNull(),
     endMonth: integer('end_month').notNull(),

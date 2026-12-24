@@ -13,7 +13,17 @@ const httpUrl = z.url('请输入有效的 HTTP/HTTPS 链接')
   .refine((url) => /^https?:\/\//.test(url), '仅支持 HTTP/HTTPS 链接');
 const rangeSchema = z.object({ startSlot: z.int().min(1).max(24), endSlot: z.int().min(1).max(24) })
   .refine(range => range.endSlot >= range.startSlot, { path: ['endSlot'], message: '结束时间不能早于开始时间' });
+const timingSchema = z.object({
+  a:z.iso.date(),b:z.iso.date(),mode:z.enum(['full','two','na','']),stop:z.union([z.iso.date(),z.literal('')]).default(''),
+  guess:z.string().trim().max(90).optional()
+});
+const targetSchema = z.object({
+  id:z.uuid(),revision:z.int().positive(),year:z.int(),name:z.string().trim().min(1).max(160),
+  classes:z.array(z.string().trim().min(1).max(160)).max(200)
+});
+const slotOf=(date:string)=>+date.slice(5,7)*2-(+date.slice(-2)<=15?1:0);
 const blockSchema = z.object({
+  timing:timingSchema.optional(),
   startSlot: z.int().min(1).max(24),
   endSlot: z.int().min(1).max(24),
   label: z.string().trim().max(200).default(''),
@@ -21,6 +31,16 @@ const blockSchema = z.object({
   promotionRanges: z.array(rangeSchema).max(24),
   sortOrder: z.int().min(0).max(9999),
 }).superRefine((block, context) => {
+  const t=block.timing;
+  if(t){
+    if(t.a>t.b||slotOf(t.a)!==block.startSlot||slotOf(t.b)!==block.endSlot)
+      context.addIssue({code:'custom',message:'请核对开始和结束日期'});
+    if(t.mode==='two'?(t.stop<t.a||t.stop>=t.b):!!t.stop)
+      context.addIssue({code:'custom',message:'最后付费日之后需留出自然流观察时间'});
+    const paid=t.mode==='two'||t.mode==='full';
+    if(paid?(block.promotionRanges.length!==1||block.promotionRanges[0].startSlot!==block.startSlot||block.promotionRanges[0].endSlot!==slotOf(t.stop||t.b)):block.promotionRanges.length>0)
+      context.addIssue({code:'custom',message:'付费区间与投放方式不一致'});
+  }
   if (block.endSlot < block.startSlot) context.addIssue({ code: 'custom', path: ['endSlot'], message: '结束时间不能早于开始时间' });
   for (const range of block.promotionRanges) {
     if (range.startSlot < block.startSlot || range.endSlot > block.endSlot) context.addIssue({ code: 'custom', path: ['promotionRanges'], message: '推广区间必须位于本周期内' });
@@ -33,6 +53,8 @@ const linkSchema = z.object({
   sortOrder: z.int().min(0).max(9999),
 });
 const rowFields = {
+  promotionKind:z.enum(['h','s','n']).nullish(),
+  productTargets:z.array(targetSchema).max(200).nullish(),
   year: z.int().min(2000).max(9999),
   sectionKey: z.string().trim().min(1).max(80),
   sectionLabel: z.string().trim().min(1, '请填写分区名称').max(120),
@@ -56,6 +78,9 @@ const withRowRules = <T extends z.ZodRawShape>(shape: T) => z.object(shape).supe
   if (row.categoryId && !row.subjectId) {
     context.addIssue({ code: 'custom', path: ['categoryId'], message: '关联帖子分类前必须选择学科分区' });
   }
+  const plan=data as {year:number;promotionKind?:string|null;productTargets?:unknown[]|null;blocks?:z.infer<typeof blockSchema>[]};
+  if(plan.promotionKind && (!row.subjectId || !row.categoryId) || plan.productTargets?.length&&plan.promotionKind!=='h')context.addIssue({code:'custom',message:'请核对推广类别与产品'});
+  for(const b of plan.blocks ?? [])if(b.timing && (!plan.promotionKind || +b.timing.a.slice(0,4)!==plan.year||+b.timing.b.slice(0,4)!==plan.year||(b.timing.mode==='na')!==(plan.promotionKind==='n')))context.addIssue({code:'custom',message:'日期或投放方式与本行不符'});
   const overlaps = overlappingBlockPairs(row.blocks ?? []);
   for (const [left, right] of overlaps) {
     context.addIssue({
@@ -113,6 +138,7 @@ export function buildAnnualPlanSnapshot(
   return {
     schemaVersion: 4,
     row: {
+      ...(normalized.promotionKind?{promotionKind:normalized.promotionKind,productTargets:normalized.productTargets??[]}:{}),
       year: normalized.year,
       sectionKey: normalized.sectionKey,
       sectionLabel: normalized.sectionLabel,
@@ -147,12 +173,14 @@ export function diffAnnualPlanSnapshots(previous: AnnualPlanSnapshot | null, nex
     ['subjectId', '学科关联'],
     ['rowName', '规划项目名称'],
     ['categoryId', '帖子分类'],
+    ['promotionKind','推广类别'],
     ['note', '备注'],
     ['isActive', '启用状态'],
   ];
   for (const [field, label] of fields) {
     if (JSON.stringify(previous.row[field]) !== JSON.stringify(next.row[field])) changes.push(`修改${label}`);
   }
+  if (!isDeepStrictEqual(previous.row.productTargets??[],next.row.productTargets??[])) changes.push('调整产品与班别');
   if (!isDeepStrictEqual(normalizeSnapshot(previous).blocks, normalizeSnapshot(next).blocks)) changes.push('调整时间块');
   if (!isDeepStrictEqual(previous.links, next.links)) changes.push('修改 SOP / 帖集链接');
   return changes.length ? changes : ['更新规划行'];
