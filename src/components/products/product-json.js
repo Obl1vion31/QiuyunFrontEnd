@@ -62,7 +62,7 @@ function project(v, run) {
         table.derive ? text(table.stages[i]) : r.cols[1],
       ),
       教学安排: show(r.cols[2]),
-      使用材料: show(r.cols[3]),
+      使用材料: absent(r.cols[3]) ? '' : r.cols[3],
       阶段交付: show(r.cols[4]),
       关联类型: types.filter(selected).map((h) => ref(h, types)),
       关联资料: items.filter(selected).map((h) => ref(h, items)),
@@ -160,7 +160,8 @@ function projection(doc, { year, admins = [] }) {
 }
 // 校对码仅用于提示旧副本。写入仍由服务器核对版本和草稿令牌。
 function stamp(value) {
-  const json = JSON.stringify(value);
+  // 旧版把空的材料说明写成「待补」。保持已复制文件的校对码有效。
+  const json = JSON.stringify(value, (key, v) => (key === '使用材料' && v === '' ? '待补' : v));
   let hash = 0;
   for (let i = 0; i < json.length; i++) hash = Math.imul(hash ^ json.charCodeAt(i), 16777619);
   return (hash >>> 0).toString(36);

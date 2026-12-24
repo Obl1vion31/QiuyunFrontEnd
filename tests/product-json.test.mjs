@@ -223,6 +223,27 @@ test('复制给老师同时带提问说明、清单核对和可原样解析的�
   assert.deepEqual(JSON.parse(json), copy(doc));
   assert.deepEqual(apply(doc, JSON.parse(json)).changes, []);
 });
+test('阶段材料说明选填，关联整类和逐份勾选都不催填，已有说明原样保留', () => {
+  const doc = sample();
+  const product = copy(doc);
+  const [guide, json] = teacherMessage(product).split('\n\n产品 JSON\n');
+  const stages = product.教学阶段.正课阶段;
+  assert.deepEqual(stages.map((r) => r.使用材料), ['', '']);
+  assert.deepEqual(stages[0].关联类型, ['讲义']);
+  assert.deepEqual(stages[1].关联资料, ['数列', '试卷一']);
+  assert.deepEqual(JSON.parse(json), product);
+  assert.doesNotMatch(guide.split('本次核对事项')[1], /使用材料|材料说明/);
+  assert.match(guide, /「使用材料」是选填的材料说明/);
+  const note = '只选前两题';
+  const { doc: updated } = apply(doc, {
+    校对码: product.校对码,
+    教学阶段: { 正课阶段: [{ 阶段名称: '模考', 使用材料: note }] },
+  });
+  const multi = appendRun(updated, { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
+  const byRun = copy(multi).班别[0].教学阶段.正课阶段;
+  assert.deepEqual(byRun.map((r) => r.使用材料), ['', note]);
+  assert.deepEqual(apply(multi, copy(multi)).changes, []);
+});
 test('空白产品先问是否适用，多班别共同核对课件、分别确认阶段和项目', () => {
   const empty = teacherMessage(copy(fresh())).split('本次核对事项')[1].split('\n\n产品 JSON')[0];
   assert.match(empty, /会用到哪些资料/);
