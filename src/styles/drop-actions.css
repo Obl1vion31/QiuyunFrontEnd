@@ -1,0 +1,130 @@
+/* 产品目录和总周期规划共用拖动目标与撤销提示。 */
+:is(.pc, .annualBoard) .drop-actions,
+:is(.pc, .annualBoard) .undo-stack {
+  display: flex;
+  position: fixed;
+  align-items: center;
+  gap: 10px;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: calc(100vw - 28px);
+  width: max-content;
+}
+.pc .drop-actions .pc-drag-hint,
+.trash-square {
+  box-sizing: border-box;
+  height: 50px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 560 14px/1.45 var(--console-font);
+  box-shadow: 0 5px 16px #1e40601c;
+}
+.pc .drop-actions .pc-drag-hint {
+  position: static;
+  transform: none;
+  padding: 5px 18px;
+  max-width: unset;
+}
+.trash-square {
+  width: 50px;
+  flex-shrink: 0;
+  position: relative;
+  color: #b03236;
+  background: #fff5f4;
+  border: 1px solid #dfa6a6;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.trash-square > * {
+  pointer-events: none;
+}
+.trash-square[data-hover='true'] {
+  color: white;
+  background: #ba3338;
+  border-color: #ba3338;
+}
+.trash-square span {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: max-content;
+  max-width: 70vw;
+  background: #8e252d;
+  color: white;
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+:is(.pc, .annualBoard) .undo-stack {
+  flex-direction: column-reverse;
+  pointer-events: none;
+  gap: 6px;
+}
+:is(.pc, .annualBoard) .undo-alert {
+  pointer-events: auto;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  border-radius: 10px;
+  padding: 7px 9px 7px 17px;
+  background: #122e46;
+  color: white;
+  box-shadow: 0 5px 16px #122e4626;
+  font: 520 14px/1.4 var(--console-font);
+}
+:is(.pc, .annualBoard) .undo-alert button {
+  cursor: pointer;
+  color: #d0e7ff;
+  font-weight: 620;
+  padding: 7px 12px;
+  border: 1px solid #ffffff47;
+  background: #ffffff10;
+  border-radius: 6px;
+}
+:is(.pc, .annualBoard) .undo-alert button:hover {
+  background: #ffffff24;
+}
+:is(.pc, .annualBoard) .undo-alert:after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: #96c6fd;
+  transform-origin: left;
+  animation: productUndo 5s linear both;
+}
+@keyframes productUndo {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pc, .annualBoard) .undo-alert:after {
+    animation: none;
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .pc .drop-actions .pc-drag-hint {
+    font-size: 12px;
+    line-height: 16px;
+    padding: 4px 8px;
+  }
+}
+:is(.pc, .annualBoard) .undo-alert:hover button {
+  box-shadow: none;
+}
+
+.pc .trash-square svg {
+  width: 22px;
+  height: 22px;
+}

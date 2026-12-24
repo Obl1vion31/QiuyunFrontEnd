@@ -218,7 +218,7 @@ export function initializeAnnualBoard() {
   const operation = {
     add: 'create',
     time: 'edit',
-    order: 'edit',
+    order: data.permissions['annual.toggle'] === 'direct' ? 'toggle' : 'edit',
     activate: 'toggle',
     restore: 'restore',
     bind: 'edit',
@@ -535,6 +535,8 @@ export function initializeAnnualBoard() {
       .flat()
       .join('') +
     '</svg>';
+  const otherYears = (r) =>
+    r.raw.year !== year || r.blocks.some((b) => +b.a.slice(0, 4) !== year || +b.b.slice(0, 4) !== year);
   function line(r) {
     const a = val('id', r.id),
       name = esc(rLabel(r)),
@@ -557,6 +559,9 @@ export function initializeAnnualBoard() {
         'data-order-handle aria-label="调整顺序" aria-pressed="false" data-row-name="' +
           name +
           '" aria-describedby="annual-order-help" ' +
+          (r.active && data.permissions['annual.toggle'] === 'direct'
+            ? val('trash-label', '「' + rLabel(r) + '」' + (otherYears(r) ? '，其他年份也会停用' : ''))
+            : '') +
           a,
       ) +
       btn(
@@ -969,21 +974,24 @@ export function initializeAnnualBoard() {
     };
   }
   let saving = false;
+  async function writePlan(path, method, body, headers = {}) {
+    const response = await fetch(api + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: fmt(body),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw Error(Object.values(result.fields || {})[0] || result.message || '保存失败，请稍后重试。');
+    return { result, pending: response.status === 202 };
+  }
   async function send(path, method, body, message, id) {
     if (saving) return;
     const button = (draft ? q('.go', footer) : null) || document.activeElement;
     const write = button instanceof HTMLButtonElement ? beginWrite(button, '保存') : null;
     saving = true;
     try {
-      const response = await fetch(api + path, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: fmt(body),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw Error(Object.values(result.fields || {})[0] || result.message || '保存失败，请稍后重试。');
-      const pending = response.status === 202;
+      const { result, pending } = await writePlan(path, method, body);
       const next = new URL(location.href);
       next.searchParams.set('year', pending || (id && rowBy(id)) ? year : result.year || year);
       const target = pending ? id : result.id || id;
@@ -1258,7 +1266,10 @@ export function initializeAnnualBoard() {
       );
     const types = listed(r);
     return card(
-      field('帖子类型', select('type', [['', '请选择帖子类型'], ...types.map((v) => [v, v])], r.type, '帖子类型')),
+      field(
+        '帖子类型',
+        select('type', [['', '请选择帖子类型'], ...types.map((v) => [v, v])], r.type, '帖子类型'),
+      ),
       nameUI(r),
     );
   }
@@ -1960,7 +1971,10 @@ export function initializeAnnualBoard() {
     const h = Math.min(50, Math.max(38, rect.height + 14));
     const goal = rect.top + rect.height / 2 - h / 2 - 7;
     const height = focusItems(f).length * (mobile ? 37 : 40) + h + 105;
-    const y = Math.max(margin, Math.min(goal, Math.max(36, vh - height - margin, Math.min(vh - 278, goal - 155))));
+    const y = Math.max(
+      margin,
+      Math.min(goal, Math.max(36, vh - height - margin, Math.min(vh - 278, goal - 155))),
+    );
     const origin = mobile ? 0 : label + inset;
     const realW = mobile ? width : track;
     const body = lens.style;
@@ -2336,7 +2350,92 @@ export function initializeAnnualBoard() {
     if (t) inspect(t.dataset.openrow);
   });
   render();
-  initializeAnnualOrder(data.rows, year, data.orderFingerprints);
+  const undoStack = q('[data-annual-undo]');
+  const order = initializeAnnualOrder(data.rows, year, data.orderFingerprints, {
+    busy: () => saving || !!draft,
+    remove: async (handle, keyboard) => {
+      const row = rowBy(handle.dataset.id);
+      if (!row?.active || saving || draft) return;
+      if (
+        keyboard &&
+        otherYears(row) &&
+        !(await yes(
+          '停用「' + rLabel(row) + '」',
+          '其他年份的这条规划也会停用，可以从「显示已停用」找回。',
+          '停用整行',
+          true,
+        ))
+      )
+        return;
+      await setActive(row, false, handle, keyboard);
+    },
+  });
+  const gripFor = (id) => q('.rvMatrix [data-order-handle][data-id="' + id + '"]');
+  const focusAfterRemoval = (id) => (gripFor(id) || q('[data-act="inactive"]'))?.focus({ preventScroll: true });
+  function offerUndo(row, keyboard) {
+    const item = document.createElement('div');
+    item.className = 'undo-alert';
+    item.innerHTML =
+      '<span>「' +
+      esc(rLabel(row)) +
+      '」已停用</span><button type="button" data-undo="' +
+      row.id +
+      '">撤销</button>';
+    undoStack.append(item);
+    const button = q('button', item);
+    const timer = setTimeout(() => {
+      if (document.activeElement === button) focusAfterRemoval(row.id);
+      item.remove();
+    }, 5000);
+    signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+    button.onclick = async () => {
+      if (saving || draft || order.busy()) return;
+      if (await setActive(row, true, button, keyboard)) {
+        clearTimeout(timer);
+        item.remove();
+      }
+    };
+    if (keyboard) button.focus({ preventScroll: true });
+  }
+  async function setActive(row, active, button, keyboard) {
+    if (signal.aborted || saving || draft || order.busy() || row.active === active) return false;
+    const write = beginWrite(button, active ? '恢复' : '停用');
+    saving = true;
+    order.controls();
+    try {
+      const key = row.raw.sectionKey;
+      const { result, pending } = await writePlan(
+        '/' + row.id + '?boardYear=' + year,
+        'PATCH',
+        payload({ ...row, active }, true),
+        { 'X-Annual-Order': data.orderFingerprints[key], 'X-Business-Feedback': 'local' },
+      );
+      if (signal.aborted) return false;
+      if (pending) {
+        toast('已提交审核，通过后生效。');
+        return false;
+      }
+      row.active = row.raw.isActive = active;
+      row.ver = row.raw.currentVersionNumber = result.version;
+      if (result.fingerprint) data.orderFingerprints[key] = result.fingerprint;
+      if (selected === row.id || selected?.startsWith('month-')) hidePanel();
+      render();
+      if (active) {
+        toast('已恢复「' + rLabel(row) + '」');
+      } else offerUndo(row, keyboard);
+      return true;
+    } catch (error) {
+      if (!signal.aborted) toast(error instanceof TypeError ? '未收到保存结果，请刷新核对。' : error.message);
+      return false;
+    } finally {
+      write.finish();
+      saving = false;
+      if (!signal.aborted) {
+        order.controls();
+        if (keyboard && (active || row.active)) focusAfterRemoval(row.id);
+      }
+    }
+  }
   const initialId = new URL(location.href).searchParams.get('row');
   if (rowBy(initialId)) {
     if (!rowBy(initialId).active) {
