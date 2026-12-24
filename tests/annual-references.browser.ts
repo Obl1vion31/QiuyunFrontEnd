@@ -98,19 +98,26 @@ try {
   await page.locator('[data-act=quick][data-v="10:2"]').click();
   await page.locator('select[data-field=month]').first().selectOption('11');
   await page.locator('[data-act=quick][data-v="12:2"]').click();
-  await page.locator('[data-field=mode]').selectOption('full');
+  const mode = page.locator('[data-field=mode]');
+  const pending = '投放方式待定';
+  assert.equal(await mode.locator('option:checked').innerText(), pending);
+  assert.deepEqual(await mode.locator('option').allTextContents(), [pending, '全程付费', '先付费后看自然流']);
   assert.equal(await page.locator('.rvDatePair [data-field=a]').inputValue(), '2027-10-11');
   assert.equal(await page.locator('.rvDatePair [data-field=b]').inputValue(), '2027-12-20');
   await shot('00-pick');
   await page.locator('[data-act=saveTime]').click();
   await panel.locator('[data-block="1"]').waitFor();
   await stable();
+  assert.ok((await panel.locator('[data-block="1"]').innerText()).includes(pending));
+  await page.locator('.rvLegend').getByText(pending, { exact: true }).waitFor();
   await shot('01-dates');
   // 模拟成功保存后的读取失败。用户只能重新读取，不能重复写入。
   await page.route('**/business/annual-plan?year=2027', (r: any) => r.fulfill({ status: 503, body: 'retry' }), {
     times: 1,
   });
   await panel.locator('[data-act=time][data-idx="1"]').click();
+  assert.equal(await mode.locator('option:checked').innerText(), pending);
+  await mode.selectOption('full');
   await page.locator('[data-field=caption]').fill('秋季招生');
   await page.locator('[data-act=saveTime]').click();
   const retry = page.getByRole('button', { name: '重新读取', exact: true });
@@ -120,6 +127,7 @@ try {
   await panel.getByText('秋季招生', { exact: true }).waitFor();
   await stable();
   assert.equal((await db.select().from(plans).where(eq(plans.id, id)))[0].currentVersionNumber, 2);
+  assert.equal(await page.locator('.rvLegend .unknownMark').count(), 0);
   await shot('01-recovered');
   await panel.locator('[data-close-inspector]').click();
   await shot('01-timeline');

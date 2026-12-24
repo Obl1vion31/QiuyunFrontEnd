@@ -126,6 +126,7 @@ export function initializeAnnualBoard() {
         } else out.push([a, b]);
         return out;
       }, []);
+  const stageNames = { paid: '付费投放', free: '非推广', organicOnly: '自然流观察', undecided: '投放方式待定' };
   const labelMode = (b) =>
     b.mode === 'full'
       ? '全程付费'
@@ -137,7 +138,7 @@ export function initializeAnnualBoard() {
             ? '非推广'
             : b.mode === 'org'
               ? '自然流观察'
-              : '仅排时间';
+              : stageNames.undecided;
 
   function toPeriod(t, kind, ownerYear) {
     const props = { caption: t.note, label: t.label, order: t.sortOrder };
@@ -299,7 +300,6 @@ export function initializeAnnualBoard() {
       'rvBar ' + cls + edgeClass(a, b) + (a === b ? ' single' : ''),
       'style="' + point(a, b) + '" title="' + esc(tit) + '" aria-label="' + esc(tit) + '" ' + extra,
     );
-  const stageNames = { paid: '付费投放', free: '非推广', organicOnly: '自然流观察', undecided: '投放待定' };
   const smallDate = (x) => month(x) + '.' + day(x);
   const shortRange = (a, b) => smallDate(a) + (a === b ? '' : ' – ' + smallDate(b));
   function subtract(pairs, blocked) {
@@ -663,7 +663,7 @@ export function initializeAnnualBoard() {
       '" data-tone="' +
       color +
       '"><span><i></i>付费投放</span><span><i class="organicOnly"></i>自然流观察</span>' +
-      (hasPending ? '<span><i class="unknownMark"></i>投放待定</span>' : '') +
+      (hasPending ? `<span><i class="unknownMark"></i>${stageNames.undecided}</span>` : '') +
       '<span><i class="free"></i>非推广</span></div>';
     const group = '<span class="focusHint">两端浅底为相邻年份　　‹ 开始更早　　结束更晚 ›</span>';
     q('.rvBody').innerHTML =
@@ -1574,7 +1574,7 @@ export function initializeAnnualBoard() {
               'mode',
               [
                 ...(d.r.kind === 'h' && (d.choice === 'no' || !d.r.products.length || !b.mode)
-                  ? [['', '仅排时间']]
+                  ? [['', stageNames.undecided]]
                   : []),
                 ['full', '全程付费'],
                 ['two', '先付费后看自然流'],
