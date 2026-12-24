@@ -21,8 +21,9 @@ import BusinessConsoleToolbar from '../../components/BusinessConsoleToolbar.astr
 import BusinessToolbarActions from '../../components/BusinessToolbarActions.astro';
 import BusinessToolbarPeriodNav from '../../components/BusinessToolbarPeriodNav.astro';
 import BusinessPageHeader from '../../components/BusinessPageHeader.astro';
-import { asc, eq, inArray } from 'drizzle-orm';
-import { normalizeBlock } from '../../db/annual-plan-rules.mjs';
+import { asc, eq, inArray, or } from 'drizzle-orm';
+import { annualPlanIdsInMonths } from '../../db/annual-plan-storage';
+import { annualWindow, blockDates, normalizeBlock } from '../../db/annual-plan-rules.mjs';
 import { getDb } from '../../db/client';
 import {
   operationsAnnualPlan,
@@ -87,6 +88,7 @@ let links: Array<{ planId: string; label: string; url: string; sortOrder: number
 const databaseStartedAt = performance.now();
 try {
   const database = getDb();
+  const { start, end } = annualWindow(selectedYear);
   const [yearRows, catalog, productOptions,planRows] = await Promise.all([database.select({
     instructions: operationsAnnualPlanYear.instructions,
     updatedAt: operationsAnnualPlanYear.updatedAt,
@@ -113,7 +115,10 @@ try {
   }).from(operationsAnnualPlan)
     .leftJoin(operationsSubject, eq(operationsAnnualPlan.subjectId, operationsSubject.id))
     .leftJoin(operationsCategory, eq(operationsAnnualPlan.categoryId, operationsCategory.id))
-    .where(eq(operationsAnnualPlan.year, selectedYear))
+    .where(or(
+      eq(operationsAnnualPlan.year, selectedYear),
+      inArray(operationsAnnualPlan.id, annualPlanIdsInMonths(database, start.slice(0, 7), end.slice(0, 7))),
+    ))
     .orderBy(asc(operationsAnnualPlan.sectionKey), asc(operationsAnnualPlan.sortOrder), asc(operationsAnnualPlan.rowName)),
   ]);
   [yearInfo] = yearRows;
@@ -178,7 +183,7 @@ const clientRows = rows.filter((row) => row.sectionKey !== 'general').sort(compa
   note: row.note ?? '',
   blocks: blocks.filter((block) => block.planId === row.id).map((block) => normalizeBlock({
     ...block, ruleType: block.ruleType as 'flexible' | 'fixed' | null,
-  }, row.countsTowardPromotion)).sort((a, b) => a.startSlot - b.startSlot),
+  }, row.countsTowardPromotion)).sort((a, b) => blockDates(a, row.year)[0].localeCompare(blockDates(b, row.year)[0])),
   links: links.filter((link) => link.planId === row.id),
 }));
 const latestTimestamp = [
@@ -242,7 +247,7 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
         <div class="form-content"></div><footer class="dialog-actions"></footer>
       </form>
     </BusinessFormDialog>
-    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
+    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.year===selectedYear && row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
     <script>import '../../scripts/annual-plan';</script>
   </body>
 </html>

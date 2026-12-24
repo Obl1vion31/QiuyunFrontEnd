@@ -12,6 +12,24 @@ export async function lockAnnualPlanWrites(transaction: Transaction) {
   await transaction.execute(sql`select pg_advisory_xact_lock(69741, 0)`);
 }
 
+/** 精确日期跨年按实际月份查询。只有没有 timing 的旧记录才取规划年度和月份列。 */
+export function annualBlockInMonths(first: string, last = first) {
+  const lower = Number(first.replace('-', '')), upper = Number(last.replace('-', ''));
+  return sql`(
+    (${blocks.timing} is not null
+      and left(${blocks.timing}->>'a', 7) <= ${last}
+      and left(${blocks.timing}->>'b', 7) >= ${first})
+    or (${blocks.timing} is null
+      and ${plans.year} * 100 + ${blocks.startMonth} <= ${upper}
+      and ${plans.year} * 100 + ${blocks.endMonth} >= ${lower})
+  )`;
+}
+
+export function annualPlanIdsInMonths(db: Database, first: string, last = first) {
+  return db.select({id: plans.id}).from(plans).innerJoin(blocks, eq(blocks.planId, plans.id))
+    .where(annualBlockInMonths(first, last));
+}
+
 export async function copyAnnualYear(database: Database, sourceYear: number, targetYear: number, changedByLabel: string) {
   return database.transaction(async transaction => {
     await lockAnnualPlanWrites(transaction);
@@ -32,9 +50,22 @@ export async function copyAnnualYear(database: Database, sourceYear: number, tar
       const input = createAnnualPlanSchema.safeParse({ ...row, year: targetYear, productTargets:[],
         blocks: sourceBlocks.filter(block => block.planId === row.id).map(block => {
           const next=normalizeBlock(block,row.countsTowardPromotion);
-          // 闰年 2 月 29 日复制到平年时落在 2 月的最后一天。
-          const redate=(s:string)=>s?String(targetYear)+(s.endsWith('-02-29')&&new Date(targetYear,2,0).getDate()===28?'-02-28':s.slice(4)):'';
-          if(next.timing){ const t=next.timing;next.timing={...t,a:redate(t.a),b:redate(t.b),stop:redate(t.stop)}; }
+          if (next.timing) {
+            // 保留相对于原规划年度的偏移。目标年没有 2 月 29 日时取 2 月 28 日。
+            const {a, b, stop, guess} = next.timing;
+            const shiftYear = (year: string) => Number(year) + targetYear - sourceYear;
+            const redate = (day: string) => {
+              if (!day) return '';
+              const year = shiftYear(day.slice(0, 4));
+              return String(year) + (day.endsWith('-02-29') && new Date(year, 2, 0).getDate() === 28 ? '-02-28' : day.slice(4));
+            };
+            next.timing = {...next.timing, a:redate(a), b:redate(b), stop:redate(stop)};
+            if (guess) next.timing.guess = guess.replace(/\d{4}(?=\s*年)/g, y => String(shiftYear(y)));
+            if (next.timing.mode === 'two' && next.timing.stop === next.timing.b) {
+              next.timing.mode = 'full';
+              next.timing.stop = '';
+            }
+          }
           return next;
         }),
         links: sourceLinks.filter(link => link.planId === row.id), changeSummary: `复制自 ${sourceYear} 年`,

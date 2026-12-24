@@ -1,7 +1,7 @@
 import {validationMessage} from './validation-messages';
 import { z } from 'zod';
 import { isDeepStrictEqual } from 'node:util';
-import { overlappingBlockPairs } from './annual-plan-rules.mjs';
+import { annualSlot, annualWindow, blockDates, overlappingBlockPairs } from './annual-plan-rules.mjs';
 import { normalizeSnapshot } from './annual-plan-rules.mjs';
 import type { AnnualPlanSnapshot, AnnualPlanSnapshotV4 } from './schema';
 
@@ -21,7 +21,6 @@ const targetSchema = z.object({
   id:z.uuid(),revision:z.int().positive(),year:z.int(),name:z.string().trim().min(1).max(160),
   classes:z.array(z.string().trim().min(1).max(160)).max(200)
 });
-const slotOf=(date:string)=>+date.slice(5,7)*2-(+date.slice(-2)<=15?1:0);
 const blockSchema = z.object({
   timing:timingSchema.optional(),
   startSlot: z.int().min(1).max(24),
@@ -33,13 +32,10 @@ const blockSchema = z.object({
 }).superRefine((block, context) => {
   const t=block.timing;
   if(t){
-    if(t.a>t.b||slotOf(t.a)!==block.startSlot||slotOf(t.b)!==block.endSlot)
+    if(t.a>t.b)
       context.addIssue({code:'custom',message:'请核对开始和结束日期'});
     if(t.mode==='two'?(t.stop<t.a||t.stop>=t.b):!!t.stop)
       context.addIssue({code:'custom',message:'最后付费日之后需留出自然流观察时间'});
-    const paid=t.mode==='two'||t.mode==='full';
-    if(paid?(block.promotionRanges.length!==1||block.promotionRanges[0].startSlot!==block.startSlot||block.promotionRanges[0].endSlot!==slotOf(t.stop||t.b)):block.promotionRanges.length>0)
-      context.addIssue({code:'custom',message:'付费区间与投放方式不一致'});
   }
   if (block.endSlot < block.startSlot) context.addIssue({ code: 'custom', path: ['endSlot'], message: '结束时间不能早于开始时间' });
   for (const range of block.promotionRanges) {
@@ -80,8 +76,20 @@ const withRowRules = <T extends z.ZodRawShape>(shape: T) => z.object(shape).supe
   }
   const plan=data as {year:number;promotionKind?:string|null;productTargets?:unknown[]|null;blocks?:z.infer<typeof blockSchema>[]};
   if(plan.promotionKind && (!row.subjectId || !row.categoryId) || plan.productTargets?.length&&plan.promotionKind!=='h')context.addIssue({code:'custom',message:'请核对推广类别与产品'});
-  for(const b of plan.blocks ?? [])if(b.timing && (!plan.promotionKind || +b.timing.a.slice(0,4)!==plan.year||+b.timing.b.slice(0,4)!==plan.year||(b.timing.mode==='na')!==(plan.promotionKind==='n')))context.addIssue({code:'custom',message:'日期或投放方式与本行不符'});
-  const overlaps = overlappingBlockPairs(row.blocks ?? []);
+  const window = annualWindow(plan.year);
+  for (const block of plan.blocks ?? []) {
+    const t = block.timing;
+    if (!t) continue;
+    if (!plan.promotionKind || (t.mode === 'na') !== (plan.promotionKind === 'n'))
+      context.addIssue({code:'custom', message:'投放方式与本行不符'});
+    if (t.b < window.start || t.a > window.end || block.startSlot !== annualSlot(t.a, plan.year) || block.endSlot !== annualSlot(t.b, plan.year))
+      context.addIssue({code:'custom', message:'请核对规划年度和起止日期'});
+    const paid = t.mode === 'two' || t.mode === 'full';
+    const ranges = block.promotionRanges;
+    if (paid ? ranges.length !== 1 || ranges[0].startSlot !== block.startSlot || ranges[0].endSlot !== annualSlot(t.stop || t.b, plan.year) : ranges.length > 0)
+      context.addIssue({code:'custom', message:'付费区间与投放方式不一致'});
+  }
+  const overlaps = overlappingBlockPairs(row.blocks ?? [], plan.year);
   for (const [left, right] of overlaps) {
     context.addIssue({
       code: 'custom',
@@ -117,7 +125,7 @@ export function normalizedPlanInput(input: AnnualPlanInput) {
     note: input.note ?? null,
     countsTowardPromotion: input.blocks.some(block => block.promotionRanges.length > 0),
     blocks: [...input.blocks]
-      .sort((left, right) => left.startSlot - right.startSlot || left.sortOrder - right.sortOrder)
+      .sort((left, right) => blockDates(left, input.year)[0].localeCompare(blockDates(right, input.year)[0]) || left.sortOrder - right.sortOrder)
       .map((block, index) => ({
         ...block,
         label: block.label || input.rowName,

@@ -31,3 +31,17 @@ test('JSONB 重排对象键后，相同内容仍判为未修改', () => {
   const reverseKeys = (value: any): any => Array.isArray(value) ? value.map(reverseKeys) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).reverse().map(key => [key, reverseKeys(value[key])])) : value;
   assert.equal(snapshotsEqual(snapshot, reverseKeys(snapshot)), true);
 });
+
+test('跨年日期保留原值，旧半月和精确日期按实际年份检查重叠', () => {
+  const cross = { ...block, startSlot:1, endSlot:7, promotionRanges:[{startSlot:1,endSlot:2}],
+    timing:{a:'2025-12-20',b:'2026-04-15',mode:'two',stop:'2026-01-31'} };
+  const plan = {...row, categoryId:'small-class-or-tutoring',promotionKind:'h',blocks:[cross]};
+  const input = createAnnualPlanSchema.parse(plan);
+  const snapshot = buildAnnualPlanSnapshot(input,{subjectName:'TMUA',categoryName:'小班课'});
+  assert.deepEqual(snapshot.blocks[0].timing,cross.timing);
+  const legacy = (slot:number) => ({...block, startSlot:slot,endSlot:slot,promotionRanges:[]});
+  assert.equal(createAnnualPlanSchema.safeParse({...plan,blocks:[legacy(7),cross]}).success,false);
+  assert.equal(createAnnualPlanSchema.safeParse({...plan,blocks:[legacy(8),legacy(24),cross]}).success,true);
+  for (const invalid of [{startSlot:24},{timing:{...cross.timing,stop:'2025-12-19'}},{timing:{...cross.timing,b:'2025-11-19'}}])
+    assert.equal(createAnnualPlanSchema.safeParse({...plan,blocks:[{...cross,...invalid}]}).success,false);
+});

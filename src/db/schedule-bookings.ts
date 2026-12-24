@@ -1,3 +1,4 @@
+import { annualBlockInMonths } from './annual-plan-storage';
 import {annualKind} from './content-config-values';
 import { and, asc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
 import { z } from 'zod';
@@ -35,19 +36,11 @@ export const bookingInput = z.discriminatedUnion('action', [
 ]);
 
 export async function annualGroups(db: Database, month: string): Promise<PlanGroup[]> {
-  const n = Number(month.slice(5, 7));
   const rows = await db
     .select({ row: annual, block: blocks })
     .from(annual)
     .innerJoin(blocks, eq(blocks.planId, annual.id))
-    .where(
-      and(
-        eq(annual.year, Number(month.slice(0, 4))),
-        eq(annual.isActive, true),
-        lte(blocks.startMonth, n),
-        gte(blocks.endMonth, n),
-      ),
-    )
+    .where(and(eq(annual.isActive, true), annualBlockInMonths(month)))
     .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
   const groups = new Map<string, PlanGroup>();
   const types=(await readTaxonomy(db)).subjectCategories;

@@ -3,7 +3,8 @@ import {staleRecordMessage} from './business-messages';
 import {pendingMonthlyLinks,monthlySubmittedAt} from './monthly-link-state';
 import {assertMeetingMutable} from './monthly-arrangement';
 import {StaleWriteError} from './schedule-workflow';
-import {and,eq,inArray,isNull} from 'drizzle-orm';
+import {annualPlanIdsInMonths} from './annual-plan-storage';
+import {and,eq,inArray,isNull,or} from 'drizzle-orm';
 import {z} from 'zod';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import type {Database} from './client';
@@ -59,13 +60,16 @@ export async function checkMonthlyPlan(db:Database,draft:MonthlyPlanDraft,finali
  draft.additions=[...plan.additions.map(({id,reason,content})=>({id,reason,content})),...draft.additions.filter(b=>!plan.additions.some(old=>old.id===b.id))];
  if(finalizing&&draft.editorSteps){const ids=[...(!plan.lockedAt?['original']:[]),...draft.additions.filter(b=>!plan.additions.some(old=>old.id===b.id)).map(b=>b.id)];if(ids.some(id=>draft.editorSteps?.[id]&&draft.editorSteps[id]!=='confirmed'))throw new WorkflowError('请先确认数量、分完Week并确认安排，再定稿。',422);}
  const taxonomy=await db.select().from(s.operationsSubjectCategory);const scheduleIds=new Set<string>(),ids=new Set<string>(),groupIds=new Set<string>();
- const annual=await db.select().from(s.operationsAnnualPlan),knownGroups=allPlanGroups(plan);
+ const annual=await db.select().from(s.operationsAnnualPlan).where(or(
+   eq(s.operationsAnnualPlan.year,Number(plan.month.slice(0,4))),
+   inArray(s.operationsAnnualPlan.id,annualPlanIdsInMonths(db,plan.month)),
+ )),knownGroups=allPlanGroups(plan);
  const referencedIds=[...new Set([draft.content,...draft.additions.map(a=>a.content)].flatMap(c=>c.items.flatMap(i=>i.scheduleId?[i.scheduleId]:[])))];
  const referenced=referencedIds.length?await db.select({id:s.operationsContentSchedule.id}).from(s.operationsContentSchedule).where(inArray(s.operationsContentSchedule.id,referencedIds)):[];
  for(const content of [draft.content,...draft.additions.map(a=>a.content)]){
   for(const g of content.groups){if(groupIds.has(g.id)||!taxonomy.some(m=>m.subjectId===g.subjectId&&m.categoryId===g.categoryId))throw new WorkflowError('月计划来源重复或学科分类失效。',422);groupIds.add(g.id);
    if(!g.annualPlanId&&!g.reason.trim())throw new WorkflowError('年度规划外的内容请补充原因。',422);
-   if(g.annualPlanId&&!knownGroups.some(old=>old.id===g.id&&old.annualPlanId===g.annualPlanId)&&!annual.some(a=>a.id===g.annualPlanId&&a.subjectId===g.subjectId&&a.categoryId===g.categoryId&&a.year===Number(plan.month.slice(0,4))))throw new WorkflowError('年度来源与学科分类不匹配。',422);
+   if(g.annualPlanId&&!knownGroups.some(old=>old.id===g.id&&old.annualPlanId===g.annualPlanId)&&!annual.some(a=>a.id===g.annualPlanId&&a.subjectId===g.subjectId&&a.categoryId===g.categoryId))throw new WorkflowError('年度来源与学科分类不匹配。',422);
    const items=content.items.filter(i=>i.groupId===g.id);if(items.length>(g.quantity??0)||finalizing&&items.length!==(g.quantity??0))throw new WorkflowError(`${g.name} 的数量尚未分配完整，请核对总数（已含遗留）。`,422);
   }
   for(const item of content.items){if(ids.has(item.id)||!content.groups.some(g=>g.id===item.groupId)||item.week&&item.week>monthWeeks(plan.month).length||finalizing&&!item.week)throw new WorkflowError('请核对名额身份，并在会后定稿前分完Week。',422);ids.add(item.id);

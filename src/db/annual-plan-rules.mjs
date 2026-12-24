@@ -1,16 +1,33 @@
-/** 半月格：奇数为上半月，偶数为下半月；所有区间均包含两端。 */
-// 半月旧记录按整格参与比较，同格内两个不同的精确日期可以各自安排。
-function boundary(block, end) {
-  const slot = end ? block.endSlot : block.startSlot;
-  if (!block.timing) return Math.ceil(slot / 2) * 100 + (end ? (slot % 2 ? 15 : 31) : (slot % 2 ? 1 : 16));
-  const date = end ? block.timing.b : block.timing.a;
-  return Number(date.slice(5,7))*100 + Number(date.slice(8,10));
+// 每张表多显示首尾各一个月。日期以完整 ISO 日比较，展示裁剪不改变实际区间。
+export function annualWindow(year) {
+  return { start: String(year - 1) + '-12-01', end: String(year + 1) + '-01-31' };
 }
-export function overlappingBlockPairs(blocks) {
+
+// 旧表字段只能存本年 1 至 24。跨年部分的真实日期始终从 timing 读取。
+export function annualSlot(date, year) {
+  const y = Number(date.slice(0, 4));
+  if (y !== year) return y < year ? 1 : 24;
+  return Number(date.slice(5, 7)) * 2 - (Number(date.slice(8)) <= 15 ? 1 : 0);
+}
+
+export function blockDates(block, year) {
+  if (block.timing) return [block.timing.a, block.timing.b];
+  const { startSlot, endSlot } = block;
+  const start = Math.ceil(startSlot / 2), end = Math.ceil(endSlot / 2);
+  const date = (m, d) => year + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  return [
+    date(start, startSlot % 2 ? 1 : 16),
+    date(end, endSlot % 2 ? 15 : new Date(year, end, 0).getDate()),
+  ];
+}
+
+export function overlappingBlockPairs(blocks, year = 2000) {
+  const periods = blocks.map(block => blockDates(block, year));
   const pairs = [];
-  for (let left = 0; left < blocks.length; left++) {
-    for (let right = left + 1; right < blocks.length; right++) {
-      if (boundary(blocks[left],false) <= boundary(blocks[right],true) && boundary(blocks[right],false) <= boundary(blocks[left],true)) pairs.push([left, right]);
+  for (const [left, [a, b]] of periods.entries()) {
+    for (let right = left + 1; right < periods.length; right++) {
+      const [c, d] = periods[right];
+      if (a <= d && c <= b) pairs.push([left, right]);
     }
   }
   return pairs;

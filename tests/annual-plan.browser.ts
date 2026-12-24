@@ -8,7 +8,7 @@ import {
   operationsAnnualPlanBlock as blocks,
 } from '../src/db/schema';
 import type { AnnualPlanSnapshotV4, LegacyAnnualPlanSnapshot } from '../src/db/schema';
-const fixture = await startFixture();
+const fixture = await startFixture({ entry: process.env.ANNUAL_PLAN_ENTRY });
 const { baseURL, db } = fixture;
 let browser: any;
 async function login(user: typeof admin | typeof employee) {
@@ -153,16 +153,14 @@ try {
       },
     ],
   };
-  await db
-    .insert(versions)
-    .values({
-      planId: classes.id,
-      versionNumber: 1,
-      snapshot: old,
-      changeSummary: '虚构旧版本',
-      diffSummary: [],
-      changedByLabel: 'test',
-    });
+  await db.insert(versions).values({
+    planId: classes.id,
+    versionNumber: 1,
+    snapshot: old,
+    changeSummary: '虚构旧版本',
+    diffSummary: [],
+    changedByLabel: 'test',
+  });
   await db.update(plans).set({ currentVersionNumber: 1 }).where(eq(plans.id, classes.id));
   await request(
     `/api/operations-annual-plans/${classes.id}/restore`,
@@ -239,16 +237,14 @@ try {
   const oldCategorySnapshot = structuredClone(renamedV0.snapshot) as AnnualPlanSnapshotV4;
   oldCategorySnapshot.row.categoryId = 'interview-non-promotional-handout';
   oldCategorySnapshot.row.categoryName = '面试课非推广讲义帖';
-  await db
-    .insert(versions)
-    .values({
-      planId: renamed.id,
-      versionNumber: 1,
-      snapshot: oldCategorySnapshot,
-      changeSummary: '旧分类历史样例',
-      diffSummary: [],
-      changedByLabel: 'test',
-    });
+  await db.insert(versions).values({
+    planId: renamed.id,
+    versionNumber: 1,
+    snapshot: oldCategorySnapshot,
+    changeSummary: '旧分类历史样例',
+    diffSummary: [],
+    changedByLabel: 'test',
+  });
   await db.update(plans).set({ currentVersionNumber: 1 }).where(eq(plans.id, renamed.id));
   await request(
     `/api/operations-annual-plans/${renamed.id}/restore`,
@@ -280,13 +276,11 @@ try {
   const errors: string[] = [];
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await context.addCookies(
-    cookie
-      .split('; ')
-      .map((pair) => ({
-        name: pair.slice(0, pair.indexOf('=')),
-        value: pair.slice(pair.indexOf('=') + 1),
-        url: baseURL,
-      })),
+    cookie.split('; ').map((pair) => ({
+      name: pair.slice(0, pair.indexOf('=')),
+      value: pair.slice(pair.indexOf('=') + 1),
+      url: baseURL,
+    })),
   );
   const page = await context.newPage();
   page.on('pageerror', (error: Error) => errors.push(error.message));
@@ -319,23 +313,42 @@ try {
     cookie,
     422,
   );
+  const crossing = await request(
+    '/api/operations-annual-plans',
+    'POST',
+    {
+      ...row('TMUA 一对一跨年推广', [], 'small-class-or-tutoring'),
+      year: 2027,
+      promotionKind: 'h',
+      blocks: [
+        {
+          ...block(1, 7, '', [{ startSlot: 1, endSlot: 2 }]),
+          timing: { a: '2026-12-20', b: '2027-04-15', mode: 'two', stop: '2027-01-31' },
+        },
+      ],
+    },
+    cookie,
+    201,
+  );
   const route = baseURL + '/business/annual-plan?year=2026';
   await page.goto(route);
   page.setDefaultTimeout(6700);
   await page.locator('.rvSummary').waitFor();
   const months = page.locator('.rvSummary .rvMonth');
-  assert.equal(await months.count(), 12);
+  assert.equal(await months.count(), 14);
+  assert.match(await months.first().innerText(), /2025 年\s*12 月/);
+  assert.match(await months.last().innerText(), /2027 年\s*1 月/);
   const matrix = page.locator('.rvMatrix .rvMonth');
   assert.equal((await matrix.nth(2).boundingBox()).x, (await months.nth(2).boundingBox()).x);
-  await months.nth(7).hover();
+  await months.nth(8).hover();
   await page.waitForFunction(
-    () => Number(getComputedStyle(document.querySelector('.monthShade i:nth-child(8)')!).opacity) > 0,
+    () => Number(getComputedStyle(document.querySelector('.monthShade i:nth-child(9)')!).opacity) > 0,
   );
   await page.mouse.move(0, 0);
   await page.waitForFunction(
-    () => getComputedStyle(document.querySelector('.monthShade i:nth-child(8)')!).opacity === '0',
+    () => getComputedStyle(document.querySelector('.monthShade i:nth-child(9)')!).opacity === '0',
   );
-  await months.nth(7).click();
+  await months.nth(8).click();
   const panel = page.locator('[data-inspector].is-open');
   await panel.waitFor();
   assert.equal(await panel.locator('.monthEntry').filter({ hasText: '精确到天' }).count(), 1);
@@ -381,17 +394,76 @@ try {
   await page.locator('[data-act=nextPeriod]').click();
   await page.locator('[data-act=save]').click();
   await page.locator('.rvName').filter({ hasText: '浏览器新建规划' }).waitFor();
+  // 从上一年的右端进入同一条规划。改日期不能改所属年度或另建一行。
+  const evidence = process.env.ANNUAL_PLAN_DIR;
+  const shot = async (name: string) => {
+    if (!evidence) return;
+    await page.mouse.move(12, 15);
+    await page.waitForTimeout(390);
+    await page.screenshot({ path: evidence + '/' + name + '.png' });
+  };
+  await page.setViewportSize({ width: 1840, height: 1060 });
+  await page.goto(route);
+  const crossBar = page.locator('.rvMatrix .rvBar[data-id="' + crossing.id + '"]');
+  await crossBar.waitFor();
+  await page.locator('[data-act=subject][data-s=tmua]').click();
+  await page.locator('[data-subject=tmua] [data-act=expandAds]').click();
+  assert.equal(await crossBar.locator('.tipR').count(), 1);
+  await shot('right');
+  await months.last().click();
+  await panel.locator('.monthEntry').filter({ hasText: '一对一跨年推广' }).waitFor();
+  assert.match(await panel.locator('h2').innerText(), /2027 年 1 月/);
+  await panel.locator('[data-close-inspector]').click();
+  await crossBar.click();
+  await panel.locator('[data-block="0"]').waitFor();
+  assert.match(await panel.innerText(), /2026\.12\.20\s*—\s*2027\.04\.15/);
+  assert.match(await panel.innerText(), /共 117 天/);
+  assert.doesNotMatch(await panel.innerText(), /按自然年/);
+  await shot('detail');
+  await panel.locator('[data-act=time][data-idx="0"]').click();
+  await page.locator('[data-act=quick][data-v="12:3"]').click();
+  await page.locator('[data-act=quick][data-v="13:1"]').click();
+  assert.equal(await page.locator('input[data-field=a]').inputValue(), '2026-12-21');
+  assert.equal(await page.locator('input[data-field=b]').inputValue(), '2027-01-10');
+  await page.locator('[data-act=day][data-v="2026-12-21"]').click();
+  await page.locator('[data-act=day][data-v="2027-01-10"]').click();
+  await page.locator('[data-field=mode]').selectOption('full');
+  await shot('calendar');
+  const savedCross = page.waitForResponse(
+    (res: any) => res.url().endsWith('/' + crossing.id) && res.request().method() === 'PATCH',
+  );
+  await page.locator('[data-act=saveTime]').click();
+  assert.equal((await savedCross).status(), 200);
+  await page.waitForURL('**/annual-plan?year=2026&row=' + crossing.id);
+  await panel.locator('[data-block="0"]').waitFor();
+  const [updatedCross] = await db.select().from(plans).where(eq(plans.id, crossing.id));
+  assert.equal(updatedCross.year, 2027);
+  assert.equal(updatedCross.currentVersionNumber, 1);
+  await page.goto(route.replace('2026', '2027'));
+  await page.locator('[data-act=subject][data-s=tmua]').click();
+  await page.locator('[data-subject=tmua] [data-act=expandAds]').click();
+  await crossBar.waitFor();
+  assert.equal(await crossBar.locator('.tipR,.tipL').count(), 0);
+  assert.match(await crossBar.getAttribute('title'), /2026\.12\.21.*2027\.01\.10/);
+  await shot('cross');
+  await months.first().click();
+  assert.match(await panel.locator('h2').innerText(), /2026 年 12 月/);
+  assert.equal(await panel.locator('.monthEntry').filter({ hasText: '一对一跨年推广' }).count(), 1);
+  await shot('month');
+  console.log('通过：跨年两侧月份、连续时间条、日期编辑及原年度归属。');
   await context.close();
   for (const width of [390, 320]) {
-    const mobile = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+    const mobile = await browser.newContext({
+      viewport: { width, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
     await mobile.addCookies(
-      cookie
-        .split('; ')
-        .map((pair) => ({
-          name: pair.slice(0, pair.indexOf('=')),
-          value: pair.slice(pair.indexOf('=') + 1),
-          url: baseURL,
-        })),
+      cookie.split('; ').map((pair) => ({
+        name: pair.slice(0, pair.indexOf('=')),
+        value: pair.slice(pair.indexOf('=') + 1),
+        url: baseURL,
+      })),
     );
     const phone = await mobile.newPage();
     await phone.goto(route);
@@ -409,13 +481,11 @@ try {
   }
   const reader = await browser.newContext();
   await reader.addCookies(
-    employeeCookie
-      .split('; ')
-      .map((pair) => ({
-        name: pair.slice(0, pair.indexOf('=')),
-        value: pair.slice(pair.indexOf('=') + 1),
-        url: baseURL,
-      })),
+    employeeCookie.split('; ').map((pair) => ({
+      name: pair.slice(0, pair.indexOf('=')),
+      value: pair.slice(pair.indexOf('=') + 1),
+      url: baseURL,
+    })),
   );
   const readPage = await reader.newPage();
   await readPage.goto(route);

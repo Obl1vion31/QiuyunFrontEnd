@@ -705,7 +705,7 @@ body .legendtext {
 }
 .annualBoard .rvLine {
   display: grid;
-  grid-template-columns: var(--side) repeat(12, minmax(0, 1fr));
+  grid-template-columns: var(--side) repeat(14, minmax(0, 1fr));
   min-height: var(--height);
   width: 100%;
   position: relative;
@@ -754,7 +754,7 @@ body .legendtext {
   border-right: 1px solid #d7e3ea;
   font-variant-numeric: tabular-nums;
 }
-.annualBoard .rvMonth:nth-child(3n + 4) {
+.annualBoard .rvMonth:nth-child(3n + 2) {
   border-right-color: #abc1cc;
 }
 .annualBoard .rvMonth:last-child {
@@ -798,14 +798,14 @@ body .legendtext {
   position: absolute;
   display: grid;
   inset: 0;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(14, minmax(0, 1fr));
   pointer-events: none;
 }
 .annualBoard .rvGrid i {
   border-right: 1px solid #dce6ee;
   position: relative;
 }
-.annualBoard .rvGrid i:nth-child(3n) {
+.annualBoard .rvGrid i:nth-child(3n + 1) {
   border-right-color: #abc1cc;
 }
 .annualBoard .rvGrid i:last-child {
@@ -818,8 +818,8 @@ body .legendtext {
   inset-block: 0;
   border-left: 1px dashed #e9eff4;
 }
-.annualBoard .rvGrid i:nth-child(-n + 3),
-.annualBoard .rvGrid i:nth-child(n + 7):nth-child(-n + 9) {
+.annualBoard .rvGrid i:nth-child(-n + 4),
+.annualBoard .rvGrid i:nth-child(n + 8):nth-child(-n + 10) {
   background: #456b8704;
 }
 .annualBoard .rvEmpty {
@@ -1441,7 +1441,8 @@ body.annualBoard #row-dialog .rvActions {
   row-gap: 3px;
 }
 .annualBoard .annualForm .calDays .dayName {
-  height: 22px;
+  height: 28px;
+  line-height: 20px;
 }
 .annualBoard .annualForm .softnote,
 .annualBoard .annualForm .missing {
@@ -2874,7 +2875,7 @@ body.annualBoard .rvRow .rvBar.organicOnly {
   position: absolute;
   inset: 43px 0 0 var(--side);
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(14, 1fr);
   z-index: 3;
   pointer-events: none;
 }
@@ -2883,18 +2884,20 @@ body.annualBoard .rvRow .rvBar.organicOnly {
   opacity: 0;
   transition: opacity 0.4s ease-out;
 }
-.annualBoard .rvBody:has(.rvMonth[data-month='1']:is(:hover, :focus-visible)) .monthShade i:nth-child(1),
-.annualBoard .rvBody:has(.rvMonth[data-month='2']:is(:hover, :focus-visible)) .monthShade i:nth-child(2),
-.annualBoard .rvBody:has(.rvMonth[data-month='3']:is(:hover, :focus-visible)) .monthShade i:nth-child(3),
-.annualBoard .rvBody:has(.rvMonth[data-month='4']:is(:hover, :focus-visible)) .monthShade i:nth-child(4),
-.annualBoard .rvBody:has(.rvMonth[data-month='5']:is(:hover, :focus-visible)) .monthShade i:nth-child(5),
-.annualBoard .rvBody:has(.rvMonth[data-month='6']:is(:hover, :focus-visible)) .monthShade i:nth-child(6),
-.annualBoard .rvBody:has(.rvMonth[data-month='7']:is(:hover, :focus-visible)) .monthShade i:nth-child(7),
-.annualBoard .rvBody:has(.rvMonth[data-month='8']:is(:hover, :focus-visible)) .monthShade i:nth-child(8),
-.annualBoard .rvBody:has(.rvMonth[data-month='9']:is(:hover, :focus-visible)) .monthShade i:nth-child(9),
-.annualBoard .rvBody:has(.rvMonth[data-month='10']:is(:hover, :focus-visible)) .monthShade i:nth-child(10),
-.annualBoard .rvBody:has(.rvMonth[data-month='11']:is(:hover, :focus-visible)) .monthShade i:nth-child(11),
-.annualBoard .rvBody:has(.rvMonth[data-month='12']:is(:hover, :focus-visible)) .monthShade i:nth-child(12) {
+.annualBoard .rvBody:has(.rvMonth[data-month='0']:is(:hover, :focus-visible)) .monthShade i:nth-child(1),
+.annualBoard .rvBody:has(.rvMonth[data-month='1']:is(:hover, :focus-visible)) .monthShade i:nth-child(2),
+.annualBoard .rvBody:has(.rvMonth[data-month='2']:is(:hover, :focus-visible)) .monthShade i:nth-child(3),
+.annualBoard .rvBody:has(.rvMonth[data-month='3']:is(:hover, :focus-visible)) .monthShade i:nth-child(4),
+.annualBoard .rvBody:has(.rvMonth[data-month='4']:is(:hover, :focus-visible)) .monthShade i:nth-child(5),
+.annualBoard .rvBody:has(.rvMonth[data-month='5']:is(:hover, :focus-visible)) .monthShade i:nth-child(6),
+.annualBoard .rvBody:has(.rvMonth[data-month='6']:is(:hover, :focus-visible)) .monthShade i:nth-child(7),
+.annualBoard .rvBody:has(.rvMonth[data-month='7']:is(:hover, :focus-visible)) .monthShade i:nth-child(8),
+.annualBoard .rvBody:has(.rvMonth[data-month='8']:is(:hover, :focus-visible)) .monthShade i:nth-child(9),
+.annualBoard .rvBody:has(.rvMonth[data-month='9']:is(:hover, :focus-visible)) .monthShade i:nth-child(10),
+.annualBoard .rvBody:has(.rvMonth[data-month='10']:is(:hover, :focus-visible)) .monthShade i:nth-child(11),
+.annualBoard .rvBody:has(.rvMonth[data-month='11']:is(:hover, :focus-visible)) .monthShade i:nth-child(12),
+.annualBoard .rvBody:has(.rvMonth[data-month='12']:is(:hover, :focus-visible)) .monthShade i:nth-child(13),
+.annualBoard .rvBody:has(.rvMonth[data-month='13']:is(:hover, :focus-visible)) .monthShade i:nth-child(14) {
   opacity: 0.085;
   transition-duration: 0.12s;
 }
@@ -2966,4 +2969,95 @@ body.annualBoard #row-inspector footer.rvPanelFoot[hidden] {
 }
 .annualBoard .subjectBox .subName:empty {
   transform: none;
+}
+
+/* 相邻年度的月份和时间条延续标记 */
+.annualBoard .rvBody .rvGrid i:first-child,
+.annualBoard .rvBody .rvGrid i:last-child {
+  background: #eaf1fa99;
+}
+.annualBoard .rvBody .rvGrid i:is(:first-child, :nth-child(13)) {
+  border-right-color: #95abc1;
+}
+.annualBoard .rvBody button.rvMonth {
+  flex-direction: column;
+  line-height: 18px;
+  min-width: 0;
+  padding: 0;
+}
+.annualBoard .rvBody button.rvMonth:is([data-month='0'], [data-month='13']) {
+  background: #dfeaf8;
+  color: #24496f;
+}
+.annualBoard .rvBody button.rvMonth:is(:hover, :focus-visible) {
+  background: #cbddee;
+}
+.annualBoard .rvMonth small {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  color: #40618a;
+}
+.annualBoard .rvBody .rvBar.edgeL {
+  border-top-left-radius: 0 !important;
+  border-bottom-left-radius: 0 !important;
+}
+.annualBoard .rvBody .rvBar.edgeR {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.annualBoard .rvBar b:is(.tipL, .tipR) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 3;
+  color: var(--plan-ink);
+  margin: 0;
+}
+.annualBoard .rvBar:is(.paid, .full) b:is(.tipL, .tipR) {
+  color: white;
+}
+.annualBoard b:is(.tipL, .tipR) svg {
+  stroke-width: 2.8;
+}
+.annualBoard .tipL {
+  left: 3px;
+}
+.annualBoard .tipR {
+  right: 3px;
+}
+.annualBoard .rvBar b.tipL ~ .tagDate,
+.annualBoard .rvBar b.tipL ~ .tagBrief {
+  margin-left: 10px;
+}
+.annualBoard .rvBar b.tipR ~ .tagDate,
+.annualBoard .rvBar b.tipR ~ .tagBrief {
+  margin-right: 10px;
+}
+.annualBoard .rvBody .rvMonth span {
+  white-space: nowrap;
+}
+.annualBoard .rvBody .rvBar:has(i:not(.afterFee):first-of-type) b.tipL {
+  color: white;
+}
+.annualBoard .rvBody .rvBar:has(i:not(.afterFee):last-of-type) b.tipR {
+  color: white;
+}
+.annualBoard .sourceYear {
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 550;
+  color: #426384;
+  text-decoration: none;
+}
+.annualBoard .sourceYear:hover {
+  text-decoration: underline;
+}
+.annualBoard .carryRows:empty {
+  display: none;
 }

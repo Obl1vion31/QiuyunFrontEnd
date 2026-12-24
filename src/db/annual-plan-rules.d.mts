@@ -1,7 +1,10 @@
 export interface PlanBlockRange { timing?: import("./schema").AnnualTiming; startSlot: number; endSlot: number }
 export interface PlanBlock extends PlanBlockRange { label: string; note: string; promotionRanges: PlanBlockRange[]; sortOrder: number }
 export interface LegacyBlock { startMonth: number; endMonth: number; label: string; note: string | null; ruleType: 'flexible' | 'fixed' | null; monthlyFrequency: number | null; quantityParts: number[] | null; sortOrder: number }
-export function overlappingBlockPairs(blocks: PlanBlockRange[]): Array<[number, number]>;
+export function annualWindow(year: number): {start: string; end: string};
+export function annualSlot(date: string, year: number): number;
+export function blockDates(block: PlanBlockRange, year: number): [string, string];
+export function overlappingBlockPairs(blocks: PlanBlockRange[], year?: number): Array<[number, number]>;
 export function coverageSpans(slots: Set<number>): PlanBlockRange[];
 export function formatSlotRange(range: PlanBlockRange): string;
 export function legacyBlockNote(block: LegacyBlock): string;
