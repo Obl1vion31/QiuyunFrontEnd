@@ -231,10 +231,11 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
         </main>
     <div class="drop-actions" data-annual-trash hidden aria-hidden="true">
       <span data-trash-hint></span>
-      <TrashSquare aria-label="拖到这里停用规划行" data-hover="false" />
+      <div data-pause-drop data-hover="false" aria-label="暂停使用"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3" width="4" height="14" rx="1"/><rect x="12" y="3" width="4" height="14" rx="1"/></svg>暂停</div>
+      <TrashSquare aria-label="永久删除规划" data-hover="false">删除</TrashSquare>
     </div>
     <div class="undo-stack" data-annual-undo aria-live="polite"></div>
-    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下并保存，Esc 取消本次移动。{permissions['annual.toggle']==='direct' && '按 Delete 停用整行。'}</p>
+    <p id="annual-order-help" class="annual-order-sr-only">按空格选中规划行，上下方向键移动，空格或回车放下并保存，Esc 取消本次移动。{permissions['annual.toggle']==='direct' && '按 P 暂停。'}{Astro.locals.user?.role==='admin' && '按 Delete 确认删除。'}</p>
     <BusinessInspector id="row-inspector" class="inspector" label="年度规划详情" parameter="row" data-inspector-overlay>
       <header class="inspector-top">
         <div><h2 id="inspector-title" data-row-name></h2></div>
@@ -252,7 +253,7 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
         <div class="form-content"></div><footer class="dialog-actions"></footer>
       </form>
     </BusinessFormDialog>
-    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
+    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({canDelete:Astro.locals.user?.role==='admin',subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
     <script>import '../../scripts/annual-plan';</script>
   </body>
 </html>

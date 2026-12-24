@@ -1,3 +1,4 @@
+import { annualProject } from './annual-project';
 import { annualBlockInMonths } from './annual-plan-storage';
 import {annualKind} from './content-config-values';
 import { and, asc, eq, gte, isNull, lte, ne } from 'drizzle-orm';
@@ -43,14 +44,18 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     .where(and(eq(annual.isActive, true), annualBlockInMonths(month)))
     .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
   const groups = new Map<string, PlanGroup>();
+  // 同一项目可能由两年的安排分别覆盖月初和月末，月会只预填一次。优先保留提前占位已选的来源。
+  const booked = new Set((await activeBookings(db,month)).map(b=>b.annualPlanId));
   const types=(await readTaxonomy(db)).subjectCategories;
   for (const { row, block } of rows) {
     if (!row.subjectId || !row.categoryId) continue;
     const type=types.find(t=>t.id===row.categoryId&&t.subjectId===row.subjectId);
-    const group = groups.get(row.id) ?? {
+    const branch=row.promotionKind??(type?annualKind(type):undefined);
+    const key=annualProject(row,branch??(row.countsTowardPromotion?'h':'n'));
+    const group = groups.get(key) ?? {
       id: row.id,
       annualPlanId: row.id,
-      branch:row.promotionKind??(type?annualKind(type):undefined),
+      branch,
       annualVersion: row.currentVersionNumber,
       name: row.rowName,
       subjectId: row.subjectId,
@@ -66,7 +71,12 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
       .filter(Boolean)
       .join('；');
     group.note=group.note.slice(0,4000);
-    groups.set(row.id, group);
+    if(booked.has(row.id) && !booked.has(group.id)){
+      group.id=row.id;
+      group.annualPlanId=row.id;
+      group.annualVersion=row.currentVersionNumber;
+    }
+    groups.set(key, group);
   }
   return [...groups.values()];
 }

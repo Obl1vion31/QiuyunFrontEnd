@@ -32,6 +32,7 @@ import {
 } from './business-dialog.ts';
 import { courseTone } from '../data/course-colors.ts';
 
+import { annualProject } from '../db/annual-project';
 import { initializeAnnualOrder } from './annual-plan-order';
 import { beginWrite } from './business-write';
 import { businessDateTime } from './business-date';
@@ -135,7 +136,7 @@ export function initializeAnnualBoard() {
           : b.mode === 'na'
             ? '非推广'
             : b.mode === 'org'
-              ? '原有自然流'
+              ? '自然流观察'
               : '仅排时间';
 
   function toPeriod(t, kind, ownerYear) {
@@ -162,6 +163,7 @@ export function initializeAnnualBoard() {
     const kind = raw.promotionKind || cat?.kind || (raw.countsTowardPromotion ? 'h' : 'n');
     return {
       raw,
+      project: annualProject(raw, kind),
       id: raw.id,
       ver: raw.currentVersionNumber,
       s: raw.subjectId || raw.sectionKey,
@@ -268,7 +270,24 @@ export function initializeAnnualBoard() {
     (b > visibleEnd ? '<b class="tipR">' + icon('right', 17) + '</b>' : '');
   const shades = '<div class="monthShade" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
   const grid = () => '<div class="rvGrid" aria-hidden="true">' + '<i></i>'.repeat(14) + '</div>';
-  const grp = (s, k) => rows().filter((r) => r.s === s && r.kind === k && (r.active || showOff));
+  // 表格合并显示，保存、撤销和历史仍指向各自的原始规划。
+  const grp = (s, k, active = true) => rows().filter((r) => r.s === s && r.kind === k && r.active === active);
+  const family = (r) =>
+    records
+      .filter((x) => x.project === r.project && x.active === r.active)
+      .sort((x, y) => x.raw.year - y.raw.year);
+  const primary = (r) => family(r).find((x) => x.raw.year === year) || family(r)[0];
+  const lines = (s, k, active) => grp(s, k, active).filter((r) => primary(r) === r);
+  const onBoard = (r) => r.blocks.filter((b) => overlaps(b.a, b.b));
+  const rowTitle = (r) => {
+    if (r.kind !== 'h') return rLabel(r);
+    const same = grp(r.s,r.kind,r.active).filter(x=>x.name===r.name && x.project!==r.project);
+    if(!same.length) return rLabel(r);
+    const product = r.products[0];
+    if (r.products.length===1 && same.every(x=>x.products.length===1 && x.products[0].id===product.id))
+      return rLabel(r)+' · '+(product.classes.join('、')||'整个产品');
+    return rLabel(r) + ' · ' + (r.products.length ? prodStr(r.products) : '未关联产品');
+  };
   const rLabel = (r) => r.name || r.type || kinds[r.kind];
   const rangeBar = (a, b, cls, content, act, tit, extra = '') =>
     btn(
@@ -538,12 +557,15 @@ export function initializeAnnualBoard() {
   const otherYears = (r) =>
     r.raw.year !== year || r.blocks.some((b) => +b.a.slice(0, 4) !== year || +b.b.slice(0, 4) !== year);
   function line(r) {
-    const a = val('id', r.id),
-      name = esc(rLabel(r)),
-      links = r.links.length;
+    const members = family(r),
+      picked = members.some((x) => x.id === selected),
+      a = val('id', r.id),
+      name = esc(rowTitle(r)),
+      links = members.some((x) => x.links.length);
+    const canPause = r.active && data.permissions['annual.toggle'] === 'direct';
     return (
       '<div class="rvLine rvRow plan-row ' +
-      (selected === r.id ? 'picked ' : '') +
+      (picked ? 'picked ' : '') +
       (!r.active ? 'muted' : '') +
       '" data-row="' +
       r.id +
@@ -559,13 +581,13 @@ export function initializeAnnualBoard() {
         'data-order-handle aria-label="调整顺序" aria-pressed="false" data-row-name="' +
           name +
           '" aria-describedby="annual-order-help" ' +
-          (r.active && data.permissions['annual.toggle'] === 'direct'
-            ? val('trash-label', '「' + rLabel(r) + '」' + (otherYears(r) ? '，其他年份也会停用' : ''))
-            : '') +
+          (canPause || data.canDelete ? val('trash-label', '「' + rowTitle(r) + '」') : '') +
+          (canPause ? val('pause', 1) : '') +
+          (data.canDelete ? val('delete', 1) : '') +
           a,
       ) +
       btn(
-        'sop',
+        members.length > 1 ? 'readSop' : 'sop',
         links ? icon('stack', 16) : '—',
         'rvSop ' + (links ? 'has' : ''),
         a + 'aria-label="查看或添加 SOP" title="SOP 链接与备注"',
@@ -574,15 +596,15 @@ export function initializeAnnualBoard() {
         'inspect',
         '<span>' + name + '</span>' + (!r.active ? stamp('已停用') : ''),
         'rvName',
-        a + 'data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + (selected === r.id) + '"',
+        a + 'data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + picked + '"',
       ) +
       '</div>' +
       '<div class="rvTrack" data-openrow="' +
       r.id +
       '">' +
       grid() +
-      r.blocks.map((b, i) => bar(r, b, i)).join('') +
-      (!r.blocks.length ? btn('time', '＋ 安排时间', 'plusTime', a) : '') +
+      members.map((x) => x.blocks.map((b, i) => bar(x, b, i)).join('')).join('') +
+      (!members.some((x) => onBoard(x).length) ? btn('time', '＋ 安排时间', 'plusTime', a) : '') +
       '</div></div>'
     );
   }
@@ -599,7 +621,8 @@ export function initializeAnnualBoard() {
             '<div class="annual-order-toolbar"><output data-order-announcement class="annual-order-sr-only"></output><output data-order-message></output><div data-order-recovery hidden><button type="button" data-retry-order>重试</button><button type="button">恢复原顺序</button></div></div>';
           const id = s + '-' + k,
             open = !folded.has(id),
-            items = grp(s, k);
+            items = lines(s, k, !showOff);
+          if (showOff && !items.length) return '';
           return (
             '<section data-section="' +
             esc(sections.find((t) => (t.subjectId || t.key) === s).key) +
@@ -607,7 +630,9 @@ export function initializeAnnualBoard() {
             (data.permissions['annual.edit'] === 'direct') +
             '"><div class="rvBand">' +
             btn('fold', arrow(open) + title, 'rvFold', val('grp', id) + 'aria-expanded="' + open + '"') +
-            (k !== 'n' ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k)) : '') +
+            (!showOff && k !== 'n'
+              ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k))
+              : '') +
             tools +
             '</div>' +
             (open ? items.map(line).join('') : '') +
@@ -624,8 +649,9 @@ export function initializeAnnualBoard() {
         .map(([s, n]) =>
           btn('subject', esc(n), sub === s ? 'active' : '', val('s', s) + 'aria-pressed="' + (sub === s) + '"'),
         )
-        .join('') + btn('inactive', showOff ? '隐藏已停用' : '显示已停用', 'textOnly');
-    const list = subjectsShown();
+        .join('') +
+      btn('inactive', showOff ? '返回使用中' : '查看已停用', 'textOnly', 'aria-pressed="' + showOff + '"');
+    const list = subjectsShown().filter((s) => !showOff || records.some((r) => r.s === s && !r.active));
     const hasPending = list.some((s) => phaseData(s).tracks.undecided.length);
     const color = tone(sub === 'all' ? 'step' : sub);
     const legend =
@@ -638,25 +664,27 @@ export function initializeAnnualBoard() {
       '<span><i class="free"></i>非推广</span></div>';
     const group = '<span class="focusHint">两端浅底为相邻年份　　‹ 开始更早　　结束更晚 ›</span>';
     q('.rvBody').innerHTML =
-      '<section class="rvSummary"><div class="summaryTop">' +
-      btn(
-        'summary',
-        arrow(true) + '<strong>学科总览</strong>',
-        'rvTitle',
-        'aria-controls="subjectList" aria-expanded="' + summary + '"',
-      ) +
-      legend +
-      group +
-      '</div><div class="expander ' +
-      (summary ? 'visible' : '') +
-      '" id="subjectList" ' +
-      (summary ? '' : 'inert') +
-      '><div class="rvWindow"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="sumCaption mainCap"><b>学科</b><span>规划类别</span></div>' +
-      hdr() +
-      '</div>' +
-      list.map(subjectLine).join('') +
-      shades +
-      '</div></div></div></div></section>' +
+      (showOff
+        ? '<h3 class="offHeading">' + (list.length ? '已停用的规划' : '没有已停用的规划') + '</h3>'
+        : '<section class="rvSummary"><div class="summaryTop">' +
+          btn(
+            'summary',
+            arrow(true) + '<strong>学科总览</strong>',
+            'rvTitle',
+            'aria-controls="subjectList" aria-expanded="' + summary + '"',
+          ) +
+          legend +
+          group +
+          '</div><div class="expander ' +
+          (summary ? 'visible' : '') +
+          '" id="subjectList" ' +
+          (summary ? '' : 'inert') +
+          '><div class="rvWindow"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="sumCaption mainCap"><b>学科</b><span>规划类别</span></div>' +
+          hdr() +
+          '</div>' +
+          list.map(subjectLine).join('') +
+          shades +
+          '</div></div></div></div></section>') +
       '<section class="rvMatrix"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="rvLeft"><b>排序</b><b>SOP</b><b>规划项目</b></div>' +
       hdr() +
       '</div>' +
@@ -721,7 +749,24 @@ export function initializeAnnualBoard() {
           '</div><div class="productValue">' +
           (r.products.length ? esc(prodStr(r.products)) : '<span class="rvSoft">暂未关联</span>') +
           '</div></section>';
+    const members = family(r);
+    const choices =
+      members.length > 1
+        ? '<div class="yearChoice" aria-label="选择要查看的安排">' +
+          members
+            .map((x) =>
+              btn(
+                'inspect',
+                x.raw.year + ' 年安排',
+                '',
+                val('id', x.id) + 'aria-pressed="' + (x === r) + '"',
+              ),
+            )
+            .join('') +
+          '</div>'
+        : '';
     body.innerHTML =
+      choices +
       (!r.active ? stamp('已停用') : '') +
       prod +
       '<div class="between"><h3>时间安排</h3>' +
@@ -770,7 +815,8 @@ export function initializeAnnualBoard() {
       '</details>' +
       '<details class="dcard" data-history><summary>版本历史</summary><div></div></details>' +
       '<div class="rowStatus">' +
-      btn('activate', r.active ? '停用此行' : '重新启用', 'link') +
+      btn('activate', r.active ? '暂停使用' : '重新启用', 'link') +
+      (data.canDelete ? btn('deletePlan', '删除规划', 'link removePlan', val('id', r.id)) : '') +
       '</div>';
     const foot = q('footer', panel);
     foot.classList.add('rvPanelFoot');
@@ -788,12 +834,15 @@ export function initializeAnnualBoard() {
       .map((s) => {
         const items = Object.entries(kinds)
           .map(([kind, title]) => {
-            const list = grp(s, kind)
-              .filter((r) => r.active)
-              .map((r) => ({
-                r,
-                periods: r.blocks.filter((b) => indexOfDate(b.a) <= m && indexOfDate(b.b) >= m),
-              }))
+            const list = lines(s, kind, true)
+              .map((row) => {
+                const matches = (b) => indexOfDate(b.a) <= m && indexOfDate(b.b) >= m;
+                const group = family(row);
+                return {
+                  r: group.find((x) => x.blocks.some(matches)),
+                  periods: group.flatMap((x) => x.blocks.filter(matches)),
+                };
+              })
               .filter((o) => o.periods.length);
             return list.length
               ? '<div class="monthKind">' +
@@ -893,7 +942,8 @@ export function initializeAnnualBoard() {
   const setSelected = (id) => {
     selected = id;
     all('.rvRow').forEach((n) => {
-      const on = n.dataset.row === id;
+      const r = rowBy(id);
+      const on = n.dataset.row === (r ? primary(r).id : id);
       n.classList.toggle('picked', on);
       q('.rvName', n).setAttribute('aria-expanded', String(on));
     });
@@ -901,7 +951,7 @@ export function initializeAnnualBoard() {
   const inspector = getInspector(panel, { parameter: 'row', select: setSelected, render: drawPanel });
   function inspect(id, idx = -1, historyOn = true) {
     if (!rowBy(id)) return;
-    const trigger = q('[data-inspect-id="' + id + '"]');
+    const trigger = q('[data-inspect-id="' + primary(rowBy(id)).id + '"]');
     selectBlock = idx;
     if (selected === id) drawPanel(id);
     inspector.open(id, trigger, historyOn);
@@ -940,8 +990,12 @@ export function initializeAnnualBoard() {
         : options(r).find((t) => t.title === r.type)?.id || raw?.categoryId;
     if (!toggle && r.kind !== 'h' && raw && r.type !== rowBy(r.id)?.type && !r.type)
       throw Error('请选择帖子类型。');
-    if (!r.id && rows().some((x) => x.raw.year === year && !x.active && x.s === r.s && x.name === r.name))
-      throw Error('同名规划已停用。请修改行名，或在「显示已停用」中重新启用。');
+    if (
+      !r.id &&
+      r.kind !== 'h' &&
+      rows().some((x) => x.raw.year === year && !x.active && x.s === r.s && x.name === r.name)
+    )
+      throw Error('同名规划已停用。请修改行名，或在「查看已停用」中重新启用。');
     if (!categoryId && !raw) throw Error('请先在系统设置中维护该学科的帖子分类。');
     return {
       year: ownerYear,
@@ -960,7 +1014,7 @@ export function initializeAnnualBoard() {
       blocks: r.blocks.map((t, i) => {
         const { a, b, mode, guess } = t;
         const legacy = t.fromHalf;
-        if (!legacy && ['old', 'org'].includes(mode)) throw Error('修改旧日期时，请重新选择投放方式。');
+        if (!legacy && mode === 'old') throw Error('修改旧日期时，请重新选择投放方式。');
         return {
           startSlot: slot(a),
           endSlot: slot(b),
@@ -999,6 +1053,8 @@ export function initializeAnnualBoard() {
       else next.searchParams.delete('row');
       document.documentElement.dataset.unsaved = 'false';
       draft = null;
+      if (path.endsWith('/copy') && !pending)
+        message = result.count ? '已补齐 ' + result.count + ' 项规划' : '目标年度已有这些安排，没有重复添加';
       write?.navigate(pending ? '已提交审核' : message, next.href);
       location.assign(next.href);
     } catch (e) {
@@ -1457,6 +1513,23 @@ export function initializeAnnualBoard() {
     const { stage, r } = d;
     const title = r ? (d.isNew ? '新建' + kinds[r.kind] : '编辑规划行') + '　·　' + subjects[r.s] : '';
     switch (stage) {
+      case 'chooseDates':
+        return [
+          d.action === 'delete' ? '要删除哪一年的安排？' : '要暂停哪一年的安排？',
+          card(
+            '<h3>' + esc(rowTitle(r)) + '</h3>',
+            ...family(r).map((x) =>
+              btn(
+                'chooseOwner',
+                '<b>' + x.raw.year + ' 年规划</b><span>' + esc(allDates(x)) + '</span>',
+                'ownerOption',
+                val('id', x.id),
+              ),
+            ),
+          ),
+          end('', ''),
+          590,
+        ];
       case 'choose':
         return [
           '新建规划行',
@@ -1556,7 +1629,7 @@ export function initializeAnnualBoard() {
               field('来源年度', input('src', year, '', 'readonly')),
               field('目标年度', input('target', d.target, '', 'type="number" min="2000" max="9999"')),
             ),
-            note('仅能复制到空白年度。保留规划名称和日期，产品需要重新关联。'),
+            note('按年份平移日期，保留产品、班别和投放方式。已有安排原样保留，只补没有安排的日期。'),
           ),
           end('saveCopy', '复制年度'),
           610,
@@ -1578,7 +1651,7 @@ export function initializeAnnualBoard() {
       return say('最后付费日须在这段时间内，并至少留一天观察自然流。');
     if (t.mode === 'old' && t.fee.some(([a, b]) => a < t.a || b > t.b))
       return say('旧付费段超出所选日期，请重新选择投放方式。');
-    if (!t.fromHalf && ['old', 'org'].includes(t.mode)) return say('修改旧日期时，请重新选择投放方式。');
+    if (!t.fromHalf && t.mode === 'old') return say('修改旧日期时，请重新选择投放方式。');
     if (!t.fromHalf) delete t.fee;
     const conflict = d.r.blocks.find((v, i) => i !== d.idx && t.a <= v.b && t.b >= v.a);
     if (conflict) return say('这段时间与同一行的「' + blockLabel(conflict) + '」重叠，请调整起止日期。');
@@ -2146,10 +2219,22 @@ export function initializeAnnualBoard() {
       case 'time':
         start(r, 'time', idx);
         break;
+      case 'chooseOwner': {
+        const { action, keyboard } = d;
+        if (await shut(true)) await applyRemoval(r, action, keyboard);
+        break;
+      }
+      case 'deletePlan':
+        await applyRemoval(r, 'delete', false);
+        break;
       case 'activate':
         if (
           !r.active ||
-          (await yes('停用「' + r.name + '」', '这条规划将退出总规划汇总，仍可通过「显示已停用」找回。', '停用'))
+          (await yes(
+            '暂停「' + rowTitle(r) + '」',
+            allDates(r) + '。暂停后可在「查看已停用」中恢复。',
+            '暂停',
+          ))
         ) {
           const copy = clone(r);
           copy.active = !r.active;
@@ -2353,23 +2438,46 @@ export function initializeAnnualBoard() {
   const undoStack = q('[data-annual-undo]');
   const order = initializeAnnualOrder(data.rows, year, data.orderFingerprints, {
     busy: () => saving || !!draft,
-    remove: async (handle, keyboard) => {
+    remove: async (handle, keyboard, action) => {
       const row = rowBy(handle.dataset.id);
-      if (!row?.active || saving || draft) return;
-      if (
-        keyboard &&
-        otherYears(row) &&
-        !(await yes(
-          '停用「' + rLabel(row) + '」',
-          '其他年份的这条规划也会停用，可以从「显示已停用」找回。',
-          '停用整行',
-          true,
-        ))
-      )
-        return;
-      await setActive(row, false, handle, keyboard);
+      if (!row || saving || draft) return;
+      if (family(row).length > 1) return fly({ stage: 'chooseDates', r: row, action, keyboard });
+      await applyRemoval(row, action, keyboard);
     },
   });
+  function allDates(row) {
+    return (
+      row.blocks.map((b) => (b.a === b.b ? longdate(b.a) : longdate(b.a) + ' — ' + longdate(b.b))).join('、') ||
+      row.raw.year + ' 年，暂未安排时间'
+    );
+  }
+  async function applyRemoval(row, action, keyboard) {
+    if (!row || draft || saving || order.busy()) return;
+    if (action === 'delete') {
+      if (!data.canDelete) return;
+      if (
+        await yes(
+          '删除「' + rowTitle(row) + '」？',
+          allDates(row) + '。将永久删除以上安排、这份规划的 SOP 链接、备注和版本记录，无法恢复。',
+          '永久删除',
+          true,
+        )
+      )
+        await send('/' + row.id, 'DELETE', { expectedVersionNumber: row.ver }, '已删除规划');
+      return;
+    }
+    if (!row.active || data.permissions['annual.toggle'] !== 'direct') return;
+    if (
+      otherYears(row) &&
+      !(await yes(
+        '暂停「' + rowTitle(row) + '」？',
+        allDates(row) + '。涉及这些日期的年表都会同步暂停，可以重新启用。',
+        '暂停',
+      ))
+    )
+      return;
+    await setActive(row, false, gripFor(primary(row).id), keyboard);
+  }
   const gripFor = (id) => q('.rvMatrix [data-order-handle][data-id="' + id + '"]');
   const focusAfterRemoval = (id) => (gripFor(id) || q('[data-act="inactive"]'))?.focus({ preventScroll: true });
   function offerUndo(row, keyboard) {
@@ -2418,7 +2526,7 @@ export function initializeAnnualBoard() {
       row.active = row.raw.isActive = active;
       row.ver = row.raw.currentVersionNumber = result.version;
       if (result.fingerprint) data.orderFingerprints[key] = result.fingerprint;
-      if (selected === row.id || selected?.startsWith('month-')) hidePanel();
+      if (selected) hidePanel();
       render();
       if (active) {
         toast('已恢复「' + rLabel(row) + '」');

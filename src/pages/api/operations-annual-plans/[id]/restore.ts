@@ -2,7 +2,7 @@ import {unsafeSubmissionMessage} from '../../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../../db/content-config';
 import type { APIRoute } from 'astro';
 import {appendedAnnualPosition} from '../../../../db/annual-plan-order';
-import { lockAnnualPlanWrites } from '../../../../db/annual-plan-storage';
+import { checkProjectDates, lockAnnualPlanWrites } from '../../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import { normalizeSnapshot } from '../../../../db/annual-plan-rules.mjs';
 import {
@@ -83,6 +83,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
       const validated = createAnnualPlanSchema.safeParse(restoredCandidate);
       if (!validated.success) return { kind: 'invalid-snapshot' as const };
 
+      if (await checkProjectDates(transaction, validated.data, params.id)) return { kind: 'date-overlap' as const };
       let subjectName: string | null = null;
       let categoryName: string | null = null;
       if (validated.data.subjectId) {
@@ -149,6 +150,7 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
       return { kind: 'restored' as const, version: nextVersion };
     });
 
+    if (restored.kind === 'date-overlap') return Response.json({message:'这个项目在其他年表已安排了相同日期，请先核对时间。'},{status:409});
     if (restored.kind === 'missing') return Response.json({ message: '没有找到这条规划行。' }, { status: 404 });
     if (restored.kind === 'missing-version') return Response.json({ message: '没有找到这个历史版本。' }, { status: 404 });
     if (restored.kind === 'invalid-snapshot') return Response.json({ message: '历史快照不符合当前规划规则。' }, { status: 409 });

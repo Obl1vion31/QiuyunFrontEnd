@@ -28,11 +28,12 @@ export function initializeAnnualOrder(
   fingerprints: Record<string, string>,
   archive: {
     busy: () => boolean;
-    remove: (handle: HTMLButtonElement, keyboard: boolean) => Promise<void>;
+    remove: (handle: HTMLButtonElement, keyboard: boolean, action: 'pause' | 'delete') => Promise<void>;
   },
 ) {
   const tray = document.querySelector<HTMLElement>('[data-annual-trash]')!;
   const bin = tray.querySelector<HTMLElement>('.trash-square')!;
+  const pause = tray.querySelector<HTMLElement>('[data-pause-drop]')!;
   const hint = tray.querySelector<HTMLElement>('[data-trash-hint]')!;
   let hold = 0;
   const abort = new AbortController(),
@@ -92,7 +93,11 @@ export function initializeAnnualOrder(
           removable = !!handle.dataset.trashLabel;
         handle.disabled = !!saving || archive.busy() || (!sortable && !removable);
         handle.title =
-          [sortable ? '上下拖动调整顺序' : '', removable ? '拖到垃圾桶或按 Delete 停用整行' : '']
+          [
+            sortable ? '上下拖动调整顺序' : '',
+            handle.dataset.pause ? '拖到暂停区或按 P 暂停' : '',
+            handle.dataset.delete ? '拖到垃圾桶或按 Delete 删除' : '',
+          ]
             .filter(Boolean)
             .join('，') || '组内只有一行，无需排序';
         handle.setAttribute('aria-label', handle.dataset.rowName + '，' + handle.title);
@@ -121,7 +126,7 @@ export function initializeAnnualOrder(
   function hideTrash() {
     clearTimeout(hold);
     tray.hidden = true;
-    bin.dataset.hover = 'false';
+    bin.dataset.hover = pause.dataset.hover = 'false';
   }
   function clearVisuals() {
     hideTrash();
@@ -276,10 +281,13 @@ export function initializeAnnualOrder(
         easing: 'ease-out',
       });
   }
-  function overTrash(x: number, y: number) {
-    if (tray.hidden) return false;
-    const box = rect(bin);
-    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  function dropAction(x: number, y: number) {
+    if (tray.hidden) return;
+    const over = (node: HTMLElement) => {
+      const box = rect(node);
+      return !node.hidden && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    };
+    return over(bin) ? 'delete' : over(pause) ? 'pause' : undefined;
   }
   function updatePointer(held = false) {
     const current = gesture;
@@ -290,13 +298,19 @@ export function initializeAnnualOrder(
       current.started = true;
       makeGhost(current);
       scrollFrame = requestAnimationFrame(autoScroll);
+      pause.hidden = !current.handle.dataset.pause;
+      bin.hidden = !current.handle.dataset.delete;
       tray.hidden = !current.trashLabel;
     }
-    const over = overTrash(current.pointerX, current.pointerY);
+    const action = dropAction(current.pointerX, current.pointerY);
+    const over = !!action;
     const away = !!current.trashLabel && (over || dx > 90 || !current.canSort);
     if (current.trashLabel) {
-      bin.dataset.hover = String(over);
-      hint.textContent = (over ? '松开后停用整行' : '拖到垃圾桶停用整行') + current.trashLabel;
+      bin.dataset.hover = String(action === 'delete');
+      pause.dataset.hover = String(action === 'pause');
+      hint.textContent =
+        (action === 'delete' ? '松开后确认删除' : action === 'pause' ? '松开后暂停' : '正在移动') +
+        current.trashLabel;
     }
     if (ghost) {
       ghost.classList.toggle('leaving-table', away);
@@ -495,9 +509,9 @@ export function initializeAnnualOrder(
     (event) => {
       if (!gesture || gesture.pointerId !== event.pointerId) return;
       const { handle, trashLabel, started } = gesture;
-      const remove = started && !!trashLabel && overTrash(event.clientX, event.clientY);
-      stopGesture(!remove && !ghost?.classList.contains('leaving-table'));
-      if (remove) void archive.remove(handle, false);
+      const action = started && trashLabel && dropAction(event.clientX, event.clientY);
+      stopGesture(!action && !ghost?.classList.contains('leaving-table'));
+      if (action) void archive.remove(handle, false, action);
     },
     { signal },
   );
@@ -533,9 +547,24 @@ export function initializeAnnualOrder(
     (event) => {
       const handle = (event.target as Element).closest<HTMLButtonElement>('[data-order-handle]');
       if (!handle || handle.disabled) return;
-      if (event.key === 'Delete' && handle.dataset.trashLabel && !event.repeat && !gesture && !saving && !dirty) {
+      const action =
+        event.key === 'Delete' && handle.dataset.delete
+          ? 'delete'
+          : event.key.toLowerCase() === 'p' && handle.dataset.pause
+            ? 'pause'
+            : undefined;
+      if (
+        action &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.repeat &&
+        !gesture &&
+        !saving &&
+        !dirty
+      ) {
         event.preventDefault();
-        void archive.remove(handle, true);
+        void archive.remove(handle, true, action);
         return;
       }
       if (!gesture) {

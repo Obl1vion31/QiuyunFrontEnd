@@ -165,7 +165,7 @@ export const operationsChangeProposal = pgTable('operations_change_proposal', {
 
 export type AnnualKind = 'h' | 's' | 'n';
 export type AnnualTarget = {id:string; revision:number; name:string; year:number; classes:string[]};
-export type AnnualTiming = {a:string; b:string; mode:'full'|'two'|'na'|''; stop:string; guess?:string};
+export type AnnualTiming = {a:string; b:string; mode:'full'|'two'|'org'|'na'|''; stop:string; guess?:string};
 export interface LegacyAnnualPlanSnapshot {
   schemaVersion: 2 | 3;
   row: {

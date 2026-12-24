@@ -14,7 +14,7 @@ const httpUrl = z.url('请输入有效的 HTTP/HTTPS 链接')
 const rangeSchema = z.object({ startSlot: z.int().min(1).max(24), endSlot: z.int().min(1).max(24) })
   .refine(range => range.endSlot >= range.startSlot, { path: ['endSlot'], message: '结束时间不能早于开始时间' });
 const timingSchema = z.object({
-  a:z.iso.date(),b:z.iso.date(),mode:z.enum(['full','two','na','']),stop:z.union([z.iso.date(),z.literal('')]).default(''),
+  a:z.iso.date(),b:z.iso.date(),mode:z.enum(['full','two','org','na','']),stop:z.union([z.iso.date(),z.literal('')]).default(''),
   guess:z.string().trim().max(90).optional()
 });
 const targetSchema = z.object({

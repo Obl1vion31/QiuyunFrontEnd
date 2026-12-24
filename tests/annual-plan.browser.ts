@@ -1,8 +1,10 @@
+import { respondToBusinessConfirm } from './business-confirm.helper';
 import { businessFetch as fetch } from './business-request.helper';
 import assert from 'node:assert/strict';
 import { and, eq } from 'drizzle-orm';
 import { startFixture, admin, employee } from './auth.fixture';
 import {
+  operationsScheduleBooking as bookings,
   operationsAnnualPlan as plans,
   operationsAnnualPlanVersion as versions,
   operationsAnnualPlanBlock as blocks,
@@ -205,7 +207,11 @@ try {
       (block) => block.note === '自由备注：观察保留内容；<文字>；</script><b data-injected>文本</b>',
     ),
   );
-  await request('/api/operations-annual-plans/year/2026/copy', 'POST', { targetYear: 2027 }, cookie, 409);
+  assert.equal(
+    (await request('/api/operations-annual-plans/year/2026/copy', 'POST', { targetYear: 2027 }, cookie, 201))
+      .count,
+    0,
+  );
   const concurrent = await Promise.all(
     [0, 1].map(() =>
       fetch(baseURL + '/api/operations-annual-plans/year/2026/copy', {
@@ -215,7 +221,10 @@ try {
       }),
     ),
   );
-  assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409]);
+  assert.deepEqual(
+    (await Promise.all(concurrent.map(async (response) => (await response.json()).count))).sort(),
+    [0, 4],
+  );
   await request(
     '/api/operations-annual-plans/year/2029',
     'PATCH',
@@ -223,8 +232,8 @@ try {
     cookie,
     200,
   );
-  await request('/api/operations-annual-plans/year/2026/copy', 'POST', { targetYear: 2029 }, cookie, 409);
-  assert.equal((await db.select().from(plans).where(eq(plans.year, 2029))).length, 0);
+  await request('/api/operations-annual-plans/year/2026/copy', 'POST', { targetYear: 2029 }, cookie, 201);
+  assert.equal((await db.select().from(plans).where(eq(plans.year, 2029))).length, 4);
   const renamedInput = {
     ...row('旧分类恢复验收', [], 'non-promotional-handout'),
     year: 2032,
@@ -495,7 +504,10 @@ try {
     );
   const paid = (start: number, end: number, note: string) =>
     block(start, end, note, [{ startSlot: start, endSlot: end }]);
-  const prior = await oldPromotion('TMUA 一对一', 2034, [paid(1, 8, '年初原计划'), paid(23, 24, '每月 2 篇')]);
+  const prior = await oldPromotion('TMUA 一对一', 2034, [
+    paid(1, 8, '年初原计划'),
+    paid(23, 24, '每月 2 篇'),
+  ]);
   const earlier = await oldPromotion('TMUA 大班', 2034, [paid(22, 24, '含十一月')]);
   const current = await oldPromotion('TMUA 小班', 2035, [paid(4, 6, '当年推广')]);
   const oldView = route.replace('2026', '2034'),
@@ -596,7 +608,7 @@ try {
   assert.deepEqual(await visibleIds(), originalIds);
   console.log('通过：只展示本表涉及的完整推广，改期不影响年初，鼠标和键盘独立排序，保存分类后保留顺序。');
   await page.setViewportSize({ width: 1440, height: 900 });
-  const toBin = async (id: string, solo = false) => {
+  const toBin = async (id: string, solo = false, deleting = false) => {
     const grip = annualRow(id).locator('[data-order-handle]');
     await grip.scrollIntoViewIfNeeded();
     assert(await grip.isEnabled());
@@ -604,16 +616,17 @@ try {
     await page.mouse.move(pos.x + 9, pos.y + 9);
     await page.mouse.down();
     if (!solo) await page.mouse.move(pos.x + 9, pos.y + 68, { steps: 8 });
-    const bin = page.locator('[data-annual-trash] .trash-square');
+    const drop = deleting ? '.trash-square' : '[data-pause-drop]';
+    const bin = page.locator('[data-annual-trash] ' + drop);
     await bin.waitFor({ timeout: 1800 });
     const box = await bin.boundingBox();
-    assert.equal(box.width, 50);
+    assert.ok(box.width >= 50);
     if (solo) {
       await page.mouse.move(box.x - 138, box.y - 118, { steps: 6 });
       if (evidence) await page.screenshot({ path: evidence + '/solo-move.png' });
     }
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-    await page.locator('.trash-square[data-hover=true]').waitFor({ timeout: 1600 });
+    await page.locator(drop + '[data-hover=true]').waitFor({ timeout: 1600 });
   };
   const undoButton = page.locator('[data-annual-undo] button');
   const findPlan = async (id: string) => (await db.select().from(plans).where(eq(plans.id, id)))[0];
@@ -627,7 +640,7 @@ try {
   const firstId = firstOrder[0],
     secondId = firstOrder[1];
   await toBin(secondId);
-  assert.match(await page.locator('[data-trash-hint]').innerText(), /其他年份/);
+  assert.match(await page.locator('[data-trash-hint]').innerText(), /暂停/);
   await trashShot('cross-year-trash');
   await page.keyboard.press('Escape');
   await page.mouse.up();
@@ -636,6 +649,7 @@ try {
   assert.equal(await page.locator('[data-annual-trash]').isVisible(), false);
   await toBin(secondId);
   await page.mouse.up();
+  await respondToBusinessConfirm(page, true);
   await undoButton.waitFor();
   assert.equal((await findPlan(secondId)).isActive, false);
   assert.deepEqual(await visibleIds(), [firstId, firstOrder[2]]);
@@ -686,23 +700,143 @@ try {
       }),
     { times: 1 },
   );
-  await singleGrip.press('Delete');
+  await singleGrip.press('p');
   await page.locator('.rvToast.on').filter({ hasText: '保存失败' }).waitFor({ timeout: 4000 });
   assert((await findPlan(solo.id)).isActive);
-  await singleGrip.press('Delete');
+  await singleGrip.press('p');
   await undoButton.waitFor();
   assert(await undoButton.evaluate((b: HTMLButtonElement) => document.activeElement === b));
   await undoButton.waitFor({ state: 'detached', timeout: 6800 });
   await page.reload();
   await page.locator('[data-act=inactive]').click();
   await annualRow(solo.id).locator('.rvName').click();
+  await panel.locator('[data-act=deletePlan]').waitFor();
+  await trashShot('paused');
   await panel.getByRole('button', { name: '重新启用' }).click();
   await page.waitForURL(soloURL);
   await annualRow(solo.id).locator('.rvName').waitFor();
-  assert.equal(await page.locator('[data-act=inactive]').innerText(), '显示已停用');
+  assert.equal(await page.locator('[data-act=inactive]').innerText(), '查看已停用');
   assert((await findPlan(solo.id)).isActive);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  console.log('通过：单行拖动、跨年提醒、Esc、撤销后排序、保存失败、Delete、五秒后重新启用。');
+  await request(
+    '/api/operations-annual-plans/' + solo.id,
+    'DELETE',
+    { expectedVersionNumber: 0 },
+    employeeCookie,
+    403,
+  );
+  await request(
+    '/api/operations-annual-plans/' + solo.id,
+    'DELETE',
+    { expectedVersionNumber: 0 },
+    cookie,
+    409,
+  );
+  await singleGrip.press('Delete');
+  await respondToBusinessConfirm(page, false);
+  assert((await findPlan(solo.id)).isActive);
+  await toBin(solo.id, true, true);
+  await trashShot('delete');
+  await page.mouse.up();
+  const deleted = page.waitForResponse(
+    (r: any) => r.request().method() === 'DELETE' && r.url().endsWith(solo.id),
+  );
+  await page.locator('[data-business-confirm][open]').waitFor();
+  await trashShot('confirmation');
+  await respondToBusinessConfirm(page, true);
+  assert.equal((await deleted).status(), 200);
+  await annualRow(solo.id).waitFor({ state: 'detached' });
+  assert.equal(await findPlan(solo.id), undefined);
+  assert.equal((await db.select().from(versions).where(eq(versions.planId, solo.id))).length, 0);
+  await oldPromotion('TMUA 单独推广', 2037, [paid(5, 6, '同名重建')]);
+  const lastYear = await oldPromotion('TMUA 寒假班', 2040, [paid(23, 24, '去年十二月')]);
+  const thisYear = await oldPromotion('TMUA 寒假班', 2041, [paid(1, 8, '本年一至四月')]);
+  await openView(route.replace('2026', '2041'));
+  assert.deepEqual(await visibleIds(), [thisYear.id]);
+  const united = annualRow(thisYear.id);
+  assert.equal(await united.locator('[data-idx]').count(), 2);
+  await trashShot('combined');
+  await united.locator('[data-idx][data-id="' + lastYear.id + '"]').click();
+  await panel.locator('.yearChoice').waitFor();
+  assert.match(await panel.innerText(), /去年十二月/);
+  await panel.getByRole('button', { name: '2041 年安排' }).click();
+  assert.match(await panel.innerText(), /本年一至四月/);
+  await trashShot('owners');
+  await panel.locator('[data-close-inspector]').click();
+  await toBin(thisYear.id, true, true);
+  await page.mouse.up();
+  const choice = page.locator('.ownerOption').filter({ hasText: '2040 年规划' });
+  await choice.waitFor();
+  await trashShot('choose-year');
+  await choice.click();
+  const removed = page.waitForResponse(
+    (r: any) => r.request().method() === 'DELETE' && r.url().endsWith(lastYear.id),
+  );
+  await respondToBusinessConfirm(page, true);
+  assert.equal((await removed).status(), 200);
+  await united.locator('[data-idx][data-id="'+lastYear.id+'"]').waitFor({state:'detached'});
+  await page.waitForLoadState('networkidle');
+  assert((await findPlan(thisYear.id)).isActive);
+  assert.equal(await findPlan(lastYear.id), undefined);
+  await db
+    .insert(bookings)
+    .values({
+      title: '提前占位',
+      publishOn: '2041-01-01',
+      annualPlanId: thisYear.id,
+      subjectId: 'tmua',
+      categoryId: 'small-class-or-tutoring',
+      history: [],
+    });
+  await request(
+    '/api/operations-annual-plans/' + thisYear.id,
+    'DELETE',
+    { expectedVersionNumber: 0 },
+    cookie,
+    409,
+  );
+  assert.ok(await findPlan(thisYear.id));
+  await request(
+    '/api/operations-annual-plans',
+    'POST',
+    {
+      ...row('TMUA 寒假班', [], 'small-class-or-tutoring'),
+      year: 2040,
+      promotionKind: 'h',
+      blocks: [
+        { ...paid(24, 24, '跨年冲突'), timing: { a: '2040-12-20', b: '2041-03-10', mode: 'full', stop: '' } },
+      ],
+    },
+    cookie,
+    409,
+  );
+  const classA = await oldPromotion('按班推广', 2043, [paid(23, 24, 'A班')]);
+  const otherClass = await oldPromotion('按班推广', 2044, [paid(1, 5, 'B班')]);
+  const product = { id: crypto.randomUUID(), revision: 1, year: 2043, name: 'TMUA 小班', classes: ['A班'] };
+  await db
+    .update(plans)
+    .set({ productTargets: [product], promotionKind: 'h' })
+    .where(eq(plans.id, classA.id));
+  await db
+    .update(plans)
+    .set({ productTargets: [{ ...product, classes: ['B班'] }], promotionKind: 'h' })
+    .where(eq(plans.id, otherClass.id));
+  await openView(route.replace('2026', '2044'));
+  assert.equal((await visibleIds()).length, 2);
+  assert.match(await annualRow(classA.id).innerText(), /A班/);
+  assert.match(await annualRow(otherClass.id).innerText(), /B班/);
+  await trashShot('classes');
+  await page.locator('[data-copy-year]').click();
+  await page.locator('[data-act=saveCopy]').waitFor();
+  await trashShot('copy');
+  await page.locator('[data-act=saveCopy]').click();
+  await page.waitForURL('**/annual-plan?year=2045');
+  await page.locator('.rvMatrix [data-row-id]').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  const cloned = await db.select().from(plans).where(eq(plans.year, 2045));
+  assert.equal(cloned.length, 1);
+  assert.deepEqual(cloned[0].productTargets?.[0].classes, ['B班']);
+  console.log('通过：暂停、撤销、重新启用、单行删除、取消、权限、旧版本保护、合并行按日期选择和删除。');
   await context.close();
   for (const width of [390, 320]) {
     const mobile = await browser.newContext({

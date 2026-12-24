@@ -73,3 +73,29 @@
 @media (prefers-reduced-motion:reduce) {
   .annualBoard .trash-square {transition:none}
 }
+.annualBoard [data-pause-drop], .annualBoard [data-annual-trash] .trash-square {
+  display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:104px;
+  height:50px;gap:8px;border-radius:10px;font:600 15px/1.4 var(--console-font);box-shadow:0 5px 16px #1e40601c;
+}
+.annualBoard [data-pause-drop] {color:#27569d;background:#f1f6ff;border:1px solid #9db8e5}
+.annualBoard [data-pause-drop][data-hover=true],.annualBoard [data-annual-trash]:has([data-pause-drop][data-hover=true]) [data-trash-hint] {
+  background:#2457ad;color:white;border-color:#2457ad
+}
+.annualBoard [data-annual-trash] [hidden]{display:none}
+.annualBoard .rvDetail .rowStatus .removePlan {color:#aa292c}
+.annualBoard .yearChoice {display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.annualBoard .rvDetail .yearChoice button.rvBtn {font:560 14px/1.4 var(--console-font);padding:7px 12px;border-radius:8px;border:1px solid #ccd9e7;background:white;color:#344e67}
+.annualBoard .rvDetail .yearChoice button.rvBtn[aria-pressed=true] {background:#e9f1ff;color:#1c51a3;border-color:#92b7ff}
+.annualBoard [data-act=inactive][aria-pressed=true] {color:#174f99;font-weight:650}
+body.annualBoard #row-dialog .rvBtn.ownerOption {
+ display:flex;width:100%;align-items:baseline;gap:14px;white-space:normal;
+ text-align:left;padding:14px;border-radius:9px;background:#f6f9fd;
+ color:#233e5a;border:1px solid #ccdaeb;margin-top:8px
+}
+.annualBoard .ownerOption b {flex:none}
+body.annualBoard #row-dialog .rvBtn.ownerOption:is(:hover,:focus-visible) {background:#eaf1ff;border-color:#7299ef}
+.annualBoard .offHeading {color:var(--console-muted);font:600 16px/1.5 var(--console-font);margin:6px 0}
+.annualBoard .rvDetail .yearChoice button.rvBtn:hover {background:#edf4ff;color:#1a4693}
+body.annualBoard #row-dialog .rvBtn.ownerOption {min-height:46px;height:auto;justify-content:flex-start;align-items:center}
+body.annualBoard #row-dialog .rvBtn.ownerOption span {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.annualBoard .rvDetail .rowStatus {display:flex;justify-content:flex-end;gap:16px}

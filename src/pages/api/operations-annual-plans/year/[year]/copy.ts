@@ -15,11 +15,11 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
   }
   try {
     const result = await copyAnnualYear(getDb(), sourceYear, parsed.data.targetYear, locals.operationsUser ?? 'unknown');
-    if (result.kind === 'occupied') return Response.json({ message: '目标年度已有规划或年度说明，不能覆盖。' }, { status: 409 });
     if (result.kind === 'missing') return Response.json({ message: '来源年度还没有可复制的规划行。' }, { status: 404 });
     if (result.kind === 'invalid') return Response.json({ message: '来源规划存在无效区间，请先检查后再复制。' }, { status: 409 });
     return Response.json({ ok: true, year: parsed.data.targetYear, count: result.count }, { status: 201 });
   } catch (error) {
+    if((error as {code?: string}).code==='23505') return Response.json({message:'有同名的规划无法区分，请先给它们改名。没有复制任何内容。'},{status:409});
     console.error('annual plan year copy failed', error);
     return Response.json({ message: '数据库暂时不可用，请稍后重试。' }, { status: 503 });
   }

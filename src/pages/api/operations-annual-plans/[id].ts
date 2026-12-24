@@ -1,9 +1,13 @@
+import {isAdmin,deniedResponse} from '../../../auth/permissions';
+import {z} from 'zod';
+import {sql} from 'drizzle-orm';
+import {operationsScheduleBooking,operationsMonthlyPlan} from '../../../db/schema';
 import {validAnnualTargets} from '../../../db/annual-products';
 import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../db/content-config';
 import type { APIRoute } from 'astro';
 import {annualOrderFingerprint, readAnnualOrder, appendedAnnualPosition} from '../../../db/annual-plan-order';
-import { lockAnnualPlanWrites } from '../../../db/annual-plan-storage';
+import { checkProjectDates, lockAnnualPlanWrites } from '../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
   annualPlanIssues,
@@ -74,6 +78,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
         categoryName = category.name;
       }
       if(!await validAnnualTargets(transaction,result.data,subjectName,current.subjectId===result.data.subjectId?current.targets:null))return {kind:'invalid-products' as const};
+      if (await checkProjectDates(transaction, result.data, current.id)) return { kind: 'date-overlap' as const };
       result.data.sortOrder=current.year===result.data.year&&current.sectionKey===result.data.sectionKey&&current.subjectId===result.data.subjectId?current.sortOrder:await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const nextSnapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [previousVersion] = await transaction.select({ snapshot: operationsAnnualPlanVersion.snapshot })
@@ -141,6 +146,7 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
       return { kind: 'saved' as const, version: nextVersion, fingerprint };
     });
 
+    if (saved.kind === 'date-overlap') return Response.json({message:'这个项目在其他年表已安排了相同日期，请先核对时间。'},{status:409});
     if (saved.kind === 'missing') return Response.json({ message: '没有找到这条规划行。' }, { status: 404 });
     if (saved.kind === 'invalid-products') return Response.json({message:'产品、班别或帖子分类有变动，请刷新后重新选择。'},{status:422});
     if (saved.kind === 'invalid-context') return Response.json({ message: '学科或帖子分类关系无效。' }, { status: 422 });
@@ -155,5 +161,40 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
     }
     console.error('annual plan row update failed', error);
     return Response.json({ message: '数据库暂时不可用，请稍后重试。' }, { status: 503 });
+  }
+};
+
+export const DELETE: APIRoute = async ({params,request,url,locals})=>{
+  if (!isAdmin(locals.user)) return deniedResponse();
+  if (request.headers.get('origin')!==url.origin) return Response.json({message:unsafeSubmissionMessage},{status:403});
+  const id=z.uuid().safeParse(params.id);
+  const parsed=z.object({expectedVersionNumber:z.int().nonnegative()}).strict().safeParse(await request.json().catch(()=>null));
+  if (!id.success || !parsed.success) return Response.json({message:'请重新打开要删除的规划。'},{status:422});
+  const inUse=()=>Response.json({message:'这条规划已有提前占位或月会记录，不能删除。可以暂停使用，原有记录会保留。'},{status:409});
+  try{
+    const result=await getDb().transaction(async tx=>{
+      await lockAnnualPlanWrites(tx);
+      const [plan]=await tx.select().from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,id.data)).for('update');
+      if(!plan)return 'missing';
+      if(plan.currentVersionNumber!==parsed.data.expectedVersionNumber)return 'stale';
+      const [booking]=await tx.select({id:operationsScheduleBooking.id}).from(operationsScheduleBooking)
+        .where(eq(operationsScheduleBooking.annualPlanId,plan.id)).limit(1);
+      const [monthly]=await tx.select({id:operationsMonthlyPlan.id}).from(operationsMonthlyPlan)
+        .where(sql`${operationsMonthlyPlan.content} @> ${JSON.stringify({groups:[{annualPlanId:plan.id}]})}::jsonb
+          or ${operationsMonthlyPlan.additions} @> ${JSON.stringify([{content:{groups:[{annualPlanId:plan.id}]}}])}::jsonb`).limit(1);
+      if(booking||monthly)return 'used';
+      // 只删确认过的这一份规划。日期及链接随所属规划删除，月会和排期不级联。
+      await tx.delete(operationsAnnualPlanVersion).where(eq(operationsAnnualPlanVersion.planId,plan.id));
+      await tx.delete(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,plan.id));
+      return 'deleted';
+    });
+    if(result==='used')return inUse();
+    if(result==='missing')return Response.json({message:'这条规划已经不存在，请刷新。'},{status:404});
+    if(result==='stale')return Response.json({message:'这条规划有更新，请刷新核对后再删除。'},{status:409});
+    return Response.json({ok:true});
+  }catch(error){
+    if((error as {code?:string}).code==='23503')return inUse();
+    console.error('annual plan deletion failed',error);
+    return Response.json({message:'删除失败，请稍后重试。'},{status:503});
   }
 };

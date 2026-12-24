@@ -3,7 +3,7 @@ import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import type { APIRoute } from 'astro';
 import {appendedAnnualPosition} from '../../db/annual-plan-order';
-import { lockAnnualPlanWrites } from '../../db/annual-plan-storage';
+import { checkProjectDates, lockAnnualPlanWrites } from '../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
   annualPlanIssues,
@@ -61,6 +61,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
         categoryName = category.name;
       }
       if(!await validAnnualTargets(transaction,result.data,subjectName))return {kind:'invalid-products' as const};
+      if (await checkProjectDates(transaction, result.data)) return { kind: 'date-overlap' as const };
       result.data.sortOrder=await appendedAnnualPosition(transaction,result.data.year,result.data.sectionKey);
       const snapshot = buildAnnualPlanSnapshot(result.data, { subjectName, categoryName });
       const [plan] = await transaction.insert(operationsAnnualPlan).values({
@@ -97,6 +98,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       });
       return { kind: 'created' as const, id: plan.id };
     });
+    if (created.kind === 'date-overlap') return Response.json({message:'这个项目在其他年表已安排了相同日期，请先核对时间。'},{status:409});
     if (created.kind === 'invalid-products') return Response.json({message:'产品、班别或帖子分类有变动，请刷新后重新选择。'},{status:422});
     if (created.kind === 'invalid-context') {
       return Response.json({ message: '学科或帖子分类关系无效。' }, { status: 422 });
