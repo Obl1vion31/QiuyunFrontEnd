@@ -171,6 +171,10 @@ try {
   await guide.locator('nav').getByText('师资与定价').click();
   await guide.getByText('教师成本怎么算？').waitFor();
   await shot('guide-cost');
+  await click('JSON 与 AI 提问', guide);
+  const compositionHelp = guide.getByRole('heading', { name: '怎么整理产品组成' });
+  await compositionHelp.scrollIntoViewIfNeeded();
+  await shot('guide-composition-prompt');
   await click('操作与注意事项', guide);
   await pane.getByText('添加班别和改名').waitFor();
   await shot('guide');
@@ -1198,6 +1202,8 @@ try {
   assert.match(forTeacher, /本次核对事项/);
   assert.match(forTeacher, /最后只问我负责哪些、跳过哪些/);
   assert.match(forTeacher, /需要确认的内容/);
+  assert.match(forTeacher, /产品组成已列模考、课后答疑/);
+  assert.match(forTeacher, /已填的次数和分配优先/);
   await menu('复制产品 JSON');
   await click('只复制 JSON', dialog);
   await dialog.waitFor({ state: 'hidden' });

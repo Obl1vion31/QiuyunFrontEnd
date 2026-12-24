@@ -279,3 +279,63 @@ test('多班别和按人报价标明所属班别，自动合计、零、无不�
   assert.doesNotMatch(gaps, /过 Con 班.*学生报价 → 底价|教师档位|自动|基础班.*可以公开/);
   assert.match(gaps, /过 Con 班.*可以公开/);
 });
+
+test('一对一只添加模考和不计量的变式训练，跨两轮分配而不重复计算课时', () => {
+  const d = sample();
+  const rounds = ['首轮模考', '再测'];
+  d.study.stages[1].cols[0] = rounds[0];
+  const three = apply(d, { 教学阶段: { 正课阶段: [{ 阶段名称: rounds[1], 预计时长: '2–8' }] } }).doc;
+  const base = copy(three);
+  const prompt = teacherMessage(base).split('本次核对事项')[1];
+  assert.match(prompt, /一对一若只有一种正课，不用再列一门正课/);
+  assert.match(prompt, /产品组成还没填写。先根据正文整理/);
+  const { doc } = apply(three, {
+    产品编号: base.产品编号,
+    校对码: base.校对码,
+    产品组成: [
+      {
+        项目名称: '模考',
+        种类: '配套',
+        单位: '次',
+        提供方式: '赠送',
+        计入课时: false,
+        安排: '指定阶段',
+        阶段分配: rounds.map((阶段, i) => ({ 阶段, 数量: i + 2 })),
+      },
+      {
+        项目名称: '错题变式训练',
+        种类: '配套',
+        单位: '不计量',
+        提供方式: '赠送',
+        计入课时: false,
+        安排: '指定阶段',
+        阶段分配: rounds.map((阶段) => ({ 阶段 })),
+        备注: '每道模考错题至少配 5 道同类变式题。',
+      },
+    ],
+  });
+  const product = copy(doc);
+  assert.deepEqual(product.教学阶段, base.教学阶段);
+  assert.equal(product.产品组成.length, 2);
+  const [mock, practice] = product.产品组成;
+  assert.equal(mock['合计（自动）'], '5');
+  assert.deepEqual(
+    practice.阶段分配,
+    rounds.map((阶段) => ({ 阶段 })),
+  );
+  assert(!('数量' in practice) && !('合计（自动）' in practice));
+  const [guide, json] = teacherMessage(product).split('\n\n产品 JSON\n');
+  assert.match(guide, /产品组成已列模考、错题变式训练/);
+  assert.match(guide, /已填的次数和分配优先/);
+  assert.deepEqual(JSON.parse(json), product);
+  assert.deepEqual(apply(doc, product).changes, []);
+});
+
+test('非一对一清单不带一对一专属提醒，也不把示例当作本课项目', () => {
+  const d = fresh();
+  d.info.format = '寒假班';
+  d.info.stem = 'P-MATH-STEP-1VN-WINTER';
+  const [review, json] = teacherMessage(copy(d)).split('本次核对事项')[1].split('\n\n产品 JSON\n');
+  assert.doesNotMatch(review, /一对一|模考|变式训练|无需再列/);
+  assert.deepEqual(JSON.parse(json).产品组成, []);
+});
