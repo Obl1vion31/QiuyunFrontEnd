@@ -1099,6 +1099,16 @@ try {
   await page.goto(route);
   await rows.filter({ hasText: 'STEP-1VN-WINTER-2037' }).click();
   await click('编辑产品组成', courses);
+  const compositionSummary = courses.locator('.lc-summary strong');
+  assert.equal(await compositionSummary.innerText(), '无需拆分时可留空');
+  const help = button('什么时候需要添加子课程？', courses);
+  await help.click();
+  assert.equal(await help.getAttribute('aria-expanded'), 'true');
+  assert.match(await courses.innerText(), /无需重复添加正课/);
+  assert(await button('保存草稿', courses).isDisabled());
+  await page.keyboard.press('Escape');
+  assert.equal(await help.getAttribute('aria-expanded'), 'false');
+  assert(await help.evaluate((el: HTMLElement) => document.activeElement === el));
   const done = async (action = '添加') => {
     await click(action, dialog);
     await dialog.waitFor({ state: 'hidden' });
@@ -1111,6 +1121,7 @@ try {
   };
   await fillParts('正课', ['48', '0', '0']);
   await fillParts('作业讲评课', ['24', '0', '0']);
+  assert.equal(await compositionSummary.innerText(), '2 门子课程');
   await fillParts('模考讲评', ['0', '12', '16']);
   await click('＋ 添加配套服务或产品', courses);
   await dialog.getByLabel('项目名称', { exact: true }).fill('模考');
@@ -1137,6 +1148,8 @@ try {
   assert.equal(await courses.locator('tfoot tr').count(), 1);
   assert.equal(await courses.locator('tfoot .lc-sum').innerText(), '100');
   assert.equal(await courses.locator('[data-type="次"] .lc-sum').innerText(), '—');
+  assert.equal(await compositionSummary.innerText(), '3 门子课程 · 1 项配套服务');
+  assert.match(await courses.innerText(), /各阶段的课时按下表自动合计/);
   await shot('composition-table');
   await scrollBlock('study');
   assert.deepEqual(
@@ -1162,7 +1175,17 @@ try {
   assert.equal(final.history[0].value.courses.units[3].parts.st2, '8');
   await click('返回目录', pane);
   await rows.filter({ hasText: 'STEP-1V1-2037' }).click();
+  assert.equal(await compositionSummary.innerText(), '无需拆分时可留空');
   await click('编辑产品组成', courses);
+  await scrollBlock('courses');
+  await shot('composition-empty');
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await help.click();
+  await scrollBlock('courses');
+  await shot('composition-help');
+  await click('收起说明', courses);
+  assert.equal(await help.getAttribute('aria-expanded'), 'false');
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await click('＋ 添加配套服务或产品', courses);
   await click('引用已有产品', dialog);
   const options = dialog.locator('select option');
@@ -1182,6 +1205,10 @@ try {
   await dialog.getByLabel('计量单位').selectOption('不计量');
   await done();
   const refDoc = await save('courses');
+  await scrollBlock('courses');
+  assert.equal(await compositionSummary.innerText(), '2 项配套服务');
+  assert.doesNotMatch(await courses.innerText(), /个阶段|阶段与产品组成|0 门子课程/);
+  await shot('composition-services');
   assert.equal(refDoc.draft.courses.units[0].cols[1], '7');
   assert.equal(refDoc.draft.courses.units[1].unit, '不计量');
   assert.equal(await courses.locator('tfoot').count(), 0);

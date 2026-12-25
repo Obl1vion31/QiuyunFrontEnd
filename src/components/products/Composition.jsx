@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
+import { InfoButton } from './InfoButton';
 
 import { formatRevision as ver } from '../../data/products';
 import { applies, taught, course, support, text, display, parse, snapshot } from './composition.js';
@@ -296,6 +297,85 @@ function Settings({ x, onEnd, initial, kind }) {
   );
 }
 
+function CompositionTools({ table, edit, sort, order, show }) {
+  const courses = table.marks.filter(({ r }) => r.kind === '子课程').length;
+  const services = table.marks.length - courses;
+  const summary = [courses && courses + ' 门子课程', services && services + ' 项配套服务']
+    .filter(Boolean)
+    .join(' · ');
+  const [opened, toggle] = useState(false);
+  const info = React.useRef(null);
+  const helpId = React.useId();
+  const canAdd = edit && !sort;
+  React.useEffect(() => {
+    if (!canAdd) toggle(false);
+  }, [canAdd]);
+
+  function closeHelp() {
+    toggle(false);
+    info.current.focus();
+  }
+
+  return (
+    <div
+      onKeyDown={(e) => {
+        if (opened && e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeHelp();
+        }
+      }}
+    >
+      <div className="lc-tools">
+        <div className="lc-summary">
+          <strong>{summary || '无需拆分时可留空'}</strong>
+          <small>
+            {table.derive
+              ? '教学安排在「教学阶段」填写。各阶段的课时按下表自动合计。'
+              : '正课的教学安排和课时在「教学阶段」填写。只有需要单独分配课时，才添加子课程。'}
+          </small>
+        </div>
+        {edit && (
+          <div className="lc-controls">
+            {table.marks.length > 1 && (
+              <Btn kind="link" onClick={() => order(!sort)}>
+                {sort ? '完成排序' : '调整顺序'}
+              </Btn>
+            )}
+            {!sort && (
+              <>
+                <span className="lc-add-course">
+                  <Btn onClick={() => show({ kind: '子课程' })}>＋ 添加子课程</Btn>
+                  <InfoButton
+                    label="什么时候需要添加子课程？"
+                    buttonRef={info}
+                    helpId={helpId}
+                    opened={opened}
+                    onClick={() => toggle(!opened)}
+                  />
+                </span>
+                <Btn onClick={() => show({ kind: '配套' })}>＋ 添加配套服务或产品</Btn>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {canAdd && (
+        <div className="q-help" id={helpId} hidden={!opened}>
+          <div className="q-top">
+            <strong>什么时候需要添加子课程？</strong>
+            <button type="button" className="pc-text" onClick={closeHelp}>
+              收起说明
+            </button>
+          </div>
+          <p>如果正课、作业讲评课和模考讲评课各有自己的课时，就分别添加为子课程。</p>
+          <p>如果一对一的讲评和答疑都在正常课时内完成，写在「教学阶段」即可，无需重复添加正课。</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Composition({ x }) {
   const t = x.table,
     edit = x.editing,
@@ -362,36 +442,8 @@ export function Composition({ x }) {
 
   return (
     <div className="lc">
-      <div className="lc-tools">
-        <div>
-          <strong>{steps.length ? '阶段与产品组成' : '产品包含的内容'}</strong>
-          <small>
-            {rows.length} 项{steps.length ? '　·　' + steps.length + ' 个阶段' : ''}
-          </small>
-        </div>
-        {edit && (
-          <div>
-            {rows.length > 1 && (
-              <Btn kind="link" onClick={() => order(!sort)}>
-                {sort ? '完成排序' : '调整顺序'}
-              </Btn>
-            )}
-            {!sort && (
-              <>
-                <Btn onClick={() => show({ kind: '子课程' })}>＋ 添加子课程</Btn>
-                <Btn onClick={() => show({ kind: '配套' })}>＋ 添加配套服务或产品</Btn>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-      {!rows.length ? (
-        <div className="lc-empty">
-          <strong>还没有添加内容</strong>
-          <p>需要拆分授课时，添加子课程。模考、答疑等可以单独添加，也可以从其他产品选取。</p>
-          <p>老师在一对一正课里灵活安排的讲评，写在教学阶段即可。</p>
-        </div>
-      ) : (
+      <CompositionTools table={t} edit={edit} sort={sort} order={order} show={show} />
+      {rows.length > 0 && (
         <>
           <div className="lc-scroll" tabIndex={0} aria-label="各阶段的课时和次数" role="region">
             <table

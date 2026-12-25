@@ -1,4 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
+import { InfoButton } from './InfoButton';
 import { uid } from './model';
 import { countError, validCount } from './validate';
 
@@ -93,29 +94,13 @@ export function QuestionTable({ x }) {
     <div className="qtable" ref={area} onKeyDown={helpKey}>
       <div className="q-head">
         <strong>题量统计</strong>
-        <button
-          type="button"
-          className="q-info"
-          title="题量统计填写说明"
-          ref={info}
-          aria-label="题量统计填写说明"
-          aria-controls={helpId}
-          aria-expanded={opened}
+        <InfoButton
+          label="题量统计填写说明"
+          buttonRef={info}
+          helpId={helpId}
+          opened={opened}
           onClick={() => toggle(!opened)}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            width="19"
-            height="19"
-            fill="none"
-            stroke="currentColor"
-          >
-            <circle cx="10" cy="10" r="8" strokeWidth="1.5" />
-            <path d="M10 9v5" strokeWidth="1.7" strokeLinecap="round" />
-            <circle cx="10" cy="6.3" r="1.05" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
+        />
         {editing && (
           <button type="button" data-q="add" className="pc-btn q-add" onClick={() => addCategories([''])}>
             ＋ 添加一列

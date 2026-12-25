@@ -7,7 +7,7 @@
   --pale: #f5f8fc;
 }
 .lc-tools,
-.lc-tools > div,
+.lc-controls,
 .lc-actions,
 .lc-result,
 .lc-books > div,
@@ -128,20 +128,22 @@
 .lc-tools {
   flex-wrap: wrap;
 }
-.lc-tools > div {
+.lc-summary {
+  display: grid;
+  flex: 1 1 350px;
+  gap: 4px;
+}
+.lc-controls {
   gap: 8px;
   flex-wrap: wrap;
 }
-.lc-empty {
-  text-align: center;
-  padding: 32px 12px;
-  border-radius: 9px;
-  border: 1px dashed #c0d3ea;
-  background: #fafcff;
+.lc-add-course {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
-.lc-empty strong {
-  display: block;
-  margin-bottom: 7px;
+#product-pane .lc .q-help {
+  margin: 12px 0 0;
 }
 .lc-scroll {
   max-width: 100%;
@@ -477,9 +479,6 @@
 #product-secondary .lc-quantity > label:not(.lc-check) {
   display: grid !important;
   gap: 7px;
-}
-#product-pane .lc-empty strong {
-  margin: 0 0 10px;
 }
 /* 本地验收，产品组成的详情和编辑弹窗 */
 #product-pane .lc-name {
