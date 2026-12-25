@@ -702,6 +702,7 @@ export function Content(x) {
   if (
     !editing &&
     g !== 'study' &&
+    g !== 'courses' &&
     !filled(
       g === 'overview'
         ? [v.mode, v.min, v.max, v.fixed, v.schedule, v.handouts]
