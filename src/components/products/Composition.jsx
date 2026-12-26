@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
 import { InfoButton } from './InfoButton';
+import { courseHelp, serviceHelp } from './composition-help';
 
 import { formatRevision as ver } from '../../data/products';
 import { applies, taught, course, support, text, display, parse, snapshot } from './composition.js';
@@ -297,80 +298,56 @@ function Settings({ x, onEnd, initial, kind }) {
   );
 }
 
-function CompositionTools({ table, edit, sort, order, show }) {
+export function CompositionSummary({ table }) {
   const courses = table.marks.filter(({ r }) => r.kind === '子课程').length;
   const services = table.marks.length - courses;
   const summary = [courses && courses + ' 门子课程', services && services + ' 项配套服务']
     .filter(Boolean)
     .join(' · ');
-  const [opened, toggle] = useState(false);
-  const info = React.useRef(null);
+  return <small className="lc-summary">{summary || '暂未添加'}</small>;
+}
+
+function AddItem({ name, label, onClick, help }) {
   const helpId = React.useId();
-  const canAdd = edit && !sort;
-  React.useEffect(() => {
-    if (!canAdd) toggle(false);
-  }, [canAdd]);
-
-  function closeHelp() {
-    toggle(false);
-    info.current.focus();
-  }
-
   return (
-    <div
-      onKeyDown={(e) => {
-        if (opened && e.key === 'Escape') {
-          e.preventDefault();
-          e.stopPropagation();
-          closeHelp();
-        }
-      }}
-    >
-      <div className="lc-tools">
-        <div className="lc-summary">
-          <strong>{summary || '无需拆分时可留空'}</strong>
-          <small>
-            {table.derive
-              ? '教学安排在「教学阶段」填写。各阶段的课时按下表自动合计。'
-              : '正课的教学安排和课时在「教学阶段」填写。只有需要单独分配课时，才添加子课程。'}
-          </small>
+    <div className="lc-add">
+      <Btn onClick={onClick}>＋ 添加{name}</Btn>
+      <div data-business-popover="" data-popover-kind="reference" data-popover-boundary="#block-courses">
+        <InfoButton label={label} helpId={helpId} opened={false} isPopover />
+        <div id={helpId} popover="auto" data-popover-panel="" role="tooltip" className="lc-help">
+          <strong>{label}</strong>
+          {help.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
         </div>
-        {edit && (
-          <div className="lc-controls">
-            {table.marks.length > 1 && (
-              <Btn kind="link" onClick={() => order(!sort)}>
-                {sort ? '完成排序' : '调整顺序'}
-              </Btn>
-            )}
-            {!sort && (
-              <>
-                <span className="lc-add-course">
-                  <Btn onClick={() => show({ kind: '子课程' })}>＋ 添加子课程</Btn>
-                  <InfoButton
-                    label="什么时候需要添加子课程？"
-                    buttonRef={info}
-                    helpId={helpId}
-                    opened={opened}
-                    onClick={() => toggle(!opened)}
-                  />
-                </span>
-                <Btn onClick={() => show({ kind: '配套' })}>＋ 添加配套服务或产品</Btn>
-              </>
-            )}
-          </div>
-        )}
       </div>
-      {canAdd && (
-        <div className="q-help" id={helpId} hidden={!opened}>
-          <div className="q-top">
-            <strong>什么时候需要添加子课程？</strong>
-            <button type="button" className="pc-text" onClick={closeHelp}>
-              收起说明
-            </button>
-          </div>
-          <p>如果正课、作业讲评课和模考讲评课各有自己的课时，就分别添加为子课程。</p>
-          <p>如果一对一的讲评和答疑都在正常课时内完成，写在「教学阶段」即可，无需重复添加正课。</p>
-        </div>
+    </div>
+  );
+}
+
+function CompositionTools({ sortable, sort, order, show }) {
+  return (
+    <div className="lc-controls">
+      {!sort && (
+        <>
+          <AddItem
+            name="子课程"
+            label="什么时候需要添加子课程？"
+            onClick={() => show({ kind: '子课程' })}
+            help={courseHelp}
+          />
+          <AddItem
+            name="配套服务或产品"
+            label="什么时候需要添加配套服务或产品？"
+            onClick={() => show({ kind: '配套' })}
+            help={serviceHelp}
+          />
+        </>
+      )}
+      {sortable && (
+        <Btn kind="link" onClick={() => order(!sort)}>
+          {sort ? '完成排序' : '调整顺序'}
+        </Btn>
       )}
     </div>
   );
@@ -442,7 +419,7 @@ export function Composition({ x }) {
 
   return (
     <div className="lc">
-      <CompositionTools table={t} edit={edit} sort={sort} order={order} show={show} />
+      {edit && <CompositionTools sortable={rows.length > 1} sort={sort} order={order} show={show} />}
       {rows.length > 0 && (
         <>
           <div className="lc-scroll" tabIndex={0} aria-label="各阶段的课时和次数" role="region">

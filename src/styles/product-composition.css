@@ -6,7 +6,6 @@
   --blue: #2457d8;
   --pale: #f5f8fc;
 }
-.lc-tools,
 .lc-controls,
 .lc-actions,
 .lc-result,
@@ -16,7 +15,6 @@
   gap: 12px;
   align-items: center;
 }
-.lc-tools,
 .lc-books > div,
 .lc-source > div {
   justify-content: space-between;
@@ -125,25 +123,30 @@
   background: #fff5e8;
   color: #a05107;
 }
-.lc-tools {
-  flex-wrap: wrap;
-}
-.lc-summary {
-  display: grid;
-  flex: 1 1 350px;
-  gap: 4px;
+#product-pane .pc-section-head .lc-summary {
+  color: var(--dim);
+  font: 500 13px/21px var(--console-font);
 }
 .lc-controls {
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px 18px;
 }
-.lc-add-course {
+.lc-controls > .lc-btn.link {
+  margin-left: auto;
+}
+.lc-add {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
-#product-pane .lc .q-help {
-  margin: 12px 0 0;
+#product-pane .lc-help strong {
+  font-size: 14px;
+  line-height: 22px;
+}
+#product-pane .lc-help p {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font: 400 13px/22px var(--console-font);
 }
 .lc-scroll {
   max-width: 100%;

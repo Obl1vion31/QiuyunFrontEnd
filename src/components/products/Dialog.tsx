@@ -195,7 +195,9 @@ export function Dialog(p: DialogProps) {
           </button>
         </div>
       </header>
-      <div className="form-dialog-body pc-body">{p.children}</div>
+      <div className="form-dialog-body pc-body" data-popover-scroll-boundary="">
+        {p.children}
+      </div>
       <footer className="dialog-actions">
         <output role="status" data-error={!!error} aria-busy={p.busy}>
           {error || p.footer}

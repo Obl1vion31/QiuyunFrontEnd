@@ -1,11 +1,13 @@
 import React from 'react';
 
-export function InfoButton({ label, buttonRef, helpId, opened, onClick }) {
+export function InfoButton({ label, buttonRef, helpId, opened, onClick, isPopover = false }) {
   return (
     <button
       type="button"
       className="q-info"
-      title={label}
+      title={isPopover ? undefined : label}
+      data-popover-trigger={isPopover ? '' : undefined}
+      aria-describedby={isPopover ? helpId : undefined}
       ref={buttonRef}
       aria-label={label}
       aria-controls={helpId}

@@ -32,6 +32,7 @@ import {
 } from '../../data/products';
 import { groups, keys, emptyBody, clone, eq, flatten } from './model';
 import { Content, missing } from './Details';
+import { CompositionSummary } from './Composition';
 function display(k, d, y, catalog) {
   if (k === 'owners')
     return (
@@ -1013,6 +1014,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                   <div className="pc-section-head">
                     <h3>
                       {namesForTab(g)}
+                      {g === 'courses' && <CompositionSummary table={table} />}
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
                       {g !== 'info' && changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>

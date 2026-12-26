@@ -308,8 +308,8 @@ test('一对一只添加模考和不计量的变式训练，跨两轮分配而�
   const three = apply(d, { 教学阶段: { 正课阶段: [{ 阶段名称: rounds[1], 预计时长: '2–8' }] } }).doc;
   const base = copy(three);
   const prompt = teacherMessage(base).split('本次核对事项')[1];
-  assert.match(prompt, /一对一若只有一种正课，不用再列一门正课/);
-  assert.match(prompt, /产品组成还没填写。先根据正文整理/);
+  assert.match(prompt, /教师按需安排的讲评只写在教学阶段，不单列/);
+  assert.match(prompt, /产品组成暂未添加。仅整理正文有依据的项目/);
   const { doc } = apply(three, {
     产品编号: base.产品编号,
     校对码: base.校对码,
@@ -347,6 +347,9 @@ test('一对一只添加模考和不计量的变式训练，跨两轮分配而�
   assert(!('数量' in practice) && !('合计（自动）' in practice));
   const [guide, json] = teacherMessage(product).split('\n\n产品 JSON\n');
   assert.match(guide, /产品组成已列模考、错题变式训练/);
+  assert.match(guide, /配套服务或产品单独核对/);
+  assert.match(guide, /即使整节课都用来讲卷，也不能据此拆课/);
+  assert.doesNotMatch(guide, /正常课时|另排独立课时|只有一种正课/);
   assert.match(guide, /已填的次数和分配优先/);
   assert.match(guide, /不能按学生选考情况拆算/);
   assert.doesNotMatch(guide, /单卷|双卷|含计划|计划卷|计划出题/);
@@ -361,4 +364,30 @@ test('非一对一清单不带一对一专属提醒，也不把示例当作本�
   const [review, json] = teacherMessage(copy(d)).split('本次核对事项')[1].split('\n\n产品 JSON\n');
   assert.doesNotMatch(review, /一对一|模考|变式训练|无需再列/);
   assert.deepEqual(JSON.parse(json).产品组成, []);
+});
+
+test('无论班型都按课时分配判断，保留已有拆分，示例不写进数据', () => {
+  assert.match(promptText, /已分别分配的，列全所有子课程，包括正课/);
+  for (const format of ['一对一', '寒假班']) {
+    const d = fresh();
+    d.info.format = format;
+    if (format === '寒假班') d.info.stem = 'P-MATH-STEP-1VN-WINTER';
+    const check = (doc) => {
+      const product = copy(doc);
+      const [review, json] = teacherMessage(product).split('本次核对事项')[1].split('产品 JSON');
+      assert.deepEqual(JSON.parse(json), product);
+      return review;
+    };
+    assert.match(check(d), /只有产品明确为不同课程分别分配课时/);
+    const { doc } = apply(d, {
+      产品组成: [
+        { 种类: '子课程', 项目名称: '正课', 数量: 40 },
+        { 种类: '子课程', 项目名称: '模考讲评', 数量: 10 },
+      ],
+    });
+    const review = check(doc);
+    assert.match(review, /产品组成已列正课、模考讲评/);
+    assert.match(review, /沿用已有子课程/);
+    assert.doesNotMatch(review, /教师按需安排的讲评只写在教学阶段|48 小时/);
+  }
 });

@@ -5,6 +5,7 @@ import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts } from './organization.fixture';
 import { respondToBusinessConfirm, settleBusinessUI } from './business-confirm.helper';
 import { chromium } from './playwright.mjs';
+import { support } from '../src/components/products/composition.js';
 import { courseProduct, productVersion, productYear, productCodeOption } from '../src/db/schema';
 const dir = process.env.PRODUCT_DIR!;
 await mkdir(dir, { recursive: true });
@@ -174,6 +175,7 @@ try {
   await click('JSON 与 AI 提问', guide);
   const compositionHelp = guide.getByRole('heading', { name: '怎么整理产品组成' });
   await compositionHelp.scrollIntoViewIfNeeded();
+  assert.match(await guide.innerText(), /已分别分配的，列全所有子课程，包括正课/);
   await shot('guide-composition-prompt');
   await click('操作与注意事项', guide);
   await pane.getByText('添加班别和改名').waitFor();
@@ -1055,13 +1057,13 @@ try {
   );
 
   // 产品组成。使用独立年度，按真实设置、保存和生效流程核对。
-  async function sampleProduct(format: string, stem: string) {
+  async function sampleProduct(format: string, stem: string, year = 2037) {
     const rule = (await db.select().from(productCodeOption)).find(
       (r) => r.scope === 'format' && r.name === format,
     )!;
     const response = await post({
       kind: 'create',
-      year: 2037,
+      year,
       info: {
         format,
         ruleId: rule.id,
@@ -1099,14 +1101,20 @@ try {
   await page.goto(route);
   await rows.filter({ hasText: 'STEP-1VN-WINTER-2037' }).click();
   await click('编辑产品组成', courses);
-  const compositionSummary = courses.locator('.lc-summary strong');
-  assert.equal(await compositionSummary.innerText(), '无需拆分时可留空');
+  const compositionSummary = courses.locator('.pc-section-head h3 .lc-summary');
+  assert.equal(await compositionSummary.innerText(), '暂未添加');
   const help = button('什么时候需要添加子课程？', courses);
-  await help.click();
+  const serviceInfo = button('什么时候需要添加配套服务或产品？', courses);
+  const tooltip = courses.locator('.lc-help:popover-open');
+  await help.press('Enter');
+  await tooltip.waitFor();
   assert.equal(await help.getAttribute('aria-expanded'), 'true');
-  assert.match(await courses.innerText(), /无需重复添加正课/);
+  assert.match(await tooltip.innerText(), /全部添加为子课程，包括正课/);
+  assert.match(await tooltip.innerText(), /未单独规定各自的课时，则无需添加子课程/);
   assert(await button('保存草稿', courses).isDisabled());
   await page.keyboard.press('Escape');
+  await tooltip.waitFor({ state: 'hidden' });
+  await settleBusinessUI(page);
   assert.equal(await help.getAttribute('aria-expanded'), 'false');
   assert(await help.evaluate((el: HTMLElement) => document.activeElement === el));
   const done = async (action = '添加') => {
@@ -1149,7 +1157,7 @@ try {
   assert.equal(await courses.locator('tfoot .lc-sum').innerText(), '100');
   assert.equal(await courses.locator('[data-type="次"] .lc-sum').innerText(), '—');
   assert.equal(await compositionSummary.innerText(), '3 门子课程 · 1 项配套服务');
-  assert.match(await courses.innerText(), /各阶段的课时按下表自动合计/);
+  assert.doesNotMatch(await courses.innerText(), /按下表自动合计|正课的教学安排和课时/);
   await shot('composition-table');
   await scrollBlock('study');
   assert.deepEqual(
@@ -1175,16 +1183,22 @@ try {
   assert.equal(final.history[0].value.courses.units[3].parts.st2, '8');
   await click('返回目录', pane);
   await rows.filter({ hasText: 'STEP-1V1-2037' }).click();
-  assert.equal(await compositionSummary.innerText(), '无需拆分时可留空');
+  assert.equal(await compositionSummary.innerText(), '暂未添加');
   await click('编辑产品组成', courses);
   await scrollBlock('courses');
   await shot('composition-empty');
   await page.setViewportSize({ width: 1024, height: 900 });
-  await help.click();
   await scrollBlock('courses');
+  const heightBefore = await courses.evaluate((el: HTMLElement) => el.offsetHeight);
+  await help.click();
+  await tooltip.waitFor();
+  assert.equal(await courses.evaluate((el: HTMLElement) => el.offsetHeight), heightBefore);
   await shot('composition-help');
-  await click('收起说明', courses);
-  assert.equal(await help.getAttribute('aria-expanded'), 'false');
+  await serviceInfo.click();
+  assert.match(await tooltip.innerText(), /赠送 14 次模考/);
+  await compositionSummary.click();
+  await tooltip.waitFor({ state: 'hidden' });
+  assert(await button('保存草稿', courses).isDisabled());
   await page.setViewportSize({ width: 1600, height: 1000 });
   await click('＋ 添加配套服务或产品', courses);
   await click('引用已有产品', dialog);
@@ -1231,6 +1245,8 @@ try {
   assert.match(forTeacher, /需要确认的内容/);
   assert.match(forTeacher, /产品组成已列模考、课后答疑/);
   assert.match(forTeacher, /已填的次数和分配优先/);
+  assert.match(forTeacher, /教师按需安排的讲评只写在教学阶段/);
+  assert.doesNotMatch(forTeacher, /正常课时|独立排课/);
   await menu('复制产品 JSON');
   await click('只复制 JSON', dialog);
   await dialog.waitFor({ state: 'hidden' });
@@ -1254,6 +1270,73 @@ try {
   assert.equal(imported.draft.study.stages[0].cols[1], '0–10');
   assert.deepEqual(imported.draft.study.stages[0].books, [imported.draft.overview.handouts[0].id]);
   await dialog.waitFor({ state: 'hidden' });
+  await click('返回目录', pane);
+  // 同一份配套跨两轮。查看时只看数量，编辑时气泡不能挤动表格或改动草稿。
+  assert.equal((await post({ kind: 'year', year: 2038 })).status(), 200);
+  const solo = await sampleProduct('一对一', 'P-MATH-STEP-1V1', 2038);
+  const plan = solo.history[0].value;
+  plan.study.stages = ['分章学习', '首轮模考', '再测与冲刺'].map((name, i) => ({
+    id: 'st' + i,
+    cols: [name, '', '', '', ''],
+    books: [],
+  }));
+  const shared = { scope: 'some', picks: ['st1', 'st2'] };
+  plan.courses.units = [
+    support('模考', { st1: '7', st2: '7' }, shared),
+    support('变式训练', {}, { ...shared, unit: '不计量' }),
+  ];
+  const savedPlan = await post({ kind: 'draft', id: solo.id, revision: 10, token: null, document: plan });
+  assert.equal(savedPlan.status(), 200, savedPlan.ok() ? '' : await savedPlan.text());
+  await page.goto(route);
+  await rows.filter({ hasText: 'STEP-1V1-2038' }).click();
+  await scrollBlock('courses');
+  assert.equal(await compositionSummary.innerText(), '2 项配套服务');
+  assert.equal(await courses.locator('.lc-help').count(), 0);
+  assert.doesNotMatch(await courses.innerText(), /正课的教学安排|才添加子课程|个阶段/);
+  await courses.screenshot({ path: dir + '/summary.png' });
+  await edit('courses');
+  await scrollBlock('courses');
+  const table = courses.locator('.lc-table');
+  const originalTop = (await table.boundingBox())!.y;
+  for (const [trigger, name] of [
+    [help, 'course'],
+    [serviceInfo, 'service'],
+  ] as const) {
+    await trigger.click();
+    await tooltip.waitFor();
+    await settleBusinessUI(page);
+    assert.equal((await table.boundingBox())!.y, originalTop);
+    assert.equal(await tooltip.count(), 1);
+    const area = (await courses.boundingBox())!;
+    const tip = (await tooltip.boundingBox())!;
+    assert(tip.x >= area.x && tip.x + tip.width <= area.x + area.width + 1);
+    assert(tip.y >= 0 && tip.y + tip.height <= 1000);
+    await page.screenshot({
+      path: dir + '/popover-' + name + '.png',
+      clip: { ...area, height: Math.max(area.height, tip.y + tip.height + 12 - area.y) },
+    });
+    await trigger.click();
+    await tooltip.waitFor({ state: 'hidden' });
+  }
+  await help.evaluate((el: HTMLElement) => {
+    const parent = el.closest('.pc-body')!;
+    parent.scrollTop += el.getBoundingClientRect().bottom - (innerHeight - 130);
+  });
+  await help.click();
+  await tooltip.waitFor();
+  assert((await tooltip.boundingBox())!.y < (await help.boundingBox())!.y);
+  await page.keyboard.press('Escape');
+  await tooltip.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await scrollBlock('courses');
+  await serviceInfo.click();
+  await tooltip.waitFor();
+  await shot('composition-help-390');
+  const narrow = (await tooltip.boundingBox())!;
+  assert(narrow.x >= 0 && narrow.x + narrow.width <= 390);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await click('取消', courses);
   await click('返回目录', pane);
   assert.deepEqual(errors, []);
   console.log('产品目录、配置、跨年复制、版本恢复、并发与访问保护通过');
