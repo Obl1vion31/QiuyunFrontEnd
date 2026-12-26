@@ -222,7 +222,7 @@ try {
       while(el.hasAttribute('data-folding')){
         await new Promise(requestAnimationFrame);
         const opacity=Number(getComputedStyle(el,'::details-content').opacity);
-        if(opacity>0 && opacity<1)break;
+        if(opacity>0.1 && opacity<0.9 && el.offsetHeight!==start)break;
       }
       return [start,el.offsetHeight];
     });

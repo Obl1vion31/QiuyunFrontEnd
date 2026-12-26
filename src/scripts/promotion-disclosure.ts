@@ -1,3 +1,4 @@
+import { foldTiming } from './business-fold';
 import './business-data-motion';
 /** 成对展开／收起，不改写条形比例或复盘事实。 */
 const active=new Map<HTMLDetailsElement,()=>void>();
@@ -22,8 +23,7 @@ function initialize(){
    const to=target?body.getBoundingClientRect().height:0,toPadding=target?getComputedStyle(body).paddingTop:'0px';
    body.style.overflow='hidden';body.inert=!target;
    if(!target){details.dataset.collapsing='true';if(body.contains(document.activeElement))summary.focus({preventScroll:true});}
-   const tokens=getComputedStyle(details);
-   const options={duration:parseFloat(tokens.getPropertyValue('--fold-duration')),easing:tokens.getPropertyValue('--fold-ease').trim(),fill:'both' as FillMode};
+   const options={...foldTiming(details),fill:'both' as FillMode};
    animations=[body.animate([{height:`${from}px`,paddingTop:padding,opacity},{height:`${to}px`,paddingTop:toPadding,opacity:target?1:0}],options)];
    active.set(details,finish);
    Promise.all(animations.map(animation=>animation.finished.catch(()=>{}))).then(()=>{if(token===revision)finish();});

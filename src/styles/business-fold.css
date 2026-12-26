@@ -1,6 +1,7 @@
 /* 原位展开只改变内容的高度和透明度。首屏、恢复状态和打印不做入场动画。 */
 :root {
-  --fold-duration: 220ms;
+  --fold-ms: 220;
+  --fold-duration: calc(var(--fold-ms) * 1ms);
   --fold-fade: 180ms;
   --fold-ease: cubic-bezier(0.25, 0.7, 0.3, 1);
 }

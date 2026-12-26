@@ -72,7 +72,11 @@
 .publicationReasonToggle[aria-expanded=true] .publicationReasonChevron{transform:rotate(225deg) translate(-1px,-1px)}
 @media(prefers-reduced-motion:reduce){.publicationReasonChevron{transition:none}}
 .publicationReasonCell .textButton{font-size:13px;line-height:22px}
-.root .publicationDetailRow>td{padding:0;border:0}
+.root .publicationDetailRow>td:first-child{padding:0;border:0}
+.publicationDetailRow[aria-hidden=true]{visibility:collapse}
+@media screen and (prefers-reduced-motion:no-preference){
+ .publicationDetailRow[aria-hidden=true]{transition:visibility 0s var(--fold-duration)}
+}
 .publicationDetailBody{padding:12px 20px 18px;border-bottom:1px solid var(--console-line);background:#f5f9fb;text-align:left;vertical-align:top}
 .publicationDetailRow section+section{margin-top:18px}
 .publicationDetailTitle{margin:0 0 8px;font:500 14px/22px var(--console-font);color:var(--console-ink)}

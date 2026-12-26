@@ -3,6 +3,15 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 export const nativeFold =
   CSS.supports('interpolate-size: allow-keywords') && CSS.supports('selector(details::details-content)');
 
+export function foldTiming(element: HTMLElement) {
+  // 用无单位的毫秒数，避免构建工具把 220ms 压成 .22s 后脚本误读。
+  const styles = getComputedStyle(element);
+  return {
+    duration: Number(styles.getPropertyValue('--fold-ms')),
+    easing: styles.getPropertyValue('--fold-ease').trim(),
+  };
+}
+
 if (nativeFold) {
   const pending = new WeakMap<HTMLDetailsElement, number>();
   document.addEventListener('click', (event) => {
@@ -24,7 +33,7 @@ if (nativeFold) {
     }
     // ::details-content 的过渡不会完整出现在 getAnimations() 中。结束后解除裁切。
     clearTimeout(pending.get(owner));
-    const duration = parseFloat(getComputedStyle(owner).getPropertyValue('--fold-duration'));
+    const { duration } = foldTiming(owner);
     pending.set(owner, window.setTimeout(() => {
       delete owner.dataset.folding;
       pending.delete(owner);

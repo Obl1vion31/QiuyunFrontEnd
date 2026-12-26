@@ -1,4 +1,4 @@
-import { nativeFold } from './business-fold';
+import { foldTiming, nativeFold } from './business-fold';
 /** 视觉反馈只作用于标记区域，不拦截点击，不读写业务数据。 */
 let dispose:(()=>void)|undefined;
 function mount(){
@@ -49,8 +49,7 @@ function mount(){
   previous?.animation.cancel();detail.open=true;detail.style.height='auto';
   const to=expanded?detail.getBoundingClientRect().height:summary.getBoundingClientRect().height;
   detail.dataset.motionActive='';detail.dataset.motionExpanded=String(expanded);
-  const tokens=getComputedStyle(detail);
-  const a=detail.animate([{height:from+'px'},{height:to+'px'}],{duration:parseFloat(tokens.getPropertyValue('--fold-duration')),easing:tokens.getPropertyValue('--fold-ease').trim()});
+  const a=detail.animate([{height:from+'px'},{height:to+'px'}],foldTiming(detail));
   disclosures.set(detail,{animation:a,expanded});
   a.onfinish=()=>{if(disclosures.get(detail)?.animation!==a)return;detail.open=expanded;delete detail.dataset.motionActive;delete detail.dataset.motionExpanded;detail.style.removeProperty('height');disclosures.delete(detail);};
  },{signal});

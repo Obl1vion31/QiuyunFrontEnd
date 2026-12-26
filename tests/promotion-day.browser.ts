@@ -21,7 +21,13 @@ async function shot(page:any,name:string,key?:any){
 }
 async function openMetric(page:any,c:any,index=2){
  await page.goto(baseURL+'/business/daily-promotion-review?view=history&from=2026-10-01&to=2026-11-05&q='+encodeURIComponent(c.post.version.contentName));await page.waitForLoadState('networkidle');
- await page.locator('[data-promotion-data="'+c.post.schedule.id+'"]>summary').click();
+ const toggle=page.locator('[data-promotion-data="'+c.post.schedule.id+'"]>summary');
+ await toggle.evaluate((node:HTMLElement)=>{
+  node.click();
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const transitions=node.parentElement!.getAnimations({subtree:true});
+  if(!transitions.some(a=>Number(a.effect?.getComputedTiming().duration)>100))throw Error('投放明细展开过快');
+ });
  await page.locator('[data-daily-record="'+c.metrics[index].id+'"]').click();await settleBusinessUI(page);
  return page.locator('[data-inspector] [data-metric-card]');
 }
