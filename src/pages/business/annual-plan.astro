@@ -6,6 +6,8 @@ import '../../styles/drop-actions.css';
 import '../../styles/annual-plan-order.css';
 import TrashSquare from '../../components/TrashSquare';
 import '../../styles/annual-timeline.css';
+import '../../styles/annual-groups.css';
+import {readExams} from '../../db/exam-events';
 import {annualProducts} from '../../db/annual-products';
 import {annualKind, planningTypeName} from '../../db/content-config-values';
 import {annualOrderFingerprint,compareAnnualPlanOrder,annualBoardRows,annualDisplayRows,annualDisplayPosition} from '../../db/annual-plan-order';
@@ -70,7 +72,7 @@ let rows: Array<{
   currentVersionNumber: number;
   updatedAt: Date;
 }> = [];
-let blocks: Array<{
+let blocks: Array<{ blockId:string;
   timing: typeof operationsAnnualPlanBlock.$inferSelect.timing;
   planId: string;
   startSlot: number | null;
@@ -129,7 +131,7 @@ try {
   const rowIds = rows.map((row) => row.id);
   if (rowIds.length) {
     [blocks, links] = await Promise.all([database.select({
-      planId: operationsAnnualPlanBlock.planId,timing:operationsAnnualPlanBlock.timing,
+      blockId:operationsAnnualPlanBlock.id,planId: operationsAnnualPlanBlock.planId,timing:operationsAnnualPlanBlock.timing,
       startSlot: operationsAnnualPlanBlock.startSlot,
       endSlot: operationsAnnualPlanBlock.endSlot,
       promotionRanges: operationsAnnualPlanBlock.promotionRanges,
@@ -181,9 +183,9 @@ const sectionInfo = sectionKeys.map((key) => {
 const clientRows = rows.filter((row) => row.sectionKey !== 'general').sort(compareAnnualPlanOrder).map((row) => ({
   ...row,
   note: row.note ?? '',
-  blocks: blocks.filter((block) => block.planId === row.id).map((block) => normalizeBlock({
+  blocks: blocks.filter((block) => block.planId === row.id).map((block) => ({blockId:block.blockId,...normalizeBlock({
     ...block, ruleType: block.ruleType as 'flexible' | 'fixed' | null,
-  }, row.countsTowardPromotion)).sort((a, b) => blockDates(a, row.year)[0].localeCompare(blockDates(b, row.year)[0])),
+  }, row.countsTowardPromotion)})).sort((a, b) => blockDates(a, row.year)[0].localeCompare(blockDates(b, row.year)[0])),
   links: links.filter((link) => link.planId === row.id),
 }));
 const latestTimestamp = [
@@ -246,6 +248,9 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
     </BusinessInspector>
     </BusinessConsoleFrame>
 
+    <BusinessFormDialog id="exam-dialog" labelledby="exam-title" width={660}>
+      <form class="business-form" id="exam-form"><header class="dialog-head"><h2 id="exam-title"></h2><button type="button" aria-label="关闭" data-exit>×</button></header><div class="examBody"></div><p role="alert"></p><footer class="dialog-actions"></footer></form>
+    </BusinessFormDialog>
     <BusinessFormDialog id="row-dialog" labelledby="row-dialog-title" width={1080} darkHeader data-form-editor>
       <form id="row-form" class="business-form">
         <header class="dialog-head"><div><h2 id="row-dialog-title" data-dialog-title>新建规划行</h2></div><button type="button" data-close-row aria-label="关闭">×</button></header>
@@ -253,7 +258,7 @@ const hrefForYear = (year: number) => `/business/annual-plan?year=${year}`;
         <div class="form-content"></div><footer class="dialog-actions"></footer>
       </form>
     </BusinessFormDialog>
-    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({canDelete:Astro.locals.user?.role==='admin',subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
+    <script is:inline id="annual-data" type="application/json" set:html={JSON.stringify({exam:await readExams(getDb()),canDelete:Astro.locals.user?.role==='admin',subjects,products,permissions,yearInfo,rows: clientRows, categories: categoryMappings, sections: sectionInfo, selectedYear, orderFingerprints:Object.fromEntries(sectionInfo.map(section=>[section.key,annualOrderFingerprint(rows.filter(row=>row.sectionKey===section.key))])) }).replaceAll('<', '\\u003c')} />
     <script>import '../../scripts/annual-plan';</script>
   </body>
 </html>

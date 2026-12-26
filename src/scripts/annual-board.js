@@ -1,3 +1,4 @@
+import {operationTypeLabels,configuredOperationType,bookingTypeGroups} from '../db/operation-types';
 const icon = (key, size = 16) =>
   '<svg width="' +
   size +
@@ -141,7 +142,7 @@ export function initializeAnnualBoard() {
               : stageNames.undecided;
 
   function toPeriod(t, kind, ownerYear) {
-    const props = { caption: t.note, label: t.label, order: t.sortOrder };
+    const props = { blockId:t.blockId, caption: t.note, label: t.label, order: t.sortOrder };
     if (t.timing) return { ...props, ...t.timing };
     const convert = (range) => blockDates(range, ownerYear);
     const [a, b] = convert(t),
@@ -230,6 +231,7 @@ export function initializeAnnualBoard() {
     bind: 'edit',
   };
   const btn = (act, txt, cls = '', attrs = '') => {
+    if (['editExam','newExam','removeExam','matchExam','examMatch'].includes(act)&&data.permissions['annual.edit']!=='direct')return '';
     if (operation[act] && !can(operation[act])) return cls === 'rvGrip' ? '<span></span>' : '';
     if (act === 'sop' && !can('edit')) {
       if (cls === 'link') return '';
@@ -425,7 +427,7 @@ export function initializeAnnualBoard() {
               '<div class="rvBar totalBar ' +
               cl +
               edgeClass(a, b) +
-              '" style="' +
+              '" title="'+esc(stageNames[k]+'　'+span(a,b))+'" style="' +
               point(a, b) +
               '">' +
               edgeIcons(a, b) +
@@ -601,6 +603,11 @@ export function initializeAnnualBoard() {
       .flat()
       .join('') +
     '</svg>';
+  function shortTitle(r) {
+    const original=rowTitle(r),prefix=subjects[r.s]+' ';
+    const stripped=original.startsWith(prefix)?original.slice(prefix.length):original;
+    return stripped.replace(/\s*\[帖集\]$/, '')||original;
+  }
   const otherYears = (r) =>
     r.raw.year !== year || r.blocks.some((b) => +b.a.slice(0, 4) !== year || +b.b.slice(0, 4) !== year);
   function line(r) {
@@ -641,9 +648,9 @@ export function initializeAnnualBoard() {
       ) +
       btn(
         'inspect',
-        '<span>' + name + '</span>' + (!r.active ? stamp('已停用') : ''),
+        '<span>'+esc(shortTitle(r))+'</span>'+(name.includes('[帖集]')?'<small class="seriesLabel">帖集</small>':'') + (!r.active ? stamp('已停用') : ''),
         'rvName',
-        a + 'data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + picked + '"',
+        a + 'aria-label="' + name + '" data-inspect-id="' + r.id + '" title="' + name + '" aria-expanded="' + picked + '"',
       ) +
       '</div>' +
       '<div class="rvTrack" data-openrow="' +
@@ -655,13 +662,165 @@ export function initializeAnnualBoard() {
       '</div></div>'
     );
   }
+  const eventName=e=>e.title.startsWith(subjects[e.subject]+' ')?e.title:subjects[e.subject]+' · '+e.title;
+  const eventDate=e=>e.starts?(e.estimated?'预计 ':'')+span(e.starts,e.ends):'已公布，日期未注明';
+  const inYear=e=>e.starts?overlaps(e.starts,e.ends):e.cycle===year;
+  const eventsFor=s=>data.exam.events.filter(e=>e.subject===s&&inYear(e));
+  const byEvent=id=>data.exam.events.find(e=>e.id===id);
+  const linkedIds=id=>data.exam.links.filter(l=>l.eventId===id).map(l=>l.blockId);
+  const linkedTo=b=>data.exam.events.filter(e=>linkedIds(e.id).includes(b.blockId));
+  const showExam=(id,el)=>{if(selected===id)drawPanel(id);else inspector.open(id,el)};
+  const stepDates=(s)=>records.filter(r=>r.active&&r.s===s).flatMap(r=>r.blocks.map((b,i)=>({b,r,i}))).filter(({b})=>overlaps(b.a,b.b));
+  const mini=d=>+d.slice(0,4)===year?smallDate(d):longdate(d);
+  function nodeRow(s){
+    const events=eventsFor(s),dated=events.filter(e=>e.starts).sort((a,b)=>a.starts.localeCompare(b.starts));
+    return '<div class="rvLine nodeLine" data-tone="'+tone(s)+'"><div class="rvLeft nodeCap">'+
+      '<h2>'+esc(subjects[s])+'</h2>'+
+      btn('examList','重要节点'+icon('right',14),'nodeSwitch',val('s',s))+
+      (can('edit')?btn('newExam',icon('more',16),'link',val('s',s)+' aria-label="新增节点" title="新增节点"'):'')+
+      events.filter(e=>!e.starts).map(e=>btn('examShow',esc(e.title==='考试安排公布'?'考试安排已公布':e.title+' · 已公布'),'link allEvents',val('id',e.id))).join('')+
+      '</div><div class="rvTrack nodeTrack">'+grid()+
+      (dated.length?dated.map(e=>{
+        const pos=Math.min(99.5,Math.max(0.5,(angle(e.starts)+angle(e.ends,1))/2));
+        return btn('examShow','<i></i><span>'+esc(e.title.replace(' 考试',''))+' <small>'+esc(e.estimated?'预计':shortRange(e.starts,e.ends).replaceAll(' ',''))+'</small></span>',
+        'eventPin'+(e.estimated?' guess':'')+(pos>85?' nearEnd':''),val('id',e.id)+'style="left:'+pos+'%" title="'+esc(e.title+' · '+eventDate(e))+'"');
+      }).join(''):'')+'</div></div>';
+  }
+  const nodeEntry=e=>btn('examShow','<strong>'+esc(e.title)+'</strong><span>'+esc(eventDate(e))+'</span>','nodeEntry',val('id',e.id));
+  function examPanel(key){
+    const box=q('.inspector-body',panel),buttons=q('footer',panel);
+    buttons.hidden=true;box.classList.add('rvDetail');
+    const id=key.slice(5),e=byEvent(id),s=e?.subject||id;
+    panel.dataset.tone=tone(s);
+    q('#inspector-title',panel).textContent=e?eventName(e):subjects[s]+' · 重要节点';
+    if(!e){
+      box.innerHTML='<div class="between"><h3>'+year+' 年</h3>'+btn('newExam','＋ 新增节点','link',val('s',s))+'</div>'+
+      (eventsFor(s).map(nodeEntry).join('')||'<p>还没有录入节点。</p>');return;
+    }
+    const related=stepDates(s).filter(({b})=>linkedIds(id).includes(b.blockId));
+    box.innerHTML='<div class="nodeSummary"><div class="between"><strong>'+esc(eventDate(e))+'</strong>'+btn('editExam','修改节点','link',val('id',id))+'</div>'+
+     (e.note?'<p>'+esc(e.note)+'</p>':'')+(e.source?'<a href="'+esc(e.source)+'" target="_blank" rel="noopener noreferrer">查看官方来源 ↗</a>':'')+'</div>'+
+     '<div class="between"><h3>关联的规划</h3>'+btn('examMatch','关联规划','link',val('id',id))+'</div>'+
+     (related.map(({b,r,i})=>btn('inspect','<strong>'+esc(r.name)+'</strong><span>'+esc(span(b.a,b.b))+'</span>','nodeEntry',val('id',r.id)+val('idx',i))).join('')||'<p class="rvSoft">尚未关联本表的时间安排。</p>')+
+     '<div class="between footLinks">'+btn('examList','查看全部节点','link',val('s',s))+btn('removeExam','删除节点','link removePeriod',val('id',id))+'</div>';
+  }
+  function scheduleBlock(r,b,i){
+    if(!r.active||!b.blockId)return '';
+    const ref=val('id',r.id)+val('idx',i);
+    const entries=data.exam.bookings.filter(x=>!x.cancelledAt&&x.annualPlanId===r.id&&x.publishOn>=b.a&&x.publishOn<=b.b).sort((a,b)=>a.publishOn.localeCompare(b.publishOn));
+    return '<div class="nodeBind">'+
+      '<div class="linksPair">'+btn('matchExam',icon('more',15)+'关联节点','link',ref+'aria-label="为 '+esc(span(b.a,b.b))+' 关联节点，可多选"')+
+      (r.raw.categoryId&&data.permissions['schedule.create']==='direct'?btn('book',icon('more',15)+'提前排期','link',ref):'')+'</div>'+
+      linkedTo(b).map(nodeEntry).join('')+
+      entries.map(x=>btn('moveBooking',esc(mini(x.publishOn)+'　'+x.title)+(x.changes.length?' · 已调整':''),'entryDate',val('id',x.id)+' title="修改日期或取消提前排期"'+(data.permissions['schedule.edit']==='disabled'?' disabled':''))).join('')+
+      [...new Set(entries.map(x=>x.publishOn.slice(0,7)))].map(m=>'<a class="toMonth" href="/business/operations-schedule?month='+m+'">查看 '+m.replace('-',' 年 ')+' 月的安排 →</a>').join('')+'</div>';
+  }
+  const legendPlus='<span><i class="est"></i>预估时间</span><span><b class="diamond">◆</b>重要节点</span>';
+  const eventForm=q('#exam-form'),eventDialog=q('#exam-dialog');
+  const eventBody=q('.examBody',eventForm),err=q('[role=alert]',eventForm);
+  let eventSave=null,eventBusy=false,eventDirty=false;
+  on(eventDialog,'close',()=>{eventDirty=false;syncDirty()});
+  const closeExam=async()=>{if(!eventBusy&&(!eventDirty||await businessConfirm('放弃本次未保存的修改？')))await closeBusinessDialog(eventDialog)};
+  bindBusinessBackdrop(eventDialog,closeExam,signal);
+  on(eventDialog,'cancel',ev=>{ev.preventDefault();closeExam()});
+  on(eventForm,'input',()=>{eventDirty=true;syncDirty()});
+  on(eventForm,'click',ev=>{
+    if(ev.target.closest('[data-exit]'))closeExam();
+    if(ev.target.closest('[data-another]')){const last=all('[name=publishOn]',eventForm).at(-1);const day=last.value&&last.value<last.max?shift(last.value,1):last.value;const row=q('.bookLine',eventForm).cloneNode(true);row.querySelector('input[type=text]').value='';row.querySelector('input[type=date]').value=day;row.querySelector('select').value=last.closest('.bookLine').querySelector('select').value;q('.books',eventForm).append(row);row.querySelector('input[type=text]').focus();eventDirty=true}
+    if(ev.target.closest('[data-omit]')&&all('.bookLine',eventForm).length>1){ev.target.closest('.bookLine').remove();eventDirty=true}
+  });
+  function examInput(title,content,action,save,extra=''){
+    eventSave=save;eventDirty=false;err.textContent='';
+    q('#exam-title',eventForm).textContent=title;
+    eventBody.innerHTML=content;
+    q('footer',eventForm).innerHTML=extra+'<button class="quiet-button" type="button" data-exit>取消</button><button class="primary-action" type="submit">'+action+'</button>';
+    if(!eventDialog.open)showBusinessDialog(eventDialog,true);
+  }
+  const postExam=async(body,api='/api/exam-events')=>{
+    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const result=await res.json();if(!res.ok)throw Error(result.message||'未保存，请重试。');
+    if(res.status===202){toast('已提交审核');return}
+    if(result.events)data.exam=result;else data.exam=await fetch('/api/exam-events').then(r=>r.json());
+  };
+  on(eventForm,'submit',async ev=>{
+    ev.preventDefault();if(eventBusy)return;
+    const formData=new FormData(eventForm);eventBusy=true;err.textContent='';const done=q('[type=submit]',eventForm);
+    done.disabled=true;eventBody.inert=true;
+    try{
+      const next=await eventSave(formData);eventDirty=false;await closeBusinessDialog(eventDialog);
+      render();if(selected)drawPanel(selected);if(next)next();else toast('已保存');
+    }catch(error){err.textContent=error.message||'未保存，请重试。'}
+    finally{eventBusy=false;done.disabled=false;eventBody.inert=false}
+  });
+  function editExam(s,e){
+    const d=e?.starts||'',end=e?.ends||'';
+    examInput((e?'修改':'新增')+'重要节点 · '+subjects[s],
+     '<label>节点名称<input name="title" maxlength="80" required placeholder="如 STEP 2 考试" value="'+esc(e?.title)+'"></label>'+
+     '<div class="pair"><label>开始日期<input name="starts" type="date" value="'+d+'"></label><label>结束日期（单日可留空）<input name="ends" type="date" value="'+end+'"></label></div>'+
+     '<label class="checkopt"><input name="estimated" type="checkbox" '+(e?.estimated?'checked':'')+'>日期为预估范围</label>'+
+     '<label class="checkopt"><input name="unknown" type="checkbox" '+(e&&!d?'checked':'')+'>已公布，首次公布日期不详</label>'+
+     '<label>官方链接（选填）<input name="source" type="url" value="'+esc(e?.source)+'" placeholder="https://"></label>'+
+     '<label>备注（选填）<textarea name="note" rows="2" maxlength="1500">'+esc(e?.note)+'</textarea></label>'+
+     (e&&linkedIds(e.id).length?'<small>修改节点日期会更新关联处的显示。已安排的发帖日期保持原样。</small>':''),
+     e?'保存修改':'保存节点',async fd=>{
+       const start=fd.has('unknown')?null:fd.get('starts');
+       if(!start&&!fd.has('unknown'))throw Error('请选择日期。');
+       const end=start?fd.get('ends')||start:null;
+       if(start&&!overlaps(start,end))throw Error('请在对应年度的总表录入这个日期。');
+       const prev=data.exam.events.map(x=>x.id);
+       await postExam({action:'event',id:e?.id,revision:e?.revision,subject:s,cycle:e?.cycle||year,starts:start,ends:end,title:fd.get('title'),note:fd.get('note'),source:fd.get('source'),estimated:!!start&&fd.has('estimated')});
+       return ()=>showExam('exam-'+(e?.id||data.exam.events.find(x=>!prev.includes(x.id))?.id||s));
+     });
+    const unknown=q('[name=unknown]',eventBody);
+    const sync=()=>all('[type=date],[name=estimated]',eventBody).forEach(n=>n.disabled=unknown.checked);
+    unknown.onchange=sync;sync();
+  }
+  const checkRow=(id,label,hint,chosen)=>'<label class="checkRow"><input type="checkbox" name="keys" value="'+esc(id)+'" '+(chosen?'checked':'')+'><b>'+esc(label)+'</b><span>'+esc(hint)+'</span></label>';
+  function choosePlans(e){
+    const prior=linkedIds(e.id);
+    const priority=({b})=>prior.includes(b.blockId)?0:e.starts&&b.a<=e.ends&&b.b>=e.starts?1:2;
+    const rows=stepDates(e.subject).sort((a,b)=>priority(a)-priority(b)||a.b.a.localeCompare(b.b.a));
+    examInput('关联规划 · '+e.title,'<p>'+esc(subjects[e.subject]+'　'+eventDate(e))+'</p><div class="examChoices">'+(rows.map(({b,r})=>checkRow(b.blockId,r.name,span(b.a,b.b),prior.includes(b.blockId))).join('')||'当前学科没有可关联的时间安排。')+'</div>','保存关联',fd=>postExam({action:'link',id:e.id,revision:e.revision,prior,blockIds:[...prior.filter(id=>!rows.some(x=>x.b.blockId===id)),...fd.getAll('keys')]}))
+  }
+  function chooseEvents(r,b){
+    const choices=data.exam.events.filter(e=>e.subject===r.s&&(inYear(e)||linkedIds(e.id).includes(b.blockId)));
+    const rank=e=>e.starts&&e.starts<=b.b&&e.ends>=b.a?0:1;
+    choices.sort((a,b)=>rank(a)-rank(b));
+    examInput('关联重要节点','<p>'+esc(r.name+'　'+span(b.a,b.b))+'</p><small>可多选。只关联这次安排，发帖日期保持不变。</small><div class="examChoices">'+(choices.map(e=>checkRow(e.id,e.title,eventDate(e),linkedIds(e.id).includes(b.blockId))).join('')||'当前学科还没有节点，请在表格的「重要节点」一行新增。')+'</div>','保存关联',fd=>postExam({action:'match',blockId:b.blockId,prior:linkedTo(b).map(e=>e.id),eventIds:fd.getAll('keys')}));
+  }
+  function addBookings(r,b){
+    const reference=linkedTo(b);
+    const day=reference.find(e=>e.starts&&e.starts>=b.a&&e.starts<=b.b)?.starts||b.a;
+    const initial=configuredOperationType(data.categories,r.s,r.raw.categoryId);
+    const options=bookingTypeGroups(initial).map(group=>'<optgroup label="'+group.label+'">'+group.options.map(k=>opt(k,k===initial)+esc(operationTypeLabels[k])+'</option>').join('')+'</optgroup>').join('');
+    examInput('提前排期 · '+r.name,
+      '<p>规划时间　'+esc(span(b.a,b.b))+'</p>'+reference.map(e=>'<small>◆ '+esc(e.title+'　'+eventDate(e))+'</small>').join('')+
+      '<div class="books"><div class="bookLine"><label>发布日期<input required type="date" name="publishOn" min="'+b.a+'" max="'+b.b+'" value="'+day+'"></label><label>帖子标题<input name="title" type="text" required maxlength="200" placeholder="填写帖子标题"></label><label>运营类型<select name="type">'+options+'</select></label><button type="button" data-omit aria-label="移除这一篇">×</button></div></div>'+
+      '<button type="button" class="link" data-another>＋ 再加一篇</button><small>每篇按所选日期计入月会和排期日历。</small>',
+      '确认提前排期',async fd=>{
+       const entries=fd.getAll('title').map((title,i)=>({id:crypto.randomUUID(),title,publishOn:fd.getAll('publishOn')[i],operationType:fd.getAll('type')[i]}));
+       await postExam({action:'book',blockId:b.blockId,entries});
+       return ()=>toast('已提前排期，共 '+entries.length+' 篇');
+      });
+  }
+  function moveBooking(id,cancel=false){
+    const b=data.exam.bookings.find(x=>x.id===id);
+    examInput(cancel?'取消提前排期':'修改发布日期','<p>'+esc(b.title)+'　原定 '+longdate(b.publishOn)+'</p>'+
+     (cancel?'':'<label>调整至<input name="day" type="date" required value="'+b.publishOn+'"></label>')+
+     '<label>调整原因<textarea name="reason" required maxlength="800" rows="3"></textarea></label>',cancel?'确认取消提前排期':'保存调整',async fd=>{
+      if(!cancel&&b.publishOn===fd.get('day'))throw Error('请先修改日期。');
+      await postExam({id:b.id,revision:b.revision,reason:fd.get('reason'),...(cancel?{action:'cancel'}:{action:'save',title:b.title,subjectId:b.subjectId,categoryId:b.categoryId,annualPlanId:b.annualPlanId,operationType:b.operationType||undefined,publishOn:fd.get('day')})},'/api/schedule-bookings');
+     },cancel?'':'<button type="button" class="link removePeriod" data-cancel-booking>取消提前排期</button>');
+    const release=q('[data-cancel-booking]',eventForm);if(release)release.onclick=()=>moveBooking(id,true);
+  }
+
   function section(s) {
+    return '<div class="subjectChunk" data-tone="'+tone(s)+'">'+
+      (showOff?'<div class="rvSub"><h2>'+esc(subjects[s])+'</h2></div>':nodeRow(s))+
+      groupRows(s)+'</div>';
+  }
+  function groupRows(s) {
     return (
-      '<div class="rvSub" data-tone="' +
-      tone(s) +
-      '"><h2>' +
-      esc(subjects[s]) +
-      '</h2><div class="keyDetails"><span><i></i>付费投放</span><span><i></i>自然流观察</span><span><i></i>非推广</span><span><i></i>预估时间</span></div></div>' +
       Object.entries(kinds)
         .map(([k, title]) => {
           const tools =
@@ -670,25 +829,75 @@ export function initializeAnnualBoard() {
             open = !folded.has(id),
             items = lines(s, k, !showOff);
           if (showOff && !items.length) return '';
-          return (
-            '<section data-section="' +
-            esc(sections.find((t) => (t.subjectId || t.key) === s).key) +
-            '" data-reorderable="' +
-            (data.permissions['annual.edit'] === 'direct') +
-            '"><div class="rvBand">' +
-            btn('fold', arrow(open) + title, 'rvFold', val('grp', id) + 'aria-expanded="' + open + '"') +
-            (!showOff && k !== 'n'
-              ? btn('add', icon('more', 16) + '新建' + title, 'link', val('s', s) + val('k', k))
-              : '') +
-            tools +
-            '</div>' +
-            (open ? items.map(line).join('') : '') +
-            '</section>'
-          );
+          const add=!showOff&&k!=='n'?btn('add',icon('more',16),'link addGroup',val('s',s)+val('k',k)+' aria-label="新建'+title+'" title="新建'+title+'"'):'';
+          const toggle=items.length?btn('fold',icon('right',14)+title,'rvFold',val('grp',id)+' aria-expanded="'+open+'" aria-controls="items-'+id+'"'):'<span class="emptyGroup">'+title+'</span>';
+          const collapsed=('<div class="closedCaption">'+
+            (items.length?btn('fold',esc(items.map(shortTitle).join('、')),'closedNames',val('grp',id)+' tabindex="-1"'):'')+'</div>');
+          return '<div class="planGroup'+(open?'':' isClosed')+'" data-kind="'+k+'">'+
+            '<div class="rvBand">'+toggle+add+'</div>'+collapsed+
+            '<div class="groupMotion"'+(open?'':' inert')+'><section id="items-'+id+'" data-section="'+
+            esc(sections.find((t)=>(t.subjectId||t.key)===s).key)+'" data-reorderable="'+
+            (data.permissions['annual.edit']==='direct')+'">'+tools+items.map(line).join('')+'</section></div></div>';
         })
         .join('')
     );
   }
+  const annualPins=new ResizeObserver(()=>{
+    all('.nodeTrack').forEach(track=>{
+      const width=track.clientWidth;
+      const pins=all('.eventPin',track).map(el=>({el,x:el.offsetLeft,w:q('span',el).offsetWidth+13}))
+        .sort((a,b)=>a.x-b.x);
+      // 按日期依次放入能容纳它的第一行。先向左放，给下一场考试留空间。
+      const lanes=[];
+      for(const p of pins){
+        const lane=lanes.find(items=>{
+          const last=items.at(-1),end=last.x+(last.flip?5:last.w);
+          return p.x-5>=end+6&&(p.x-p.w>=end+6||p.x+p.w<=width);
+        })??[];
+        if(!lane.length)lanes.push(lane);
+        const prev=lane.at(-1);
+        p.flip=p.x-p.w>=(prev?prev.x+(prev.flip?5:prev.w)+6:0);
+        lane.push(p);
+      }
+      // 能放回右边的文字，统一放在节点之后。
+      lanes.forEach((lane,level)=>{
+        let start=width+6;
+        for(const p of lane.reverse()){
+          const flip=p.x+p.w+6>start;
+          start=p.x-(flip?p.w:5);
+          p.el.classList.toggle('flip',flip);
+          p.el.style.top=(10+level*26)+'px';
+        }
+      });
+      track.parentElement.style.height=(44+Math.max(0,lanes.length-1)*26)+'px';
+    });
+  });
+  signal.addEventListener('abort',()=>annualPins.disconnect());
+  function highlightLinks(ev){
+    const item=ev.target.closest('.eventPin,.rvRow .rvBar');
+    if(!item||item.contains(ev.relatedTarget))return;
+    const chunk=item.closest('.subjectChunk'),pin=item.matches('.eventPin');
+    if(!chunk)return;
+    const block=bar=>rowBy(bar.dataset.id)?.blocks[Number(bar.dataset.idx)]?.blockId;
+    const targets=pin
+      ?all('.rvRow .rvBar',chunk).filter(bar=>linkedIds(item.dataset.id).includes(block(bar)))
+      :all('.eventPin',chunk).filter(p=>linkedIds(p.dataset.id).includes(block(item)));
+    const source=ev.type==='pointerover'?'isHoverLink':'isFocusLink';
+    targets.forEach(t=>t.classList.add(source));
+    let guide;
+    if(pin&&ev.type==='pointerover'){
+      guide=document.createElement('div');
+      guide.className='eventGuide';
+      guide.style.left=(q('i',item).getBoundingClientRect().left-chunk.getBoundingClientRect().left+5)+'px';
+      guide.style.top=(item.getBoundingClientRect().bottom-chunk.getBoundingClientRect().top)+'px';
+      chunk.append(guide);
+    }
+    item.addEventListener(ev.type==='pointerover'?'pointerleave':'blur',()=>{
+      guide?.remove();targets.forEach(t=>t.classList.remove(source));
+    },{once:true});
+  }
+  on(app,'pointerover',highlightLinks);
+  on(app,'focusin',ev=>{if(ev.target.matches(':focus-visible'))highlightLinks(ev)});
   function render() {
     const scroll = q('.rvScroll')?.scrollLeft ?? scroller;
     outerNav.innerHTML =
@@ -709,7 +918,8 @@ export function initializeAnnualBoard() {
       '"><span><i></i>付费投放</span><span><i class="organicOnly"></i>自然流观察</span>' +
       (hasPending ? `<span><i class="unknownMark"></i>${stageNames.undecided}</span>` : '') +
       '<span><i class="free"></i>非推广</span></div>';
-    const group = '<span class="focusHint">两端浅底为相邻年份　　‹ 开始更早　　结束更晚 ›</span>';
+    const group = '';
+    const sharedKey=legend.replace('</div>',legendPlus+'</div>');
     q('.rvBody').innerHTML =
       (showOff
         ? '<h3 class="offHeading">' + (list.length ? '已停用的规划' : '没有已停用的规划') + '</h3>'
@@ -720,7 +930,7 @@ export function initializeAnnualBoard() {
             'rvTitle',
             'aria-controls="subjectList" aria-expanded="' + summary + '"',
           ) +
-          legend +
+          sharedKey +
           group +
           '</div><div class="expander ' +
           (summary ? 'visible' : '') +
@@ -732,12 +942,15 @@ export function initializeAnnualBoard() {
           list.map(subjectLine).join('') +
           shades +
           '</div></div></div></div></section>') +
-      '<section class="rvMatrix"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="rvLeft"><b>排序</b><b>SOP</b><b>规划项目</b></div>' +
+      '<section class="rvMatrix"><div class="rvScroll"><div class="rvSheet"><div class="rvLine topRow"><div class="rvLeft matrixLabels"><b>分类</b><b>排序</b><b>SOP</b><b>规划项目</b></div>' +
       hdr() +
       '</div>' +
       list.map(section).join('') +
       shades +
       '</div></div></section>';
+    annualPins.disconnect();
+    for(const track of all('.nodeTrack')){annualPins.observe(track);for(const pin of all('.eventPin',track))annualPins.observe(pin);}
+
     dateLayout.disconnect();
     all('.rvBody .rvTrack').forEach((track) => dateLayout.observe(track));
     document.dispatchEvent(new Event('annual:visibility-change'));
@@ -773,6 +986,7 @@ export function initializeAnnualBoard() {
     const editButton = q('[data-edit-row]', panel);
     const month = id.match(/^month-([0-9]|1[0-3])$/);
     const actions = q('footer', panel);
+    if(id.startsWith('exam-'))return examPanel(id);
     actions.hidden = !!month;
     if (month) return monthPanel(Number(month[1]));
     editButton.hidden = !can('edit');
@@ -790,7 +1004,7 @@ export function initializeAnnualBoard() {
     body.classList.add('rvDetail');
     const prod =
       r.kind !== 'h'
-        ? r.type && r.type !== r.name
+        ? r.type && r.type !== r.name && r.name !== subjects[r.s]+' '+r.type
           ? fact('帖子类型', r.type)
           : ''
         : '<section class="planProduct"><div class="between"><h3>推广产品</h3>' +
@@ -856,7 +1070,7 @@ export function initializeAnnualBoard() {
           labelMode(b) +
           '</div>' +
           segments +
-          (b.caption ? '<p class="periodNote">' + esc(b.caption) + '</p>' : '') +
+          (b.caption ? '<p class="periodNote">' + esc(b.caption) + '</p>' : '') +scheduleBlock(r,b,i)+
           '</section>'
         );
       }) || '<div class="rvSoft">还没有安排时间</div>') +
@@ -931,7 +1145,10 @@ export function initializeAnnualBoard() {
           : '';
       })
       .join('');
-    body.innerHTML = html || '<p>本月暂无规划。</p>';
+    const monthKey=at(m,1).slice(0,7);
+    const due=data.exam.events.filter(e=>e.starts&&subjectsShown().includes(e.subject)&&e.starts.slice(0,7)<=monthKey&&e.ends.slice(0,7)>=monthKey);
+    body.innerHTML=(due.length?'<div class="dcard"><h3>本月重要节点</h3>'+due.map(e=>nodeEntry({...e,title:eventName(e)})).join('')+'</div>':'')+
+    '<a class="toMonth" href="/business/operations-schedule?month='+monthKey+'">查看本月排期日历 →</a>'+(html||'<p>本月暂无规划。</p>');
     q('#inspector-title', panel).textContent =
       yOf(m) + ' 年 ' + mo(m) + ' 月安排 · ' + all('.monthEntry', body).length + ' 项';
   }
@@ -1062,6 +1279,7 @@ export function initializeAnnualBoard() {
       note: r.note,
       sortOrder: raw?.sortOrder ?? 0,
       isActive: r.active,
+      ...(r.id?{periodIds:r.blocks.map(t=>t.blockId||null)}:{}),
       expectedVersionNumber: r.ver ?? 0,
       promotionKind: keepKind ? raw.promotionKind : r.kind,
       productTargets: keepKind ? raw.productTargets : r.products.map(({ specific, ...p }) => p),
@@ -1121,7 +1339,7 @@ export function initializeAnnualBoard() {
       header.before(freshPending);
     }
     pending?.remove();
-    header.replaceWith(q('.business-page-header', view));
+    if(header)header.replaceWith(q('.business-page-header', view));
     render();
     if (target && rowBy(target)) {
       inspect(target);
@@ -2315,6 +2533,20 @@ export function initializeAnnualBoard() {
     const r = rowBy(id || selected),
       d = draft;
     switch (a) {
+      case 'examShow':showExam('exam-'+id,el);break;
+      case 'examList':showExam('exam-'+s,el);break;
+      case 'newExam':editExam(s);break;
+      case 'editExam':editExam(byEvent(id).subject,byEvent(id));break;
+      case 'removeExam':{
+        const e=byEvent(id);
+        if(await businessConfirm('删除「'+e.title+'」和它的关联？原有规划和帖子会保留。',{title:'删除重要节点',danger:true,confirmLabel:'删除节点',cancelLabel:'取消'})){
+         try{await postExam({action:'remove',id,revision:e.revision});render();showExam('exam-'+e.subject,el)}catch(ex){toast(ex.message)}
+        }break;
+      }
+      case 'matchExam':chooseEvents(r,r.blocks[idx]);break;
+      case 'examMatch':choosePlans(byEvent(id));break;
+      case 'book':addBookings(r,r.blocks[idx]);break;
+      case 'moveBooking':moveBooking(id);break;
       case 'inspect':
         inspect(id, idx);
         break;
@@ -2360,8 +2592,8 @@ export function initializeAnnualBoard() {
       case 'focusedRow':
         if (!exiting) {
           await closeFocus(true);
-          folded.delete(r.s + '-' + r.kind);
-          if (!q('[data-row="' + id + '"]')) render();
+          const wasClosed=folded.delete(r.s + '-' + r.kind);
+          if (wasClosed||!q('[data-row="' + id + '"]')) render();
           inspect(id, idx);
         }
         break;
@@ -2371,8 +2603,12 @@ export function initializeAnnualBoard() {
           folded.add(g);
           if (rowBy(selected) && rowBy(selected).s + '-' + rowBy(selected).kind === g) hidePanel();
         }
-        render();
-        q('[data-grp="' + g + '"]')?.focus({ preventScroll: true });
+        {
+          const group=el.closest('.planGroup'),open=!folded.has(g);
+          group.classList.toggle('isClosed',!open);
+          q('.groupMotion',group).inert=!open;
+          q('.rvFold',group).setAttribute('aria-expanded',String(open));
+        }
         break;
       case 'memo':
         fly({ stage: 'memo', memo: yr().memo });
@@ -2663,7 +2899,7 @@ export function initializeAnnualBoard() {
       if (
         await yes(
           '删除「' + rowTitle(row) + '」？',
-          allDates(row) + '。规划、SOP 链接、备注和版本记录将永久删除。已有的提前占位、月会记录和排期都会保留。',
+          allDates(row) + '。规划、SOP 链接、备注和版本记录将永久删除。已排的帖子和月会记录都会保留。',
           '永久删除',
           true,
         )
@@ -2750,7 +2986,8 @@ export function initializeAnnualBoard() {
     }
   }
   const initialId = new URL(location.href).searchParams.get('row');
-  if (rowBy(initialId)) {
+  if(initialId?.startsWith('exam-')&&(byEvent(initialId.slice(5))||subjects[initialId.slice(5)]))inspector.open(initialId,null,false);
+  else if (rowBy(initialId)) {
     if (!rowBy(initialId).active) {
       showOff = true;
       render();
@@ -2758,7 +2995,7 @@ export function initializeAnnualBoard() {
     inspect(initialId, -1, false);
   } else if (/^month-([0-9]|1[0-3])$/.test(initialId)) inspector.open(initialId, null, false);
   function syncDirty() {
-    document.documentElement.dataset.unsaved = String(!!dirty());
+    document.documentElement.dataset.unsaved = String(!!dirty()||eventDirty);
   }
   on(form, 'input', syncDirty);
   on(form, 'change', syncDirty);

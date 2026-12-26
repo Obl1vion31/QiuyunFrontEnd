@@ -23,7 +23,7 @@ import { formatSlotRange, normalizeBlock } from './annual-plan-rules.mjs';
 export const bookingInput = z.discriminatedUnion('action', [
   z
     .object({
-      action: z.literal('save'),
+      action: z.literal('save'), reason:z.string().trim().max(800).optional(),
       id: z.uuid(),
       revision: z.number().int().min(-1),
       publishOn: z.iso.date(),
@@ -34,7 +34,7 @@ export const bookingInput = z.discriminatedUnion('action', [
       annualPlanId: z.uuid().nullable(),
     })
     .strict(),
-  z.object({ action: z.literal('cancel'), id: z.uuid(), revision: z.number().int().min(0) }).strict(),
+  z.object({ action: z.literal('cancel'), reason:z.string().trim().max(800).optional(), id: z.uuid(), revision: z.number().int().min(0) }).strict(),
 ]);
 
 type Booking = typeof bookings.$inferSelect;
@@ -59,7 +59,7 @@ export async function detachAnnualBookings(
       action: 'annual_plan_deleted', actor, at: updatedAt.toISOString(), deletedPlanName: plan.rowName,
     };
     await tx.update(bookings).set({
-      // 名额和约定内容没有变化。已确认的月会仍须能按原占位版本补全排期。
+      // 名额和约定内容没有变化。已确认的月会仍须能按原提前排期版本补全排期。
       annualPlanId: null, history: [...row.history, event], updatedAt,
     }).where(eq(bookings.id, row.id));
   }
@@ -73,7 +73,7 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     .where(and(eq(annual.isActive, true), annualBlockInMonths(month)))
     .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
   const groups = new Map<string, PlanGroup>();
-  // 同一项目可能由两年的安排分别覆盖月初和月末，月会只预填一次。优先保留提前占位已选的来源。
+  // 同一项目可能由两年的安排分别覆盖月初和月末，月会只预填一次。优先保留提前排期已选的来源。
   const booked = new Set((await activeBookings(db,month)).map(b=>b.annualPlanId));
   const types=(await readTaxonomy(db)).subjectCategories;
   for (const { row, block } of rows) {
@@ -132,7 +132,7 @@ export async function bookingSources(
   if (!active.length) return [];
   const options = groups ?? (await annualGroups(db, month));
   const { subjectCategories } = await readTaxonomy(db);
-  // 已进入月会的占位留在原来的名额里。删除后重建同名项目也不自动改绑。
+  // 已进入月会的提前排期留在原来的名额里。删除后重建同名项目也不自动改绑。
   const [source] = active.some(deletedBookingSource)
     ? await db.select({ content: plans.content, finalized: plans.firstFinalizedAt, draft: meetings.draftSnapshot })
         .from(plans).innerJoin(meetings, eq(plans.meetingId, meetings.id)).where(eq(plans.month, month))
@@ -160,7 +160,7 @@ export async function bookingSources(
       annualVersion: null,
       quantity: null,
       note: deleted ? '' : '来自排期日历',
-      reason: '排期日历提前占位',
+      reason: '提前排期',
     };
     return {
       id,
@@ -202,7 +202,7 @@ export async function checkBookings(
       );
     })
   )
-    throw new StaleWriteError('提前占位有变化，请更新月会材料，核对数量和分周后再保存。');
+    throw new StaleWriteError('提前排期有变化，请更新月会材料，核对数量和分周后再保存。');
   const unresolved = rows.find((r) => r.ambiguous);
   if (finalizing && unresolved)
     throw new WorkflowError('请先在排期日历为「' + unresolved.title + '」选定对应的年度规划。', 422);
@@ -211,7 +211,9 @@ export async function saveBooking(db: Database, input: z.infer<typeof bookingInp
   await lockPromotionWorkflow(db);
   const [old] = await db.select().from(bookings).where(eq(bookings.id, input.id)).for('update');
   if ((old?.revision ?? -1) !== input.revision || old?.scheduleId || old?.cancelledAt)
-    throw new StaleWriteError('占位已变化，请刷新后核对。');
+    throw new StaleWriteError('提前排期已变化，请刷新后核对。');
+  const changed=!!old&&(input.action==='cancel'||input.publishOn!==old.publishOn);
+  if(changed&&!input.reason)throw new WorkflowError('请先写明调整原因。',422);
   const month = (input.action === 'save' ? input.publishOn : old!.publishOn).slice(0, 7);
   for (const key of new Set([month, old?.publishOn.slice(0, 7) ?? month])) {
     const [plan] = await db.select().from(plans).where(eq(plans.month, key)).for('update');
@@ -220,7 +222,7 @@ export async function saveBooking(db: Database, input: z.infer<typeof bookingInp
       plan?.arrangementStatus === 'confirmed' ||
       (plan?.firstFinalizedAt && input.action !== 'cancel')
     )
-      throw new WorkflowError('该月已经确认预排期，请在日历中补全已有占位或直接新做帖。', 409);
+      throw new WorkflowError('该月已经确认预排期，请在日历中补全已排的帖子或直接新做帖。', 409);
   }
   const { title, publishOn, subjectId, categoryId, annualPlanId } = input.action === 'save' ? input : old!;
   // 旧页面或待审批的旧申请可能未带运营类型，不能清掉已保存的选择。
@@ -250,12 +252,12 @@ export async function saveBooking(db: Database, input: z.infer<typeof bookingInp
           ne(bookings.id, input.id),
         ),
       );
-    if (duplicate) throw new WorkflowError('当天已有同名同分类的占位，请打开原记录。', 409);
+    if (duplicate) throw new WorkflowError('当天已有同名同分类的提前排期，请打开原记录。', 409);
   }
   const updatedAt = new Date(),
     history = [
       ...(old?.history ?? []),
-      { ...values, actor, action: input.action, at: updatedAt.toISOString() },
+      { ...values, ...(changed?{reason:input.reason}:{}), actor, action: input.action, at: updatedAt.toISOString() },
     ];
   if (old)
     await db

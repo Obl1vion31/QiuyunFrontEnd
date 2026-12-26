@@ -21,7 +21,7 @@ function initialize(){
   control('changeReason').closest<HTMLElement>('[data-schedule-change-reason]')!.hidden=!sealed;
   control('monthlyPlanReason').closest<HTMLElement>('.field')!.hidden=sealed||editCross||!(cross||control('monthlyPlanReason').value.trim());
   control('monthlyPlanReason').required=!sealed&&cross&&!editCross;
-  description.textContent=readError||(control('bookingId').value?'占位已计入月计划，请补全发布时间和运营信息。':'')||(item?(cross?'原定Week '+item.week+'，当前选择跨Week，请填写原因。':''):additional?'':'');
+  description.textContent=readError||(control('bookingId').value?'提前排期已计入月计划，请补全发布时间和运营信息。':'')||(item?(cross?'原定Week '+item.week+'，当前选择跨Week，请填写原因。':''):additional?'':'');
   if(fill&&item){control('subjectId').value=item.group.subjectId;control('subjectId').dispatchEvent(new Event('change',{bubbles:true}));control('categoryId').value=item.group.categoryId;control('categoryId').dispatchEvent(new Event('change',{bubbles:true}));}
   const sameDay=rows.filter(r=>r.id!==recordId&&r.plannedPublishAt.slice(0,10)===day);occupancy.textContent=sameDay.length?`当天已排 ${sameDay.length} 篇：${sameDay.map(r=>`${r.plannedPublishAt.slice(11,16)} ${r.contentName}`).join('；')}`:'';
  }

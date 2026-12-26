@@ -1,0 +1,139 @@
+.meetingAgenda {
+  border-block: 1px solid #dde7f1;
+  background: #f8fbfe;
+  padding: 14px 16px;
+  margin: 12px 0 18px;
+  font: 500 14px/22px var(--console-font);
+  color: #1c354e;
+}
+.meetingAgenda .agendaDates,
+.meetingAgenda .agendaHead,
+.meetingAgenda .agendaRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.meetingAgenda a {
+  text-decoration: none;
+  color: #2b55a7;
+}
+.agendaDates a {
+  font-weight: 580;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  border-left: 1px solid #cbd9e6;
+  padding-left: 14px;
+  flex-wrap: wrap;
+}
+.agendaDates a:hover {
+  text-decoration: underline;
+}
+.agendaDates a span {
+  color: #304763;
+}
+.agendaDates a span:before {
+  content: '◆';
+  margin-right: 6px;
+  color: #597da7;
+}
+.agendaDates small,
+.agendaHead span,
+.agendaRow span {
+  font-size: 13px;
+  color: #516a82;
+  font-weight: 460;
+}
+.agendaDates + .agendaList {
+  border-top: 1px solid #dce5f1;
+  padding-top: 12px;
+  margin-top: 13px;
+}
+.agendaHead a {
+  margin-left: auto;
+  font-size: 13px;
+}
+.meetingAgenda .agendaRow {
+  padding: 7px 0 0;
+}
+.agendaRow strong {
+  font-weight: 550;
+}
+.agendaRow time {
+  font-variant-numeric: tabular-nums;
+}
+.meetingAgenda .agendaRow button {
+  color: #2b56ab;
+  padding: 4px;
+  border: 0;
+  min-height: 0;
+  background: none;
+  cursor: pointer;
+  font: 550 13px/19px var(--console-font);
+}
+.meetingAgenda .agendaRow button:first-of-type {
+  margin-left: auto;
+}
+.meetingAgenda .agendaRow button:last-of-type {
+  color: #9b423b;
+}
+.meetingAgenda .agendaRow button:hover {
+  text-decoration: underline;
+}
+.meetingAgenda .agendaHistory {
+  margin-top: 12px;
+  border-top: 1px solid #dce5f1;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.meetingAgenda summary {
+  color: #2b56ab;
+  cursor: pointer;
+}
+.meetingAgenda .agendaHistory div {
+  margin-top: 8px;
+  padding: 10px;
+  background: white;
+  border-radius: 8px;
+}
+.agendaHistory p {
+  margin: 3px 0;
+}
+.agendaHistory small {
+  color: #526780;
+}
+.meetingAgenda [role='status'] {
+  color: #156b59;
+  margin: 8px 0 0;
+}
+.agendaDialog {
+  --form-dialog-width: 510px;
+  font: 500 14px/22px var(--console-font);
+}
+.agendaDialog .adjustBody {
+  padding: 20px 24px;
+  background: #fff;
+  display: grid;
+  gap: 12px;
+}
+.agendaDialog .adjustBody p {
+  margin: 0;
+}
+.agendaDialog .adjustBody label {
+  display: grid;
+  gap: 6px;
+}
+.agendaDialog .adjustBody input,
+.agendaDialog .adjustBody textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: 500 14px/21px var(--console-font);
+  padding: 10px;
+  border: 1px solid #bdcfe3;
+  border-radius: 8px;
+  color: #1b354f;
+}
+.agendaDialog [role='alert'] {
+  color: #a64035;
+}

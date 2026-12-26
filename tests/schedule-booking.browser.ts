@@ -120,7 +120,7 @@ try {
   await el('#booking-type').selectOption('non_promotion_instant');
   await saveBooking('2027-01-27');
   const january = el('[data-calendar-day="2027-01-27"] .booking-item');
-  assert.match(await january.innerText(), /提前占位.*非推广即时/);
+  assert.match(await january.innerText(), /提前排期.*非推广即时/);
   await january.click();
   assert.equal(await el('#booking-type').inputValue(), 'non_promotion_instant');
   await page.keyboard.press('Escape');

@@ -33,7 +33,7 @@ export function MonthlyPlanChipEvidence({month,group,deleted,item,schedule,known
   {known?.overdue&&<p>落实已超48小时</p>}
   {deletedSource(group,deleted)&&item?.booking&&<p>{group.name}</p>}
   <AnnualSource month={month} group={group} deleted={deleted}/>
-  {group.note&&<p className="monthly-plan-dates">{group.note}</p>}
+  {!group.annualPlanId&&group.note&&<p className="monthly-plan-dates">{group.note}</p>}
   {reason&&<p>{reason}</p>}
   {known?.reason&&known.reason!==reason&&<p>{known.reason}</p>}
   {children}
@@ -60,7 +60,7 @@ export default function MonthlyPlanSummary({month,content,deleted,execution,cand
      const rows=items.filter(item=>item.groupId===group.id&&(!itemIds||itemIds.includes(identity(item)))).map(record),unknown=rows.some(r=>r.registered===null),pending=rows.filter(r=>r.registered===false).length;
      if(cards){
       const {item,known,schedule}=rows[0],name=schedule?.name??(item.booking?item.booking.publishOn.slice(5)+' '+item.booking.title:group.name);
-      const kind=item.booking?'占位':item.kind==='carry'?'遗留':item.kind==='existing'?'指定':'新';
+      const kind=item.booking?'提前排期':item.kind==='carry'?'遗留':item.kind==='existing'?'指定':'新';
       return <div className="monthly-plan-chip" data-plan-project={group.id} key={identity(item)} data-plan-count={rows.length}>
        <WeeklyCardDetails readOnly fitContent boundary=".monthly-week" label={kind+' '+name} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-kind={item.kind}>{kind}</span><span className="monthly-chip-title">{name}</span>{deletedSource(group,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}</span>{rows.length>1&&<b>×{rows.length}</b>}</>}>
         <div className="monthly-plan-chip-detail">

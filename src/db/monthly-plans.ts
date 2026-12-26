@@ -44,7 +44,7 @@ export async function createMonthlyPlan(db:Database,meetingId:string,month:strin
  if(existing&&existing.meetingId!==meetingId)throw new WorkflowError('这个执行月已有月计划，请继续原月会，避免重复制定。',409);
  const [plan]=existing?[existing]:await db.insert(s.operationsMonthlyPlan).values({meetingId,month}).returning();
  const groups=await annualGroups(db,month);
- // 每个来源只预填一篇。提前占位复用该名额，已确认或已有的草稿不在这里重新计算。
+ // 每个来源只预填一篇。提前排期复用该名额，已确认或已有的草稿不在这里重新计算。
  const content={groups:groups.map(g=>({...g,quantity:1})),items:groups.map(g=>({id:randomUUID(),groupId:g.id,week:null,kind:'new' as const,scheduleId:null}))};
  return withBookings({id:plan.id,expectedRevision:plan.revision,content,editorSteps:{original:'quantity'},additions:[]},await bookingSources(db,month,groups));
 }
@@ -143,7 +143,7 @@ export async function deleteUnpublishedMonthlyPlan(db:Database,meetingId:string)
 export type MonthlyScheduleInput={bookingId?:string;planId:string;itemId:string;requestId:string;reason:string;expectedRevision:number};
 export function monthlyScheduleInput(form:FormData):MonthlyScheduleInput|null{
  const planId=String(form.get('monthlyPlanId')??''),bookingId=String(form.get('bookingId')??'');
- if(bookingId&&(!planId||!form.get('monthlyPlanItemId')||!z.uuid().safeParse(bookingId).success))throw new WorkflowError('请从日历重新打开该占位。',422);
+ if(bookingId&&(!planId||!form.get('monthlyPlanItemId')||!z.uuid().safeParse(bookingId).success))throw new WorkflowError('请从日历重新打开该提前排期。',422);
  if(!planId)return null;
  const parsed=z.object({planId:z.uuid(),itemId:z.union([z.literal(''),z.uuid()]),requestId:z.uuid(),reason:z.string().trim().max(2000),expectedRevision:z.coerce.number().int().nonnegative()}).safeParse({planId,itemId:String(form.get('monthlyPlanItemId')??''),requestId:String(form.get('monthlyRequestId')??''),reason:String(form.get('monthlyPlanReason')||form.get('planChangeReason')||form.get('reason')||''),expectedRevision:form.get('monthlyExpectedRevision')});
  if(!parsed.success)throw new WorkflowError('请重新选择月计划来源。',422);return bookingId?{...parsed.data,bookingId}:parsed.data;
@@ -159,7 +159,7 @@ async function claim(db:Database,input:MonthlyScheduleInput,scheduleId:string|nu
  if(item.booking||input.bookingId){
   const [booking]=item.booking?await db.select().from(s.operationsScheduleBooking).where(eq(s.operationsScheduleBooking.id,item.booking.id)).for('update'):[];
   if(input.bookingId&&(!booking||booking.id!==input.bookingId||booking.cancelledAt||booking.scheduleId||booking.revision!==item.booking?.revision))
-    throw new StaleWriteError('占位已变更或已转为正式排期，请刷新日历。');
+    throw new StaleWriteError('提前排期已变更或已转为正式排期，请刷新日历。');
   if(booking&&!booking.cancelledAt&&!booking.scheduleId){
    if(!input.bookingId||booking.publishOn!==dateKey(details.plannedAt)||booking.title!==details.name||booking.subjectId!==details.subjectId||booking.categoryId!==details.categoryId)
     throw new WorkflowError('这个名额已被提前占用，请从日历打开，保留约定日期、标题和分类。',422);
@@ -172,7 +172,7 @@ async function claim(db:Database,input:MonthlyScheduleInput,scheduleId:string|nu
  const cross=dateKey(details.plannedAt).slice(0,7)!==plan.month||weekOf(dateKey(details.plannedAt))!==item.week;if(cross&&!input.reason)throw new WorkflowError('跨Week安排请填写调整原因。',422);
  const [old]=await db.select().from(s.operationsMonthlyPlanAssignment).where(and(eq(s.operationsMonthlyPlanAssignment.planId,plan.id),eq(s.operationsMonthlyPlanAssignment.itemId,itemId))).for('update');
  if(old?.proposalId&&old.proposalId!==proposalId){const [proposal]=await db.select().from(s.operationsChangeProposal).where(eq(s.operationsChangeProposal.id,old.proposalId));if(proposal?.status==='pending')throw new WorkflowError('该名额已有待审核提交，请先处理。',409);}
- if(input.bookingId&&old?.scheduleId&&old.scheduleId!==scheduleId)throw new StaleWriteError('该占位已有人补全。');
+ if(input.bookingId&&old?.scheduleId&&old.scheduleId!==scheduleId)throw new StaleWriteError('该提前排期已有人补全。');
  if(old?.scheduleId&&old.scheduleId!==scheduleId)return; // 初排超出预想由管理员核对，不以名额占用阻止保存帖子。
  if(scheduleId){const occupied=await db.select().from(s.operationsMonthlyPlanAssignment).where(and(eq(s.operationsMonthlyPlanAssignment.planId,plan.id),eq(s.operationsMonthlyPlanAssignment.scheduleId,scheduleId)));if(occupied.some(a=>a.itemId!==itemId))throw new StaleWriteError('该帖子刚被关联到其他名额，请刷新页面。');}
  if(old?.scheduleId===scheduleId&&old.firstSubmittedAt&&!input.reason&&!proposalId)return;
@@ -191,10 +191,10 @@ export async function claimMonthlySchedule(db:Database,input:MonthlyScheduleInpu
    eq(s.operationsScheduleBooking.publishOn,dateKey(row.plannedAt)),eq(s.operationsScheduleBooking.title,row.name),
    eq(s.operationsScheduleBooking.subjectId,row.subjectId),eq(s.operationsScheduleBooking.categoryId,row.categoryId),
    isNull(s.operationsScheduleBooking.cancelledAt),isNull(s.operationsScheduleBooking.scheduleId)));
-  if(duplicate)throw new WorkflowError('当天已有同名占位，请打开月历上的「待补全」继续。',409);
+  if(duplicate)throw new WorkflowError('当天已有同名提前排期，请打开月历上的「待补全」继续。',409);
  }
  if(input?.bookingId&&!_creating)throw new WorkflowError('请从月历上的「待补全」新做帖。',422);
- if(input?.itemId){const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,input.planId));const item=plan&&allPlanItems(plan).find(i=>i.id===input.itemId),group=item&&allPlanGroups(plan!).find(g=>g.id===item.groupId);if(input.bookingId&&(!group||group.subjectId!==row.subjectId||group.categoryId!==row.categoryId))throw new WorkflowError('占位来源已变化，请重新核对。',422);if(group?.subjectId===row.subjectId&&group.categoryId===row.categoryId)await claim(db,input,scheduleId,proposalScope.getStore()??null,actor,row);}
+ if(input?.itemId){const [plan]=await db.select().from(s.operationsMonthlyPlan).where(eq(s.operationsMonthlyPlan.id,input.planId));const item=plan&&allPlanItems(plan).find(i=>i.id===input.itemId),group=item&&allPlanGroups(plan!).find(g=>g.id===item.groupId);if(input.bookingId&&(!group||group.subjectId!==row.subjectId||group.categoryId!==row.categoryId))throw new WorkflowError('提前排期来源已变化，请重新核对。',422);if(group?.subjectId===row.subjectId&&group.categoryId===row.categoryId)await claim(db,input,scheduleId,proposalScope.getStore()??null,actor,row);}
 }
 export async function reserveMonthlyProposal(db:Database,proposalId:string,request:Request,actor:string){
  if(!request.headers.get('content-type')?.includes('form'))return;const form=await request.clone().formData(),input=monthlyScheduleInput(form);if(!input)return;

@@ -16,3 +16,12 @@ export function defaultOperationType(categoryId:string):OperationType {
  if(['small-class-or-tutoring','large-class','intensive-course','interview-course'].includes(categoryId))return 'promotion_only';
  return 'non_promotion_standard';
 }
+
+// 同类运营方式始终相邻。默认类型所在的组排在前面，组内顺序固定。
+export function bookingTypeGroups(selected?:OperationType) {
+ const groups=[
+   {label:'非推广', options:operationTypes.filter(t=>!isPromotionType(t))},
+   {label:'推广', options:operationTypes.filter(isPromotionType)},
+ ];
+ return selected&&isPromotionType(selected)?groups.reverse():groups;
+}

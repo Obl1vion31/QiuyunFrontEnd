@@ -2,12 +2,11 @@ import {unsafeSubmissionMessage} from '../../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../../db/content-config';
 import type { APIRoute } from 'astro';
 import {appendedAnnualPosition} from '../../../../db/annual-plan-order';
-import { checkProjectDates, lockAnnualPlanWrites } from '../../../../db/annual-plan-storage';
+import { checkProjectDates, lockAnnualPlanWrites, saveAnnualPeriods } from '../../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import { normalizeSnapshot } from '../../../../db/annual-plan-rules.mjs';
 import {
   buildAnnualPlanSnapshot,
-  annualPlanBlockValues,
   savedAnnualPlanSchema,
   diffAnnualPlanSnapshots,
   restoreAnnualPlanSchema,
@@ -15,7 +14,6 @@ import {
 import { getDb } from '../../../../db/client';
 import {
   operationsAnnualPlan,
-  operationsAnnualPlanBlock,
   operationsAnnualPlanLink,
   operationsAnnualPlanVersion,
   operationsCategory,
@@ -126,11 +124,8 @@ export const POST: APIRoute = async ({ params, request, url, locals }) => {
       )).returning({ id: operationsAnnualPlan.id });
       if (!updated) return { kind: 'conflict' as const, version: current.version };
 
-      await transaction.delete(operationsAnnualPlanBlock).where(eq(operationsAnnualPlanBlock.planId, params.id!));
+      await saveAnnualPeriods(transaction,params.id!,current,nextSnapshot);
       await transaction.delete(operationsAnnualPlanLink).where(eq(operationsAnnualPlanLink.planId, params.id!));
-      if (validated.data.blocks.length) {
-        await transaction.insert(operationsAnnualPlanBlock).values(nextSnapshot.blocks.map(block => annualPlanBlockValues(params.id!, block)));
-      }
       if (validated.data.links.length) {
         await transaction.insert(operationsAnnualPlanLink).values(validated.data.links.map((link) => ({
           planId: params.id!,

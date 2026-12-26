@@ -104,8 +104,13 @@ export const createAnnualPlanSchema = withRowRules(rowFields);
 export const savedAnnualPlanSchema = withRowRules(rowFields, true);
 export const updateAnnualPlanSchema = withRowRules({
   ...rowFields,
+  periodIds:z.array(z.uuid().nullable()).max(24).optional(),
   expectedVersionNumber: z.int().min(0),
-}, true);
+}, true).refine(({blocks,periodIds})=>{
+  if(!periodIds)return true;
+  const saved=periodIds.filter(Boolean);
+  return blocks.length===periodIds.length && new Set(saved).size===saved.length;
+},{message:'请重新打开规划，核对时间安排。'});
 export const restoreAnnualPlanSchema = z.object({
   versionNumber: z.int().min(0),
   expectedVersionNumber: z.int().min(0),
@@ -118,6 +123,10 @@ export const annualPlanYearSchema = z.object({
 
 export type AnnualPlanInput = z.infer<typeof createAnnualPlanSchema>;
 
+export function chronologicalBlocks(input: AnnualPlanInput) {
+  return [...input.blocks].sort((left, right) => blockDates(left, input.year)[0].localeCompare(blockDates(right, input.year)[0]) || left.sortOrder - right.sortOrder);
+}
+
 export function normalizedPlanInput(input: AnnualPlanInput) {
   return {
     ...input,
@@ -126,8 +135,7 @@ export function normalizedPlanInput(input: AnnualPlanInput) {
     courseName: null,
     note: input.note ?? null,
     countsTowardPromotion: input.blocks.some(block => block.promotionRanges.length > 0),
-    blocks: [...input.blocks]
-      .sort((left, right) => blockDates(left, input.year)[0].localeCompare(blockDates(right, input.year)[0]) || left.sortOrder - right.sortOrder)
+    blocks: chronologicalBlocks(input)
       .map((block, index) => ({
         ...block,
         label: block.label || input.rowName,

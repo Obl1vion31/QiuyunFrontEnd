@@ -82,17 +82,39 @@ try {
       rowName: '剑桥面试课喜报',
     })
     .returning();
-  await db
+  const [period] = await db
     .insert(s.operationsAnnualPlanBlock)
-    .values({ planId: annual.id, startMonth: 12, endMonth: 12, label: '测试' });
-  assert.equal((await book({ ...entry, id, revision: 0, operationType: 'promotion_only', publishOn: month + '-09' })).status, 200);
+    .values({ planId: annual.id, startMonth: 12, endMonth: 12, label: '测试' }).returning();
+  const exam = (data: object) => post(staff, 'exam-events', data);
+  const event = {action:'event',subject:subjectId,cycle:2026,estimated:false,source:'',note:'',starts:publishOn,ends:publishOn};
+  for (const title of ['面试开始','面试结束']) {
+    const saved = await exam({...event,title});
+    assert.equal(saved.status,200,JSON.stringify(saved.value).slice(0,150));
+  }
+  const ids = (await db.select().from(s.operationsExamEvent).where(eq(s.operationsExamEvent.subjectId,subjectId))).map(e=>e.id);
+  assert.equal(ids.length,2);
+  const match = {action:'match',blockId:period.id,eventIds:ids,prior:[]};
+  assert.equal((await exam({...match,eventIds:[ids[0],ids[0]]})).status,422);
+  const linked = await exam(match);
+  assert.equal(linked.status,200);
+  assert.equal(linked.value.links.filter((r:{blockId:string})=>r.blockId===period.id).length,2);
+  assert.equal((await exam(match)).status,422);
+  const unlinked = await exam({action:'link',id:ids[0],revision:0,blockIds:[],prior:[period.id]});
+  assert.equal(unlinked.status,200);
+  assert.deepEqual(unlinked.value.links.filter((r:{blockId:string})=>r.blockId===period.id),[{blockId:period.id,eventId:ids[1]}]);
+  const batch = {action:'book',blockId:period.id,entries:['2026-12-11','2027-01-01'].map(publishOn=>({id:randomUUID(),title:'喜报',publishOn}))};
+  assert.equal((await exam(batch)).status,422);
+  assert.equal((await db.select().from(s.operationsScheduleBooking)).length,1);
+
+  assert.equal((await book({ ...entry, id, revision: 0, operationType: 'promotion_only', publishOn: month + '-09' })).status, 422);
+  assert.equal((await book({ ...entry, id, revision: 0, reason:'配合考试日期',operationType: 'promotion_only', publishOn: month + '-09' })).status, 200);
   assert.equal((await book({ action: 'cancel', id, revision: 0 })).status, 409);
-  await assert.rejects(checkBookings(db, month, draft, true), /占位有变化/);
+  await assert.rejects(checkBookings(db, month, draft, true), /提前排期有变化/);
   const moved = withBookings(draft, await bookingSources(db, month));
   assert.equal(moved.content.items.length, 1);
   assert.equal(moved.content.items[0].week, 2);
   assert.equal(moved.content.groups[0].id, annual.id);
-  assert.equal((await book({ ...entry, id, revision: 1 })).status, 200);
+  assert.equal((await book({ ...entry, id, revision: 1,reason:'恢复原安排' })).status, 200);
   const current = withBookings(moved, await bookingSources(db, month)),
     group = current.content.groups[0];
   group.quantity = 3;
@@ -107,13 +129,14 @@ try {
   assert.deepEqual(new Set((await db.select().from(s.operationsScheduleBooking)).map(b=>b.operationType)),
     new Set(['promotion_only','non_promotion_instant']));
   assert.equal(two.content.items.filter((i) => i.booking).length, 2);
-  assert.equal((await book({ action: 'cancel', id: other.id, revision: 0 })).status, 200);
+  assert.equal((await book({ action: 'cancel', id: other.id, revision: 0 })).status, 422);
+  assert.equal((await book({ action: 'cancel', id: other.id, revision: 0,reason:'取消活动' })).status, 200);
   const released = withBookings(two, await bookingSources(db, month));
   assert.equal(released.content.items.filter((i) => !i.week).length, 1);
   const slot = current.content.items.find((i) => i.booking)!;
   const altered = structuredClone(current);
   altered.content.items[0].week = 2;
-  await assert.rejects(checkBookings(db, month, altered, true), /占位有变化/);
+  await assert.rejects(checkBookings(db, month, altered, true), /提前排期有变化/);
   const form = {
     subjectId,
     categoryId,
@@ -174,7 +197,7 @@ try {
   assert.equal(assignment.scheduleId, used.scheduleId);
   assert.equal((await bookingSources(db, month)).length, 0);
   assert.equal((await book({ action: 'cancel', id, revision: used.revision })).status, 409);
-  console.log('PASS 提前占位、跨类型共用名额、旧记录兼容、年度匹配、改周、取消、过期草稿、删除年度来源后保留名额、并发转排期');
+  console.log('PASS 提前排期、跨类型共用名额、旧记录兼容、年度匹配、改周、取消、过期草稿、删除年度来源后保留名额、并发转排期');
 } finally {
   await f.stop();
 }

@@ -311,3 +311,23 @@ export async function copyAnnualYear(
     return { kind: 'copied' as const, count: changes.size };
   });
 }
+
+// 保留同一次安排的编号，避免改日期或顺序时丢掉手动关联。旧版快照只有日期可供比对。
+export async function saveAnnualPeriods(
+  tx: Database, planId: string, previous: { year: number; subjectId: string | null },
+  snapshot: AnnualPlanSnapshotV4, periodIds?: (string | null)[],
+) {
+  const stored = await tx.select().from(blocks).where(eq(blocks.planId, planId));
+  const unused = new Map(stored.map(row => [row.id, row]));
+  const dates = new Map(stored.map(row => [blockDates(normalizeBlock(row),previous.year).join('/'),row.id]));
+  const fresh = [];
+  for (const [i,b] of snapshot.blocks.entries()) {
+    const key = periodIds ? periodIds[i] : dates.get(blockDates(normalizeBlock(b),snapshot.row.year).join('/'));
+    const values = {...annualPlanBlockValues(planId,b), timing:b.timing??null};
+    if(previous.subjectId===snapshot.row.subjectId && key && unused.delete(key)){
+      await tx.update(blocks).set(values).where(eq(blocks.id,key));
+    } else fresh.push(values);
+  }
+  if(unused.size)await tx.delete(blocks).where(inArray(blocks.id,[...unused.keys()]));
+  if(fresh.length)await tx.insert(blocks).values(fresh);
+}

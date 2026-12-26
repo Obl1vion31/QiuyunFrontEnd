@@ -58,8 +58,10 @@ function initialize() {
     loaded = false,
     key = '',
     baseline = '';
-  const values = () => JSON.stringify([name.value, day.value, subject.value, category.value, type.value, annual.value]);
+  const values = () => JSON.stringify([name.value, day.value, subject.value, category.value, type.value, annual.value, reason.value]);
+  const reason=input('reason'),reasonField=form.querySelector<HTMLElement>('[data-book-reason]')!;
   const updateDirty = () => {
+    if(!entry)reasonField.hidden=true;else if(entry.publishOn!==day.value)reasonField.hidden=false;
     form.dataset.dirty = String(!confirmed && values() !== baseline);
     document.documentElement.dataset.unsaved = String(!!document.querySelector('form[data-dirty=true]'));
   };
@@ -75,7 +77,7 @@ function initialize() {
     const matches = groups.filter((r) => r.categoryId === category.value && r.subjectId === subject.value);
     const deleted = entry?.subjectId === subject.value && entry.categoryId === category.value && entry.deletedPlanName;
     annual.replaceChildren(
-      new Option(deleted ? deleted + '（原规划已删除）' : matches.length ? '选择对应规划' : '暂无匹配规划，按学科和分类占位', ''),
+      new Option(deleted ? deleted + '（原规划已删除）' : matches.length ? '选择对应规划' : '暂无匹配规划，按学科和分类排期', ''),
       ...matches.map((g) => new Option(g.name, g.id)),
     );
     annual.value = matches.find((m) => m.id === preferred)?.id ?? (!deleted && matches.length === 1 ? matches[0].id : '');
@@ -129,10 +131,10 @@ function initialize() {
       }
     }
   }
-  // 月历直接占位使用独立表单，跨月入口和本月排期共用新做帖面板。
+  // 月历直接提前排期使用独立表单，跨月入口和本月排期共用新做帖面板。
   if (sheet) {
     const close = async () => {
-      if (saving || (form.dataset.dirty === 'true' && !(await businessConfirm('放弃本次占位修改？')))) return;
+      if (saving || (form.dataset.dirty === 'true' && !(await businessConfirm('放弃本次提前排期修改？')))) return;
       request++;
       baseline = values();
       updateDirty();
@@ -165,7 +167,7 @@ function initialize() {
         request++;
         entry = booking;
         loaded = false;
-        form.reset();
+        form.reset();reasonField.hidden=true;
         chosenType = false;
         annual.replaceChildren();
         showCategories();
@@ -261,7 +263,7 @@ function initialize() {
         return;
       }
       if (!sheet) return;
-      form.reset();
+      form.reset();reasonField.hidden=true;
       annual.replaceChildren();
       key = entry?.id ?? crypto.randomUUID();
       name.value = entry?.title ?? '';
@@ -296,11 +298,20 @@ function initialize() {
   );
   async function write(release: boolean, action?: HTMLButtonElement) {
     if (saving) return;
+    const reasonInput=action?current.querySelector<HTMLTextAreaElement>('[name=monthlyPlanReason]')!:reason;
+    if(entry&&(release||day.value!==entry.publishOn)&&!reasonInput.value.trim()){
+      if(action){
+        reasonInput.closest<HTMLElement>('.field')!.hidden=false;
+        reasonInput.placeholder='请先说明为什么取消这次提前排期。';
+        reasonInput.focus();return;
+      }
+      reasonField.hidden=false;reason.focus();error.textContent='请填写原因后再'+(release?'取消提前排期。':'保存。');return
+    }
     if (
       release &&
       !(await businessConfirm('取消「' + entry?.title + '」的约定日期并释放名额？', {
-        title: '取消占位',
-        confirmLabel: '取消占位',
+        title: '取消提前排期',
+        confirmLabel: '取消提前排期',
         danger: true,
       }))
     )
@@ -323,7 +334,7 @@ function initialize() {
     host.querySelector<HTMLElement>('.sheet-body')!.inert = true;
     const body = {
       id: key,
-      revision: entry?.revision ?? -1,
+      revision: entry?.revision ?? -1, reason:reasonInput.value.trim(),
       ...(release
         ? { action: 'cancel' }
         : {
@@ -344,7 +355,7 @@ function initialize() {
       });
       const data = await response.json();
       if (!response.ok) {
-        error.textContent = data.message || '占位未保存，请核对后重试。';
+        error.textContent = data.message || '提前排期未保存，请核对后重试。';
         return;
       }
       const target = new URL(location.href);
@@ -359,7 +370,7 @@ function initialize() {
       target.searchParams.delete('row');
       feedback.saved(response.status === 202 ? '已提交' : release ? '已取消' : '已保存');
       nextReceipt(
-        response.status === 202 ? '已提交审核' : release ? '已取消占位' : '已提前占位',
+        response.status === 202 ? '已提交审核' : release ? '已取消提前排期' : '已提前排期',
         target.href,
       );
       saved = true;

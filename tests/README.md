@@ -6,9 +6,9 @@
 
 `note-identities.browser.ts`使用实际Vercel包核对双方自动发布、链接日期范围、短链失败保留与重试、API只填事实、历史日期链接及手填入口；主视口1440，管理员范围表单补1024，390仅关闭／明显溢出。`LINK_ID_DIR`指定证据目录，运行包由`.tools/serve-vercel.mjs`接入，隔离数据库通过`TEST_POSTGRES_URL`显式指定。非推广即时首次截止日期等已有发布规则仍由原专项维护。 `publication.browser.ts` 可用 `PUBLICATION_SERVER_ENTRY` 复用实际运行包。发布登记免填预算、紧凑笔记 ID 与相关条件状态由 `performance.browser.ts` 的员工发布场景覆盖。
 
-## 提前占位、周会候选与持续复盘
+## 提前排期、周会候选与持续复盘
 
-在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖四种运营类型、旧请求兼容、跨类型共用名额、占位去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月占位、未确认月份直接占位和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
+在配置了本机隔离 PostgreSQL 的测试环境运行 `node --import tsx tests/schedule-booking.integration.ts`，默认使用 Node 构建。使用本机 Vercel 运行包时设置 `SCHEDULING_REVIEW_ENTRY=tests/vercel-server.fixture.mjs`。覆盖四种运营类型、旧请求兼容、跨类型共用名额、提前排期去重、跨周、临时来源、年度匹配、取消、旧草稿与并发补全。同一测试环境用 `node --import tsx tests/schedule-booking.browser.ts` 验证当前月份新做帖、跨月提前排期、未确认月份直接提前排期和未保存保护。周会候选使用 `tests/meeting-weekly.test.ts`，复盘日期检查使用 `tests/continuous-review-validation.test.ts`。
 
 预算详情沿用 `tests/promotion-budget-arrangements.browser.ts` 与 `tests/performance-budget.browser.ts`。前者验证员工填写、主管改额、历史生效日期、两处详情同步及保存重试，后者验证整帖补录、超支决定、月结和旧版本。使用隔离 PostgreSQL 和实际 Vercel 运行包。
 
@@ -121,7 +121,7 @@
 
 `pnpm test:private-sources` 使用本机 `TEST_POSTGRES_URL` 创建独立临时 PostgreSQL，运行正式构建组件、API和PDF渲染器；完成后清理临时库，不读取生产环境。`PRIVATE_SOURCE_EVIDENCE_DIR` 指定产物，`PRIVATE_SOURCE_KEEP_SERVER=1` 可保留本地预览进程供查看。覆盖来源增删改、零／缺值、旧口径拒绝写入、失败重试、慢保存新输入、角色、月会实时／冻结对照与三档桌面；159人自然来源不混入推广成本。前置缺费专项对照尚无消耗记录与真实登记0元，表格、汇总及只读录入均保持区别。首屏与操作分别录制，最终图须查看后按验收规则清理。纯规则见 `private-sources.test.ts`，当前封存主流程 `scheduling-review.integration.ts` 使用同一新格式。
 
-`private-costs-repair.browser.ts`从旧口径真实打开录入器，复现仅课程实际推广、排期含讲义及已存全空占位，验证独立完整性、真实0记录、无私域上月的平台比较、保存成功后503读取与只读重试、慢刷新新输入、切月竞争、默认折叠和冻结六个月趋势。`COST_REPAIR_DIR`指定证据目录；`COST_REPAIR_ENTRY`可指定实际Vercel运行包适配入口，同一隔离夹具执行。专项另验证0／1／2／6有效月、真实0和断线、平台多月而私域单月、月会来源与结果同一外壳、桌面每行三项、总消耗及五项成本走势贴近数据并填满右侧及56px图高，无轴线／默认月份；两月裁剪范围及无数据提示；历史仅六项结果及人数，无趋势、环比或来源表；来源两组全关／分别开／全开再关闭的实际行高、文字到分割线及展开表格间距。桌面1920／1440／1024与有限390px，截图及PDF必须实际查看后按验收规则清理。
+`private-costs-repair.browser.ts`从旧口径真实打开录入器，复现仅课程实际推广、排期含讲义及已存全空提前排期，验证独立完整性、真实0记录、无私域上月的平台比较、保存成功后503读取与只读重试、慢刷新新输入、切月竞争、默认折叠和冻结六个月趋势。`COST_REPAIR_DIR`指定证据目录；`COST_REPAIR_ENTRY`可指定实际Vercel运行包适配入口，同一隔离夹具执行。专项另验证0／1／2／6有效月、真实0和断线、平台多月而私域单月、月会来源与结果同一外壳、桌面每行三项、总消耗及五项成本走势贴近数据并填满右侧及56px图高，无轴线／默认月份；两月裁剪范围及无数据提示；历史仅六项结果及人数，无趋势、环比或来源表；来源两组全关／分别开／全开再关闭的实际行高、文字到分割线及展开表格间距。桌面1920／1440／1024与有限390px，截图及PDF必须实际查看后按验收规则清理。
 
 `pnpm test:meeting-transfer` 使用本机隔离 PostgreSQL，将同一批含多版冻结材料、决定继承／撤销／更正及上海月界的样本交给正式基线与当前实现。指定已独立安装和构建的基线工作树 `MEETING_BASELINE_SOURCE`；`MEETING_TRANSFER_DIR` 指定产物目录。逐项核对决定、上下文、时间线、周／月材料、旧版材料、接口完整 JSON 和实际页面正文，并在 TCP 层计量数据库返回字节与查询次数；覆盖深层帖子引用、非字符串误匹配、草稿、失效版及缺缓存材料的V4旧草稿阶段选择器。比较不连接共享 Neon，样本变化不能当作正式月流量比例。
 
@@ -172,7 +172,7 @@ node .tools/tooling/node_modules/playwright/cli.js install chromium
 
 历史迁移含特定导入批次断言，隔离测试从当前 schema 建立业务结构，再执行本次认证 SQL；不会修改已共享的历史迁移，也不会使用真实业务数据补足断言。Chromium 系统库与中文字体可在 `.tools/system/` 解压，并用 `LD_LIBRARY_PATH`、`FONTCONFIG_FILE` 提供，避免修改系统配置。
 
-年度规划测试覆盖半月边界、付费子区间汇总、自由备注、旧快照恢复、乐观锁、管理员权限、年度复制和并发防覆盖。设置本轮的 `ANNUAL_PLAN_DIR` 和目标包入口 `ANNUAL_PLAN_ENTRY` 后，用 `NODE_ENV=test node --import tsx tests/annual-references.browser.ts` 检查跨年追加、原地保存、永久删除已停用规划，以及月会与占位的保留和来源提示。追加迁移从上一个完整结构快照在隔离 PostgreSQL 验证，浏览器同时检查桌面全年对齐、跨页初始化和手机编辑。
+年度规划测试覆盖半月边界、付费子区间汇总、自由备注、旧快照恢复、乐观锁、管理员权限、年度复制和并发防覆盖。设置本轮的 `ANNUAL_PLAN_DIR` 和目标包入口 `ANNUAL_PLAN_ENTRY` 后，用 `NODE_ENV=test node --import tsx tests/annual-references.browser.ts` 检查跨年追加、原地保存、永久删除已停用规划，以及月会与提前排期的保留和来源提示。追加迁移从上一个完整结构快照在隔离 PostgreSQL 验证，浏览器同时检查桌面全年对齐、跨页初始化和手机编辑。
 
 `pnpm test:workflows` 在构建后验收延期逐日理由、实发原子提交、改期权限与并发审批、临时分类、非推广筛选、跳过／恢复及同类基准，并检查桌面与手机交互。`schedule-workflow.test.ts` 验证纯规则和事务，迁移测试从上一结构快照验证历史补齐与快照保留。
 
@@ -383,7 +383,7 @@ React 18流式编码使用pnpm的react-dom@18.3.1补丁回移官方PR26228，版
 
 business-edit-parity.integration.ts使用同一隔离PostgreSQL验证预排期确认后的双方普通编辑、配置默认值与人工覆盖、旧维护接口退役及排期授权不误拦非推广跳过／恢复。trend-consumers.browser.ts检查共享趋势在周会中的三档桌面、双方角色与真实圆点几何；可用PARITY_ENTRY指定实际运行包，证据保存到.tools/test-artifacts/trend-consumers。
 
-content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营类型分组、非推广无用途字段、新建空用途与历史映射保留；真实鼠标排序的占位和让位、自动滚动、保存次数，键盘保存／取消、网络重试、修订冲突和载入确认。覆盖1920／1440／1024桌面、实际自托管字体、硬刷新／站内导航、减少动态效果和空分组；390／320仅明显溢出检查。CONFIG_DRAG_ENTRY可指定实际Vercel包，CONFIG_DRAG_DIR指定原始证据；截图和录像实际审查后按验收规则清理。
+content-config-drag.browser.ts使用本机隔离PostgreSQL验证按默认运营类型分组、非推广无用途字段、新建空用途与历史映射保留；真实鼠标排序的提前排期和让位、自动滚动、保存次数，键盘保存／取消、网络重试、修订冲突和载入确认。覆盖1920／1440／1024桌面、实际自托管字体、硬刷新／站内导航、减少动态效果和空分组；390／320仅明显溢出检查。CONFIG_DRAG_ENTRY可指定实际Vercel包，CONFIG_DRAG_DIR指定原始证据；截图和录像实际审查后按验收规则清理。
 
 
 ## Vercel 发布归档工具

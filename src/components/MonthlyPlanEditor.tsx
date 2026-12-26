@@ -1,3 +1,4 @@
+import MonthlyAgenda from './MonthlyAgenda';
 import { beginWrite, showReceipt } from '../scripts/business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
 import MonthlyPlanSummary,{MonthlyPlanChipEvidence,deletedSource} from './MonthlyPlanSummary';
@@ -81,7 +82,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   let n=Number(value);if(!Number.isInteger(n)||n<0||n>1000)return;
   const old=b.content.items.filter(i=>i.groupId===g.id),free=old.filter(i=>i.kind==='new'&&!i.scheduleId&&!i.week),kept=old.filter(i=>!free.includes(i));
   if(b.step==='quantity'&&old.some(i=>i.booking)){
-   if(n<kept.length){setMessage('本月总量不能少于已占位和已安排的 '+kept.length+' 篇。');return;}
+   if(n<kept.length){setMessage('本月总量不能少于已安排的 '+kept.length+' 篇。');return;}
    n-=kept.length;setMessage('');
   }
   if(kept.length+n>1000){setMessage('该来源计划总量不能超过1000篇。');return;}
@@ -203,8 +204,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   const name=item?.booking?item.booking.publishOn.slice(5)+' '+item.booking.title:known?known.name:g.name,carry=items[0]?.kind==='carry',text=(carry?'遗留 ':'新 ')+name,canDrag=!!item&&!item.booking&&b.canEdit&&b.step!=='quantity'&&step!=='quantity'&&!busy;
   return <div className={'monthly-plan-chip'+(pool?' monthly-pool-chip':'')} key={pool?(bound??g.id):item!.id} data-booked={item?.booking?'true':undefined} data-plan-count={pool?left.length:items.length} data-plan-item={pool?undefined:item!.id} data-plan-source={pool?(bound??g.id):undefined} data-plan-kind={items[0]?.kind??'new'} data-exhausted={pool&&!left.length||undefined} draggable={canDrag}
    onDragStart={e=>{if(!canDrag||(e.target as Element).closest('[data-plan-quantity],[data-plan-return]')){e.preventDefault();return;}setDrag(item!.id);e.dataTransfer.setData('text/plain',item!.id);e.dataTransfer.effectAllowed='move';const nameNode=e.currentTarget.querySelector<HTMLElement>('.weekly-detail-trigger>span')!;e.dataTransfer.setDragImage(nameNode,Math.min(60,nameNode.clientWidth/2),nameNode.clientHeight/2);}} onDragEnd={()=>{setDrag(null);setDragTarget(null);}}>
-   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-branch={g.branch} data-kind={carry?'carry':'new'}>{item?.booking?'占位':carry?'遗留':g.branch==='h'?'硬推广':g.branch==='s'?'软推广':g.branch==='n'?'非推广':'新'}</span><span className="monthly-chip-title">{name}</span>{deletedSource(g,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}</span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
-    <div className="monthly-plan-chip-detail"><strong>{name}</strong>{item?.booking&&<p>{g.name} · 已按约定日期占位，请在排期日历调整。</p>}{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
+   <WeeklyCardDetails fitContent={!pool} boundary={pool?'.monthly-plan-pool':'.monthly-week'} label={pool?text+'，剩余'+left.length+'篇':text+'，Week '+item!.week} triggerContent={<><span className="monthly-chip-name"><span className="monthly-plan-kind" data-branch={g.branch} data-kind={carry?'carry':'new'}>{item?.booking?'提前排期':carry?'遗留':g.branch==='h'?'硬推广':g.branch==='s'?'软推广':g.branch==='n'?'非推广':'新'}</span><span className="monthly-chip-title">{name}</span>{deletedSource(g,deleted)&&<span className="annual-source-deleted">原规划已删除</span>}</span>{((pool&&bound)||!pool&&items.length>1)&&<b>×{pool?left.length:items.length}</b>}</>}>
+    <div className="monthly-plan-chip-detail"><strong>{name}</strong>{item?.booking&&<p>{g.name} · 已按约定日期排期，可在上方「提前排期」调整。</p>}{choices(b,item)}{bound?evidence(b,g,items[0]):pool?sourceInfo(b,g):evidence(b,g,items[0])}</div>
    </WeeklyCardDetails>
    {pool&&!bound&&quantityInput(b,g)}
    {!pool&&item&&!item.booking&&b.canEdit&&step!=='quantity'&&<button type="button" className="monthly-chip-return" data-plan-return aria-label={'移回1篇'+name+'到待分配'} title="移回待分配" disabled={busy} draggable={false} onClick={()=>{distribute(b,item,null);if(items.length>1)requestAnimationFrame(()=>host.current?.querySelector<HTMLElement>(`[data-plan-item="${items[1].id}"] [data-plan-return]`)?.focus({preventScroll:true}));else focusPool(g,item);}}><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 3 10 10M13 3 3 13"/></svg></button>}
@@ -216,6 +217,7 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   (g.quantity!==0||!deletedSource(g,deleted)||combined.items.some(i=>i.groupId===g.id));
  const subjects=[...new Set(combined.groups.filter(visibleGroup).map(g=>g.subjectId))];
  return <section className="monthly-section monthly-plan-compact" ref={host} data-monthly-plan-editor><header><div className="monthly-plan-heading"><h2>{material.executionMonth} 执行月计划</h2>{locked&&editable&&<span className="monthly-status">原计划已锁定</span>}</div></header>
+  {editable&&!finalized&&<MonthlyAgenda month={material.executionMonth} draft={draft} subjects={taxonomy.subjects} onChange={update}/>}
   {!editable?<MonthlyPlanSummary deleted={deleted} cards month={material.executionMonth} content={combined} execution={material.executionPlan?.items} progressKnown={'executionPlan' in material} candidates={material.candidates}/>:<div className="monthly-plan-workflow" data-plan-workflow="original" data-plan-step={step}>
    <div className="monthly-planner" style={{'--monthly-week-count':weeks.length} as CSSProperties}><div className="monthly-plan-board">{weeks.map(w=><section className="monthly-week" key={w.week} data-week={w.week} data-drop-target={dragTarget===String(w.week)||undefined}
     onDragEnter={()=>{if(step!=='quantity'&&drag)setDragTarget(String(w.week));}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDragTarget(null);}} onDragOver={e=>{if(step!=='quantity'&&drag)e.preventDefault();}} onDrop={e=>{e.preventDefault();drop(drag??e.dataTransfer.getData('text/plain'),w.week);}}>

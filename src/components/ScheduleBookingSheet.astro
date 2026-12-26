@@ -1,5 +1,5 @@
 ---
-import {operationTypeLabels,operationTypes} from '../db/operation-types';
+import {operationTypeLabels,bookingTypeGroups} from '../db/operation-types';
 import SchedulePanelHeader from './SchedulePanelHeader.astro';
 import BusinessFormSheet from './BusinessFormSheet.astro';
 import {type activeBookings,deletedBookingSource} from '../db/schedule-bookings';
@@ -13,7 +13,7 @@ const data=bookings.map(booking=>{
 ---
 <Container {...embedded?{}:{id:"booking-dialog",labelledby:"booking-title"}}>
   <form id="booking-form" hidden={embedded} data-confirmed={String(confirmed&&!embedded)} data-records={JSON.stringify(data)}>
-    {!embedded&&<SchedulePanelHeader kind="booking" label={confirmed?'补全排期':'提前占位'}/>}
+    {!embedded&&<SchedulePanelHeader kind="booking" label={confirmed?'补全排期':'提前排期'}/>}
     <div class="sheet-body">
       <div class="form-grid">
         <div class="field field-wide"><label for="booking-name">内容名称 <b>*</b></label>
@@ -24,15 +24,16 @@ const data=bookings.map(booking=>{
         <div class="field"><label for="booking-type">运营类型 <b>*</b></label>
           <select id="booking-type" name="operationType" required>
             <option value="" disabled selected>请先选择帖子分类</option>
-            {operationTypes.map(type=><option value={type}>{operationTypeLabels[type]}</option>)}
+            {bookingTypeGroups().map(group=><optgroup label={group.label}>{group.options.map(type=><option value={type}>{operationTypeLabels[type]}</option>)}</optgroup>)}
           </select></div>
         <div class="field field-wide" data-annual-field><label for="booking-annual">对应年度规划</label><select id="booking-annual" name="annualPlanId"></select></div>
       </div>
+      <div class="field field-wide" data-book-reason hidden><label for="book-reason">调整原因</label><input id="book-reason" name="reason" maxlength="800" placeholder="请说明为什么调整或取消这次提前排期"/></div>
       <div class="booking-preview"><strong data-book-week></strong><p data-book-hint></p></div>
       <p role="alert"></p>
     </div>
-    <footer class:list={[{'dialog-actions':embedded}]}>{embedded&&<button type="button" data-close class="secondary-action">取消</button>}<button type="button" data-release hidden>取消占位</button>
-      <button type="submit" class="business-action-primary">{confirmed&&!embedded?'继续补全排期':'保存占位'}</button>
+    <footer class:list={[{'dialog-actions':embedded}]}>{embedded&&<button type="button" data-close class="secondary-action">取消</button>}<button type="button" data-release hidden>取消提前排期</button>
+      <button type="submit" class="business-action-primary">{confirmed&&!embedded?'继续补全排期':'保存提前排期'}</button>
     </footer>
   </form>
 </Container>

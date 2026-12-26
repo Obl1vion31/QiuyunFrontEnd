@@ -1154,7 +1154,7 @@ export const operationsScheduleBooking = pgTable('operations_schedule_booking', 
   scheduleId: uuid('schedule_id').unique().references(() => operationsContentSchedule.id),
   cancelledAt: timestamp('cancelled_at', {withTimezone:true}),
   updatedAt: timestamp('updated_at', {withTimezone:true}).defaultNow().notNull(),
-  history: jsonb('history').$type<Array<{at:string; actor:string; action:string; title:string;publishOn:string;subjectId:string;categoryId:string;annualPlanId:string|null;deletedPlanName?:string;operationType?:import('./operation-types').OperationType|null}>>().notNull(),
+  history: jsonb('history').$type<Array<{at:string; actor:string; action:string; reason?:string; title:string;publishOn:string;subjectId:string;categoryId:string;annualPlanId:string|null;deletedPlanName?:string;operationType?:import('./operation-types').OperationType|null}>>().notNull(),
 }, t => [
   foreignKey({columns:[t.subjectId,t.categoryId],foreignColumns:[operationsSubjectCategory.subjectId,operationsSubjectCategory.categoryId]}),
   uniqueIndex('schedule_booking_active_idx').on(t.publishOn,t.subjectId,t.categoryId,t.title).where(sql`${t.cancelledAt} is null`),
@@ -1220,3 +1220,24 @@ export const productDraft = pgTable('product_draft', {
   savedAt: timestamp('saved_at',{withTimezone:true}).notNull().defaultNow(),
   actor: text('actor').references(()=>authUser.id),
 });
+
+// 节点按学科维护，关联精确到规划里的每次安排。
+export const operationsExamEvent = pgTable('operations_exam_event', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  subjectId: text('subject_id').notNull().references(() => operationsSubject.id),
+  cycle: integer('cycle').notNull(),
+  title: text('title').notNull(),
+  starts: date('starts'),
+  ends: date('ends'),
+  estimated: boolean('estimated').notNull().default(false),
+  source: text('source').notNull().default(''),
+  note: text('note').notNull().default(''),
+  revision: integer('revision').notNull().default(0),
+}, t => [
+  check('exam_event_cycle', sql`${t.cycle} between 2000 and 9999`),
+  check('exam_event_dates', sql`(${t.starts} is null and ${t.ends} is null) or (${t.starts} is not null and ${t.ends} is not null and ${t.ends} >= ${t.starts})`),
+]);
+export const operationsExamLink = pgTable('operations_exam_link', {
+  eventId: uuid('event_id').notNull().references(() => operationsExamEvent.id, {onDelete:'cascade'}),
+  blockId: uuid('block_id').notNull().references(() => operationsAnnualPlanBlock.id, {onDelete:'cascade'}),
+}, t => [primaryKey({columns:[t.eventId,t.blockId]}), index('exam_link_block_idx').on(t.blockId)]);

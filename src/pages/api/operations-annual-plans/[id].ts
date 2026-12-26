@@ -7,12 +7,12 @@ import {unsafeSubmissionMessage} from '../../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../../db/content-config';
 import type { APIRoute } from 'astro';
 import {annualOrderFingerprint, readAnnualOrder, appendedAnnualPosition} from '../../../db/annual-plan-order';
-import { checkProjectDates, lockAnnualPlanWrites } from '../../../db/annual-plan-storage';
+import { checkProjectDates, lockAnnualPlanWrites, saveAnnualPeriods } from '../../../db/annual-plan-storage';
 import { and, eq } from 'drizzle-orm';
 import {
   annualPlanIssues,
+  chronologicalBlocks,
   buildAnnualPlanSnapshot,
-  annualPlanBlockValues,
   diffAnnualPlanSnapshots,
   snapshotsEqual,
   updateAnnualPlanSchema,
@@ -20,7 +20,6 @@ import {
 import { getDb } from '../../../db/client';
 import {
   operationsAnnualPlan,
-  operationsAnnualPlanBlock,
   operationsAnnualPlanLink,
   operationsAnnualPlanVersion,
   operationsCategory,
@@ -119,11 +118,10 @@ export const PATCH: APIRoute = async ({ params, request, url, locals }) => {
       )).returning({ id: operationsAnnualPlan.id });
       if (!updated) return { kind: 'conflict' as const, version: current.version };
 
-      await transaction.delete(operationsAnnualPlanBlock).where(eq(operationsAnnualPlanBlock.planId, current.id));
+      const periods=result.data.periodIds;
+      const ids=periods&&chronologicalBlocks(result.data).map(b=>periods[result.data.blocks.indexOf(b)]);
+      await saveAnnualPeriods(transaction,current.id,current,nextSnapshot,ids);
       await transaction.delete(operationsAnnualPlanLink).where(eq(operationsAnnualPlanLink.planId, current.id));
-      if (result.data.blocks.length) {
-        await transaction.insert(operationsAnnualPlanBlock).values(nextSnapshot.blocks.map(block => annualPlanBlockValues(current.id, block)));
-      }
       if (result.data.links.length) {
         await transaction.insert(operationsAnnualPlanLink).values(result.data.links.map((link) => ({
           planId: current.id,
@@ -177,7 +175,7 @@ export const DELETE: APIRoute = async ({params,request,url,locals})=>{
       const [plan]=await tx.select().from(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,id.data)).for('update');
       if(!plan)return 'missing';
       if(plan.currentVersionNumber!==parsed.data.expectedVersionNumber)return 'stale';
-      // 月会已保存来源名称、版本和日期。保留这些原始内容，只解除占位的外键。
+      // 月会已保存来源名称、版本和日期。保留这些原始内容，只解除提前排期的外键。
       await detachAnnualBookings(tx, plan, locals.operationsUser ?? 'unknown');
       await tx.delete(operationsAnnualPlanVersion).where(eq(operationsAnnualPlanVersion.planId,plan.id));
       await tx.delete(operationsAnnualPlan).where(eq(operationsAnnualPlan.id,plan.id));

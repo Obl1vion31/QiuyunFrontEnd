@@ -4,7 +4,7 @@ import type { MonthlyPlanDraft } from './monthly-plans';
 export type BookingSlot = { id: string; revision: number; publishOn: string; title: string };
 export type BookingSource = BookingSlot & { group: PlanGroup; ambiguous: boolean };
 
-// 同一占位始终跟随约定日。更新已存在的月会时，优先使用尚未分周的空名额。
+// 同一提前排期始终跟随约定日。更新已存在的月会时，优先使用尚未分周的空名额。
 export function withBookings(draft: MonthlyPlanDraft, rows: BookingSource[]): MonthlyPlanDraft {
   const content = draft.content;
   const previous = content.items.filter((i) => i.booking);

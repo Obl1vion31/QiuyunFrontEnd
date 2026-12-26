@@ -15,7 +15,7 @@ function initialize(){
   summary.textContent='持续复盘从 '+activated+' 开始，请把截止日改到当天或之后。';
  const start=field('plannedPublishDate')?.value,due=field('reviewDueOn').value;group.querySelector('[data-operation-days]')!.textContent=start&&due&&due>=start?'按应发日预估，共 '+cumulativeDays(start,due)+' 天；实际发布后确认。':'';};
  const catalog=JSON.parse(document.getElementById('schedule-page-config')?.textContent??'{}').clientCategories??[];
- // 月计划来源可能稍后才带入分类，补全时优先沿用占位的选择。
+ // 月计划来源可能稍后才带入分类，补全时优先沿用提前排期的选择。
  let bookedType:OperationType|null=null;
  const configuredDefault=()=>bookedType??configuredOperationType(catalog,field('subjectId').value,field('categoryId').value);
  const applyCategoryDefault=()=>{if(form.dataset.scheduleMode!=='new'||touched.has('operationType'))return;type.value=configuredDefault();sync();};

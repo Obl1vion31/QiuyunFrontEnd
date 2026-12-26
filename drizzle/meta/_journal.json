@@ -526,6 +526,13 @@
       "when": 1798104549242,
       "tag": "0074_annual_intervals",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798288331066,
+      "tag": "0075_annual_events",
+      "breakpoints": true
     }
   ]
 }

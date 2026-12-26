@@ -1,0 +1,596 @@
+/* 共用原有的学科颜色、月份宽度与工作台字体。 */
+body.annualBoard .business-page-header {
+  display: none !important;
+}
+body.annualBoard .business-console-content {
+  padding-top: 16px !important;
+}
+body.annualBoard .section-jumps {
+  margin-bottom: 13px !important;
+  gap: 6px;
+}
+body.annualBoard .section-jumps .rvBtn.textOnly {
+  margin-left: auto;
+  font-size: 13px !important;
+  padding: 4px 8px !important;
+}
+body.annualBoard .rvSummary,
+body.annualBoard .rvMatrix {
+  border-radius: 12px;
+  box-shadow: 0 2px 6px #162d4407;
+}
+body.annualBoard .rvSheet {
+  --height: 40px;
+  --edge: #e6edf3;
+}
+body.annualBoard .rvBody .rvSub {
+  height: 39px;
+  min-height: 39px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+body.annualBoard .rvBody .rvSub h2 {
+  font-size: 17px;
+}
+body.annualBoard .rvBody .rvBand {
+  min-height: 35px;
+  height: 35px;
+  background: #f7f9fc;
+}
+body.annualBoard .rvBody .rvRow {
+  min-height: 40px;
+  height: 40px;
+}
+body.annualBoard .rvBody .rvRow .rvName {
+  font-weight: 500;
+}
+body.annualBoard .rvBody .summaryTop {
+  min-height: 44px;
+  padding: 5px 16px;
+}
+body.annualBoard .rvBody .rvLegend {
+  gap: 21px;
+  flex-wrap: wrap;
+}
+body.annualBoard .rvBody .rvLegend i {
+  width: 30px;
+  height: 13px;
+  border-radius: 3px;
+}
+body.annualBoard .rvLegend.multi {
+  --plan-paid: #7440a2;
+}
+body.annualBoard .rvLegend.multi span:first-child i {
+  background: linear-gradient(to right, #7640a5 33%, #166a98 33% 66%, #ad581f 66%) !important;
+}
+body.annualBoard .rvLegend.multi span .free {
+  background: linear-gradient(to right, #e7ddf0 33%, #d7e7ef 33% 66%, #f4e2d5 66%) !important;
+}
+body.annualBoard .rvBody .rvLegend i.est {
+  background: white !important;
+  border: 1.5px dashed #687f95;
+}
+.annualBoard .diamond {
+  color: #45628a;
+  font-size: 16px;
+}
+.annualBoard .subjectChunk {
+  position: relative;
+}
+.annualBoard .eventGuide {
+  width: 1px;
+  bottom: 0;
+  position: absolute;
+  z-index: 5;
+  background: linear-gradient(#2a5dd4, #2a5dd435);
+  box-shadow: 0 0 0 2px #4868d412;
+  pointer-events: none;
+}
+.annualBoard .rvLine.nodeLine {
+  height: 44px;
+  align-items: stretch;
+  background: #fff;
+}
+body.annualBoard .rvLine .rvLeft.nodeCap {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding-left: 19px;
+}
+body.annualBoard .nodeCap .nodeSwitch {
+  font-weight: 610;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.annualBoard .nodeTrack {
+  position: relative;
+  height: 100%;
+}
+body.annualBoard .eventPin {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  transform: translateX(-5px);
+  top: 10px;
+  z-index: 3;
+  height: 24px;
+  white-space: nowrap;
+  color: var(--plan-ink);
+  font-size: 13px;
+  line-height: 20px;
+}
+body.annualBoard .eventPin.flip {
+  transform: translateX(calc(-100% + 5px));
+  flex-direction: row-reverse;
+}
+.annualBoard .eventPin i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: var(--plan-paid);
+  border: 1.5px solid var(--plan-paid);
+}
+.annualBoard .eventPin.guess i {
+  background: #fff;
+}
+.annualBoard .eventPin span {
+  background: #fff;
+  padding: 0 1px;
+  border-radius: 4px;
+  font-weight: 580;
+}
+.annualBoard .eventPin:hover span,
+.annualBoard .eventPin:focus-visible span {
+  background: #ebf2ff;
+  color: #1c54c4;
+}
+.annualBoard .eventPin small {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 520;
+  color: #48617b;
+}
+body.annualBoard .rvBody .allEvents {
+  font-size: 13px;
+  color: var(--plan-ink);
+  padding: 4px;
+}
+.annualBoard .setIcon {
+  font: 500 14px/16px var(--console-font);
+  color: #67819e;
+  margin-left: 7px;
+}
+body.annualBoard .rvLegend .diamond {
+  line-height: 14px;
+}
+.annualBoard .nodeSummary {
+  padding: 14px;
+  background: #f0f5fc;
+  border-radius: 10px;
+}
+.annualBoard .nodeSummary p,
+.annualBoard .nodeSummary a {
+  font-size: 14px;
+  display: block;
+  margin: 9px 0 0;
+  white-space: pre-line;
+}
+.annualBoard .nodeSummary a,
+.annualBoard .toMonth {
+  color: #295bbd;
+  font-weight: 550;
+  text-decoration: none;
+}
+.annualBoard .nodeBind {
+  margin-top: 10px;
+  border-top: 1px solid #dde5ec;
+  padding-top: 7px;
+}
+.annualBoard .nodeBind .linksPair,
+.annualBoard .footLinks {
+  display: flex;
+  justify-content: space-between;
+  gap: 7px;
+  padding-top: 6px;
+}
+body.annualBoard .rvDetail button.nodeEntry,
+body.annualBoard .rvDetail button.entryDate {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  align-items: center;
+  padding: 8px 0;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+body.annualBoard .rvDetail button.nodeEntry strong {
+  font-size: 14px;
+  font-weight: 570;
+}
+body.annualBoard .rvDetail button.nodeEntry span {
+  font-size: 13px;
+  color: #45617d;
+}
+.annualBoard .rvDetail .nodeEntry:not(:last-child) {
+  border-bottom: 1px solid #e6ecf2;
+}
+.annualBoard .rvDetail button.entryDate {
+  color: #214f95;
+  font-weight: 540;
+}
+.annualBoard .toMonth {
+  display: block;
+  font-size: 13px;
+  margin: 8px 0;
+}
+#exam-dialog {
+  color: #19344f;
+  font-family: var(--console-font);
+}
+#exam-form {
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+#exam-form .examBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 21px 23px;
+  overflow: auto;
+  min-height: 0;
+  font: 500 14px/22px var(--console-font);
+}
+#exam-form .examBody p {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+#exam-form label {
+  display: flex;
+  gap: 6px;
+  flex-direction: column;
+  min-width: 0;
+  color: #334b64;
+}
+#exam-form .checkopt {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+#exam-form input:not([type='checkbox']),
+#exam-form select,
+#exam-form textarea {
+  border: 1px solid #bbcee1;
+  border-radius: 7px;
+  font: 480 14px/20px var(--console-font);
+  padding: 9px 11px;
+  color: #163250;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: white;
+}
+#exam-form input:disabled {
+  opacity: 0.48;
+}
+#exam-form input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: #305eda;
+}
+#exam-form .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+#exam-form .examChoices {
+  border: 1px solid #d2dfec;
+  border-radius: 11px;
+}
+#exam-form .checkRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 22px 1fr auto;
+  gap: 9px;
+  padding: 12px;
+  cursor: pointer;
+}
+#exam-form .checkRow b {
+  font-weight: 550;
+}
+#exam-form .checkRow span,
+#exam-form small {
+  color: #526e8b;
+  font-size: 13px;
+}
+#exam-form .checkRow:has(:checked) {
+  background: #f0f6ff;
+}
+#exam-form .checkRow + .checkRow {
+  border-top: 1px solid #dce6ef;
+}
+#exam-form .books {
+  display: grid;
+  gap: 12px;
+}
+#exam-form .bookLine {
+  display: grid;
+  grid-template-columns: 155px minmax(100px, 1fr) 148px 25px;
+  align-items: end;
+  gap: 9px;
+}
+#exam-form .bookLine:only-child button {
+  visibility: hidden;
+}
+#exam-form .bookLine button {
+  font-size: 20px;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: #456080;
+  cursor: pointer;
+}
+#exam-form [role='alert']:empty {
+  display: none;
+}
+#exam-form [role='alert'] {
+  color: #ac2828;
+  margin: 0 22px 10px;
+}
+#exam-form .link {
+  border: none;
+  background: none;
+  text-align: left;
+  color: #2458c7;
+  cursor: pointer;
+  padding: 3px 0;
+  font: 570 14px/21px var(--console-font);
+}
+#exam-form .removePeriod {
+  margin-right: auto;
+  color: #b42424;
+}
+@media (max-width: 1150px) {
+  .annualBoard .rvLegend {
+    row-gap: 6px !important;
+  }
+}
+@media (max-width: 640px) {
+  #exam-form .bookLine,
+  #exam-form .pair {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #exam-form .checkRow {
+    grid-template-columns: 22px 1fr;
+  }
+  #exam-form .checkRow span {
+    grid-column: 2;
+  }
+}
+
+/* 统一月份位置与学科总览。明细只改变左栏和帖名的呈现。 */
+body.annualBoard .rvLine.nodeLine {
+  background:color-mix(in srgb,var(--plan-paid) 6%,#fff);
+  border-bottom:1px solid color-mix(in srgb,var(--plan-paid) 15%,white);
+}
+body.annualBoard .rvLine .rvLeft.nodeCap {
+  gap:5px;
+  padding:0 12px 0 17px;
+}
+body.annualBoard .nodeCap h2 {
+  color:var(--plan-ink);
+  font:675 17px/1.35 var(--console-font);
+  margin:0 13px 0 0;
+  white-space:nowrap;
+}
+body.annualBoard .nodeCap .nodeSwitch {
+  color:var(--plan-ink);
+  font-size:13px;
+  min-height:30px;
+}
+body.annualBoard .nodeCap .allEvents {
+  margin-left:auto;
+  font-size:12px;
+  text-overflow:ellipsis;
+  overflow:hidden;
+  white-space:nowrap;
+  min-width:0;
+  display:block;
+}
+body.annualBoard .eventPin span { background:transparent; }
+body.annualBoard .eventPin:hover span { background:white; }
+body.annualBoard .rvMatrix .planGroup {
+  position:relative;
+  border-bottom:1px solid #cedce8;
+  overflow-anchor:none;
+}
+body.annualBoard .groupMotion {
+  display:grid;
+  grid-template-rows:1fr;
+  opacity:1;
+  align-self:start;
+  transition:grid-template-rows 255ms cubic-bezier(.32,.62,.3,1),opacity 170ms ease-out,translate 210ms ease;
+}
+body.annualBoard .groupMotion > section {
+  min-height:0;
+  overflow:clip;
+}
+body.annualBoard .groupMotion .annual-order-toolbar {
+  position:absolute;right:8px;top:2px;z-index:6;
+  background:white;
+}
+body.annualBoard .isClosed .groupMotion {
+  grid-template-rows:0fr;
+  translate:0 -4px;
+  opacity:0;
+  pointer-events:none;
+}
+body.annualBoard .rvBody .planGroup .rvBand{
+  padding:0 7px 0 10px;
+  gap:0;
+  border-bottom:0;
+  background:#f6f9fc;
+}
+body.annualBoard .rvBody .planGroup .rvBand .rvFold,
+body.annualBoard .planGroup .emptyGroup {
+  display:inline-flex;
+  gap:5px;
+  width:73px;
+  align-items:center;
+  position:static!important;
+  color:#253f57;
+  height:33px;
+  font:590 14px/1.4 var(--console-font)!important;
+  border-radius:5px;
+  white-space:nowrap;
+}
+body.annualBoard .planGroup .emptyGroup {padding-left:19px}
+body.annualBoard .rvBody .planGroup .rvBand .rvFold:hover {
+  color:#144fb3;
+}
+body.annualBoard .rvBody .rvBand .rvBtn:focus:not(:focus-visible) {
+  box-shadow:none!important;
+  outline:none!important;
+}
+body.annualBoard .rvBody .rvBand .rvBtn:focus-visible,
+body.annualBoard .rvBody .nodeLine .rvBtn:focus-visible{
+  outline:2px solid #2864dc!important;
+  outline-offset:-2px!important;
+}
+body.annualBoard .rvFold svg {
+  transition:transform 225ms ease;
+}
+body.annualBoard .rvFold[aria-expanded=true] svg{transform:rotate(90deg)}
+body.annualBoard .rvBody .planGroup .rvBand .addGroup{
+  position:static!important;
+  justify-content:center;
+  min-width:24px;
+  min-height:26px;
+  font-size:13px;
+}
+body.annualBoard .rvBody .rvName .seriesLabel{
+  margin-left:auto;
+  font:500 12px/18px var(--console-font);
+  border-radius:4px;
+  padding:0 5px;
+  background:#eff4f8;
+  color:#526982;
+}
+body.annualBoard .rvBody .rvSop:not(.has){color:#9db1c2}
+body.annualBoard .rvBody .rvSop:hover {color:#2655ae}
+body.annualBoard .rvBody .rvLine .rvName {
+  gap:4px;
+  padding:0 10px 0 7px;
+  font-weight:530;
+}
+/* 把分类移到第一列，保留每一条帖子的排序和 SOP 入口。 */
+body.annualBoard {--class-col:110px}
+body.annualBoard .rvMatrix .matrixLabels{
+  grid-template-columns:var(--class-col) 37px 37px minmax(0,1fr);
+}
+body.annualBoard .matrixLabels b:first-child{
+  border-right:1px solid #d7e3ea;
+}
+body.annualBoard .matrixLabels b:last-child{padding-left:7px}
+body.annualBoard .rvLine.rvRow .rvLeft{
+  padding-left:var(--class-col);
+  grid-template-columns:37px 37px minmax(0,1fr);
+}
+body.annualBoard .planGroup {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto;
+  min-height:32px;
+}
+body.annualBoard .planGroup > * {
+  grid-area:1/1;
+}
+body.annualBoard .planGroup .rvBand {
+  position:sticky;
+  left:0;
+  z-index:5;
+  align-self:stretch;
+  align-items:flex-start;
+  padding-top:3px;
+  width:var(--class-col);
+  height:auto;
+  min-height:31px;
+  transition:padding-top 220ms ease;
+  border-right:1px solid #dce6ee;
+}
+body.annualBoard .planGroup.isClosed .rvBand {padding-top:0}
+body.annualBoard .planGroup.isClosed .rvBand .rvFold {height:31px}
+body.annualBoard .planGroup.isClosed .rvBand .addGroup {margin-top:2px}
+body.annualBoard .rvBody .rvRow .rvBar:is(.isHoverLink,.isFocusLink) {
+  outline:2px solid var(--plan-paid);
+  outline-offset:2px;
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--plan-paid) 10%,transparent);
+}
+body.annualBoard .eventPin:is(.isHoverLink,.isFocusLink) span {
+  background:var(--plan-paid);color:white;
+}
+body.annualBoard .eventPin:is(.isHoverLink,.isFocusLink) small {color:white}
+body.annualBoard .closedCaption{
+  opacity:0;
+  align-self:start;
+  display:flex;
+  align-items:center;
+  padding-left:calc(var(--class-col) + 14px);
+  height:31px;
+  pointer-events:none;
+  transition:opacity .11s ease;
+}
+body.annualBoard .closedNames{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  max-width:75%;
+  color:#62788e;
+  font-size:13px;
+  text-align:left;
+}
+body.annualBoard .isClosed .closedCaption{
+  z-index:2;
+  opacity:1;
+  pointer-events:auto;
+  transition-delay:.14s;
+}
+@media(prefers-reduced-motion:reduce){
+  body.annualBoard :is(.groupMotion,.rvFold svg,.closedCaption,.planGroup .rvBand){transition:none!important}
+}
+@supports (appearance:base-select) {
+  #exam-form .bookLine select,#exam-form .bookLine select::picker(select),
+  #booking-type,#booking-type::picker(select) {appearance:base-select}
+  #exam-form .bookLine select::picker(select),#booking-type::picker(select) {
+    border:1px solid #c2d4e4;
+    padding:5px;
+    border-radius:9px;
+    background:white;
+    min-width:198px;
+    margin-block:4px;
+    box-shadow:0 10px 30px #0c315622;
+    font:500 14px/22px var(--console-font);
+  }
+  #exam-form .bookLine select {padding-inline:8px; font-size:13px}
+  #exam-form .bookLine optgroup,#booking-type optgroup {
+    color:#55708c;
+    font:600 12px/23px var(--console-font);
+    padding:3px;
+  }
+  #exam-form .bookLine optgroup+optgroup,#booking-type optgroup+optgroup{border-top:1px solid #deebf4}
+  #exam-form .bookLine option,#booking-type option {
+    color:#163250;font:500 14px/21px var(--console-font);padding:6px 8px;border-radius:5px;
+  }
+  #exam-form .bookLine option:checked,#booking-type option:checked{background:#e8f1ff;color:#1853ac}
+  #exam-form .bookLine option:hover,#booking-type option:hover {background:#f1f6fc}
+}
