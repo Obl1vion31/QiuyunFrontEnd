@@ -480,8 +480,8 @@ try {
   const beside = info.locator('.beside');
   for (const width of [2560, 1280]) {
     await page.setViewportSize({ width, height: 1050 });
-    await beside.filter({ hasText: '6.1–6.10' }).waitFor();
-    assert.deepEqual(await beside.allTextContents(), ['6.1–6.10', '1.31']);
+    await beside.filter({ hasText: '6.1–6月上旬' }).waitFor();
+    assert.deepEqual(await beside.allTextContents(), ['6.1–6月上旬', '1.31']);
     const [june, jan] = await info.locator('.rvBar').all();
     const [juneRect, janRect, right, left] = await Promise.all([
       june.boundingBox(),
@@ -496,10 +496,10 @@ try {
   await beside.first().hover();
   await page.locator('.barTip:visible').filter({ hasText: 'TMUA 考试信息' }).waitFor();
   await beside.first().click();
-  await panel.getByRole('button', { name: '删除时间段 2027.06.01 — 2027.06.10' }).waitFor();
+  await panel.getByRole('button', { name: '删除时间段 2027 年 6 月 1 日 — 2027 年 6 月上旬' }).waitFor();
   await panel.locator('[data-close-inspector]').click();
   await page.setViewportSize({ width: 4500, height: 1050 });
-  await info.locator('.tagBrief.shown').filter({ hasText: '6.1–6.10' }).waitFor();
+  await info.locator('.rvBar .shown').filter({ hasText: /6\.1\s*–\s*6月上旬/ }).waitFor();
   assert.deepEqual(await beside.allTextContents(), ['1.31']);
   assert.deepEqual(errors, []);
   console.log('通过：非推广跨年连续显示，短条日期能在两侧避让，宽度变化后收回条内。');
