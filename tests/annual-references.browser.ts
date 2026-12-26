@@ -102,8 +102,8 @@ try {
   const pending = '投放方式待定';
   assert.equal(await mode.locator('option:checked').innerText(), pending);
   assert.deepEqual(await mode.locator('option').allTextContents(), [pending, '全程付费', '先付费后看自然流']);
-  assert.equal(await page.locator('.rvDatePair [data-field=a]').inputValue(), '2027-10-11');
-  assert.equal(await page.locator('.rvDatePair [data-field=b]').inputValue(), '2027-12-20');
+  assert.deepEqual(await page.locator('.rvDatePair .approxValue').allTextContents(), ['2027 年 10 月中旬', '2027 年 12 月中旬']);
+  assert.equal(await page.locator('.calDays .edge, .calDays .middle').count(), 0);
   await shot('00-pick');
   await page.locator('[data-act=saveTime]').click();
   await panel.locator('[data-block="1"]').waitFor();
@@ -139,6 +139,9 @@ try {
   assert.equal(periods[0].startSlot, 23);
   assert.equal(periods[1].timing?.a, '2027-10-11');
   assert.equal(periods[1].timing?.b, '2027-12-20');
+  const savedPeriod = await panel.locator('[data-block="1"]').innerText();
+  assert.match(savedPeriod, /2027 年 10 月中旬 — 12 月中旬/);
+  assert.doesNotMatch(savedPeriod, /共 \d+ 天|10 月 11 日|12 月 20 日|10\.11|12\.20/);
   await call(api + '/year/2027/copy', { targetYear: 2028 });
   const [copy] = await db.select().from(plans).where(eq(plans.year, 2028));
   const cloned = await db.select().from(blocks).where(eq(blocks.planId, copy.id));

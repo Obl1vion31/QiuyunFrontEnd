@@ -462,13 +462,26 @@ try {
   await page.locator('[data-act=clearDate]').click();
   await expectDates('', '', 'a');
   await shot('date-blank');
+  const selectedDays = page.locator('.calDays .edge, .calDays .middle');
+  const quickDates = page.locator('.rvDatePair .approxValue');
+  for (let i = 0; i < 5; i++) {
+    const option = page.locator('[data-act=quick][data-v="12:' + i + '"]');
+    await option.click();
+    assert.equal(await option.getAttribute('aria-pressed'), 'true');
+    assert.equal(await selectedDays.count(), 0);
+    await expectDates('', '');
+    await page.locator('[data-act=clearDate]').click();
+  }
   await page.locator('[data-act=quick][data-v="12:3"]').click();
-  await expectDates('2026-12-21', '2026-12-31');
+  assert.deepEqual(await quickDates.allTextContents(), ['2026 年 12 月下旬', '可选结束时间']);
   for (let n = 0; n < 3; n++) await page.getByRole('button', { name: '下一月', exact: true }).click();
   await pickDay('2027-04-30');
   await pickDay('2027-04-30');
-  await expectDates('2026-12-21', '2027-04-30');
-  assert.match(await page.locator('.rvDateSummary').innerText(), /12月下旬.*4 月 30 日/);
+  await expectDates('', '2027-04-30');
+  assert.deepEqual(await quickDates.allTextContents(), ['2026 年 12 月下旬', '2027 年 4 月 30 日']);
+  assert.equal(await selectedDays.count(), 1);
+  assert.equal(await selectedDays.getAttribute('data-v'), '2027-04-30');
+  assert.doesNotMatch(await page.locator('.rvDateSummary').innerText(), /共 \d+ 天/);
   await shot('date-april');
   await page.locator('[data-act=clearDate]').click();
   await startInput.fill('2026-12-21');
@@ -482,11 +495,14 @@ try {
   await startInput.focus();
   await page.locator('[data-act=quick][data-v="12:3"]').press('Enter');
   await page.locator('[data-act=quick][data-v="13:1"]').click();
-  await expectDates('2026-12-21', '2027-01-10');
+  await expectDates('', '');
+  assert.deepEqual(await quickDates.allTextContents(), ['2026 年 12 月下旬', '2027 年 1 月上旬']);
+  assert.equal(await selectedDays.count(), 0);
   await startInput.click();
   await pickDay('2026-12-21');
   await pickDay('2027-01-10');
   assert.match(await page.locator('.rvDateSummary').innerText(), /共 21 天/);
+  assert.equal(await selectedDays.count(), 21);
   await page.locator('[data-field=mode]').selectOption('full');
   await shot('calendar');
   const savedCross = page.waitForResponse(
