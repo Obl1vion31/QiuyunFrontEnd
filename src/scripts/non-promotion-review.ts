@@ -11,6 +11,12 @@ import { businessConfirm } from './business-dialog';
 import {trackFormChanges} from './form-changes';
 import { beginBusinessRead } from './business-read';
 import type { readNonPromotionReview } from '../db/non-promotion-read-model';
+
+function updateReadingLabel(node: HTMLElement, count: number | null | undefined) {
+  if (count == null) node.setAttribute('aria-label', '阅读量未记录');
+  else node.removeAttribute('aria-label');
+}
+
 type ReviewModel = Awaited<ReturnType<typeof readNonPromotionReview>>;
 function initialize() {
   const table = document.querySelector<HTMLElement>('.review-table');
@@ -162,6 +168,7 @@ function initialize() {
        for(const [label,field]of [['阅读量','readCount'],['曝光量','exposureCount']] as const){
         const target=row.querySelector<HTMLElement>(`[data-label="${label}"] strong`);if(!target)continue;
         const value=item.metric?.[field];target.textContent=value==null?'—':value.toLocaleString('zh-CN');target.toggleAttribute('data-result-metric',value!=null);target.parentElement!.classList.toggle('has-value',value!=null);
+        if(field==='readCount')updateReadingLabel(target,value);
        }
        const duration=row.querySelector<HTMLElement>('[data-review-duration]');if(duration)duration.textContent=formatReadDuration(item.metric?.averageReadDurationSeconds);
       for (const [key, field, cohort] of [['click','clickRate',item.click],['read','threeSecondReadRate',item.read]] as const) {
@@ -184,6 +191,7 @@ function initialize() {
         for(const [name,value]of Object.entries({recordedThrough:item.metric.recordedThrough,exposureCount:item.metric.exposureCount,readCount:item.metric.readCount,clickRate:item.metric.clickRate,threeSecondReadRate:item.metric.threeSecondReadRate,averageReadDurationSeconds:item.metric.averageReadDurationSeconds,conclusion:item.review?.conclusion})){
           const node=template.content.querySelector<HTMLElement>(`[data-review-value="${name}"]`);if(!node)continue;
           node.textContent=value==null?'—':name==='recordedThrough'||name==='conclusion'?String(value):name==='clickRate'||name==='threeSecondReadRate'?Number(value).toFixed(2)+'%':name==='averageReadDurationSeconds'?formatReadDuration(value):Number(value).toLocaleString('zh-CN');
+          if(name==='readCount')updateReadingLabel(node,item.metric.readCount);
           if(name==='conclusion'){node.hidden=!value;if(!value)node.textContent='';}
         }
       }
