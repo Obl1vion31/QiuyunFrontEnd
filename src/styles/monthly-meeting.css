@@ -243,13 +243,27 @@
  .monthly-plan-chip-detail>.monthly-chip-evidence>:is(p,a){margin:0}
 }
 .monthly-plan-add{margin-top:12px}
-.monthly-plan-add>.weekly-card-source{margin:0}
-.monthly-plan-compact .monthly-plan-add>.weekly-card-source>.weekly-detail-trigger{display:flex;width:100%;min-height:34px;margin:0;padding:5px;border:1px dashed #b9c9cd;background:transparent;color:#537180}
-.monthly-plan-compact .monthly-plan-add>.weekly-card-source>.weekly-detail-trigger:hover{border-color:var(--console-blue);background:#f2f6ff}
-.monthly-plan-compact .monthly-temporary{display:grid;grid-template-columns:1fr;padding:0;border:0;gap:10px}
-.monthly-plan-compact .monthly-temporary>label{display:grid;gap:4px;font:400 12px/20px var(--console-font)}
-.monthly-plan-compact .monthly-temporary :is(input,select,textarea){width:100%;min-width:0;font:400 14px/22px var(--console-font)}
-.monthly-plan-compact .monthly-temporary textarea{min-height:64px}
+.monthly-plan-compact .monthly-add-button{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-height:38px;background:#eef4ff;color:#174fb8;border:1px solid #b6cdf9;border-radius:9px;font:600 14px/22px var(--console-font);cursor:pointer}
+.monthly-plan-compact .monthly-add-button:hover{border-color:var(--console-blue);background:#e2edff}
+.monthAddDialog{--form-dialog-width:600px;font:500 14px/22px var(--console-font);color:#183550}
+.business-form-dialog.monthAddDialog :is(.dialog-head,.dialog-actions){box-sizing:border-box;padding-inline:24px}
+.monthAddBody label small{color:#61768a;font-size:12px;font-weight:500;margin-left:3px}
+.monthAddDialog .monthAddBody{padding:22px 24px;background:white;display:grid;gap:18px;overflow-y:auto;min-height:0}
+.monthAddBody .monthAddModes{padding:4px;display:flex;background:#edf2f8;border-radius:10px}
+.monthAddModes button{flex:1;border:1px solid transparent;border-radius:7px;min-height:36px;background:transparent;font:600 14px/22px var(--console-font);color:#526a80;cursor:pointer}
+.monthAddModes button[aria-pressed=true]{background:#fff;border-color:#d6e1f3;color:#1750bd;box-shadow:0 1px 4px #182a4c12}
+.monthAddPair{display:grid;grid-template-columns:minmax(155px,2fr) minmax(0,3fr);gap:14px}
+.monthAddBody label{display:grid;gap:6px;min-width:0;font:600 14px/22px var(--console-font)}
+.monthAddBody :is(select,input,textarea){width:100%;min-width:0;box-sizing:border-box;background-color:#fff;border:1px solid #b9cde1;border-radius:8px;padding:9px 10px;font:500 14px/22px var(--console-font);color:#183550}
+.monthAddBody textarea{resize:vertical;min-height:64px}
+.monthAddBody :is(select,input,textarea):focus{outline:2px solid #d5e4ff;border-color:#376ce0}
+.monthAddInfo{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px;background:#f1f6fd;color:#495f7a;font:500 13px/20px var(--console-font);padding:11px 13px;border-radius:8px}
+.monthAddInfo b{color:#224f97;font-weight:600}
+.monthAddBody p{margin:0}
+.monthAddBody [role=alert]{color:#b33329}
+.monthAddDialog .dialog-actions span{margin-right:auto;font:500 13px/20px var(--console-font);color:#526a80}
+@media(max-width:520px){.monthAddPair{grid-template-columns:minmax(0,1fr);gap:12px}.monthAddDialog .monthAddBody{padding:16px;gap:12px}.monthAddDialog .dialog-actions span{display:none}}
+
 .monthly-plan-step-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:14px}
 .monthly-section .monthly-plan-step-actions .business-action-primary{color:#fff;background:var(--console-blue);border-color:var(--console-blue)}
 .monthly-plan-read-board{margin-top:16px}

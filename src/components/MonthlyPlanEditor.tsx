@@ -1,3 +1,4 @@
+import MonthlyPlanAdd from './MonthlyPlanAdd';
 import MonthlyAgenda from './MonthlyAgenda';
 import { beginWrite, showReceipt } from '../scripts/business-write';
 import {readableOperationError,saveResultUnknownMessage} from '../db/business-messages';
@@ -29,11 +30,9 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
  const [effectiveBatches,setEffectiveBatches]=useState(material.plan?.effectiveBatchIds??[]),[execution,setExecution]=useState(material.executionPlan?.items);
  const [revision]=useState(draft.expectedRevision),[canonicalAdditions,setCanonicalAdditions]=useState<MonthlyPlanDraft['additions']>([]);
  const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[holding,setHolding]=useState<Record<string,Step>>({});
- const [drag,setDrag]=useState<string|null>(null),[dragTarget,setDragTarget]=useState<string|null>(null),[annualSource,setAnnualSource]=useState('');
+ const [drag,setDrag]=useState<string|null>(null),[dragTarget,setDragTarget]=useState<string|null>(null);
  const deleted=material.deletedAnnualPlanIds??material.executionPlan?.deletedAnnualPlanIds;
- const availableSources=draft.content.groups.filter(g=>g.annualPlanId&&!deletedSource(g,deleted));
  const taxonomy=material.operations.taxonomy,host=useRef<HTMLElement>(null),bin=useRef<HTMLDivElement>(null);
- const [temporary,setTemporary]=useState({name:'',subjectId:taxonomy.subjects[0]?.id??'',categoryId:'',reason:''});
  useEffect(()=>{
   if(!editable)return;
   const controller=new AbortController();
@@ -169,14 +168,21 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
   let value=current();for(const b of targets)value=apply(value,b,{...b.content,items:b.content.items.map(i=>i.booking?i:{...i,week:null})});
   setHolding({});update({...value,editorSteps:{...value.editorSteps,...Object.fromEntries(targets.map(b=>[b.key,'weeks' as Step]))}});
  }
- function addGroup(button:HTMLElement){
-  const original=availableSources.find(g=>g.id===annualSource);
-  if((!original&&(!temporary.name.trim()||!temporary.categoryId))||!temporary.reason.trim()){setMessage('请选择内容并填写增加原因。');return;}
-  const group:PlanGroup=original?{...original,id:crypto.randomUUID(),quantity:null,reason:temporary.reason.trim()}:{id:crypto.randomUUID(),annualPlanId:null,annualVersion:null,name:temporary.name.trim(),subjectId:temporary.subjectId,categoryId:temporary.categoryId,note:'',reason:temporary.reason.trim(),quantity:null};
-  let value=current();
-  if(finalized){const id=crypto.randomUUID();value={...value,editorSteps:{...value.editorSteps,[id]:'quantity'},additions:[...value.additions,{id,reason:temporary.reason.trim(),content:{groups:[group],items:[]}}]};}
-  else value={...value,content:{...value.content,groups:[...value.content.groups,group]},editorSteps:{...value.editorSteps,original:'quantity'}};
-  closePopover(button);setHolding({});update(value);setAnnualSource('');setTemporary({...temporary,name:'',reason:''});
+ function addGroup(group:PlanGroup){
+  const item:PlanItem={id:crypto.randomUUID(),groupId:group.id,week:null,kind:'new',scheduleId:null};
+  const value=current();
+  if(finalized){
+   const id=crypto.randomUUID();
+   update({...value,editorSteps:{...value.editorSteps,[id]:'quantity'},additions:[...value.additions,{id,reason:group.reason,content:{groups:[group],items:[item]}}]});
+  }else{
+   update({...value,content:{groups:[...value.content.groups,group],items:[...value.content.items,item]},editorSteps:{...value.editorSteps,original:'quantity'}});
+  }
+  setHolding({});
+  requestAnimationFrame(()=>{
+   const row=host.current?.querySelector<HTMLElement>('[data-source-group="'+CSS.escape(group.id)+'"]');
+   row?.scrollIntoView({block:'nearest'});
+   row?.querySelector('input')?.focus({preventScroll:true});
+  });
  }
  function evidence(b:Batch,g:PlanGroup,item?:PlanItem){
   const known=item&&execution?.find(p=>p.id===item.id),schedule=item&&(known?.schedule??material.candidates.find(c=>c.id===item.scheduleId));
@@ -245,9 +251,8 @@ export default function MonthlyPlanEditor({draft,material,editable,onChange,onCo
      const bookings=items.filter(i=>!!i.booking);
      return <div className="monthly-source-card"  data-source-group={g.id} data-source-batch={b.key} key={g.id}>{bookings.length>0&&<div className="booking-count">本月 {items.length} 篇 · 已占 {bookings.length} 篇 · 剩 {free.filter(i=>!i.week).length} 篇待分配</div>}{card(b,g,free,true)}{bound.map(i=>card(b,g,[i],true))}</div>;
     }))}</div>)}
-    </div><div className="monthly-plan-add"><WeeklyCardDetails boundary=".monthly-plan-pool" label="新增月计划" triggerContent={<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 4v16M4 12h16"/></svg>}>
-     <div className="monthly-temporary"><strong>新增月计划</strong>{availableSources.length>0&&<label>来源<select aria-label="来源" value={annualSource} onChange={e=>setAnnualSource(e.target.value)}><option value="">年度规划外内容</option>{availableSources.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}{!annualSource&&<><label>内容名称<input aria-label="内容名称" value={temporary.name} onChange={e=>setTemporary({...temporary,name:e.target.value})}/></label><label>学科<select aria-label="学科" value={temporary.subjectId} onChange={e=>setTemporary({...temporary,subjectId:e.target.value,categoryId:''})}>{taxonomy.subjects.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>帖子分类<select aria-label="帖子分类" value={temporary.categoryId} onChange={e=>setTemporary({...temporary,categoryId:e.target.value})}><option value="">请选择</option>{taxonomy.subjectCategories.filter(c=>c.subjectId===temporary.subjectId).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label></>}<label>原因<textarea aria-label="原因" value={temporary.reason} onChange={e=>setTemporary({...temporary,reason:e.target.value})}/></label><button type="button" disabled={busy} onClick={e=>addGroup(e.currentTarget)}>添加内容</button></div>
-    </WeeklyCardDetails></div>
+    </div>
+    <MonthlyPlanAdd month={material.executionMonth} taxonomy={taxonomy} groups={combined.groups} disabled={busy} onAdd={addGroup}/>
    </aside></div></div>
    <div className="monthly-plan-step-actions">{step==='quantity'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('weeks',e.currentTarget)}>{busy?'正在保存…':'保存数量安排'}</button>:step==='weeks'?<button type="button" className="business-action-primary" disabled={busy} onClick={e=>void confirmStep('confirmed',e.currentTarget)}>{busy?'正在保存…':remaining?'暂时确认安排':'确认安排'}</button>:active.some(b=>b.content.items.length>0)&&<button type="button" disabled={busy} onClick={()=>void resetWeeks()}>重新排期</button>}</div>
   </div>}

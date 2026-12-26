@@ -14,10 +14,10 @@ import {lockPromotionWorkflow} from './promotion-pauses';
 import {shanghaiDateKey} from './promotion-rules.mjs';
 import {effectiveMonthlySchedule,monthWeeks,weekOf,type PlanContent,type PlanGroup} from './monthly-plan-types';
 import {meetingValueKey as sourceHash} from './meeting-discussion-values';
-import {annualGroups,bookingSources,checkBookings,activeBookings} from './schedule-bookings';
+import {monthlyChoices,annualGroups,bookingSources,checkBookings,activeBookings} from './schedule-bookings';
 import {withBookings} from './booking-plan';
 
-const groupSchema=z.object({branch:z.enum(['h','s','n']).optional(),id:z.string().min(1),annualPlanId:z.uuid().nullable(),annualVersion:z.number().int().nullable(),name:z.string().min(1).max(200),subjectId:z.string(),categoryId:z.string(),note:z.string().max(4000),reason:z.string().max(2000),quantity:z.number().int().min(0).max(1000).nullable()}).strict();
+const groupSchema=z.object({originMonth:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),branch:z.enum(['h','s','n']).optional(),id:z.string().min(1),annualPlanId:z.uuid().nullable(),annualVersion:z.number().int().nullable(),name:z.string().min(1).max(200),subjectId:z.string(),categoryId:z.string(),note:z.string().max(4000),reason:z.string().max(2000),quantity:z.number().int().min(0).max(1000).nullable()}).strict();
 const itemSchema=z.object({booking:z.object({id:z.uuid(),revision:z.number().int().nonnegative(),publishOn:z.iso.date(),title:z.string().min(1).max(200)}).strict().optional(),id:z.uuid(),groupId:z.string(),week:z.number().int().min(1).max(5).nullable(),kind:z.enum(['new','carry','existing']),scheduleId:z.uuid().nullable()}).strict();
 export const planContentSchema=z.object({groups:z.array(groupSchema).max(200),items:z.array(itemSchema).max(2000)}).strict();
 export const monthlyPlanDraftSchema=z.object({
@@ -66,17 +66,29 @@ export async function checkMonthlyPlan(db:Database,draft:MonthlyPlanDraft,finali
  )),knownGroups=allPlanGroups(plan);
  // 月会定稿前，来源还保存在月会草稿中。只允许沿用服务端已经记录的原引用。
  const incomingGroups=allPlanGroups(draft);
- if(incomingGroups.some(g=>g.annualPlanId&&!annual.some(a=>a.id===g.annualPlanId))){
+ if(incomingGroups.some(g=>g.originMonth||g.annualPlanId&&!annual.some(a=>a.id===g.annualPlanId))){
   const [meeting]=await db.select({draft:s.operationsReviewMeeting.draftSnapshot}).from(s.operationsReviewMeeting)
     .where(eq(s.operationsReviewMeeting.id,plan.meetingId));
   const original=meeting?.draft.monthlyPlan;
   if(original?.id===plan.id)knownGroups.push(...allPlanGroups(original));
  }
+ // 保存过的月会沿用当时的名称、原因和来源。后来调整或删除总规划，仍能继续安排月会。
+ const imports=incomingGroups.filter(g=>g.originMonth);
+ const fresh=imports.filter(g=>!knownGroups.some(old=>old.id===g.id&&old.originMonth===g.originMonth&&old.annualPlanId===g.annualPlanId&&old.subjectId===g.subjectId&&old.categoryId===g.categoryId));
+ const choices=fresh.length?await monthlyChoices(db,plan.month):[];
+ for(const g of fresh){
+  const choice=choices.find(c=>c.group.id===g.annualPlanId&&c.months.includes(g.originMonth!));
+  if(choice&&incomingGroups.some(other=>other!==g&&other.annualPlanId&&choice.relatedIds.includes(other.annualPlanId)))throw new WorkflowError('这项规划已经在本月，请直接调整篇数。',422);
+  const src=choice?.group;
+  if(!src||g.id!==src.id||src.annualVersion!==g.annualVersion||src.subjectId!==g.subjectId||src.categoryId!==g.categoryId||src.name!==g.name||src.branch!==g.branch)
+   throw new WorkflowError('原规划有变动，请重新选择其他月份的规划。',422);
+  knownGroups.push(g);
+ }
  const referencedIds=[...new Set([draft.content,...draft.additions.map(a=>a.content)].flatMap(c=>c.items.flatMap(i=>i.scheduleId?[i.scheduleId]:[])))];
  const referenced=referencedIds.length?await db.select({id:s.operationsContentSchedule.id}).from(s.operationsContentSchedule).where(inArray(s.operationsContentSchedule.id,referencedIds)):[];
  for(const content of [draft.content,...draft.additions.map(a=>a.content)]){
   for(const g of content.groups){if(groupIds.has(g.id)||!taxonomy.some(m=>m.subjectId===g.subjectId&&m.categoryId===g.categoryId))throw new WorkflowError('月计划来源重复或学科分类失效。',422);groupIds.add(g.id);
-   if(!g.annualPlanId&&!g.reason.trim())throw new WorkflowError('年度规划外的内容请补充原因。',422);
+   if((g.originMonth||!g.annualPlanId)&&!g.reason.trim())throw new WorkflowError('请填写增加原因。',422);
    if(g.annualPlanId&&!knownGroups.some(old=>old.id===g.id&&old.annualPlanId===g.annualPlanId&&old.subjectId===g.subjectId&&old.categoryId===g.categoryId)&&!annual.some(a=>a.id===g.annualPlanId&&a.subjectId===g.subjectId&&a.categoryId===g.categoryId))throw new WorkflowError('年度来源与学科分类不匹配。',422);
    const items=content.items.filter(i=>i.groupId===g.id);if(items.length>(g.quantity??0)||finalizing&&items.length!==(g.quantity??0))throw new WorkflowError(`${g.name} 的数量尚未分配完整，请核对总数（已含遗留）。`,422);
   }

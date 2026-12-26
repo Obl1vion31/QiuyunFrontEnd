@@ -13,7 +13,8 @@ export function deletedSource(group: PlanGroup, deleted?: string[]) {
 }
 function AnnualSource({month,group,deleted}:{month:string;group:PlanGroup;deleted?:string[]}) {
  if (deletedSource(group, deleted)) return <span className="annual-source-deleted">原规划已删除</span>;
- return group.annualPlanId && <a href={'/business/annual-plan?year='+month.slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">年度来源 V{group.annualVersion} ↗</a>;
+ const source=group.originMonth;
+ return group.annualPlanId && <a href={'/business/annual-plan?year='+(source??month).slice(0,4)+'&row='+group.annualPlanId} target="_blank" rel="noreferrer">{source?source.slice(0,4)+' 年 '+Number(source.slice(5))+' 月规划':'年度来源 V'+group.annualVersion} ↗</a>;
 }
 export function MonthlyPlanChipEvidence({month,group,deleted,item,schedule,known,addition,children}:{
  month:string;group:PlanGroup;deleted?:string[];item?:PlanItem;schedule?:Candidate|null;known?:Progress;addition?:boolean;children?:React.ReactNode;

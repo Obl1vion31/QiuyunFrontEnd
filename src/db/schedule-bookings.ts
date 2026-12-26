@@ -18,7 +18,8 @@ import { readTaxonomy } from './taxonomy-store';
 import { monthWeeks, weekOf, type PlanGroup } from './monthly-plan-types';
 import type { BookingSource } from './booking-plan';
 import type { MonthlyPlanDraft } from './monthly-plans';
-import { formatSlotRange, normalizeBlock } from './annual-plan-rules.mjs';
+import { adjacentMonth, type MonthlyChoice } from './monthly-plan-types';
+import { blockDates, formatSlotRange, normalizeBlock } from './annual-plan-rules.mjs';
 
 export const bookingInput = z.discriminatedUnion('action', [
   z
@@ -72,10 +73,15 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     .innerJoin(blocks, eq(blocks.planId, annual.id))
     .where(and(eq(annual.isActive, true), annualBlockInMonths(month)))
     .orderBy(asc(annual.sortOrder), asc(annual.id), asc(blocks.startMonth));
+  return [...groupAnnualRows(rows,(await readTaxonomy(db)).subjectCategories,
+    new Set((await activeBookings(db,month)).map(b=>b.annualPlanId))).values()];
+}
+type AnnualRow = {row:typeof annual.$inferSelect;block:typeof blocks.$inferSelect};
+type SubjectTypes = Awaited<ReturnType<typeof readTaxonomy>>['subjectCategories'];
+function groupAnnualRows(rows:AnnualRow[],types:SubjectTypes,booked:Set<string|null>) {
   const groups = new Map<string, PlanGroup>();
   // 同一项目可能由两年的安排分别覆盖月初和月末，月会只预填一次。优先保留提前排期已选的来源。
-  const booked = new Set((await activeBookings(db,month)).map(b=>b.annualPlanId));
-  const types=(await readTaxonomy(db)).subjectCategories;
+
   for (const { row, block } of rows) {
     if (!row.subjectId || !row.categoryId) continue;
     const type=types.find(t=>t.id===row.categoryId&&t.subjectId===row.subjectId);
@@ -107,7 +113,47 @@ export async function annualGroups(db: Database, month: string): Promise<PlanGro
     }
     groups.set(key, group);
   }
-  return [...groups.values()];
+  return groups;
+}
+
+// 根据实际起止日期选月份。沿用月会的项目认定，跨年同一项目不能重复加，班别不同可以分开选。
+export async function monthlyChoices(db:Database,target:string):Promise<MonthlyChoice[]> {
+  const rows=await db.select({row:annual,block:blocks}).from(annual)
+    .innerJoin(blocks,eq(blocks.planId,annual.id)).where(eq(annual.isActive,true))
+    .orderBy(asc(annual.sortOrder),asc(annual.id),asc(blocks.startMonth));
+  const types=(await readTaxonomy(db)).subjectCategories;
+  const byMonth=new Map<string,AnnualRow[]>();
+  for(const pair of rows){
+    const [start,end]=blockDates(normalizeBlock(pair.block),pair.row.year);
+    for(let m=start.slice(0,7);m<=end.slice(0,7);m=adjacentMonth(m,1)){
+      const list=byMonth.get(m)??[];
+      list.push(pair);
+      byMonth.set(m,list);
+    }
+  }
+  const current=groupAnnualRows(byMonth.get(target)??[],types,new Set());
+  const ids=new Map<string,Set<string>>();
+  const choices=new Map<string,MonthlyChoice>();
+  for(const [month,list] of byMonth){
+    if(month===target)continue;
+    for(const [key,group] of groupAnnualRows(list,types,new Set())){
+      if(current.has(key))continue;
+      const related=ids.get(key)??new Set<string>();
+      related.add(group.id);
+      ids.set(key,related);
+      const slot=JSON.stringify([group.id,group.note]);
+      const choice=choices.get(slot)??{group,months:[],relatedIds:[]};
+      choice.months.push(month);
+      choices.set(slot,choice);
+    }
+  }
+  const byId=new Map<string,string[]>();
+  for(const group of ids.values()){
+    const all=[...group];
+    for(const id of all)byId.set(id,all);
+  }
+  for(const c of choices.values())c.relatedIds=byId.get(c.group.id)!;
+  return [...choices.values()];
 }
 export function activeBookings(db: Database, month: string) {
   return db

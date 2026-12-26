@@ -1,4 +1,5 @@
 import type {APIRoute} from 'astro';
+import {monthlyChoices} from '../../db/schedule-bookings';
 import {getDb} from '../../db/client';
 import {readMonthlyCalendar,monthlyLinkCandidates} from '../../db/monthly-plan-links';
 import {monthSchema} from '../../db/monthly-private';
@@ -17,6 +18,7 @@ export const GET:APIRoute=async({url})=>{
    if(!/^[0-9a-f-]{36}$/i.test(schedule))return Response.json({message:'排期编号无效。'},{status:422});
    const[row]=await db.select({month:operationsMonthlyPlan.month}).from(operationsMonthlyPlanAssignment).innerJoin(operationsMonthlyPlan,eq(operationsMonthlyPlan.id,operationsMonthlyPlanAssignment.planId)).where(eq(operationsMonthlyPlanAssignment.scheduleId,schedule)).orderBy(desc(operationsMonthlyPlan.month));month=row?.month;
   }else{const parsed=monthSchema.safeParse(url.searchParams.get('month'));if(!parsed.success)return Response.json({message:'请选择有效月份。'},{status:422});month=parsed.data;}
+  if(month&&url.searchParams.get('sources')==='1')return Response.json({sources:await monthlyChoices(db,month)});
   const plan=month?await readMonthlyCalendar(db,month):null;
   if(plan&&url.searchParams.get('choices')==='1'){
    const group=url.searchParams.get('group')??'',week=Number(url.searchParams.get('week'));
