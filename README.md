@@ -8,9 +8,9 @@
 
 前端从「组织与人员」进入 `/organization` 查看团队、岗位与协作流程。销售部和中端部各有组织页。部门主管维护本部门职责和协作说明，成员只读。总图同时展示四类关系，单独看某类关系时岗位位置保持不动。默认按职级对齐，可切回紧凑布局、筛选部门和岗位或放大局部。晋升图中的锁只表示主管暂未开放晋升。
 
-两位总管理员登录后可在首页切到[总工作台](https://qiuyun-frontend.vercel.app/business/overview)，从底部进入[产品目录](https://qiuyun-frontend.vercel.app/business/overview/manage)，按年度维护产品母文档、班别、师资与报价。模块进度与待办见[产品管理与母文档](handoff.md#产品管理与母文档)。
+两位总管理员从[总工作台](https://qiuyun-frontend.vercel.app/business/overview)进入[产品目录](https://qiuyun-frontend.vercel.app/business/overview/manage)，按年度维护产品母文档、班别、师资与报价。填写时可打开「填写说明」。[产品管理文档](docs/modules/product-management.md)说明各板块的关系、关键决定、代码入口和后续阅读版。
 
-跨年复制默认只换编号末尾的年份，原件和副本之后可独立修改。目录或产品内的「填写说明」可查操作步骤和不同班型的填写规则。在「更多 → 复制产品 JSON」里选「复制给老师」，一次复制提问说明、本课核对清单和产品 JSON。空白项附填写提示，已填项只提示核对要点。AI 先列出待补项、需核对的清单和重复标准的整理建议。老师选好负责的范围后再回答。只需要产品数据时选「只复制 JSON」。两种方式都包含学生报价和销售底价，发给老师前请核对接收人。导入时先预览，再存为草稿。可按板块保存草稿，也可点底部「保存全部草稿」或按 Ctrl + S。在「产品组成」里分阶段填写授课小时，教学阶段会同步显示时长。赠送的模考可按次记录。固定时长的课程要先核对阶段合计和授课合计，点「更新版本」后整份草稿才生效。「上线产品」和「更新版本」并排显示。有未保存的修改或未生效的草稿时，需先处理再上线。
+「保存全部草稿」或 Ctrl + S 保存修改。「更新版本」让整份草稿生效，产品上线另行确认。「复制给老师」和「只复制 JSON」都包含销售底价，转发前请核对接收人。详见[老师补录与 JSON 导入](docs/modules/product-management.md#08-ai-与-json)。
 
 侧栏可切换到[组织与人员](https://qiuyun-frontend.vercel.app/business/overview/manage?view=organization)。组织架构可按人事、前端、销售、中端和 IT 五个部门查看岗位职级、汇报、协作、任务指派和晋升路径。人事部与 IT 部只管理组织和任职，不增加工作台权限。人员名册负责建档、调整任职与核对旧账号的岗位，账号管理负责开户、登录名、启停与密码。产品时间线与经营报告待确认。
 
@@ -48,7 +48,8 @@
 
 - [前端内容工作台](https://qiuyun-frontend.vercel.app/)展示九张真实作品。[销售工作台](https://qiuyun-frontend.vercel.app/#sales)和[中端工作台](https://qiuyun-frontend.vercel.app/#delivery)可切换查看部门协作场景。登录后可查看本部门组织架构。
 - [公网工作台](https://qiuyun-frontend.vercel.app/business/operations-schedule)
-- [最新交接](handoff.md)：最近交付、验证范围和接手顺序。
+- [最新交接](handoff.md)记录最近交付、验证范围和接手顺序。
+- [业务模块目录](docs/modules/README.md)按模块查阅现状、业务规则、设计理由和后续开发入口。
 - [文档导航](docs/README.md)：业务规则、代码、数据库和发布说明。
 
 ## 本地启动
