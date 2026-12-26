@@ -230,7 +230,11 @@ try {
   };
   const save = (g: string) => persist(() => click('保存草稿', block(g)));
   const publish = () => persist(() => click('更新版本', pane));
-  await block('study').getByText('待添加').waitFor();
+  const study = block('study');
+  const emptyStudy = study.getByText('尚未填写教学阶段', { exact: true });
+  const addPreclass = button('＋ 添加课前安排（选填）', study);
+  await emptyStudy.waitFor();
+  assert.doesNotMatch(await study.innerText(), /课前安排|待添加|正课阶段/);
   await shot('profile');
   assert.deepEqual(await pane.boundingBox(), before);
   assert.deepEqual(await pane.locator('.pc-close').boundingBox(), cross);
@@ -457,7 +461,26 @@ try {
   assert.equal(await pane.locator('#pc-stem').inputValue(), 'P-MATH-STEP-1VN-SPRINT');
   doc = await persist(() => click('建立档案', pane));
   assert.equal(doc.revision, 10);
-  await click('＋ 添加课前安排', pane);
+  await emptyStudy.waitFor();
+  await study.scrollIntoViewIfNeeded();
+  await shot('study-empty');
+  await button('编辑', study).press('Enter');
+  assert(await addPreclass.isVisible());
+  assert.doesNotMatch(await study.innerText(), /待添加|正课阶段/);
+  await shot('study-edit-empty');
+  await click('＋ 添加阶段', study);
+  await study.getByLabel('阶段1阶段名称').fill('分章学习');
+  await addPreclass.press('Enter');
+  await study.getByLabel('试课安排').fill('讲解一道题');
+  await click('取消', study);
+  await emptyStudy.waitFor();
+  assert.doesNotMatch(await study.innerText(), /课前安排|分章学习|讲解一道题/);
+  await edit('study');
+  await addPreclass.click();
+  await save('study');
+  await emptyStudy.waitFor();
+  assert.doesNotMatch(await study.innerText(), /课前安排/);
+  await edit('study');
   await pane.getByLabel('摸底测试').fill('入学摸底');
   await edit('overview');
   await block('overview').getByRole('radio', { name: '区间' }).check();
@@ -483,6 +506,10 @@ try {
   await aligned(block('overview'), ['时长区间起点', '时长区间终点']);
   doc = await save('study');
   assert.equal(doc.draft.study.test, '入学摸底');
+  assert.match(await study.innerText(), /入学摸底/);
+  assert.doesNotMatch(await study.innerText(), /第 0 阶段|试课安排|添加课前安排|尚未填写/);
+  await study.scrollIntoViewIfNeeded();
+  await shot('study-preclass');
   assert.equal(doc.draft.overview.start, '');
   await save('overview');
   await click('添加班别', pane);
@@ -559,6 +586,7 @@ try {
   await click('移除课前安排', block('study'));
   await confirm();
   await save('study');
+  await emptyStudy.waitFor();
   doc = await publish();
   assert.equal(doc.revision, 11);
   assert(!doc.history[0].value.study.byRun[doc.history[0].value.runs[0].id].preclass);
@@ -928,7 +956,6 @@ try {
   // 合班实际共用 4 小时，各班独立记录仍为 2 小时。穿插课不指定阶段也计入。
   const allDrafts = button('保存全部草稿', pane);
   const overview = block('overview');
-  const study = block('study');
   await pane.locator('[data-num="001"]').click();
   assert(await allDrafts.isDisabled());
   await edit('study');
@@ -1218,6 +1245,12 @@ try {
   assert.doesNotMatch(await courses.innerText(), /按下表自动合计|正课的教学安排和课时/);
   await shot('composition-table');
   await scrollBlock('study');
+  assert.doesNotMatch(await study.innerText(), /正课阶段|课前安排|尚未填写/);
+  assert.match(await study.innerText(), /教学阶段合计/);
+  await click('全部收起', study);
+  assert.equal(await study.locator('.seq-toggle[aria-expanded="false"]').count(), 3);
+  await click('全部展开', study);
+  assert.equal(await study.locator('.seq-toggle[aria-expanded="true"]').count(), 3);
   assert.deepEqual(
     await study.locator('.duration').allTextContents(),
     ['72', '12', '16'].map((n) => '按产品组成合计　' + n + ' 小时'),

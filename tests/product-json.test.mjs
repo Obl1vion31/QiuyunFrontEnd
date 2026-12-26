@@ -51,6 +51,23 @@ test('空档、已填、空白、否、零与待补含义互不混用', () => {
     assert.deepEqual(apply(doc, { 产品定位: { 课程目标: x } }).doc, doc);
   assert.deepEqual(apply(doc, out).doc, doc);
 });
+test('老师按教学阶段核对讲授和讲评，跳过空的课前安排，沿用原 JSON 字段', () => {
+  const checklist = (product) => teacherMessage(product).split('本次核对事项')[1].split('\n\n产品 JSON\n')[0];
+  const d = fresh();
+  d.fit.focus = '学习基础知识';
+  const empty = checklist(copy(d));
+  assert.match(empty, /这门课分几个教学阶段/);
+  assert.doesNotMatch(empty, /正课|课前安排|摸底测试|试课安排/);
+  const product = copy(sample());
+  const review = checklist(product);
+  assert.match(review, /教学阶段依次是分章、模考/);
+  assert.match(review, /教学阶段 → 第 1 轮「分章」 → 教学安排/);
+  assert.doesNotMatch(review, /正课阶段|课前安排/);
+  assert.match(promptText, /讲授和讲评都计入所在阶段.*同一小时只算一次/);
+  assert.match(promptText, /课前安排选填.*未填就跳过/);
+  assert.deepEqual(JSON.parse(teacherMessage(product).split('\n\n产品 JSON\n')[1]), product);
+  assert.deepEqual(product.教学阶段.正课阶段.map((s) => s.阶段名称), ['分章', '模考']);
+});
 test('试课和授课说明允许输入文字，资料来源不是选项，收款方式仍须从列表中选', () => {
   const patch = {
     教学阶段: { 课前安排: { 试课安排: '先试讲一题。' } },
@@ -263,7 +280,7 @@ test('阶段材料说明选填，关联整类和逐份勾选都不催填，已�
 test('空白产品先问是否适用，多班别共同核对课件、分别确认阶段和项目', () => {
   const empty = teacherMessage(copy(fresh())).split('本次核对事项')[1].split('\n\n产品 JSON')[0];
   assert.match(empty, /会用到哪些资料/);
-  assert.match(empty, /正课是否分阶段/);
+  assert.match(empty, /这门课分几个教学阶段.*不分阶段可跳过/);
   assert.doesNotMatch(empty, /待补|undefined|已列/);
   let doc = appendRun(sample(), {
     id: 'a',
