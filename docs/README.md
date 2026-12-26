@@ -8,6 +8,7 @@
 | 最新交付、验证和接手顺序 | [最新交接](../handoff.md) |
 | 各业务模块做到哪一步，后续怎样写模块文档 | [业务模块目录及模板](modules/README.md) |
 | 产品母文档怎样使用，前端和销售阅读版从哪里接手 | [产品管理](modules/product-management.md) |
+| 月会怎样补选其他月份的帖子、调整篇数和分周，确认后去哪里改 | [月例会与执行月计划](modules/monthly-meeting.md) |
 | 全站和跨模块的业务、权限与技术边界 | [DECISIONS](DECISIONS.md) |
 | 页面视觉、中文阅读与交互规则 | [DESIGN](DESIGN.md) |
 | 当前、下一步与暂缓事项 | [ROADMAP](ROADMAP.md) |

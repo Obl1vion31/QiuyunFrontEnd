@@ -23,7 +23,7 @@
 
 ## 月例会新增月计划（2026-12-27）
 
-应用 `2cbf402`，发布提交 `c877416`，部署 `dpl_AD8wfsENU1evnNzpyNCPdbDvHk3F`。[例会总览](https://qiuyun-frontend.vercel.app/business/meeting-review)的月会在确认预排期前可从其他月份选规划或临时新增，已有项目直接调篇数。新增规则见 [月会与月计划](docs/DECISIONS.md#月会月计划及私域月数据)。
+应用 `2cbf402`，发布提交 `c877416`，部署 `dpl_AD8wfsENU1evnNzpyNCPdbDvHk3F`。[例会总览](https://qiuyun-frontend.vercel.app/business/meeting-review)的月会在确认预排期前可从其他月份选规划或临时新增，已有项目直接调篇数。操作示例、权限和代码入口见[月例会与执行月计划](docs/modules/monthly-meeting.md)。
 
 正式构建通过。用发布包和隔离库核对跨年新增、空白原因、重复和失效来源、取消、分周、保存刷新、原规划链接及已删除规划的历史记录。桌面检查 1280 和 1520 宽度，390 宽度检查关闭入口。两个正式域名的脚本和样式与发布包一致，未登录访问保护正常。
 
