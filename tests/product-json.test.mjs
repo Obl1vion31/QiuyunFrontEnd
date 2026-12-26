@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportProduct, importProduct } from '../src/components/products/product-json.js';
 import { promptText, teacherMessage } from '../src/components/products/product-prompt.js';
-import { emptyBody } from '../src/components/products/model.js';
+import { emptyBody, fieldsBySection } from '../src/components/products/model.js';
 import { appendRun, effective } from '../src/components/products/batch.js';
 import { tally } from '../src/components/products/composition.js';
 import { publicationHoursIssue } from '../src/components/products/validate.js';
@@ -281,7 +281,7 @@ test('首次核对逐轮、逐档列全待补项，另列未确认的文字和�
   assert.match(review, /起算日尚待确认/);
   assert.match(review, /讲义已列 2 项/);
   assert.doesNotMatch(promptText, /每次只问一组相关问题，优先问/);
-  assert.match(promptText, /第一条回复.*一次列全.*跳过哪些/);
+  assert.match(promptText, /第一条回复.*一次列全[\s\S]*跳过哪些/);
 });
 
 test('多班别和按人报价标明所属班别，自动合计、零、无不要求手填', () => {
@@ -308,7 +308,7 @@ test('一对一只添加模考和不计量的变式训练，跨两轮分配而�
   const three = apply(d, { 教学阶段: { 正课阶段: [{ 阶段名称: rounds[1], 预计时长: '2–8' }] } }).doc;
   const base = copy(three);
   const prompt = teacherMessage(base).split('本次核对事项')[1];
-  assert.match(prompt, /教师按需安排的讲评只写在教学阶段，不单列/);
+  assert.match(promptText, /教师按需安排的讲评只写在教学阶段，不单列/);
   assert.match(prompt, /产品组成暂未添加。仅整理正文有依据的项目/);
   const { doc } = apply(three, {
     产品编号: base.产品编号,
@@ -378,7 +378,8 @@ test('无论班型都按课时分配判断，保留已有拆分，示例不写�
       assert.deepEqual(JSON.parse(json), product);
       return review;
     };
-    assert.match(check(d), /只有产品明确为不同课程分别分配课时/);
+    assert.match(teacherMessage(copy(d)), /按产品是否为不同课程分别分配课时判断/);
+    assert.match(check(d), /产品组成暂未添加/);
     const { doc } = apply(d, {
       产品组成: [
         { 种类: '子课程', 项目名称: '正课', 数量: 40 },
@@ -390,4 +391,99 @@ test('无论班型都按课时分配判断，保留已有拆分，示例不写�
     assert.match(review, /沿用已有子课程/);
     assert.doesNotMatch(review, /教师按需安排的讲评只写在教学阶段|48 小时/);
   }
+});
+
+test('复制给老师按实际内容提示，单独复制的通用说明不再带全部字段问法', () => {
+  const doc = fresh();
+  const hints = (d) => teacherMessage(copy(d)).slice(promptText.length).split('本次核对事项')[0];
+  const full = fieldsBySection.fit.find(([k]) => k === 'foundation')[3];
+  assert.doesNotMatch(promptText, /学生最好先学过什么|怎么试课/);
+  assert(hints(doc).includes(full));
+  assert.doesNotMatch(hints(doc), /试课安排|摸底测试/);
+  doc.fit.foundation = '建议学过微积分。';
+  doc.study.preclass = true;
+  doc.study.trial = '免费试课 30 分钟';
+  doc.service.replay = '有效期一年';
+  doc.service.gift = '无';
+  const partial = hints(doc);
+  assert(!partial.includes(full));
+  assert.match(partial, /建议基础（基础和时间投入）/);
+  assert.match(partial, /试课安排（形式、时长、费用、反馈）/);
+  assert.match(partial, /录播与回放说明（观看渠道、起算日、有效期）/);
+  assert.match(partial, /可以公开.*公开时要注明什么/);
+  assert.doesNotMatch(partial, /摸底测试|赠送服务|怎么试课|署名/);
+  const original = copy(doc);
+  const message = teacherMessage(original);
+  assert.deepEqual(JSON.parse(message.split('\n\n产品 JSON\n')[1]), original);
+  assert.match(message, /不能为了去重把已有服务改成“无”/);
+  assert.match(message, /服务不计量不代表题库排除这些题/);
+});
+
+test('多个班别共用同一条填写问法，缺项仍能定位到班别', () => {
+  let doc = appendRun(sample(), { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
+  doc = appendRun(doc, { id: 'b', name: '冲刺班', code: 'SPRINT', num: '002' }, 'a');
+  const product = copy(doc);
+  product.班别[0].产品定位.建议基础 = '已学微积分';
+  const before = structuredClone(product);
+  const guide = teacherMessage(product).split('\n\n产品 JSON\n')[0];
+  assert.equal(guide.match(/学生最好先学过什么/g)?.length, 1);
+  assert.match(guide, /冲刺班.*产品定位 → 建议基础/);
+  assert.doesNotMatch(guide, /基础班.*产品定位 → 建议基础/);
+  assert.deepEqual(before, product);
+});
+
+test('同一配题标准在两轮重复，只提示一次。确认整理后只改配套备注，阶段交付和分配不动', () => {
+  const rule = '每道模考错题至少配 5 道同类变式题';
+  const rounds = ['首轮模考', '再测与冲刺'];
+  const { doc } = apply(fresh(), {
+    教学阶段: {
+      正课阶段: [
+        { 阶段名称: rounds[0], 阶段交付: '逐题分析错因，' + rule + '。' },
+        {
+          阶段名称: rounds[1],
+          阶段交付: '逐卷讲评，' + rule.replaceAll(' ', '') + '，并讲解巩固训练中的错题。',
+        },
+      ],
+    },
+    产品组成: [
+      {
+        项目名称: '变式训练',
+        种类: '配套',
+        单位: '不计量',
+        提供方式: '赠送',
+        计入课时: false,
+        安排: '指定阶段',
+        阶段分配: rounds.map((阶段) => ({ 阶段 })),
+        备注: rule + '。',
+      },
+    ],
+  });
+  const original = copy(doc);
+  const message = teacherMessage(original);
+  assert.equal(message.match(/有相同表述/g)?.length, 1);
+  assert.match(message, /「变式训练」备注与首轮模考的阶段交付、再测与冲刺的阶段交付/);
+  assert.deepEqual(copy(doc), original);
+  const adjusted = apply(doc, {
+    教学阶段: {
+      正课阶段: [
+        { 阶段名称: rounds[0], 阶段交付: '逐题分析错因，安排「变式训练」。' },
+        { 阶段名称: rounds[1], 阶段交付: '逐卷讲评，继续安排「变式训练」，并讲解巩固训练中的错题。' },
+      ],
+    },
+  });
+  assert.equal(adjusted.changes.length, 2);
+  const { 标识, 项目名称 } = original.产品组成[0];
+  const note = rule.replace('5', '8') + '。';
+  const next = apply(adjusted.doc, { 产品组成: [{ 标识, 项目名称, 备注: note }] });
+  assert.deepEqual(
+    next.changes.map(({ field }) => field),
+    ['产品组成 / 变式训练 / 备注'],
+  );
+  assert.deepEqual(copy(next.doc).教学阶段, copy(adjusted.doc).教学阶段);
+  assert.deepEqual(copy(next.doc).产品组成[0], { ...original.产品组成[0], 备注: note });
+  assert.doesNotMatch(teacherMessage(copy(next.doc)), /有相同表述|至少配 5 道/);
+  const exception = apply(next.doc, {
+    教学阶段: { 正课阶段: [{ 阶段名称: rounds[0], 阶段交付: rule + '。' }] },
+  });
+  assert.doesNotMatch(teacherMessage(copy(exception.doc)), /有相同表述/);
 });

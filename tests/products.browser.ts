@@ -1243,6 +1243,10 @@ try {
   await dialog.waitFor({ state: 'hidden' });
   const forTeacher = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(forTeacher, /本次核对事项/);
+  assert.match(forTeacher, /同一条规则只写一处/);
+  assert.match(forTeacher, /空白项怎么填/);
+  assert.match(forTeacher, /建议基础　学生最好先学过什么/);
+  assert.doesNotMatch(forTeacher, /已填项只查遗漏或矛盾/);
   assert.match(forTeacher, /最后只问我负责哪些、跳过哪些/);
   assert.match(forTeacher, /需要确认的内容/);
   assert.match(forTeacher, /产品组成已列模考、课后答疑/);
@@ -1260,6 +1264,7 @@ try {
   const patch = {
     产品编号: copied.产品编号,
     校对码: copied.校对码,
+    产品定位: { 建议基础: '已学微积分。' },
     课件资料: [{ 类型: '讲义', 资料: ['分章练习'] }],
     教学阶段: { 正课阶段: [{ 阶段名称: '分章学习', 预计时长: '0–10', 关联类型: ['讲义'] }] },
   };
@@ -1272,6 +1277,14 @@ try {
   assert.equal(imported.draft.study.stages[0].cols[1], '0–10');
   assert.deepEqual(imported.draft.study.stages[0].books, [imported.draft.overview.handouts[0].id]);
   await dialog.waitFor({ state: 'hidden' });
+  await menu('复制产品 JSON');
+  await click('复制给老师', dialog);
+  await dialog.waitFor({ state: 'hidden' });
+  const afterImport = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(afterImport, /已填项只查遗漏或矛盾/);
+  assert.match(afterImport, /建议基础（基础和时间投入）/);
+  assert.doesNotMatch(afterImport, /学生最好先学过什么/);
+  assert.equal(JSON.parse(afterImport.split('\n\n产品 JSON\n').at(-1)!).产品定位.建议基础, '已学微积分。');
   await click('返回目录', pane);
   // 同一份配套跨两轮。查看时只看数量，编辑时气泡不能挤动表格或改动草稿。
   assert.equal((await post({ kind: 'year', year: 2038 })).status(), 200);

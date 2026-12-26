@@ -24,7 +24,7 @@ export function PromptGuide() {
         </button>
       </div>
       <p>
-        先保存草稿，点「更多 → 复制产品 JSON」。选「复制给老师」，一次复制 AI 提问说明、这门课的核对清单和产品 JSON。请老师将整段粘贴给 AI。AI 会先列出所有待补和需要确认的内容，包括已填了一部分的讲义。老师选好自己负责的部分，AI 再逐项提问。
+        先保存草稿，点「更多 → 复制产品 JSON」。选「复制给老师」，一次复制 AI 提问说明、这门课的核对清单和产品 JSON。请老师将整段粘贴给 AI。空白项会附上填写提示，已填项只核对遗漏和矛盾。AI 先列出待补项、需要核对的清单和重复的标准。老师选好负责的部分，再确认具体改动。
       </p>
       <p>
         选「只复制 JSON」可以单独复制数据。两种方式都优先取已保存的草稿，没有草稿时取生效版。内容包含学生报价和销售底价，发送前请核对接收人。教师到手价和占比不会带出。
@@ -36,6 +36,7 @@ export function PromptGuide() {
       {message.startsWith('请') && (
         <textarea readOnly ref={area} onFocus={(e) => e.target.select()} value={promptText} />
       )}
+      <p>下方是通用说明。「复制给老师」会根据这门课的实际内容补上逐项提示和核对清单。</p>
       {productPrompt.map(([title, body]) => (
         <section key={title}>
           <h3>{title}</h3>
