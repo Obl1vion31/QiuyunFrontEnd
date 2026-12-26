@@ -1,3 +1,9 @@
+## 总周期规划、重要节点与提前排期（2026-12-26）
+
+应用 `da6b90d`，部署 `dpl_AjkSrKdRQiQN984uHpTQTvbcL8rh`，正式库 0075。[总周期规划](https://qiuyun-frontend.vercel.app/business/annual-plan?year=2027)采用 D 版。每次安排和学科节点可以互相关联，提前排期同步到排期日历与可编辑月会。
+
+正式构建、数据库检查和 26 项测试通过。隔离环境实际核对了展开收起、双向关联、改期保留节点、连续排三篇、月会改期与取消、跨年和删除记录。正式站核对了域名、页面资源、登录保护和迁移前后原有数据。试排内容仅在本机使用。
+
 ## 产品管理的说明气泡和展开收起（2026-12-26）
 
 应用 `7a4b6ee`，部署 `dpl_9eYEoxLCBgDWbDHMRH9UUr4iJFL2`。[产品目录](https://qiuyun-frontend.vercel.app/business/overview/manage)和母文档共用 `Fold`。产品组成、题量统计的 ⓘ 悬停底色为正圆。题量统计用「查看填写示例」单独展开 STEP 与 TMUA 表格。长期规则见[设计原则](docs/DESIGN.md#异步反馈与动效)。
