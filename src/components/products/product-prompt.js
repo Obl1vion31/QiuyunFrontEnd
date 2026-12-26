@@ -58,7 +58,7 @@ const checks = {
   coverage: '来源和去重',
   selection: '课堂、作业、模考选题',
   public: '公开范围和标注要求',
-  permit: '授权人和隐私处理',
+  permit: '展示前要征得谁的同意、哪些信息要遮住',
   internal: '资料和可见人员',
 };
 const guidance = Object.entries(fieldsBySection).flatMap(([section, fields]) =>

@@ -421,7 +421,9 @@ test('复制给老师按实际内容提示，单独复制的通用说明不再�
   doc.study.trial = '免费试课 30 分钟';
   doc.service.replay = '有效期一年';
   doc.service.gift = '无';
+  doc.usage.permit = '使用答卷前先取得授权。';
   const partial = hints(doc);
+  assert.match(partial, /授权后使用（展示前要征得谁的同意、哪些信息要遮住）/);
   assert(!partial.includes(full));
   assert.match(partial, /建议基础（基础和时间投入）/);
   assert.match(partial, /试课安排（形式、时长、费用、反馈）/);
