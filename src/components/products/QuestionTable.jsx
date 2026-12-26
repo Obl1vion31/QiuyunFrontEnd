@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import React, { useId, useRef, useState } from 'react';
 import { InfoButton } from './InfoButton';
 import { uid } from './model';
@@ -22,9 +23,9 @@ export function QuestionTable({ x }) {
   const [opened, toggle] = useState(false);
   const [exam, choose] = useState(x.doc.info.series === 'TMUA' ? 'TMUA' : 'STEP');
   const example = samples[exam];
-  const info = useRef(null),
+  const exampleButton = useRef(null),
     area = useRef(null),
-    helpId = useId();
+    exampleId = useId();
   const error = countError(value);
   function focus(key) {
     requestAnimationFrame(() => {
@@ -83,83 +84,82 @@ export function QuestionTable({ x }) {
     });
   }
   function helpKey(e) {
-    if (opened && e.key === 'Escape') {
+    if (opened && e.key === 'Escape' && !area.current.querySelector(':popover-open')) {
       e.preventDefault();
       e.stopPropagation();
       toggle(false);
-      info.current.focus();
+      exampleButton.current.focus({ preventScroll: true });
     }
   }
   return (
     <div className="qtable" ref={area} onKeyDown={helpKey}>
       <div className="q-head">
         <strong>题量统计</strong>
-        <InfoButton
-          label="题量统计填写说明"
-          buttonRef={info}
-          helpId={helpId}
-          opened={opened}
+        <InfoButton label="题量统计填写说明" boundary="#block-bank">
+          <p>用途和来源相同的题写在同一行。有年份就写在来源后面，右边按科目或试卷分列填写题数。</p>
+          <p>还没统计的先留空，确认没有题目才填 0。</p>
+        </InfoButton>
+        <button
+          type="button"
+          className="pc-text q-examples"
+          ref={exampleButton}
+          aria-expanded={opened}
+          aria-controls={exampleId}
           onClick={() => toggle(!opened)}
-        />
+        >
+          {opened ? '收起填写示例' : '查看填写示例'}
+          <svg className="pc-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+          </svg>
+        </button>
         {editing && (
           <button type="button" data-q="add" className="pc-btn q-add" onClick={() => addCategories([''])}>
             ＋ 添加一列
           </button>
         )}
       </div>
-      <div className="q-help" id={helpId} hidden={!opened}>
-        <div className="q-top">
-          <p>用途和来源相同的题写在同一行，有年份就写在来源后面。右边按科目或试卷分列，填上各自的题数。</p>
-          <button
-            type="button"
-            className="pc-text"
-            onClick={() => {
-              toggle(false);
-              info.current.focus();
-            }}
-          >
-            收起说明
-          </button>
-        </div>
-        <div className="q-example-controls">
-          <div role="group" aria-label="切换填写示例">
-            {Object.keys(samples).map((name) => (
-              <button type="button" key={name} aria-pressed={exam === name} onClick={() => choose(name)}>
-                {name} 示例
+      <Fold open={opened} id={exampleId}>
+        <div className="q-help">
+          <div className="q-example-controls">
+            <div role="group" aria-label="切换填写示例">
+              {Object.keys(samples).map((name) => (
+                <button type="button" key={name} aria-pressed={exam === name} onClick={() => choose(name)}>
+                  {name} 示例
+                </button>
+              ))}
+            </div>
+            {editing && !categories.length && (
+              <button type="button" className="pc-text" onClick={() => addCategories(example.heads)}>
+                只用这组表头
               </button>
-            ))}
+            )}
           </div>
-          {editing && !categories.length && (
-            <button type="button" className="pc-text" onClick={() => addCategories(example.heads)}>
-              只用这组表头
-            </button>
-          )}
+          <div className="q-sample-wrap">
+            <table aria-label={exam + ' 填写示例'} className="q-sample">
+              <thead>
+                <tr>
+                  {['序号', '用途', '来源及年份', ...example.heads, '合计'].map((t) => (
+                    <th key={t} scope="col">
+                      {t}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>01</td>
+                  <td>{example.use}</td>
+                  <td>{example.source}</td>
+                  {example.numbers.map((v, i) => (
+                    <td key={i}>{v}</td>
+                  ))}
+                  <td>{total(example.numbers)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div className="q-sample-wrap">
-          <table aria-label={exam + ' 填写示例'} className="q-sample">
-            <thead>
-              <tr>
-                {['序号', '用途', '来源及年份', ...example.heads, '合计'].map((t) => (
-                  <th key={t} scope="col">
-                    {t}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>01</td>
-                <td>{example.use}</td>
-                <td>{example.source}</td>
-                {example.numbers.map((v, i) => (
-                  <td key={i}>{v}</td>
-                ))}
-                <td>{total(example.numbers)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </Fold>
       {editing || !!sets.length || !!categories.length ? (
         <div className="q-scroll">
           <table
@@ -235,7 +235,7 @@ export function QuestionTable({ x }) {
                         ? '点下方「添加一行」，填写用途、来源和题数。'
                         : opened
                           ? '可以沿用上面的表头，也可以点「添加一列」自己写。'
-                          : '点「添加一列」写表头，或点 ⓘ 查看填写示例。'
+                          : '点「添加一列」自定表头，或点「查看填写示例」选用示例表头。'
                       : '待补'}
                   </td>
                 </tr>

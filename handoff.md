@@ -1,3 +1,9 @@
+## 产品管理的说明气泡和展开收起（2026-12-26）
+
+应用 `7a4b6ee`，部署 `dpl_9eYEoxLCBgDWbDHMRH9UUr4iJFL2`。[产品目录](https://qiuyun-frontend.vercel.app/business/overview/manage)和母文档共用 `Fold`。产品组成、题量统计的 ⓘ 悬停底色为正圆。题量统计用「查看填写示例」单独展开 STEP 与 TMUA 表格。长期规则见[设计原则](docs/DESIGN.md#异步反馈与动效)。
+
+正式构建、28 项课时与 JSON 测试、隔离库浏览器流程通过。已查看桌面展开和收起的中间画面，检查连续点击、键盘、减少动态效果和窄屏气泡。两个正式域名、产品入口登录保护和发布文件已核对。
+
 ## 复制给老师与产品 JSON 导入（2026-12-26）
 
 应用 `087e023`，部署 `dpl_CHBodzHsHkRStM8DjYX3hg8oP6uM`，沿用正式库 0074。[产品目录](https://qiuyun-frontend.vercel.app/business/overview/manage)的教师提示按已填和待补内容分别提问。配套服务的具体标准集中在项目备注，阶段交付保留教学动作。资料授权提示改为询问展示前需要谁同意、哪些信息要遮住。修复试课、回放、答疑和赠送服务导入时把资料来源误当成选项的问题。

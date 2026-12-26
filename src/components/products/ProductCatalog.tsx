@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import React, { useEffect, useState } from 'react';
 import {
   seriesNames,
@@ -179,94 +180,86 @@ export default function ProductCatalog({ initial }: { initial: Catalog }) {
                 ＋ 新增产品
               </button>
             </div>
-            <div className="pc-collapse" data-open={expanded}>
-              <div style={{ visibility: expanded ? 'visible' : 'hidden' }}>
-                {shown.length === 0 ? (
-                  <p className="pc-empty">本年度暂无产品，可以新增产品或从其他年度复制。</p>
-                ) : (
-                  <>
-                    <div className="pc-columns">
-                      <span>课程系列</span>
-                      <span>产品名称</span>
-                      <span>产品编号</span>
-                      <span>上线状态</span>
-                      <span>版本</span>
-                    </div>
-                    {seriesNames.map((s) => {
-                      const rows = shown
-                        .filter((p) => p.details.series === s)
-                        .sort((a, b) => formatRank(a.details.format) - formatRank(b.details.format));
-                      if (!rows.length) return null;
-                      const key = year + s,
-                        visible = open(key);
-                      return (
-                        <div className="pc-series" key={s} data-tone={tone(s)} data-open={visible}>
-                          <button className="pc-toggle" aria-expanded={visible} onClick={() => toggle(key)}>
-                            <Chevron />
-                            {s}
-                          </button>
-                          <div className="pc-group">
-                            <div className="pc-collapse" data-open={visible}>
-                              <div
-                                style={{
-                                  visibility: visible ? 'visible' : 'hidden',
+            <Fold open={expanded}>
+              {shown.length === 0 ? (
+                <p className="pc-empty">本年度暂无产品，可以新增产品或从其他年度复制。</p>
+              ) : (
+                <>
+                  <div className="pc-columns">
+                    <span>课程系列</span>
+                    <span>产品名称</span>
+                    <span>产品编号</span>
+                    <span>上线状态</span>
+                    <span>版本</span>
+                  </div>
+                  {seriesNames.map((s) => {
+                    const rows = shown
+                      .filter((p) => p.details.series === s)
+                      .sort((a, b) => formatRank(a.details.format) - formatRank(b.details.format));
+                    if (!rows.length) return null;
+                    const key = year + s,
+                      visible = open(key);
+                    return (
+                      <div className="pc-series" key={s} data-tone={tone(s)} data-open={visible}>
+                        <button className="pc-toggle" aria-expanded={visible} onClick={() => toggle(key)}>
+                          <Chevron />
+                          {s}
+                        </button>
+                        <div className="pc-group">
+                          <Fold open={visible}>
+                            {rows.map((p) => (
+                              <button
+                                type="button"
+                                key={p.id}
+                                className="pc-row"
+                                draggable
+                                data-id={p.id}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Delete' && !e.repeat) {
+                                    e.preventDefault();
+                                    void trash.remove(p, true);
+                                  }
                                 }}
+                                title="点击查看产品，拖到其他年度复制，拖到垃圾桶或按 Delete 删除"
+                                onDragStart={(e) => {
+                                  e.dataTransfer.effectAllowed = 'copyMove';
+                                  e.dataTransfer.setData('application/x-qiuyun-product', p.id);
+                                  drag(p);
+                                }}
+                                onDragEnd={endDrag}
+                                onClick={() => edit(p)}
+                                data-highlight={highlight === p.id}
                               >
-                                {rows.map((p) => (
-                                  <button
-                                    type="button"
-                                    key={p.id}
-                                    className="pc-row"
-                                    draggable
-                                    data-id={p.id}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Delete' && !e.repeat) {
-                                        e.preventDefault();
-                                        void trash.remove(p, true);
-                                      }
-                                    }}
-                                    title="点击查看产品，拖到其他年度复制，拖到垃圾桶或按 Delete 删除"
-                                    onDragStart={(e) => {
-                                      e.dataTransfer.effectAllowed = 'copyMove';
-                                      e.dataTransfer.setData('application/x-qiuyun-product', p.id);
-                                      drag(p);
-                                    }}
-                                    onDragEnd={endDrag}
-                                    onClick={() => edit(p)}
-                                    data-highlight={highlight === p.id}
-                                  >
-                                    <span>
-                                      <b>{productName(p.details)}</b>
-                                      {p.details.alias && <small>{p.details.alias}</small>}
-                                    </span>
-                                    <span className="pc-code">{fullCode(p)}</span>
-                                    <span data-state={p.visibility}>{p.visibility}</span>
-                                    <span>
-                                      {formatRevision(p.revision)}
-                                      {p.hasDraft && <small className="draft-flag">有草稿</small>}
-                                    </span>
-                                    <Chevron />
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                            <button
-                              className="pc-summary"
-                              tabIndex={visible ? -1 : 0}
-                              aria-hidden={visible}
-                              onClick={() => toggle(key)}
-                            >
-                              {rows.map((p) => p.details.format).join(' · ')}
-                              <small>{rows.length} 个产品</small>
-                            </button>
-                          </div>
+                                <span>
+                                  <b>{productName(p.details)}</b>
+                                  {p.details.alias && <small>{p.details.alias}</small>}
+                                </span>
+                                <span className="pc-code">{fullCode(p)}</span>
+                                <span data-state={p.visibility}>{p.visibility}</span>
+                                <span>
+                                  {formatRevision(p.revision)}
+                                  {p.hasDraft && <small className="draft-flag">有草稿</small>}
+                                </span>
+                                <Chevron />
+                              </button>
+                            ))}
+                          </Fold>
+                          <button
+                            className="pc-summary"
+                            tabIndex={visible ? -1 : 0}
+                            aria-hidden={visible}
+                            onClick={() => toggle(key)}
+                          >
+                            {rows.map((p) => p.details.format).join(' · ')}
+                            <small>{rows.length} 个产品</small>
+                          </button>
                         </div>
-                      );
-                    })}
-                  </>
-                )}
-              </div>
-            </div>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
+            </Fold>
           </section>
         );
       })}

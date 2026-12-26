@@ -817,9 +817,71 @@ try {
   await page.locator('#book-notes:focus').waitFor();
   await click('取消', courses);
   await pane.locator('[data-num="002"]').click();
+  const scrollBlock = async (g: string) => {
+    await block(g).evaluate((node: HTMLElement) =>
+      node.scrollIntoView({ block: 'start', behavior: 'instant' }),
+    );
+    await settleBusinessUI(page);
+  };
   await edit('bank');
   const bank = block('bank');
-  await click('题量统计填写说明', bank);
+  async function checkCircle(trigger: ReturnType<typeof button>) {
+    await trigger.hover();
+    await settleBusinessUI(page);
+    assert.deepEqual(
+      await trigger.evaluate((el: HTMLElement) => {
+        const rect = el.getBoundingClientRect();
+        return [rect.width, rect.height, getComputedStyle(el).borderRadius, el.getAttribute('aria-expanded')];
+      }),
+      [24, 24, '50%', 'true'],
+    );
+  }
+  await scrollBlock('bank');
+  const hint = button('题量统计填写说明', bank);
+  const bankTop = (await bank.locator('.q-scroll').boundingBox())!.y;
+  await checkCircle(hint);
+  await bank.locator('.lc-help:popover-open').waitFor();
+  assert.equal((await bank.locator('.q-scroll').boundingBox())!.y, bankTop);
+  assert.equal(await bank.locator('.q-sample').isVisible(), false);
+  await shot('bank-hint');
+  await hint.click();
+  await page.keyboard.press('Escape');
+  await bank.locator('.lc-help:popover-open').waitFor({ state: 'hidden' });
+  const examples = bank.locator('.q-examples');
+  const fold = bank.locator('.qtable .pc-collapse');
+  await examples.click();
+  assert.equal(await fold.evaluate((el: HTMLElement) => el.getAnimations().length), 0);
+  await click('TMUA 示例', bank);
+  assert.match(await bank.locator('.q-sample').innerText(), /Paper 1/);
+  await page.keyboard.press('Escape');
+  assert.equal(await bank.locator('.q-examples:focus').count(), 1);
+  assert.equal((await fold.boundingBox())!.height, 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  // 用浏览器实际过渡的中间帧核对展开和收起，避免依赖机器的截图速度。
+  for (const direction of ['open', 'close']) {
+    const mid = await bank.locator('.qtable').evaluate(async (el: HTMLElement) => {
+      const panel = el.querySelector('.pc-collapse')!;
+      el.querySelector<HTMLButtonElement>('.q-examples')!.click();
+      await new Promise(requestAnimationFrame);
+      const transition = panel
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'grid-template-rows')!;
+      transition.pause();
+      transition.currentTime = 70;
+      return [panel.getBoundingClientRect().height, panel.firstElementChild!.scrollHeight];
+    });
+    assert(mid[0] > 0 && mid[0] < mid[1], direction + ' ' + mid);
+    await page.screenshot({ path: dir + '/bank-' + direction + '.png', clip: (await bank.boundingBox())! });
+    await fold.evaluate((el: HTMLElement) => el.getAnimations().forEach((a) => a.play()));
+    await settleBusinessUI(page);
+  }
+  assert.equal((await bank.locator('.q-scroll').boundingBox())!.y, bankTop);
+  await examples.click();
+  await examples.click();
+  await examples.click();
+  await settleBusinessUI(page);
+  await click('STEP 示例', bank);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   assert(!/分类/.test(await bank.innerText()));
   assert.deepEqual(await bank.locator('.q-sample tbody td').allTextContents(), [
     '01',
@@ -1148,12 +1210,6 @@ try {
   await dialog.getByLabel('考前冲刺次数').fill('8');
   await shot('composition-setup');
   await done('完成设置');
-  const scrollBlock = async (g: string) => {
-    await block(g).evaluate((node: HTMLElement) =>
-      node.scrollIntoView({ block: 'start', behavior: 'instant' }),
-    );
-    await settleBusinessUI(page);
-  };
   await scrollBlock('courses');
   assert.equal(await courses.locator('tfoot tr').count(), 1);
   assert.equal(await courses.locator('tfoot .lc-sum').innerText(), '100');
@@ -1312,6 +1368,16 @@ try {
   assert.equal(await courses.locator('.lc-help').count(), 0);
   assert.doesNotMatch(await courses.innerText(), /正课的教学安排|才添加子课程|个阶段/);
   await courses.screenshot({ path: dir + '/summary.png' });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const entry = courses.locator('.lc-name').first();
+  const detail = courses.locator('.lc-expanded').first();
+  await entry.click();
+  await settleBusinessUI(page);
+  assert((await detail.boundingBox())!.height > 0);
+  await entry.click();
+  await settleBusinessUI(page);
+  assert.equal((await detail.boundingBox())!.height, 0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await edit('courses');
   await scrollBlock('courses');
   const table = courses.locator('.lc-table');
@@ -1320,6 +1386,7 @@ try {
     [help, 'course'],
     [serviceInfo, 'service'],
   ] as const) {
+    await checkCircle(trigger);
     await trigger.click();
     await tooltip.waitFor();
     await settleBusinessUI(page);

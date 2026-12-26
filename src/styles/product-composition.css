@@ -287,10 +287,6 @@
   font-size: 13px;
   color: #395375;
 }
-.lc-expanded td > div {
-  text-align: left;
-  align-items: flex-start;
-}
 .lc-expanded .lc-origin {
   display: block;
   color: #2158b8;
@@ -513,9 +509,15 @@
   justify-content: center;
   width: 16px;
 }
+#product-pane .lc-name .qd-icon svg {
+  transition: transform var(--pc-fold-time) var(--pc-fold-ease);
+}
 #product-pane .lc-name[aria-expanded='true'] .qd-icon svg {
   transform: rotate(90deg);
   color: #2254bc;
+}
+#product-pane .lc-expanded .pc-collapse {
+  contain: inline-size;
 }
 #product-pane .lc-table .lc-expanded td {
   padding: 0;

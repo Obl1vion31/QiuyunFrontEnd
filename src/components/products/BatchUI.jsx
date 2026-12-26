@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import { tally, text } from './composition.js';
 import React, { useState } from 'react';
 import { validHours, hourParts } from './validate.js';
@@ -929,99 +930,104 @@ export function Materials({ x }) {
                 </div>
               )}
             </div>
-            {list.map((r, j) => (
-              <div
-                key={r.id}
-                hidden={hide}
-                className="resource-entry record"
-                data-resource="row"
-                tabIndex={-1}
-                id={'book-' + r.id}
-              >
-                {editing && (
-                  <SortHandle
-                    row={r}
-                    name={r.cols[0] || '第' + (j + 1) + '行'}
-                    list={list}
-                    onMove={reorder}
-                  />
-                )}
-                <i>{String(j + 1).padStart(2, '0')}</i>
-                {!editing ? (
-                  <strong>{r.cols[0]}</strong>
-                ) : (
-                  <>
-                    <input
-                      value={r.cols[0]}
-                      aria-label={tn + '资料' + (j + 1) + '名称'}
-                      id={'input-' + r.id}
-                      placeholder="资料名称"
-                      onChange={(e) => patch(r, [e.target.value, t.id])}
+            <Fold open={!hide}>
+              {list.map((r, j) => (
+                <div
+                  key={r.id}
+                  className="resource-entry record"
+                  data-resource="row"
+                  tabIndex={-1}
+                  id={'book-' + r.id}
+                >
+                  {editing && (
+                    <SortHandle
+                      row={r}
+                      name={r.cols[0] || '第' + (j + 1) + '行'}
+                      list={list}
+                      onMove={reorder}
                     />
-                    {types.length > 1 && (
-                      <select
-                        aria-label={tn + '资料' + (j + 1) + '移至类型'}
-                        value=""
-                        onChange={(e) => patch(r, [r.cols[0], e.target.value])}
-                      >
-                        <option value="" disabled>
-                          移至其他类型
-                        </option>
-                        {types
-                          .filter((q) => q.id !== t.id)
-                          .map((q) => (
-                            <option value={q.id} key={q.id}>
-                              {q.cols[0] || '新类型'}
-                            </option>
-                          ))}
-                      </select>
-                    )}
-                    {action('移除', () => del(r), {
-                      className: 'pc-text remove',
-                      'aria-label': '移除' + r.cols[0],
-                    })}
-                  </>
-                )}
-              </div>
-            ))}
-            {editing &&
-              (pasting ? (
-                <div className="paste-rows">
-                  <textarea
-                    aria-label="批量资料"
-                    id={'paste-' + t.id}
-                    rows={3}
-                    value={x.pasting}
-                    placeholder={
-                      tn.includes('讲义')
-                        ? '第一讲  函数与图像\n第二讲  数列与证明'
-                        : '第一套真题模考\n第二套原创模考'
-                    }
-                    onChange={(e) => x.paste(e.target.value)}
-                  />
-                  <div>
-                    <small>每行一份，空行会跳过</small>
-                    {action('取消粘贴', cancelPaste)}
-                    {action(
-                      '追加 ' + bulk.length + ' 份',
-                      () => {
-                        add(t, bulk);
-                        cancelPaste();
-                      },
-                      {
-                        disabled: !bulk.length,
-                        className: 'pc-btn pc-primary',
-                      },
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="resource-foot">
-                  {action('＋ 添加一行', () => add(t), {
-                    'aria-label': '在' + tn + '末尾添加一行',
-                  })}
+                  )}
+                  <i>{String(j + 1).padStart(2, '0')}</i>
+                  {!editing ? (
+                    <strong>{r.cols[0]}</strong>
+                  ) : (
+                    <>
+                      <input
+                        value={r.cols[0]}
+                        aria-label={tn + '资料' + (j + 1) + '名称'}
+                        id={'input-' + r.id}
+                        placeholder="资料名称"
+                        onChange={(e) => patch(r, [e.target.value, t.id])}
+                      />
+                      {types.length > 1 && (
+                        <select
+                          aria-label={tn + '资料' + (j + 1) + '移至类型'}
+                          value=""
+                          onChange={(e) => patch(r, [r.cols[0], e.target.value])}
+                        >
+                          <option value="" disabled>
+                            移至其他类型
+                          </option>
+                          {types
+                            .filter((q) => q.id !== t.id)
+                            .map((q) => (
+                              <option value={q.id} key={q.id}>
+                                {q.cols[0] || '新类型'}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                      {action('移除', () => del(r), {
+                        className: 'pc-text remove',
+                        'aria-label': '移除' + r.cols[0],
+                      })}
+                    </>
+                  )}
                 </div>
               ))}
+            </Fold>
+            {editing && (
+              <>
+                <Fold open={pasting}>
+                  <div className="paste-rows">
+                    <textarea
+                      aria-label="批量资料"
+                      id={'paste-' + t.id}
+                      rows={3}
+                      value={pasting ? x.pasting : ''}
+                      placeholder={
+                        tn.includes('讲义')
+                          ? '第一讲  函数与图像\n第二讲  数列与证明'
+                          : '第一套真题模考\n第二套原创模考'
+                      }
+                      onChange={(e) => x.paste(e.target.value)}
+                    />
+                    <div>
+                      <small>每行一份，空行会跳过</small>
+                      {action('取消粘贴', cancelPaste)}
+                      {action(
+                        '追加 ' + bulk.length + ' 份',
+                        () => {
+                          add(t, bulk);
+                          cancelPaste();
+                        },
+                        {
+                          disabled: !bulk.length,
+                          className: 'pc-btn pc-primary',
+                        },
+                      )}
+                    </div>
+                  </div>
+                </Fold>
+                <Fold open={!pasting}>
+                  <div className="resource-foot">
+                    {action('＋ 添加一行', () => add(t), {
+                      'aria-label': '在' + tn + '末尾添加一行',
+                    })}
+                  </div>
+                </Fold>
+              </>
+            )}
           </div>
         );
       })}
