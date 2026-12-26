@@ -77,7 +77,7 @@ try{
  const card=page.locator(`[data-weekly-promotion="${primaryKey}"]`),history=card.getByRole('region',{name:'本帖历次周会复盘',exact:true}),details=card.locator('.weekly-record-details');
  assert.equal(await details.getAttribute('open'),null);assert.match(await card.locator('[data-previous-promotion-review]').innerText(),/测试.*2026-11-17—2026-11-19[\s\S]*317.86/);
  assert.equal(await card.locator('[data-lead-cost-trend] .report-trend-point').count(),3);assert.equal(await card.locator('[data-lead-cost-trend] [data-missing=true]').count(),2);assert.equal(await card.locator('[data-lead-cost-trend] .report-trend-plot svg circle').count(),1);assert.equal(await card.locator('[data-lead-cost-trend] .report-trend-missing').count(),2);assert.equal(await page.locator('.report-period-highlight').count(),0);assert.match(await card.locator('.weekly-promotion-metrics').innerText(),/1,177.42/);
- await details.locator('summary').click();assert.equal(await history.locator('tbody tr').count(),2);
+ await details.locator('summary').click();await history.waitFor({state:'visible'});assert.equal(await history.locator('tbody tr').count(),2);
  assert.match(await history.innerText(),/内容 V2[\s\S]*2026-11-17[\s\S]*317.86[\s\S]*内容 V1[\s\S]*836.39/);assert(!/496.26|992.52|2026-11-20/.test(await history.innerText()));
  checks.push('实际运行包读取旧定稿：两条跨版本历史直接使用317.86与836.39；零值补充、累计、月会、会前、草稿、失效与后续会议不混入');
 
@@ -104,12 +104,12 @@ try{
  }
  await page.setViewportSize({width:1440,height:1000});await shot('expanded-full-1440',true);
  const fresh=page.locator(`[data-weekly-promotion="${currentFirst.key}"]`);await fresh.locator('summary').click();assert.equal(await fresh.getByText('暂无往期周会复盘',{exact:true}).count(),1);await fresh.scrollIntoViewIfNeeded();await shot('first-review-1440');
- const employeePage=await staff.newPage();await employeePage.goto(base+'/business/meeting-review?meeting='+current.meeting.id);const employeeCard=employeePage.locator(`[data-weekly-promotion="${primaryKey}"]`);await employeeCard.locator('summary').click();assert.equal(await employeeCard.locator('.weekly-history-table tbody tr').count(),2);assert.match(await employeeCard.locator('.weekly-history-table').innerText(),/317.86/);await employeePage.close();
+ const employeePage=await staff.newPage();await employeePage.goto(base+'/business/meeting-review?meeting='+current.meeting.id);const employeeCard=employeePage.locator(`[data-weekly-promotion="${primaryKey}"]`);await employeeCard.locator('summary').click();await employeeCard.locator('.weekly-history-table').waitFor({state:'visible'});assert.equal(await employeeCard.locator('.weekly-history-table tbody tr').count(),2);assert.match(await employeeCard.locator('.weekly-history-table').innerText(),/317.86/);await employeePage.close();
  await page.setViewportSize({width:390,height:844});await history.scrollIntoViewIfNeeded();await shot('limited-390');assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  checks.push('1920／1440／1024真实摘要、历史表、日度事实与字体；首次无历史、员工同源读取；390仅明显溢出检查');
 
  await db.update(s.operationsPromotionDailyMetric).set({spend:'99999'}).where(eq(s.operationsPromotionDailyMetric.id,testing[0].id));
- await page.reload();await settleBusinessUI(page);await card.locator('summary').click();assert.match(await card.locator('.weekly-history-table').innerText(),/317.86/);assert.match(await card.locator('.weekly-promotion-metrics').innerText(),/1,177.42/);
+ await page.reload();await settleBusinessUI(page);await card.locator('summary').click();await card.locator('.weekly-history-table').waitFor({state:'visible'});assert.match(await card.locator('.weekly-history-table').innerText(),/317.86/);assert.match(await card.locator('.weekly-promotion-metrics').innerText(),/1,177.42/);
  assert.equal(JSON.stringify((await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,current.version.id)))[0].snapshot),original);
  assert.equal(JSON.stringify((await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,last.version.id)))[0].snapshot),priorOriginal);
  await db.update(s.operationsPromotionDailyMetric).set({spend:'208.77'}).where(eq(s.operationsPromotionDailyMetric.id,testing[0].id));
@@ -130,7 +130,7 @@ try{
  await api('/api/meeting-reviews/'+id,{action:'save_version_draft',draftVersionId:active.id,expectedUpdatedAt:meeting.updatedAt.toISOString(),draft},'PATCH');
  await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/business/meeting-review?meeting='+id);const input=page.getByRole('textbox',{name:'核心结论',exact:true});await input.waitFor();assert(await page.locator('.report-weekly-overview .report-trend').count()>0);assert.equal(await page.locator('.report-period-highlight').count(),0);assert.equal(await input.inputValue(),'刷新后保留的结论');
  await page.locator('.weekly-meeting-settings>summary').click();await page.getByRole('button',{name:'刷新数据',exact:true}).click();await page.getByText('数据已刷新，已保留填写内容。',{exact:true}).waitFor();assert.equal(await input.inputValue(),'刷新后保留的结论');
- const draftCard=page.locator(`[data-weekly-promotion="${liveCard.key}"]`);await draftCard.locator('summary').click();assert.match(await draftCard.locator('.weekly-history-table').innerText(),/317.86/);await draftCard.scrollIntoViewIfNeeded();await shot('new-draft-history-1440');
+ const draftCard=page.locator(`[data-weekly-promotion="${liveCard.key}"]`);await draftCard.locator('summary').click();await draftCard.locator('.weekly-history-table').waitFor({state:'visible'});assert.match(await draftCard.locator('.weekly-history-table').innerText(),/317.86/);await draftCard.scrollIntoViewIfNeeded();await shot('new-draft-history-1440');
  await input.fill('刷新后保留的结论（已核对）');
  const [,savedResponse]=await Promise.all([page.waitForURL(base+'/business/meeting-review'),page.waitForResponse((response:any)=>response.url()===base+'/api/meeting-reviews/'+id&&response.request().method()==='PATCH'),page.getByRole('button',{name:'保存草稿',exact:true}).click()]);assert.equal(savedResponse.status(),200,savedResponse.status()===200?'ok':await savedResponse.text());
  assert.equal((await db.select().from(s.operationsReviewMeeting).where(eq(s.operationsReviewMeeting.id,id)))[0].draftSnapshot.coreConclusion,'刷新后保留的结论（已核对）');
