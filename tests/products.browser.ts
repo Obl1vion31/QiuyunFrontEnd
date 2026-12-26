@@ -835,6 +835,7 @@ try {
   await click('只用这组表头', bank);
   assert.equal(await bank.locator('.q-data tbody input').count(), 0);
   await click('＋ 添加一行', bank);
+  await bank.locator('.q-data tbody input[data-q]:focus').waitFor();
   await bank.getByLabel('第 1 行 用途').fill('分章教学');
   await bank.getByLabel('第 1 行 来源及年份').fill('历年真题，2010—2020 年');
   await bank.getByLabel('第 1 行 纯数').fill('12');
@@ -843,6 +844,7 @@ try {
   await bank.getByLabel('第 1 行 概率与统计').fill('0');
   assert.equal(await bank.locator('.q-sum').innerText(), '18');
   await click('＋ 添加一列', bank);
+  await bank.locator('[data-q=h3]:focus').waitFor();
   await bank.getByLabel('列名 4').fill('力学');
   assert.match(await bank.locator('[role=alert]').innerText(), /换一个/);
   await bank.getByLabel('列名 4').fill('其他');
