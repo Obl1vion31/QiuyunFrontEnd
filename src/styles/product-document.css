@@ -1027,7 +1027,6 @@
   margin-top: 14px;
   padding: 13px 18px 11px;
 }
-#product-pane .zero .seq-line b,
 #product-pane .mother .seq-toggle b {
   display: inline-flex;
   align-items: center;
@@ -1038,9 +1037,6 @@
   padding: 2px 9px;
   line-height: 21px;
   font-weight: 570;
-}
-#product-pane .zero .seq-line b {
-  margin-right: 8px;
 }
 #product-pane .zero .seq-line {
   margin: 0 0 5px;
@@ -3518,18 +3514,11 @@
     flex-wrap: wrap;
   }
 }
-:where(.product-dialog) .mother .pre-empty,
 :where(.product-dialog) .mother .preclass .seq-line {
   display: flex;
   align-items: center;
   gap: 16px;
 }
-:where(.product-dialog) .mother .pre-empty {
-  padding: 8px 0;
-  color: var(--dim);
-  font-size: 14px;
-}
-:where(.product-dialog) .mother .pre-empty button,
 :where(.product-dialog) .mother .preclass .seq-line button {
   margin-left: auto;
 }

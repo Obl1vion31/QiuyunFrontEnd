@@ -13,7 +13,8 @@ export const productPrompt = [
   [
     '二、同一条规则只写一处',
     `每次生成 JSON 前，检查已确认的标准还写在了哪里。会一起变动的内容只在对应字段维护，其他地方用项目名称说明这一步做什么。
-教学阶段写教学顺序、教学内容和反馈。配套的次数、适用阶段、交付标准只在「产品组成」维护，「赠送服务」只补其他项目。比如阶段交付写“逐题分析错因，针对模考错题安排「变式训练」”，每题配几道只写在该项目的备注。
+提问时用「教学阶段」，交回 JSON 时沿用字段名「正课阶段」。每轮按教学顺序写内容和反馈，讲授和讲评都计入所在阶段的授课时长，同一小时只算一次。课前安排选填，摸底测试和试课安排未填就跳过，均不计入授课时长。
+配套的次数、适用阶段、交付标准只在「产品组成」维护，「赠送服务」只补其他项目。比如阶段交付写“逐题分析错因，针对模考错题安排「变式训练」”，每题配几道只写在该项目的备注。
 已有重复时，指出保留位置和要改写的字段，一起确认后再整理。保留每处独有的动作、适用范围和“至少”等限定。不同班别或阶段确有不同约定，分别写清。其他板块可写“详见「产品组成」”，不能为了去重把已有服务改成“无”。跳过的字段只提醒、不改。以后只改标准所在的字段。`,
   ],
   [
@@ -165,7 +166,7 @@ function collectGaps(value, path, missing, unsure) {
       collectGaps(field, [...path, key], missing, unsure);
     }
   } else if (typeof value === 'string') {
-    const label = path.join(' → ');
+    const label = path.filter((key) => key !== '正课阶段').join(' → ');
     if (gap(value)) {
       if (path.at(-1) !== '使用材料') missing.push(label);
     } else if (uncertain(value)) unsure.push(label + '（' + value + '）');
@@ -197,8 +198,8 @@ function checklist(product) {
     const stages = list(body.教学阶段.正课阶段);
     lines.push(
       stages.length
-        ? '正课阶段依次是' + names(stages, '阶段名称') + '。阶段齐了吗？顺序对吗？'
-        : '正课是否分阶段？如果分，请按教学顺序列出每个阶段。',
+        ? '教学阶段依次是' + names(stages, '阶段名称') + '。阶段齐了吗？顺序对吗？'
+        : '这门课分几个教学阶段？请按教学顺序列出各阶段。不分阶段可跳过。',
     );
     for (const stage of stages) {
       const label = '「' + stage.阶段名称 + '」';

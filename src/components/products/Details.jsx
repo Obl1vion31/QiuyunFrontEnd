@@ -175,7 +175,7 @@ function Source({ children }) {
 function Heading({ children, source, action }) {
   return (
     <div className="sub-head">
-      <strong>{children}</strong>
+      {children && <strong>{children}</strong>}
       {source && <Source>{source}</Source>}
       {action}
     </div>
@@ -310,35 +310,25 @@ function Stages({ x }) {
       {label}
     </button>
   );
-  const header = '正课阶段';
-  const txt = '母文档 · 三阶段教学';
   return (
     <div
       className={'structured ' + g + (editing ? ' in-edit' : '') + (x.fixedHours ? '' : ' flexible-hours')}
     >
-      <Heading
-        source={
-          yes &&
-          (eq(
-            items.map((r) => r.cols),
-            defaults,
-          )
-            ? txt
-            : '已修改')
-        }
-        action={
-          <div className="row-actions">
-            {!sort &&
-              items.length > 1 &&
-              btn(expanded ? '全部收起' : '全部展开', () => fold(expanded ? items.map((i) => i.id) : []))}
-
-            {editing && items.length > 1 && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
-          </div>
-        }
-      >
-        {header}
-      </Heading>
-      {editing && (
+      {(yes || items.length > 1) && (
+        <Heading
+          source={yes && (eq(items.map((r) => r.cols), defaults) ? '母文档 · 三阶段教学' : '已修改')}
+          action={
+            items.length > 1 && (
+              <div className="row-actions">
+                {!sort &&
+                  btn(expanded ? '全部收起' : '全部展开', () => fold(expanded ? items.map((i) => i.id) : []))}
+                {editing && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
+              </div>
+            )
+          }
+        />
+      )}
+      {editing && items.length > 0 && (
         <p className="mini">
           按教学顺序填写，勾选本阶段用到的课件。
           {x.table.derive
@@ -636,29 +626,8 @@ function Duration({ x }) {
     </div>
   );
 }
-function Preclass({ x }) {
+function Preclass({ x, visible }) {
   const { value: v, editing } = x;
-
-  if (!v.preclass)
-    return (
-      <div className="pre-empty">
-        <b>课前安排</b>
-        <span>待添加</span>
-        {!x.showLive && (
-          <button
-            type="button"
-            className="pc-text"
-            onClick={() => {
-              if (!editing) x.openEdit('study');
-              x.set({ preclass: true });
-            }}
-          >
-            ＋ 添加课前安排
-          </button>
-        )}
-      </div>
-    );
-  const visible = ['test', 'trial'].filter((k) => editing || v[k].trim());
   async function remove() {
     if (
       (v.test || v.trial) &&
@@ -674,16 +643,14 @@ function Preclass({ x }) {
   return (
     <div className="zero preclass">
       <div className="seq-line">
-        <strong>
-          <b>第 0 阶段</b>课前安排
-        </strong>
+        <strong>课前安排</strong>
         {editing && (
           <button type="button" className="pc-text" onClick={remove}>
             移除课前安排
           </button>
         )}
       </div>
-      {visible.length ? <Blocks x={x} ids={visible.join(' ')} /> : <p className="void">待补</p>}
+      <Blocks x={x} ids={visible.join(' ')} />
       {editing && <p className="input-guide">测试和试课可只填一项，时长写在对应的安排里。</p>}
     </div>
   );
@@ -719,14 +686,23 @@ export function Content(x) {
           <Materials x={x} />
         </>
       );
-    case 'study':
+    case 'study': {
+      const visible = v.preclass ? ['test', 'trial'].filter((k) => editing || v[k].trim()) : [];
+      if (!editing && !visible.length && !v.stages.length)
+        return <p className="void">尚未填写教学阶段</p>;
       return (
         <>
-          <Preclass x={x} />
+          {visible.length > 0 && <Preclass x={x} visible={visible} />}
+          {editing && !v.preclass && (
+            <button type="button" className="pc-text" onClick={() => set({ preclass: true })}>
+              ＋ 添加课前安排（选填）
+            </button>
+          )}
           {(editing || v.stages.length > 0) && <Stages key={String(editing)} x={x} />}
           <HoursCheck x={x} />
         </>
       );
+    }
     case 'courses':
       return <Composition x={x} />;
     case 'price': {

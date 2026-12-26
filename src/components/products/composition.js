@@ -169,7 +169,7 @@ export function tally(body, run = '') {
       else errors.push(message);
     }
   }
-  if (steps.length) check('study', '正课阶段', sSum, stageIssue);
+  if (steps.length) check('study', '教学阶段', sSum, stageIssue);
   if (hours.length) check('courses', '授课', hSum, '');
   return {
     steps,
