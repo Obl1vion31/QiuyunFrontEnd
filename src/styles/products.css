@@ -119,25 +119,33 @@
 .product-dialog .pc-text:enabled:hover {
   text-decoration: underline;
 }
+.pc,
+.product-dialog {
+  --pc-fold-time: 220ms;
+  --pc-fold-ease: cubic-bezier(0.25, 0.7, 0.3, 1);
+}
 .pc-collapse {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 0.24s cubic-bezier(0.25, 0.7, 0.3, 1),
-    opacity 0.2s;
+    grid-template-rows var(--pc-fold-time) var(--pc-fold-ease),
+    opacity 180ms ease,
+    visibility 0s;
 }
 .pc-collapse > div {
   min-height: 0;
   overflow: hidden;
-  transition: visibility 0.24s;
 }
 .pc-collapse[data-open='false'] {
   grid-template-rows: 0fr;
   opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 0s, var(--pc-fold-time);
 }
 .pc-chevron {
-  transition: transform 0.24s;
+  transition: transform var(--pc-fold-time) var(--pc-fold-ease);
 }
 .pc-toggle[aria-expanded='true'] .pc-chevron {
   transform: rotate(90deg);
@@ -851,7 +859,6 @@ dialog.pc-focus > form {
 }
 @media (prefers-reduced-motion: reduce) {
   .pc-collapse,
-  .pc-collapse > div,
   .pc-chevron,
   .pc .pc-summary {
     transition: none !important;

@@ -293,7 +293,7 @@
   border-radius: 7px;
 }
 :where(.product-dialog) .seq-toggle svg {
-  transition: transform 0.22s;
+  transition: transform var(--pc-fold-time) var(--pc-fold-ease);
   vertical-align: middle;
 }
 :where(.product-dialog) .seq-toggle[aria-expanded='true'] svg {
@@ -302,24 +302,10 @@
 .product-dialog .pc-text.remove {
   color: #965d62;
 }
-:where(.product-dialog) .inside {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition:
-    grid-template-rows 0.22s,
-    opacity 0.22s;
-  opacity: 0;
-}
-:where(.product-dialog) .inside[data-open='true'] {
-  grid-template-rows: 1fr;
-  opacity: 1;
-}
-:where(.product-dialog) .inside > div {
-  overflow: hidden;
-  min-height: 0;
+:where(.product-dialog) .stage .pc-collapse > div {
   padding-inline: 4px;
 }
-:where(.product-dialog) .inside p {
+:where(.product-dialog) .stage .pc-collapse p {
   margin: 6px 0 2px 58px;
   line-height: 1.8;
 }
@@ -544,6 +530,24 @@
   font-weight: 540;
   margin-top: 12px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .product-dialog .snapshot details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition:
+        block-size var(--pc-fold-time) var(--pc-fold-ease),
+        opacity 180ms ease,
+        content-visibility var(--pc-fold-time) allow-discrete;
+    }
+    .product-dialog .snapshot details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
 :where(.product-dialog) .snapshot details p {
   display: grid;
   grid-template-columns: 140px 1fr;
@@ -709,7 +713,7 @@
   :where(.product-dialog) .stage-edit {
     grid-template-columns: 1fr;
   }
-  :where(.product-dialog) .inside p {
+  :where(.product-dialog) .stage .pc-collapse p {
     margin-left: 6px;
   }
   :where(.product-dialog) .review-item > div {
@@ -1378,7 +1382,7 @@
   margin-left: 12px;
   vertical-align: baseline;
 }
-#product-pane .reading .stage .inside .stage-lines > div {
+#product-pane .reading .stage .pc-collapse .stage-lines > div {
   align-items: baseline;
 }
 
@@ -1397,19 +1401,6 @@
 #product-pane .mother .step-form label {
   scroll-margin-block: 38px;
 }
-#product-pane .mother .inside[data-open='false'] {
-  visibility: hidden;
-  transition:
-    visibility 0s 0.22s,
-    grid-template-rows 0.22s,
-    opacity 0.2s;
-}
-@media (prefers-reduced-motion: reduce) {
-  #product-pane .mother .inside {
-    transition: none !important;
-  }
-}
-
 /* 本地第三稿。与产品档案沿用同一列宽、字号及选中样式。 */
 #product-pane .mother .reading article#block-enroll > .pc-section-head {
   margin-bottom: 6px;
@@ -2449,13 +2440,10 @@
 }
 #product-pane
   .mother
-  :is(.resource-head, .resource-title, .resource-entry:not([hidden]), .type-tools, .resource-move) {
+  :is(.resource-head, .resource-title, .resource-entry, .type-tools, .resource-move) {
   display: flex;
   align-items: center;
   gap: 10px;
-}
-#product-pane .resource-entry[hidden] {
-  display: none !important;
 }
 #product-pane .mother :is(.resource-head, .resource-title) small {
   font: 500 12px/20px var(--console-font);
@@ -2497,7 +2485,7 @@
 #product-pane .rt-open span {
   font-size: 17px;
   display: inline-block;
-  transition: transform 0.2s ease;
+  transition: transform var(--pc-fold-time) var(--pc-fold-ease);
   margin-right: 8px;
 }
 #product-pane .rt-open[aria-expanded='true'] span {
@@ -3055,9 +3043,6 @@
 }
 #product-pane .mother .resource-type[data-edit='true'] :is(.resource-title, .resource-entry) {
   padding-left: 6px;
-}
-#product-pane .mother .resource-entry[hidden] {
-  display: none;
 }
 #product-pane .mother .resource-box :is(input, select, textarea) {
   border: 1px solid #c7d8ec;
@@ -4103,13 +4088,13 @@
   max-width: 100%;
   container-type: inline-size;
 }
-#product-pane .q-head,
-#product-pane .q-top {
+#product-pane .q-head {
+  flex-wrap: wrap;
   display: flex;
   gap: 6px;
   align-items: center;
   min-height: 32px;
-  margin-bottom: 9px;
+  margin-bottom: 6px;
   font-size: 15px;
 }
 #product-pane .q-add {
@@ -4137,31 +4122,48 @@
   background: transparent;
   cursor: pointer;
 }
+#product-pane .q-info {
+  width: 24px;
+  min-width: 24px;
+  box-sizing: border-box;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+#product-pane .q-info:focus-visible {
+  outline-offset: 1px;
+}
 #product-pane .q-info:hover,
+#product-pane .q-info:focus-visible,
 #product-pane .q-info[aria-expanded='true'] {
   background: #eaf1ff;
   color: #1c53d9;
 }
+#product-pane .q-head .q-examples {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  min-height: 30px;
+  border-radius: 6px;
+  color: #2457ce;
+  font: 550 13px/20px var(--console-font);
+  white-space: nowrap;
+}
+#product-pane .q-head .q-examples:hover {
+  background: #edf4ff;
+  text-decoration: none;
+}
+#product-pane .q-examples[aria-expanded='true'] .pc-chevron {
+  transform: rotate(180deg);
+}
 #product-pane .q-help {
-  background: #f4f8ff;
+  background: #f5f8fe;
   border: 1px solid #d9e6fa;
   border-radius: 9px;
-  padding: 12px 17px;
+  padding: 10px 12px 12px;
   margin: 0 0 12px;
   font-size: 13px;
   line-height: 1.7;
   color: #334f70;
-}
-#product-pane .q-help .q-top {
-  margin: 0;
-  justify-content: space-between;
-  min-height: 22px;
-  font-size: 14px;
-  color: #142f52;
-}
-#product-pane .q-help p {
-  margin: 6px 0;
-  line-height: 1.8;
 }
 #product-pane .q-scroll {
   border: 1px solid #d5e3f2;
@@ -4470,9 +4472,6 @@
     flex-basis: 100%;
   }
 }
-#product-pane .q-head {
-  margin-bottom: 6px;
-}
 #product-pane .qtable .q-data .q-category input {
   padding-left: 3px;
   padding-right: 3px;
@@ -4501,30 +4500,12 @@
   opacity: 0.6;
   cursor: default;
 }
-#product-pane .qtable .q-help {
-  padding: 12px 16px 16px;
-  background: #f5f8fe;
-}
-#product-pane .qtable .q-top {
-  align-items: baseline;
-  gap: 12px;
-}
-#product-pane .qtable .q-top p {
-  margin: 0;
-  color: #294766;
-  font-size: 14px;
-}
-#product-pane .qtable .q-top .pc-text {
-  flex: none;
-  white-space: nowrap;
-  font-size: 13px;
-}
 #product-pane .q-example-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 10px 0 9px;
+  margin: 0 0 9px;
 }
 #product-pane .q-example-controls [role='group'] {
   display: flex;
@@ -4597,8 +4578,8 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  #product-pane .qtable .q-top p {
-    font-size: 13px;
+  #product-pane .q-head {
+    column-gap: 3px;
   }
 }
 @container courses (min-width:601px) {

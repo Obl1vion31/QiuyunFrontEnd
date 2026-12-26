@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
@@ -469,54 +470,48 @@ function Stages({ x }) {
                     )}
                     {actions}
                   </div>
-                  <div className="inside" data-open={opened}>
-                    <div inert={!opened}>
-                      {editing ? (
-                        <div className="step-form">
-                          {labels.map((l, j) =>
-                            j === 1 ? (
-                              <div key={l} className="step-hours" id={'note-hrs-' + id}>
-                                {x.table.derive ? '根据产品组成合计' : l}
-                                {x.table.derive ? (
-                                  <button
-                                    className="lc-derived"
-                                    type="button"
-                                    onClick={() => x.nav('courses')}
-                                  >
-                                    {display(x.table.stages[i])}　查看分配 ↗
-                                  </button>
-                                ) : (
-                                  cell(j)
-                                )}
-                              </div>
-                            ) : (
-                              <label key={l}>
-                                {j === 3 ? '材料说明（选填）' : l}
-                                {cell(j)}
-                              </label>
-                            ),
-                          )}
-                          <BookLink x={x} row={items[i]} patch={patch} />
-                        </div>
-                      ) : (
-                        <div className="stage-lines">
-                          {labels.slice(2).map((l, j) => (
-                            <div key={l}>
-                              <span>{l}</span>
-                              <div>
-                                {j === 1 &&
-                                !cols[3] &&
-                                items[i].books?.some((k) => x.books.some((h) => h.id === k))
-                                  ? null
-                                  : cell(j + 2)}
-                                {j === 1 && <BookLink x={x} row={items[i]} patch={patch} />}
-                              </div>
+                  <Fold open={opened}>
+                    {editing ? (
+                      <div className="step-form">
+                        {labels.map((l, j) =>
+                          j === 1 ? (
+                            <div key={l} className="step-hours" id={'note-hrs-' + id}>
+                              {x.table.derive ? '根据产品组成合计' : l}
+                              {x.table.derive ? (
+                                <button className="lc-derived" type="button" onClick={() => x.nav('courses')}>
+                                  {display(x.table.stages[i])}　查看分配 ↗
+                                </button>
+                              ) : (
+                                cell(j)
+                              )}
                             </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                          ) : (
+                            <label key={l}>
+                              {j === 3 ? '材料说明（选填）' : l}
+                              {cell(j)}
+                            </label>
+                          ),
+                        )}
+                        <BookLink x={x} row={items[i]} patch={patch} />
+                      </div>
+                    ) : (
+                      <div className="stage-lines">
+                        {labels.slice(2).map((l, j) => (
+                          <div key={l}>
+                            <span>{l}</span>
+                            <div>
+                              {j === 1 &&
+                              !cols[3] &&
+                              items[i].books?.some((k) => x.books.some((h) => h.id === k))
+                                ? null
+                                : cell(j + 2)}
+                              {j === 1 && <BookLink x={x} row={items[i]} patch={patch} />}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Fold>
                 </>
               )}
             </div>

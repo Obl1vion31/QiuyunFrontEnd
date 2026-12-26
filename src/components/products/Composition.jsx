@@ -1,3 +1,4 @@
+import { Fold } from './Fold';
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
 import { InfoButton } from './InfoButton';
@@ -308,19 +309,14 @@ export function CompositionSummary({ table }) {
 }
 
 function AddItem({ name, label, onClick, help }) {
-  const helpId = React.useId();
   return (
     <div className="lc-add">
       <Btn onClick={onClick}>＋ 添加{name}</Btn>
-      <div data-business-popover="" data-popover-kind="reference" data-popover-boundary="#block-courses">
-        <InfoButton label={label} helpId={helpId} opened={false} isPopover />
-        <div id={helpId} popover="auto" data-popover-panel="" role="tooltip" className="lc-help">
-          <strong>{label}</strong>
-          {help.map((text) => (
-            <p key={text}>{text}</p>
-          ))}
-        </div>
-      </div>
+      <InfoButton label={label} boundary="#block-courses">
+        {help.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+      </InfoButton>
     </div>
   );
 }
@@ -590,7 +586,11 @@ export function Composition({ x }) {
                                     设置
                                   </Btn>
                                 ) : (
-                                  <Btn kind="link" onClick={() => open(unfolded ? '' : r.id)}>
+                                  <Btn
+                                    kind="link"
+                                    aria-expanded={unfolded}
+                                    onClick={() => open(unfolded ? '' : r.id)}
+                                  >
                                     {unfolded ? '收起' : '详情'}
                                   </Btn>
                                 )}
@@ -599,9 +599,9 @@ export function Composition({ x }) {
                           </div>
                         </td>
                       </tr>
-                      {unfolded && (
-                        <tr className="lc-expanded">
-                          <td colSpan={num}>
+                      <tr className="lc-expanded" aria-hidden={!unfolded}>
+                        <td colSpan={num}>
+                          <Fold open={unfolded}>
                             <Info
                               m={m}
                               steps={steps}
@@ -640,9 +640,9 @@ export function Composition({ x }) {
                                   : null
                               }
                             />
-                          </td>
-                        </tr>
-                      )}
+                          </Fold>
+                        </td>
+                      </tr>
                     </React.Fragment>
                   );
                 })}
