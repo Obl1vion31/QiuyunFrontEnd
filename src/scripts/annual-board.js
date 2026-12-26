@@ -1,3 +1,4 @@
+import {legacyInterviewCourse} from '../data/course-names';
 import {operationTypeLabels,configuredOperationType,bookingTypeGroups} from '../db/operation-types';
 const icon = (key, size = 16) =>
   '<svg width="' +
@@ -649,9 +650,14 @@ export function initializeAnnualBoard() {
       .join('') +
     '</svg>';
   function shortTitle(r) {
-    const original=rowTitle(r),prefix=subjects[r.s]+' ';
-    const stripped=original.startsWith(prefix)?original.slice(prefix.length):original;
-    return stripped.replace(/\s*\[帖集\]$/, '')||original;
+    const title = rowTitle(r).replace(/\s*\[帖集\]$/, '');
+    const prefixes = r.s === 'interview' ? [subjects[r.s], legacyInterviewCourse] : [subjects[r.s]];
+    for (const prefix of prefixes) {
+      if (!title.startsWith(prefix)) continue;
+      const rest = title.slice(prefix.length);
+      if (/^\s+[^\s·]/.test(rest)) return rest.trimStart();
+    }
+    return title || rowTitle(r);
   }
   const otherYears = (r) =>
     r.raw.year !== year || r.blocks.some((b) => +b.a.slice(0, 4) !== year || +b.b.slice(0, 4) !== year);
@@ -2435,8 +2441,7 @@ export function initializeAnnualBoard() {
     );
     const content = list
       .map(({ r, pieces }, j) => {
-        const prefix = (s === 'interview' ? '面试课' : subjects[s]) + ' ';
-        const name = (r.name.startsWith(prefix) ? r.name.slice(prefix.length) : r.name).replace(/ \[帖集\]$/, '');
+        const name = shortTitle(r);
         const whom = btn(
           'focusedRow',
           '<b>' + esc(name) + '</b>',
