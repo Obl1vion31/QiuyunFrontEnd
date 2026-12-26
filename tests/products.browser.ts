@@ -1265,6 +1265,7 @@ try {
     产品编号: copied.产品编号,
     校对码: copied.校对码,
     产品定位: { 建议基础: '已学微积分。' },
+    授课与服务: { 录播与回放说明: '每节课从上课当天起可看一年。', 批改与答疑: '任课老师答疑。' },
     课件资料: [{ 类型: '讲义', 资料: ['分章练习'] }],
     教学阶段: { 正课阶段: [{ 阶段名称: '分章学习', 预计时长: '0–10', 关联类型: ['讲义'] }] },
   };
@@ -1273,6 +1274,8 @@ try {
   await dialog.getByText(/分章学习 将使用/).waitFor();
   const imported = await persist(() => click('确认并保存草稿', dialog));
   assert.equal(imported.revision, refDoc.revision);
+  assert.equal(imported.draft.service.replay, patch.授课与服务.录播与回放说明);
+  assert.equal(imported.draft.service.help, patch.授课与服务.批改与答疑);
   assert.deepEqual(imported.draft.courses, refDoc.draft.courses);
   assert.equal(imported.draft.study.stages[0].cols[1], '0–10');
   assert.deepEqual(imported.draft.study.stages[0].books, [imported.draft.overview.handouts[0].id]);

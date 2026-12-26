@@ -209,7 +209,7 @@ function writeFields(patch, v, key, extra = []) {
   checkKeys(patch, [...rows.map((r) => r[1]), ...extra], key === 'price' ? '师资与定价' : '填写内容');
   for (const [k, label, , , choices] of rows)
     if (!absent(patch[label]) && patch[label] !== v[k])
-      v[k] = choices ? one(patch[label], choices, label) : scalar(patch[label], label);
+      v[k] = Array.isArray(choices) ? one(patch[label], choices, label) : scalar(patch[label], label);
 }
 function find(rows, id, name, label) {
   const choices = rows.filter((r) => (id ? r.id === id : title(r).trim() === name));

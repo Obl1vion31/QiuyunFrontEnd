@@ -51,6 +51,22 @@ test('空档、已填、空白、否、零与待补含义互不混用', () => {
     assert.deepEqual(apply(doc, { 产品定位: { 课程目标: x } }).doc, doc);
   assert.deepEqual(apply(doc, out).doc, doc);
 });
+test('试课和授课说明允许输入文字，资料来源不是选项，收款方式仍须从列表中选', () => {
+  const patch = {
+    教学阶段: { 课前安排: { 试课安排: '先试讲一题。' } },
+    授课与服务: { 录播与回放说明: '每节课回放可看一年。', 批改与答疑: '任课老师答疑。', 赠送服务: '课后练习。' },
+  };
+  const d = fresh();
+  d.service.replay = '旧说明';
+  const { doc, changes } = apply(d, patch);
+  assert.equal(changes.length, 4);
+  assert.equal(copy(doc).教学阶段.课前安排.试课安排, patch.教学阶段.课前安排.试课安排);
+  assert.deepEqual(copy(doc).授课与服务.录播与回放说明, patch.授课与服务.录播与回放说明);
+  assert.equal(doc.service.help, patch.授课与服务.批改与答疑);
+  assert.equal(doc.service.gift, patch.授课与服务.赠送服务);
+  assert.deepEqual(apply(doc, patch).changes, []);
+  assert.throws(() => apply(d, { 师资与定价: { 收款方式: '随意填写' } }), /收款方式请选择/);
+});
 test('整类跟随新增，单份不跟随，子课程去重，重复导入无变化', () => {
   const d = sample();
   const patch = {
