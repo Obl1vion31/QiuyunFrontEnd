@@ -452,19 +452,6 @@
 .performance-agreement > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px; }
 .performance-agreement time { color: var(--console-muted); font-size: var(--console-caption); }
 .performance-agreement small { margin-top: 4px; }
-@media (prefers-reduced-motion: no-preference) {
-  .performance-budget-record > summary::before { transition: transform 180ms ease; }
-  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
-    .performance-budget-record::details-content {
-      interpolate-size: allow-keywords;
-      overflow: clip;
-      block-size: 0;
-      opacity: 0;
-      transition: block-size 220ms ease, opacity 180ms ease, content-visibility 220ms allow-discrete;
-    }
-    .performance-budget-record[open]::details-content { block-size: auto; opacity: 1; }
-  }
-}
 .performance-inspector-body[data-budget-editor] { gap: 12px; }
 .performance-budget-choices,
 .performance-budget-fields {

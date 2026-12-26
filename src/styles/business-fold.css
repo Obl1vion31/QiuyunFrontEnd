@@ -1,0 +1,61 @@
+/* 原位展开只改变内容的高度和透明度。首屏、恢复状态和打印不做入场动画。 */
+:root {
+  --fold-duration: 220ms;
+  --fold-fade: 180ms;
+  --fold-ease: cubic-bezier(0.25, 0.7, 0.3, 1);
+}
+
+.business-fold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.business-fold > div {
+  min-height: 0;
+  overflow: clip;
+  display: flow-root;
+}
+.business-fold[data-open='false'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  .business-fold {
+    transition:
+      grid-template-rows var(--fold-duration) var(--fold-ease),
+      opacity var(--fold-fade) ease,
+      visibility 0s;
+  }
+  .business-fold[data-open='false'] {
+    transition-delay: 0s, 0s, var(--fold-duration);
+  }
+
+  /* 保留原生 summary、键盘、表单和 open 状态。过渡结束恢复原布局，避免裁切长表或浮层。 */
+  details[data-folding]::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    block-size: 0;
+    opacity: 0;
+  }
+  details[data-folding="active"]::details-content {
+    transition:
+      block-size var(--fold-duration) var(--fold-ease),
+      opacity var(--fold-fade) ease,
+      content-visibility var(--fold-duration) allow-discrete;
+  }
+  details[data-folding][open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+  details[data-folding]:not([open])::details-content {
+    pointer-events: none;
+    interactivity: inert;
+  }
+  details[data-folding] > summary::before,
+  details[data-folding] > summary::after {
+    transition: transform var(--fold-duration) var(--fold-ease);
+  }
+}

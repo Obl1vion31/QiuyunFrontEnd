@@ -1,4 +1,4 @@
-import { Fold } from './Fold';
+import { Fold } from '../BusinessFold';
 import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
 import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';

@@ -419,7 +419,7 @@ body.annualBoard .groupMotion {
   grid-template-rows:1fr;
   opacity:1;
   align-self:start;
-  transition:grid-template-rows 255ms cubic-bezier(.32,.62,.3,1),opacity 170ms ease-out,translate 210ms ease;
+  transition:grid-template-rows var(--fold-duration) var(--fold-ease),opacity var(--fold-fade) ease;
 }
 body.annualBoard .groupMotion > section {
   min-height:0;
@@ -431,7 +431,6 @@ body.annualBoard .groupMotion .annual-order-toolbar {
 }
 body.annualBoard .isClosed .groupMotion {
   grid-template-rows:0fr;
-  translate:0 -4px;
   opacity:0;
   pointer-events:none;
 }
@@ -468,7 +467,7 @@ body.annualBoard .rvBody .nodeLine .rvBtn:focus-visible{
   outline-offset:-2px!important;
 }
 body.annualBoard .rvFold svg {
-  transition:transform 225ms ease;
+  transition:transform var(--fold-duration) var(--fold-ease);
 }
 body.annualBoard .rvFold[aria-expanded=true] svg{transform:rotate(90deg)}
 body.annualBoard .rvBody .planGroup .rvBand .addGroup{
@@ -525,7 +524,7 @@ body.annualBoard .planGroup .rvBand {
   width:var(--class-col);
   height:auto;
   min-height:31px;
-  transition:padding-top 220ms ease;
+  transition:padding-top var(--fold-duration) var(--fold-ease);
   border-right:1px solid #dce6ee;
 }
 body.annualBoard .planGroup.isClosed .rvBand {padding-top:0}

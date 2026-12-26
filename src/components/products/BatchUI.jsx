@@ -1,4 +1,4 @@
-import { Fold } from './Fold';
+import { Fold } from '../BusinessFold';
 import { tally, text } from './composition.js';
 import React, { useState } from 'react';
 import { validHours, hourParts } from './validate.js';

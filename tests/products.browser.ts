@@ -848,7 +848,7 @@ try {
   await page.keyboard.press('Escape');
   await bank.locator('.lc-help:popover-open').waitFor({ state: 'hidden' });
   const examples = bank.locator('.q-examples');
-  const fold = bank.locator('.qtable .pc-collapse');
+  const fold = bank.locator('.qtable .business-fold');
   await examples.click();
   assert.equal(await fold.evaluate((el: HTMLElement) => el.getAnimations().length), 0);
   await click('TMUA 示例', bank);
@@ -860,7 +860,7 @@ try {
   // 用浏览器实际过渡的中间帧核对展开和收起，避免依赖机器的截图速度。
   for (const direction of ['open', 'close']) {
     const mid = await bank.locator('.qtable').evaluate(async (el: HTMLElement) => {
-      const panel = el.querySelector('.pc-collapse')!;
+      const panel = el.querySelector('.business-fold')!;
       el.querySelector<HTMLButtonElement>('.q-examples')!.click();
       await new Promise(requestAnimationFrame);
       const transition = panel

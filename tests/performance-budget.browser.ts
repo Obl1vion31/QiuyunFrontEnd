@@ -214,6 +214,26 @@ try {
   const before=await disclosure.boundingBox(),beforeLink=await link.boundingBox();
   assert.ok(before && beforeLink && Math.abs(before.y+before.height/2-beforeLink.y-beforeLink.height/2)<2);
   await page.emulateMedia({reducedMotion:'no-preference'});
+  const record=panel.locator('.performance-budget-record');
+  for(const direction of ['open','close']){
+    const sizes=await record.evaluate(async(el:HTMLDetailsElement)=>{
+      const start=el.offsetHeight;
+      el.querySelector('summary')!.click();
+      while(el.hasAttribute('data-folding')){
+        await new Promise(requestAnimationFrame);
+        const opacity=Number(getComputedStyle(el,'::details-content').opacity);
+        if(opacity>0 && opacity<1)break;
+      }
+      return [start,el.offsetHeight];
+    });
+    await page.screenshot({path:resolve(evidence,'record-'+direction+'.png')});
+    await record.evaluate(async(el:HTMLElement)=>{
+      while(el.hasAttribute('data-folding'))await new Promise(requestAnimationFrame);
+    });
+    const end=await record.evaluate((el:HTMLElement)=>el.offsetHeight);
+    assert(sizes[1]>Math.min(sizes[0],end)&&sizes[1]<Math.max(sizes[0],end),direction+' '+sizes+' '+end);
+    assert.equal(await record.getAttribute('data-folding'),null);
+  }
   await disclosure.click();
   await panel.getByText('预算约定',{exact:true}).waitFor();
   await panel.evaluate(async (node:HTMLElement)=>{await Promise.allSettled(node.getAnimations({subtree:true}).map(animation=>animation.finished));});

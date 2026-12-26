@@ -67,12 +67,5 @@
 }
 @media(prefers-reduced-motion:no-preference){
  #schedule-panel [data-progress-view]:not(:empty){animation:schedule-progress-in .18s ease-out}
- @supports (interpolate-size:allow-keywords){
-  #schedule-panel :is([data-business-history-timeline],[data-review-management])::details-content{
-   interpolate-size:allow-keywords;height:0;overflow:clip;opacity:0;
-   transition:height .2s ease-out,opacity .16s ease-out,content-visibility .2s allow-discrete;
-  }
-  #schedule-panel :is([data-business-history-timeline],[data-review-management])[open]::details-content{height:auto;opacity:1}
- }
 }
 @keyframes schedule-progress-in{from{opacity:0}to{opacity:1}}

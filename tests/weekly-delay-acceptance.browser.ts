@@ -83,6 +83,27 @@ async function monthlyScreens(page:any,scheduleId:string){
   assert(after.textHeight<=after.lineHeight+1,'运营与非运营天数保持一行');
  };
  await row.scrollIntoViewIfNeeded();const before=await row.boundingBox();assert(before&&before.height<110,'正常发布行保持紧凑');assert(await detail.isHidden());await assertSummary(false);await hoverStable();await shot(page,'06-monthly-final-arbitration-statistics');
+ // 与产品组成同样的行内明细，连续改选后仍可键盘操作，不挤动原行。
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await toggle.focus();
+ const panel=detail.locator('.business-fold');
+ for(const direction of ['open','close']){
+  const mid=await toggle.evaluate(async (btn:HTMLButtonElement)=>{
+   const panel=document.getElementById(btn.getAttribute('aria-controls')!)!.querySelector<HTMLElement>('.business-fold')!;
+   btn.click();
+   await new Promise(requestAnimationFrame);
+   for(const transition of panel.getAnimations()){transition.pause();transition.currentTime=70;}
+   return [panel.offsetHeight,panel.firstElementChild!.scrollHeight];
+  });
+  assert(mid[0]>0&&mid[0]<mid[1],direction+' '+mid);
+  await page.screenshot({path:resolve(processDir,'monthly-'+direction+'.png')});
+  await panel.evaluate((el:HTMLElement)=>el.getAnimations().forEach(a=>a.play()));
+  await settleBusinessUI(page);
+ }
+ assert(await detail.isHidden());
+ await toggle.press('Enter');await toggle.press('Space');await settleBusinessUI(page);
+ assert(await detail.isHidden());await assertSummary(false);
+ await page.emulateMedia({reducedMotion:'reduce'});
  const summaryBefore=await summaryBox();await toggle.focus();await page.keyboard.press('Enter');await detail.waitFor({state:'visible'});await assertSummary(true);assert.equal(await detail.locator(':scope > td').getAttribute('colspan'),'6');
  const summaryAfter=await summaryBox();for(const key of ['left','width','height'] as const)assert(Math.abs(summaryBefore[key]-summaryAfter[key])<1.5,'展开保留汇总锚点和尺寸 '+key);
  assert(await detail.evaluate((node:HTMLElement)=>node.previousElementSibling?.hasAttribute('data-publication-row')),'逐日说明紧随所属帖子');

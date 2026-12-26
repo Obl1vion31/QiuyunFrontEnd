@@ -1727,7 +1727,7 @@ body.annualBoard .rvBtn[draggable='true'] {
   gap: 9px;
 }
 .annualBoard .rvTitle svg {
-  transition: transform 0.25s ease;
+  transition: transform var(--fold-duration) var(--fold-ease);
 }
 .annualBoard .rvTitle[aria-expanded='false'] svg {
   transform: rotate(-90deg);
@@ -1917,23 +1917,21 @@ body.annualBoard .rvBtn[draggable='true'] {
 .annualBoard .expander {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.22s ease;
+  transition: grid-template-rows var(--fold-duration) var(--fold-ease);
   min-height: 0;
 }
 .annualBoard .rvLens.visible,
 .annualBoard .expander.visible {
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.31s cubic-bezier(0.18, 0.86, 0.19, 1);
 }
 .annualBoard .rvWindow {
   min-height: 0;
   overflow: hidden;
   opacity: 0;
-  transition: opacity 0.16s ease;
+  transition: opacity var(--fold-fade) ease;
 }
 .annualBoard .visible > .rvWindow {
   opacity: 1;
-  transition: opacity 0.22s ease;
 }
 .annualBoard .barTip {
   pointer-events: none;
@@ -2766,7 +2764,7 @@ body.annualBoard .rvRow .rvBar.organicOnly {
   border-radius: 5px;
 }
 .annualBoard .totToggle svg {
-  transition: transform 0.18s ease;
+  transition: transform var(--fold-duration) var(--fold-ease);
 }
 .annualBoard .totToggle[aria-expanded='true'] svg {
   transform: rotate(90deg);
@@ -2783,9 +2781,11 @@ body.annualBoard .rvRow .rvBar.organicOnly {
 .annualBoard .branchDrop {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.21s cubic-bezier(0.27, 0.62, 0.3, 1);
+  opacity: 0;
+  transition: grid-template-rows var(--fold-duration) var(--fold-ease), opacity var(--fold-fade) ease;
 }
 .annualBoard .branchDrop.isOpen {
+  opacity: 1;
   grid-template-rows: 1fr;
 }
 .annualBoard .branchBody {

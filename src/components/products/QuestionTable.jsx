@@ -1,4 +1,4 @@
-import { Fold } from './Fold';
+import { Fold } from '../BusinessFold';
 import React, { useId, useRef, useState } from 'react';
 import { InfoButton } from './InfoButton';
 import { uid } from './model';

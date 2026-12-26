@@ -5,7 +5,7 @@ export function Fold({ open, id, children }: { open: boolean; id?: string; child
   // React 18 会忽略布尔值的 inert，使用原生属性的空字符串写法。
   const inactive = open ? {} : { inert: '' };
   return (
-    <div className="pc-collapse" data-open={open} id={id}>
+    <div className="business-fold" data-open={open} id={id}>
       <div {...inactive}>{children}</div>
     </div>
   );

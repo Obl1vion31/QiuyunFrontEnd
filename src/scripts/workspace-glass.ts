@@ -1,3 +1,4 @@
+import { nativeFold } from './business-fold';
 /** 视觉反馈只作用于标记区域，不拦截点击，不读写业务数据。 */
 let dispose:(()=>void)|undefined;
 function mount(){
@@ -41,13 +42,15 @@ function mount(){
  // 只读来源保持原生details语义；业务分类展开仍由各页控制器负责。
  root.addEventListener('click',e=>{
   const summary=e.target instanceof Element?e.target.closest<HTMLElement>('.monthly-core .ps-disclosure>summary,[data-monthly-operations] .ps-disclosure>summary,.surface-resource-meta>summary'):null;
+  if(nativeFold)return;
   if(!summary||motion.matches||e.target instanceof Element&&e.target.closest('a,button,input,select'))return;
   const detail=summary.parentElement as HTMLDetailsElement;if(!detail)return;e.preventDefault();
   const previous=disclosures.get(detail),expanded=!(previous?.expanded??detail.open),from=detail.getBoundingClientRect().height;
   previous?.animation.cancel();detail.open=true;detail.style.height='auto';
   const to=expanded?detail.getBoundingClientRect().height:summary.getBoundingClientRect().height;
   detail.dataset.motionActive='';detail.dataset.motionExpanded=String(expanded);
-  const a=detail.animate([{height:from+'px'},{height:to+'px'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+  const tokens=getComputedStyle(detail);
+  const a=detail.animate([{height:from+'px'},{height:to+'px'}],{duration:parseFloat(tokens.getPropertyValue('--fold-duration')),easing:tokens.getPropertyValue('--fold-ease').trim()});
   disclosures.set(detail,{animation:a,expanded});
   a.onfinish=()=>{if(disclosures.get(detail)?.animation!==a)return;detail.open=expanded;delete detail.dataset.motionActive;delete detail.dataset.motionExpanded;detail.style.removeProperty('height');disclosures.delete(detail);};
  },{signal});

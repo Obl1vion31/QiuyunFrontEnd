@@ -1,3 +1,4 @@
+import {Fold} from './BusinessFold';
 import {readableOperationError} from '../db/business-messages';
 import ScheduleExecutionSummary from './ScheduleExecutionSummary';
 import {PublicationChart,InvestmentChart} from './MonthlyOperationsCharts';
@@ -55,11 +56,11 @@ function PublicationExecutionRow({row}:{row:MonthlyWorkspace['scheduleRows'][num
    </td>
    <td><a href={scheduleHref(row.id)} target="_blank" rel="noopener">查看 ↗</a></td>
   </tr>
-  {hasDetails&&<tr id={panelId} data-publication-detail={row.id} className={styles.publicationDetailRow} hidden={!expanded}>
-   <td colSpan={6}>
+  {hasDetails&&<tr id={panelId} data-publication-detail={row.id} className={styles.publicationDetailRow} aria-hidden={!expanded}>
+   <td colSpan={6}><Fold open={expanded}><div className={styles.publicationDetailBody}>
     {row.reasons.length>0&&<section aria-label="逐日仲裁记录"><h3 className={styles.publicationDetailTitle}>逐日仲裁 ({row.reasons.length})</h3><table className={styles.publicationDetailTable}><thead><tr><th scope="col">日期</th><th scope="col">最终归属</th><th scope="col">核实备注</th></tr></thead><tbody>{row.reasons.map(reason=><tr key={reason.day}><td>{businessDateTime(reason.at)}</td><td>{reasonLabels[reason.responsibility]}</td><td>{reason.reason}</td></tr>)}</tbody></table></section>}
     {row.history.length>0&&<section aria-label="改期记录"><h3 className={styles.publicationDetailTitle}>改期记录 ({row.history.length})</h3><table className={`${styles.publicationDetailTable} ${styles.publicationChangeTable}`}><thead><tr><th scope="col">原应发时间</th><th scope="col">调整后应发时间</th><th scope="col">改期原因</th></tr></thead><tbody>{row.history.map((history,index)=><tr key={index}><td>{businessDateTime(history.from)}</td><td>{businessDateTime(history.to)}</td><td>{history.reason}</td></tr>)}</tbody></table></section>}
-   </td>
+   </div></Fold></td>
   </tr>}
  </Fragment>;
 }

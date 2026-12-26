@@ -67,12 +67,13 @@
 .publicationReasonDivider{margin-inline:3px;color:var(--console-muted)}
 .publicationReasonChevron{
  flex:none;width:7px;height:7px;border:solid var(--console-blue);border-width:0 1.5px 1.5px 0;
- transform:rotate(45deg) translate(-1px,-1px);transition:transform .14s ease-out
+ transform:rotate(45deg) translate(-1px,-1px);transition:transform var(--fold-duration) var(--fold-ease)
 }
 .publicationReasonToggle[aria-expanded=true] .publicationReasonChevron{transform:rotate(225deg) translate(-1px,-1px)}
 @media(prefers-reduced-motion:reduce){.publicationReasonChevron{transition:none}}
 .publicationReasonCell .textButton{font-size:13px;line-height:22px}
-.root .publicationDetailRow>td{padding:12px 20px 18px;background:#f5f9fb;text-align:left;vertical-align:top}
+.root .publicationDetailRow>td{padding:0;border:0}
+.publicationDetailBody{padding:12px 20px 18px;border-bottom:1px solid var(--console-line);background:#f5f9fb;text-align:left;vertical-align:top}
 .publicationDetailRow section+section{margin-top:18px}
 .publicationDetailTitle{margin:0 0 8px;font:500 14px/22px var(--console-font);color:var(--console-ink)}
 .root .publicationDetailTable{width:100%;min-width:0;table-layout:fixed;background:transparent;font-size:13px;line-height:21px}

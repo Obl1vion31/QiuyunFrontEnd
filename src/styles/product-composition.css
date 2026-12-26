@@ -510,13 +510,13 @@
   width: 16px;
 }
 #product-pane .lc-name .qd-icon svg {
-  transition: transform var(--pc-fold-time) var(--pc-fold-ease);
+  transition: transform var(--fold-duration) var(--fold-ease);
 }
 #product-pane .lc-name[aria-expanded='true'] .qd-icon svg {
   transform: rotate(90deg);
   color: #2254bc;
 }
-#product-pane .lc-expanded .pc-collapse {
+#product-pane .lc-expanded .business-fold {
   contain: inline-size;
 }
 #product-pane .lc-table .lc-expanded td {

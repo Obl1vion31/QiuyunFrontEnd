@@ -1,4 +1,4 @@
-import { Fold } from './Fold';
+import { Fold } from '../BusinessFold';
 import React, { useEffect, useState } from 'react';
 import {
   seriesNames,
