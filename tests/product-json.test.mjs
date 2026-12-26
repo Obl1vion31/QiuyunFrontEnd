@@ -64,6 +64,7 @@ test('老师按教学阶段核对讲授和讲评，跳过空的课前安排，�
   assert.match(review, /教学阶段 → 第 1 轮「分章」 → 教学安排/);
   assert.doesNotMatch(review, /正课阶段|课前安排/);
   assert.match(promptText, /讲授和讲评都计入所在阶段.*同一小时只算一次/);
+  assert.match(promptText, /同一教学阶段可以有多门子课程.*先问老师.*分别承诺.*灵活调整/);
   assert.match(promptText, /课前安排选填.*未填就跳过/);
   assert.deepEqual(JSON.parse(teacherMessage(product).split('\n\n产品 JSON\n')[1]), product);
   assert.deepEqual(product.教学阶段.正课阶段.map((s) => s.阶段名称), ['分章', '模考']);
