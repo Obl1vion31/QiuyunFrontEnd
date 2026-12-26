@@ -1361,6 +1361,8 @@ try {
   await dialog.locator('#product-json').fill(JSON.stringify(patch));
   await click('预览改动', dialog);
   await dialog.getByText(/分章学习 将使用/).waitFor();
+  await dialog.getByText('教学阶段 / 分章学习 / 预计时长', { exact: true }).waitFor();
+  await shot('study-import');
   const imported = await persist(() => click('确认并保存草稿', dialog));
   assert.equal(imported.revision, refDoc.revision);
   assert.equal(imported.draft.service.replay, patch.授课与服务.录播与回放说明);

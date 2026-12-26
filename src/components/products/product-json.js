@@ -536,7 +536,8 @@ function differences(before, after, path = [], out = []) {
     for (const [k, v] of Object.entries(after))
       if (k !== '标识') {
         if (k === '类型' && !before && after.资料?.length) continue;
-        differences(before?.[k], v, [...path, k], out);
+        // 保留 JSON 原字段名，预览直接从「教学阶段」进入具体轮次。
+        differences(before?.[k], v, k === '正课阶段' ? path : [...path, k], out);
       }
   } else if (
     describe(before) !== describe(after) &&

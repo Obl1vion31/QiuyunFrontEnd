@@ -67,6 +67,8 @@ test('老师按教学阶段核对讲授和讲评，跳过空的课前安排，�
   assert.match(promptText, /课前安排选填.*未填就跳过/);
   assert.deepEqual(JSON.parse(teacherMessage(product).split('\n\n产品 JSON\n')[1]), product);
   assert.deepEqual(product.教学阶段.正课阶段.map((s) => s.阶段名称), ['分章', '模考']);
+  const { changes } = apply(sample(), { 教学阶段: { 正课阶段: [{ 阶段名称: '分章', 预计时长: '8' }] } });
+  assert.deepEqual(changes.map(({ field }) => field), ['教学阶段 / 分章 / 预计时长']);
 });
 test('试课和授课说明允许输入文字，资料来源不是选项，收款方式仍须从列表中选', () => {
   const patch = {
