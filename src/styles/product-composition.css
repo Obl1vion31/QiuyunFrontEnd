@@ -287,10 +287,6 @@
   font-size: 13px;
   color: #395375;
 }
-.lc-expanded td > div {
-  text-align: left;
-  align-items: flex-start;
-}
 .lc-expanded .lc-origin {
   display: block;
   color: #2158b8;

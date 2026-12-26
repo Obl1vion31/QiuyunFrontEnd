@@ -136,7 +136,8 @@
 }
 .pc-collapse > div {
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
+  display: flow-root;
 }
 .pc-collapse[data-open='false'] {
   grid-template-rows: 0fr;
