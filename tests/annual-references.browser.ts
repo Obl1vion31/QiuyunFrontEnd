@@ -102,8 +102,8 @@ try {
   const pending = '投放方式待定';
   assert.equal(await mode.locator('option:checked').innerText(), pending);
   assert.deepEqual(await mode.locator('option').allTextContents(), [pending, '全程付费', '先付费后看自然流']);
-  assert.equal(await page.locator('.rvDatePair [data-field=a]').inputValue(), '2027-10-11');
-  assert.equal(await page.locator('.rvDatePair [data-field=b]').inputValue(), '2027-12-20');
+  assert.deepEqual(await page.locator('.rvDatePair .approxValue').allTextContents(), ['2027 年 10 月中旬', '2027 年 12 月中旬']);
+  assert.equal(await page.locator('.calDays .edge, .calDays .middle').count(), 0);
   await shot('00-pick');
   await page.locator('[data-act=saveTime]').click();
   await panel.locator('[data-block="1"]').waitFor();
@@ -139,6 +139,9 @@ try {
   assert.equal(periods[0].startSlot, 23);
   assert.equal(periods[1].timing?.a, '2027-10-11');
   assert.equal(periods[1].timing?.b, '2027-12-20');
+  const savedPeriod = await panel.locator('[data-block="1"]').innerText();
+  assert.match(savedPeriod, /2027 年 10 月中旬 — 12 月中旬/);
+  assert.doesNotMatch(savedPeriod, /共 \d+ 天|10 月 11 日|12 月 20 日|10\.11|12\.20/);
   await call(api + '/year/2027/copy', { targetYear: 2028 });
   const [copy] = await db.select().from(plans).where(eq(plans.year, 2028));
   const cloned = await db.select().from(blocks).where(eq(blocks.planId, copy.id));
@@ -477,8 +480,8 @@ try {
   const beside = info.locator('.beside');
   for (const width of [2560, 1280]) {
     await page.setViewportSize({ width, height: 1050 });
-    await beside.filter({ hasText: '6.1–6.10' }).waitFor();
-    assert.deepEqual(await beside.allTextContents(), ['6.1–6.10', '1.31']);
+    await beside.filter({ hasText: '6.1–6月上旬' }).waitFor();
+    assert.deepEqual(await beside.allTextContents(), ['6.1–6月上旬', '1.31']);
     const [june, jan] = await info.locator('.rvBar').all();
     const [juneRect, janRect, right, left] = await Promise.all([
       june.boundingBox(),
@@ -493,10 +496,10 @@ try {
   await beside.first().hover();
   await page.locator('.barTip:visible').filter({ hasText: 'TMUA 考试信息' }).waitFor();
   await beside.first().click();
-  await panel.getByRole('button', { name: '删除时间段 2027.06.01 — 2027.06.10' }).waitFor();
+  await panel.getByRole('button', { name: '删除时间段 2027 年 6 月 1 日 — 2027 年 6 月上旬' }).waitFor();
   await panel.locator('[data-close-inspector]').click();
   await page.setViewportSize({ width: 4500, height: 1050 });
-  await info.locator('.tagBrief.shown').filter({ hasText: '6.1–6.10' }).waitFor();
+  await info.locator('.rvBar .shown').filter({ hasText: /6\.1\s*–\s*6月上旬/ }).waitFor();
   assert.deepEqual(await beside.allTextContents(), ['1.31']);
   assert.deepEqual(errors, []);
   console.log('通过：非推广跨年连续显示，短条日期能在两侧避让，宽度变化后收回条内。');

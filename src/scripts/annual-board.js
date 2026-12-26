@@ -99,7 +99,31 @@ export function initializeAnnualBoard() {
       : +a.slice(0, 4) !== year || +b.slice(0, 4) !== year
         ? longdate(a) + ' — ' + longdate(b)
         : pretty(a) + ' — ' + pretty(b);
-  const dateName = (b) => b.guess || span(b.a, b.b),
+  // 画时间条仍用日期。显示时分别还原两端的选择，跨年时根据实际年份补齐年份。
+  function roughDate(b, key) {
+    const label = b.guess?.split(' 至 ').at(key === 'a' ? 0 : -1);
+    const part = presets.find((p) => label?.endsWith(p));
+    if (!part || !b[key]) return '';
+    return month(b[key]) + (part.startsWith('月') ? '' : '月') + part;
+  }
+  function boundsOf(t, a = t.a, b = t.b) {
+    return { a, b, start: a === t.a ? roughDate(t,'a') : '', end: b === t.b ? roughDate(t,'b') : '' };
+  }
+  function formatted({a,b,start,end}, mode = 'normal') {
+    const crossYear = a.slice(0,4) !== b.slice(0,4);
+    const withYear = mode === 'full' || mode === 'detail' ||
+      (mode === 'normal' && (crossYear || +a.slice(0,4) !== year));
+    const label = (d, part, showYear) => {
+      if (mode === 'short') return part || smallDate(d);
+      const md = part ? part.replace('月',' 月') : month(d) + ' 月 ' + day(d) + ' 日';
+      return showYear ? d.slice(0,4) + ' 年 ' + md : md;
+    };
+    const left = label(a, start, withYear);
+    if (start === end && (a === b || (start && !crossYear))) return left;
+    const right = label(b, end, withYear && (mode !== 'detail' || crossYear));
+    return left + (mode === 'short' ? ' – ' : ' — ') + right;
+  }
+  const dateName = (b) => b.guess ? formatted(boundsOf(b)) : span(b.a,b.b),
     preName = (m, i) =>
       (yOf(m) === year ? '' : yOf(m) + ' 年 ') + mo(m) + (i === 0 || i === 4 ? '' : '月') + presets[i];
   const refDay = (m, i) =>
@@ -331,7 +355,7 @@ export function initializeAnnualBoard() {
     );
     const organicOnly = subtract(observed, [...paid, ...undecided]);
     return {
-      items,
+      items: branch ? ads : items,
       tracks: { paid, free, undecided, organicOnly },
       paidDays: paid.reduce(
         (n, [a, b]) => n + Math.max(0, days(a < at(1) ? at(1) : a, b > at(12, 31) ? at(12, 31) : b)),
@@ -339,19 +363,35 @@ export function initializeAnnualBoard() {
       ),
     };
   }
-  function rangeTag(a, b, guess = '') {
+  // 只有决定总览边界的安排全为预估时，才把这一端标为预估。
+  function summaryBounds(items, k, a, b) {
+    const edges = {a:[], b:[]};
+    for (const {r,t} of items) {
+      if ((k === 'free') !== (r.kind === 'n')) continue;
+      if (k === 'undecided' && t.mode !== '') continue;
+      const full = [[t.a,t.b]];
+      const segments = k === 'paid' ? fees(t) : k === 'organicOnly'
+        ? (t.mode ? subtract(full,fees(t)) : []) : full;
+      for (const [x,y] of segments) {
+        if (x === a) edges.a.push(x === t.a ? roughDate(t,'a') : '');
+        if (y === b) edges.b.push(y === t.b ? roughDate(t,'b') : '');
+      }
+    }
+    const part = (labels) => labels.length && labels.every(Boolean) ? labels[0] : '';
+    return {a,b,start:part(edges.a),end:part(edges.b)};
+  }
+  function rangeTag(a, b, bounds = {a,b}) {
     if (!overlaps(a, b)) return '';
     const label =
       a < visibleStart
         ? b > visibleEnd
           ? '持续安排'
-          : '至 ' + smallDate(b)
+          : '至 ' + (bounds.end || smallDate(b))
         : b > visibleEnd
-          ? smallDate(a) + ' 起'
-          : shortRange(a, b);
-    const description = guess && a >= visibleStart && b <= visibleEnd ? guess : label;
+          ? (bounds.start || smallDate(a)) + ' 起'
+          : formatted(bounds, 'short');
     return (
-      '<span class="tagDate">' + esc(description) + '</span><span class="tagBrief">' + label.replaceAll(' ', '') + '</span>'
+      '<span class="tagDate">' + esc(label) + '</span><span class="tagBrief">' + esc(label.replaceAll(' ', '')) + '</span>'
     );
   }
 
@@ -406,7 +446,7 @@ export function initializeAnnualBoard() {
     function makeRow(which) {
       const total = which === 'ad',
         child = which === 's' || which === 'h';
-      const { tracks, paidDays } = phaseData(s, child ? which : null);
+      const { tracks, paidDays, items } = phaseData(s, child ? which : null);
       const keys = which === 'n' ? ['free'] : ['paid', 'organicOnly', 'undecided'];
       const spans = keys
         .flatMap((k) => tracks[k].map(([a, b]) => ({ k, a, b })))
@@ -417,8 +457,10 @@ export function initializeAnnualBoard() {
         .map(({ k, a, b }, i) => {
           const prev = spans[i - 1],
             next = spans[i + 1];
+          const bounds = summaryBounds(items,k,a,b);
+          const estimated = !!(bounds.start || bounds.end);
           const cl =
-            'phase ' +
+            (estimated ? 'approximate ' : '') + 'phase ' +
             k +
             (prev && shift(prev.b, 1) === a ? ' attachL' : '') +
             (next && shift(b, 1) === next.a ? ' attachR' : '');
@@ -427,11 +469,11 @@ export function initializeAnnualBoard() {
               '<div class="rvBar totalBar ' +
               cl +
               edgeClass(a, b) +
-              '" title="'+esc(stageNames[k]+'　'+span(a,b))+'" style="' +
+              '" title="'+esc(stageNames[k]+'　'+formatted(bounds))+'" style="' +
               point(a, b) +
               '">' +
               edgeIcons(a, b) +
-              rangeTag(a, b) +
+              rangeTag(a, b, bounds) +
               '</div>'
             );
           const caption =
@@ -440,17 +482,16 @@ export function initializeAnnualBoard() {
             label +
             (which === 'n' ? '' : ' · ' + stageNames[k]) +
             '\n' +
-            span(a, b) +
-            '　' +
-            days(a, b) +
-            ' 天\n点击查看' +
+            formatted(bounds) +
+            (estimated ? '' : '　' + days(a, b) + ' 天') +
+            '\n点击查看' +
             label +
             '明细';
           return rangeBar(
             a,
             b,
             cl,
-            rangeTag(a, b),
+            rangeTag(a, b, bounds),
             'phase',
             caption,
             val('s', s) +
@@ -462,7 +503,11 @@ export function initializeAnnualBoard() {
           );
         })
         .join('');
-      const meta = which !== 'n' && paidDays ? '本年付费 ' + paidDays + ' 天' : '';
+      const uncertain = tracks.paid.some(([a,b])=>{
+        const dates = summaryBounds(items,'paid',a,b);
+        return (dates.start && +a.slice(0,4)===year) || (dates.end && +b.slice(0,4)===year);
+      });
+      const meta = which !== 'n' && paidDays ? (uncertain ? '预计付费 ' : '本年付费 ') + paidDays + ' 天' : '';
       const attr =
         val('s', s) +
         'aria-controls="ads-' +
@@ -542,7 +587,7 @@ export function initializeAnnualBoard() {
   function bar(r, b, i) {
     if (!overlaps(b.a, b.b)) return '';
     const paid = fees(b).filter(([x, y]) => overlaps(x, y)),
-      label = (b.guess ? b.guess + ' · ' + span(b.a, b.b) : dateName(b)) + ' · ' + labelMode(b),
+      label = dateName(b) + ' · ' + labelMode(b),
       a = angle(b.a),
       width = angle(b.b, 1) - a;
     const cl =
@@ -558,7 +603,7 @@ export function initializeAnnualBoard() {
             '%;width:' +
             ((angle(h, 1) - angle(l)) / width) * 100 +
             '%">' +
-            (b.mode === 'full' ? '' : rangeTag(l, h)) +
+            (b.mode === 'full' ? '' : rangeTag(l, h, boundsOf(b,l,h))) +
             '</i>',
         )
         .join('') +
@@ -572,12 +617,12 @@ export function initializeAnnualBoard() {
                 '%;width:' +
                 ((angle(h, 1) - angle(l)) / width) * 100 +
                 '%">' +
-                rangeTag(l, h) +
+                rangeTag(l, h, boundsOf(b,l,h)) +
                 '</i>',
             )
             .join('')
         : '');
-    const dates = rangeTag(b.a, b.b, b.guess);
+    const dates = rangeTag(b.a,b.b,boundsOf(b));
     const lines = [
       rLabel(r),
       label,
@@ -678,12 +723,15 @@ export function initializeAnnualBoard() {
       '<h2>'+esc(subjects[s])+'</h2>'+
       btn('examList','重要节点'+icon('right',14),'nodeSwitch',val('s',s))+
       (can('edit')?btn('newExam',icon('more',16),'link',val('s',s)+' aria-label="新增节点" title="新增节点"'):'')+
-      events.filter(e=>!e.starts).map(e=>btn('examShow',esc(e.title==='考试安排公布'?'考试安排已公布':e.title+' · 已公布'),'link allEvents',val('id',e.id))).join('')+
       '</div><div class="rvTrack nodeTrack">'+grid()+
       (dated.length?dated.map(e=>{
         const pos=Math.min(99.5,Math.max(0.5,(angle(e.starts)+angle(e.ends,1))/2));
-        return btn('examShow','<i></i><span>'+esc(e.title.replace(' 考试',''))+' <small>'+esc(e.estimated?'预计':shortRange(e.starts,e.ends).replaceAll(' ',''))+'</small></span>',
-        'eventPin'+(e.estimated?' guess':'')+(pos>85?' nearEnd':''),val('id',e.id)+'style="left:'+pos+'%" title="'+esc(e.title+' · '+eventDate(e))+'"');
+        const name = e.title.replace(' 考试','');
+        const date = (e.estimated?'约 ':'') + shortRange(e.starts,e.ends).replaceAll(' ','');
+        const title = esc(e.title+' · '+eventDate(e));
+        return btn('examShow','<i aria-hidden="true"></i><span><strong>'+esc(name)+'</strong><small>'+esc(date)+'</small></span>',
+          'eventPin'+(e.estimated?' guess':'')+(/报名/.test(name)?' registration':''),
+          val('id',e.id)+'style="left:'+pos+'%" title="'+title+'" aria-label="'+title+'"');
       }).join(''):'')+'</div></div>';
   }
   const nodeEntry=e=>btn('examShow','<strong>'+esc(e.title)+'</strong><span>'+esc(eventDate(e))+'</span>','nodeEntry',val('id',e.id));
@@ -701,7 +749,7 @@ export function initializeAnnualBoard() {
     box.innerHTML='<div class="nodeSummary"><div class="between"><strong>'+esc(eventDate(e))+'</strong>'+btn('editExam','修改节点','link',val('id',id))+'</div>'+
      (e.note?'<p>'+esc(e.note)+'</p>':'')+(e.source?'<a href="'+esc(e.source)+'" target="_blank" rel="noopener noreferrer">查看官方来源 ↗</a>':'')+'</div>'+
      '<div class="between"><h3>关联的规划</h3>'+btn('examMatch','关联规划','link',val('id',id))+'</div>'+
-     (related.map(({b,r,i})=>btn('inspect','<strong>'+esc(r.name)+'</strong><span>'+esc(span(b.a,b.b))+'</span>','nodeEntry',val('id',r.id)+val('idx',i))).join('')||'<p class="rvSoft">尚未关联本表的时间安排。</p>')+
+     (related.map(({b,r,i})=>btn('inspect','<strong>'+esc(r.name)+'</strong><span>'+esc(dateName(b))+'</span>','nodeEntry',val('id',r.id)+val('idx',i))).join('')||'<p class="rvSoft">尚未关联本表的时间安排。</p>')+
      '<div class="between footLinks">'+btn('examList','查看全部节点','link',val('s',s))+btn('removeExam','删除节点','link removePeriod',val('id',id))+'</div>';
   }
   function scheduleBlock(r,b,i){
@@ -709,7 +757,7 @@ export function initializeAnnualBoard() {
     const ref=val('id',r.id)+val('idx',i);
     const entries=data.exam.bookings.filter(x=>!x.cancelledAt&&x.annualPlanId===r.id&&x.publishOn>=b.a&&x.publishOn<=b.b).sort((a,b)=>a.publishOn.localeCompare(b.publishOn));
     return '<div class="nodeBind">'+
-      '<div class="linksPair">'+btn('matchExam',icon('more',15)+'关联节点','link',ref+'aria-label="为 '+esc(span(b.a,b.b))+' 关联节点，可多选"')+
+      '<div class="linksPair">'+btn('matchExam',icon('more',15)+'关联节点','link',ref+'aria-label="为 '+esc(dateName(b))+' 关联节点，可多选"')+
       (r.raw.categoryId&&data.permissions['schedule.create']==='direct'?btn('book',icon('more',15)+'提前排期','link',ref):'')+'</div>'+
       linkedTo(b).map(nodeEntry).join('')+
       entries.map(x=>btn('moveBooking',esc(mini(x.publishOn)+'　'+x.title)+(x.changes.length?' · 已调整':''),'entryDate',val('id',x.id)+' title="修改日期或取消提前排期"'+(data.permissions['schedule.edit']==='disabled'?' disabled':''))).join('')+
@@ -780,13 +828,13 @@ export function initializeAnnualBoard() {
     const prior=linkedIds(e.id);
     const priority=({b})=>prior.includes(b.blockId)?0:e.starts&&b.a<=e.ends&&b.b>=e.starts?1:2;
     const rows=stepDates(e.subject).sort((a,b)=>priority(a)-priority(b)||a.b.a.localeCompare(b.b.a));
-    examInput('关联规划 · '+e.title,'<p>'+esc(subjects[e.subject]+'　'+eventDate(e))+'</p><div class="examChoices">'+(rows.map(({b,r})=>checkRow(b.blockId,r.name,span(b.a,b.b),prior.includes(b.blockId))).join('')||'当前学科没有可关联的时间安排。')+'</div>','保存关联',fd=>postExam({action:'link',id:e.id,revision:e.revision,prior,blockIds:[...prior.filter(id=>!rows.some(x=>x.b.blockId===id)),...fd.getAll('keys')]}))
+    examInput('关联规划 · '+e.title,'<p>'+esc(subjects[e.subject]+'　'+eventDate(e))+'</p><div class="examChoices">'+(rows.map(({b,r})=>checkRow(b.blockId,r.name,dateName(b),prior.includes(b.blockId))).join('')||'当前学科没有可关联的时间安排。')+'</div>','保存关联',fd=>postExam({action:'link',id:e.id,revision:e.revision,prior,blockIds:[...prior.filter(id=>!rows.some(x=>x.b.blockId===id)),...fd.getAll('keys')]}))
   }
   function chooseEvents(r,b){
     const choices=data.exam.events.filter(e=>e.subject===r.s&&(inYear(e)||linkedIds(e.id).includes(b.blockId)));
     const rank=e=>e.starts&&e.starts<=b.b&&e.ends>=b.a?0:1;
     choices.sort((a,b)=>rank(a)-rank(b));
-    examInput('关联重要节点','<p>'+esc(r.name+'　'+span(b.a,b.b))+'</p><small>可多选。只关联这次安排，发帖日期保持不变。</small><div class="examChoices">'+(choices.map(e=>checkRow(e.id,e.title,eventDate(e),linkedIds(e.id).includes(b.blockId))).join('')||'当前学科还没有节点，请在表格的「重要节点」一行新增。')+'</div>','保存关联',fd=>postExam({action:'match',blockId:b.blockId,prior:linkedTo(b).map(e=>e.id),eventIds:fd.getAll('keys')}));
+    examInput('关联重要节点','<p>'+esc(r.name+'　'+dateName(b))+'</p><small>可多选。只关联这次安排，发帖日期保持不变。</small><div class="examChoices">'+(choices.map(e=>checkRow(e.id,e.title,eventDate(e),linkedIds(e.id).includes(b.blockId))).join('')||'当前学科还没有节点，请在表格的「重要节点」一行新增。')+'</div>','保存关联',fd=>postExam({action:'match',blockId:b.blockId,prior:linkedTo(b).map(e=>e.id),eventIds:fd.getAll('keys')}));
   }
   function addBookings(r,b){
     const reference=linkedTo(b);
@@ -794,7 +842,7 @@ export function initializeAnnualBoard() {
     const initial=configuredOperationType(data.categories,r.s,r.raw.categoryId);
     const options=bookingTypeGroups(initial).map(group=>'<optgroup label="'+group.label+'">'+group.options.map(k=>opt(k,k===initial)+esc(operationTypeLabels[k])+'</option>').join('')+'</optgroup>').join('');
     examInput('提前排期 · '+r.name,
-      '<p>规划时间　'+esc(span(b.a,b.b))+'</p>'+reference.map(e=>'<small>◆ '+esc(e.title+'　'+eventDate(e))+'</small>').join('')+
+      '<p>规划时间　'+esc(dateName(b))+'</p>'+reference.map(e=>'<small>◆ '+esc(e.title+'　'+eventDate(e))+'</small>').join('')+
       '<div class="books"><div class="bookLine"><label>发布日期<input required type="date" name="publishOn" min="'+b.a+'" max="'+b.b+'" value="'+day+'"></label><label>帖子标题<input name="title" type="text" required maxlength="200" placeholder="填写帖子标题"></label><label>运营类型<select name="type">'+options+'</select></label><button type="button" data-omit aria-label="移除这一篇">×</button></div></div>'+
       '<button type="button" class="link" data-another>＋ 再加一篇</button><small>每篇按所选日期计入月会和排期日历。</small>',
       '确认提前排期',async fd=>{
@@ -842,36 +890,65 @@ export function initializeAnnualBoard() {
         .join('')
     );
   }
-  const annualPins=new ResizeObserver(()=>{
-    all('.nodeTrack').forEach(track=>{
+  // 日期点固定。相邻文字挤在一起时，向两侧均分空隙，只有挪不开时才换行。
+  function placePins(){
+    for(const track of all('.nodeTrack')){
       const width=track.clientWidth;
-      const pins=all('.eventPin',track).map(el=>({el,x:el.offsetLeft,w:q('span',el).offsetWidth+13}))
-        .sort((a,b)=>a.x-b.x);
-      // 按日期依次放入能容纳它的第一行。先向左放，给下一场考试留空间。
+      if(!width)continue;
+      track.classList.toggle('nearby',width<900);
       const lanes=[];
-      for(const p of pins){
-        const lane=lanes.find(items=>{
-          const last=items.at(-1),end=last.x+(last.flip?5:last.w);
-          return p.x-5>=end+6&&(p.x-p.w>=end+6||p.x+p.w<=width);
-        })??[];
-        if(!lane.length)lanes.push(lane);
-        const prev=lane.at(-1);
-        p.flip=p.x-p.w>=(prev?prev.x+(prev.flip?5:prev.w)+6:0);
-        lane.push(p);
-      }
-      // 能放回右边的文字，统一放在节点之后。
-      lanes.forEach((lane,level)=>{
-        let start=width+6;
-        for(const p of lane.reverse()){
-          const flip=p.x+p.w+6>start;
-          start=p.x-(flip?p.w:5);
-          p.el.classList.toggle('flip',flip);
-          p.el.style.top=(10+level*26)+'px';
+      for(const el of all('.eventPin',track)){
+        const x=el.offsetLeft, w=q('span',el).offsetWidth;
+        const half=w/2+(width<900?2:4);
+        const p={el,x,w,half};
+        let level=0;
+        for(;;level++){
+          const lane=lanes[level]??=[];
+          if(lane.some(o=>Math.abs(o.x-x)<(width<900?8:13)))continue;
+          const points=[...lane,p];
+          const groups=[];
+          let space=0;
+          // 先给每个标签留出自身的宽度，再将相撞的标签一起居中。
+          for(const pin of points){
+            const offset=space+pin.half;
+            const group={items:[{pin,offset}],start:pin.x-offset};
+            while(groups.length && groups.at(-1).start>group.start){
+              const before=groups.pop();
+              group.start=(before.start*before.items.length+group.start*group.items.length)/
+                (before.items.length+group.items.length);
+              group.items.unshift(...before.items);
+            }
+            groups.push(group);
+            space+=pin.half*2;
+          }
+          if(lane.length && space>width)continue;
+          const labels=groups.flatMap(({items,start})=>items.map(({pin,offset})=>({
+            pin, center:offset+Math.max(0,Math.min(start,width-space)),
+          })));
+          if(lane.length && labels.some(({pin,center})=>Math.abs(pin.x-center)>Math.max(pin.w/2+7,44)))continue;
+          labels.forEach(({pin,center})=>pin.center=center);
+          lane.push(p);
+          break;
         }
-      });
-      track.parentElement.style.height=(44+Math.max(0,lanes.length-1)*26)+'px';
-    });
-  });
+      }
+      const paired=lanes.length===2 && !lanes[1].some(p=>lanes[0].some(q=>Math.abs(p.x-q.x)<8));
+      track.classList.toggle('paired',paired);
+      lanes.forEach((lane,level)=>lane.forEach(p=>{
+        const dx=p.center-p.x;
+        p.el.style.setProperty('--shift',dx+'px');
+        const dy=11;
+        // 只连到标签下方最近的位置，避免相邻考试之间出现两道长斜线。
+        const stem = Math.sign(dx)*Math.max(0,Math.abs(dx)-p.w/2+14);
+        const link = Math.hypot(stem,dy);
+        p.el.style.setProperty('--connector',link+'px');
+        p.el.style.setProperty('--tilt',Math.atan2(-dy,stem)+'rad');
+        p.el.classList.toggle('lower',paired && level===1);
+        p.el.style.top=(paired?0:level*58)+'px';
+      }));
+      track.parentElement.style.height=(paired?92:lanes.length?lanes.length*58:44)+'px';
+    }
+  }
+  const annualPins=new ResizeObserver(placePins);
   signal.addEventListener('abort',()=>annualPins.disconnect());
   function highlightLinks(ev){
     const item=ev.target.closest('.eventPin,.rvRow .rvBar');
@@ -949,7 +1026,7 @@ export function initializeAnnualBoard() {
       shades +
       '</div></div></section>';
     annualPins.disconnect();
-    for(const track of all('.nodeTrack')){annualPins.observe(track);for(const pin of all('.eventPin',track))annualPins.observe(pin);}
+    for(const track of all('.nodeTrack')){annualPins.observe(track);for(const pin of all('.eventPin span',track))annualPins.observe(pin);}
 
     dateLayout.disconnect();
     all('.rvBody .rvTrack').forEach((track) => dateLayout.observe(track));
@@ -979,7 +1056,6 @@ export function initializeAnnualBoard() {
       )
       .join('、');
   const fact = (k, v) => '<div class="fact"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
-  const blockLabel = (b) => (b.guess ? '预计 ' + b.guess : span(b.a, b.b));
   // 只筛选要显示的安排。编辑仍按完整列表中的位置取值，避免改到没显示的早期安排。
   const visiblePeriods = (r, render) => r.blocks.map((b, i) => (overlaps(b.a, b.b) ? render(b, i) : '')).join('');
   function drawPanel(id) {
@@ -1043,8 +1119,8 @@ export function initializeAnnualBoard() {
             ? '<div class="rvSplit"><i style="width:' +
               (days(b.a, b.stop) * 100) / n +
               '%"></i></div>' +
-              fact('付费投放', span(b.a, b.stop)) +
-              fact('自然流观察', span(shift(b.stop, 1), b.b))
+              fact('付费投放', formatted(boundsOf(b,b.a,b.stop),'phase')) +
+              fact('自然流观察', formatted(boundsOf(b,shift(b.stop,1),b.b),'phase'))
             : b.mode === 'old'
               ? f.map((pair) => fact('付费投放', span(...pair))).join('')
               : '';
@@ -1054,8 +1130,11 @@ export function initializeAnnualBoard() {
           '" data-block="' +
           i +
           '"><div class="between periodHeading"><h4>' +
-          esc(blockLabel(b)) +
-          '</h4><div class="periodActions">' +
+          esc(b.guess ? formatted(boundsOf(b),'detail') : dateName(b)) +
+          '</h4><div class="between periodInfo"><div class="rvSoft">' +
+          (b.guess ? '' : (n === 1 ? '当日' : '共 ' + n + ' 天') + '　·　') +
+          labelMode(b) +
+          '</div><div class="periodActions">' +
           btn('time', '修改时间', 'link', val('id', id) + val('idx', i)) +
           btn(
             'deletePeriod',
@@ -1063,12 +1142,7 @@ export function initializeAnnualBoard() {
             'link removePeriod',
             val('id', id) + val('idx', i) + ' aria-label="删除时间段 ' + esc(fullDates(b)) + '"',
           ) +
-          '</div></div><div class="rvSoft">' +
-          (b.guess ? span(b.a, b.b) + '<br>' : '') +
-          (n === 1 ? '当日' : '共 ' + n + ' 天') +
-          '　·　' +
-          labelMode(b) +
-          '</div>' +
+          '</div></div></div>' +
           segments +
           (b.caption ? '<p class="periodNote">' + esc(b.caption) + '</p>' : '') +scheduleBlock(r,b,i)+
           '</section>'
@@ -1684,7 +1758,7 @@ export function initializeAnnualBoard() {
         r,
         (b, i) =>
           '<div class="rangeRow"><div><strong>' +
-          esc(blockLabel(b)) +
+          esc(dateName(b)) +
           '</strong><div class="rvSoft">' +
           labelMode(b) +
           (b.mode === 'two' ? ' · 付费至 ' + pretty(b.stop) : '') +
@@ -1725,6 +1799,7 @@ export function initializeAnnualBoard() {
   function monthFaces(d) {
     const b = d.block;
     const { start, lastPair } = calendarRange(d);
+    const roughStart = roughDate(b,'a'), roughEnd = roughDate(b,'b');
     const cal = (m) => {
       const dow = (new Date(year, m - 1, 1).getDay() + 6) % 7,
         total = last(m),
@@ -1756,14 +1831,15 @@ export function initializeAnnualBoard() {
         '</div>';
       const fast = presets
         .map((v, i) => {
-          const name = preName(m, i),
-            [a, h] = refDay(m, i);
+          const name = preName(m, i);
+          const selected = (roughStart.endsWith(v) && indexOfDate(b.a) === m) ||
+            (roughEnd.endsWith(v) && indexOfDate(b.b) === m);
           return speed(
             v,
             'quick',
             m + ':' + i,
-            b.guess?.split(' 至 ').includes(name) ? 'sel' : '',
-            ' aria-label="' + name + '" title="' + name + ' · ' + span(a, h) + '"',
+            selected ? 'sel' : '',
+            ' aria-label="' + name + '" aria-pressed="' + !!selected + '"',
           );
         })
         .join('');
@@ -1772,8 +1848,10 @@ export function initializeAnnualBoard() {
         '<div></div>'.repeat(dow) +
         Array.from({ length: total }, (_, i) => {
           const date = at(m, i + 1);
-          const cls =
-            date === b.a || date === b.b
+          // 快捷时间只选中快捷按钮。混选时，日历只点亮手选的那一天。
+          const cls = roughStart || roughEnd
+            ? ((!roughStart && date === b.a) || (!roughEnd && date === b.b)) ? 'edge single' : ''
+            : date === b.a || date === b.b
               ? 'edge ' + (b.a === b.b ? 'single' : date === b.a ? 'begin' : 'end')
               : date > b.a && date < b.b
                 ? 'middle'
@@ -1808,27 +1886,33 @@ export function initializeAnnualBoard() {
   function dateSummary(b) {
     if (!b.a || !b.b) return note('可用快捷时间或日期');
     if (b.a > b.b) return note('结束日期不能早于开始日期');
-    if (b.fromHalf) return stamp('原计划 · ' + blockLabel(b));
-    if (b.guess) return stamp('预估 · ' + b.guess);
+    if (b.fromHalf) return stamp('原计划 · ' + dateName(b));
+    if (b.guess) {
+      const left = roughDate(b,'a'), right = roughDate(b,'b');
+      return stamp(left && right ? '预计时间' : left ? '开始时间为预估' : '结束时间为预估');
+    }
     return stamp(b.a === b.b ? '当日' : '共 ' + days(b.a, b.b) + ' 天');
+  }
+  function dateCover(b,k) {
+    if(!b[k])return '';
+    const approx=roughDate(b,k);
+    const samePart=approx && k==='b' && !b.guess.includes(' 至 ');
+    const md=approx ? approx.replace('月',' 月') : month(b[k])+' 月 '+day(b[k])+' 日';
+    const text=samePart?'可选结束时间':b[k].slice(0,4)+' 年 '+md;
+    return '<span class="approxValue'+(samePart?' optionalEnd':'')+'">'+esc(text)+'</span>';
   }
   function calendarUI(d) {
     const b = d.block;
     const { start, lastPair } = calendarRange(d);
-    const dateInput = (k, title) =>
-      field(
-        title,
-        input(
-          k,
-          b[k],
-          '',
-          'type="date" aria-describedby="rv-date-hint" min="' +
-            yOf(start) +
-            '-01-01" max="' +
-            yOf(lastPair) +
-            '-12-31"',
-        ),
-      );
+    const dateInput = (k, title) => {
+      const approx = roughDate(b,k);
+      return field(title, '<span class="dateControl">' +
+        input(k, approx ? '' : b[k], '',
+          'type="date" aria-describedby="rv-date-hint" min="' + yOf(start) +
+          '-01-01" max="' + yOf(lastPair) + '-12-31"') +
+        dateCover(b,k) +
+        '</span>');
+    };
     const paid =
       d.r.kind !== 'n'
         ? '<div class="feeOptions">' +
@@ -2028,7 +2112,7 @@ export function initializeAnnualBoard() {
     if (!t.fromHalf && t.mode === 'old') return say('修改旧日期时，请重新选择投放方式。');
     if (!t.fromHalf) delete t.fee;
     const conflict = d.r.blocks.find((v, i) => i !== d.idx && t.a <= v.b && t.b >= v.a);
-    if (conflict) return say('这段时间与同一行的「' + blockLabel(conflict) + '」重叠，请调整起止日期。');
+    if (conflict) return say('这段时间与同一行的「' + dateName(conflict) + '」重叠，请调整起止日期。');
     if (!d.back && d.r.id && d.r.active) {
       const existing = family(d.r)
         .filter((row) => row.id !== d.r.id)
@@ -2072,7 +2156,7 @@ export function initializeAnnualBoard() {
       presets.some((preset, i) => {
         if (!label.endsWith(preset)) return false;
         const [a, z] = refDay(indexOfDate(b[other]), i);
-        return other === 'a' ? a === b.a && z <= value : z === b.b && a >= value;
+        return other === 'a' ? a === b.a && a <= value : z === b.b && z >= value;
       });
     b[key] = value;
     b.fromHalf = false;
@@ -2128,7 +2212,10 @@ export function initializeAnnualBoard() {
       if (k === 'url') r.links[i].url = v;
       if (k === 'caption') b.caption = v;
       if (k === 'target' || k === 'memo') d[k] = v;
-      if (k === 'a' || k === 'b') updateDate(b, k, v);
+      if (k === 'a' || k === 'b') {
+        el.nextElementSibling?.remove();
+        updateDate(b, k, v);
+      }
       if (k === 'stop') {
         b.stop = v;
         b.fromHalf = false;
@@ -2152,6 +2239,12 @@ export function initializeAnnualBoard() {
       if (v && !b[other]) {
         b[other] = v;
         q('[data-field=' + other + ']', main).value = v;
+      }
+      for (const side of [k,other]) {
+        const control=q('[data-field=' + side + ']',main);
+        control.nextElementSibling?.remove();
+        if (side===other && !roughDate(b,other)) control.value=b[other]||'';
+        control.insertAdjacentHTML('afterend',dateCover(b,side));
       }
       if (v) d.focusMonth = clampMonth(d, indexOfDate(v));
       markDateField(v ? 'b' : k);
@@ -2333,11 +2426,12 @@ export function initializeAnnualBoard() {
       list.some((o) => o.pieces.some((p) => p.code === t)),
     );
     const head = subjects[s] + '　·　' + kinds[f.branch] + (f.branch === 'n' ? '' : '　' + stageNames[k]);
+    const shown = formatted(summaryBounds(phaseData(s,f.branch==='n'?null:f.branch).items,k,a,b));
     const title = btn(
       'dismissFocus',
-      '<strong id="rvFocusTitle">' + esc(head) + '</strong><b>' + span(a, b) + '</b>' + icon('close', 18),
+      '<strong id="rvFocusTitle">' + esc(head) + '</strong><b>' + esc(shown) + '</b>' + icon('close', 18),
       'floatBar ' + k,
-      'aria-label="' + esc(head + ' ' + span(a, b) + '，点击收起') + '" autofocus',
+      'aria-label="' + esc(head + ' ' + shown + '，点击收起') + '" autofocus',
     );
     const content = list
       .map(({ r, pieces }, j) => {
@@ -2350,28 +2444,29 @@ export function initializeAnnualBoard() {
           val('id', r.id) +
             val('idx', pieces[0].i) +
             'title="' +
-            esc(r.name + '　' + pieces.map((t) => span(t.x, t.y)).join('、')) +
+            esc(r.name + '　' + pieces.map(({t,x,y}) => formatted(boundsOf(t,x,y))).join('、')) +
             '"',
         );
         const bars = pieces
           .map(({ x, y, t, i, code, l, h }, ind) => {
             const start = pos(x),
               w = len(x, y);
-            const actual = stageNames[code] + '　' + span(x, y);
-            const full = (t.guess ? '预估　' : '') + span(t.a, t.b);
+            const segment = boundsOf(t,x,y);
+            const actual = stageNames[code] + '　' + formatted(segment);
+            const full = dateName(t);
             const clipped = l < x || h > y;
             const help = esc(
               r.name +
                 '\n' +
                 actual +
-                (clipped || t.a !== x || t.b !== y || t.fromHalf || t.guess ? '\n完整安排　' + full : '') +
+                (clipped || t.a !== x || t.b !== y || t.fromHalf ? '\n完整安排　' + full : '') +
                 (t.caption ? '\n' + t.caption : ''),
             );
             const previous = pieces[ind - 1],
               next = pieces[ind + 1],
               left = previous && shift(previous.y, 1) === x,
               right = next && shift(y, 1) === next.x;
-            const text = shortRange(x, y).replace(' – ', '–');
+            const text = formatted(segment,'short').replace(' – ', '–');
             const tiny = (w * width) / 100 < text.length * 6.65 + 10 + (clipped ? 9 : 0);
             const gapL = ((start - (previous ? pos(previous.y, 1) : 0)) * width) / 100;
             const gapR = (((next ? pos(next.x) : 100) - start - w) * width) / 100;
@@ -2798,7 +2893,7 @@ export function initializeAnnualBoard() {
         if (
           await yes(
             '移除时间段',
-            '从本次编辑中移除「' + blockLabel(d.r.blocks[idx]) + '」，保存后生效。',
+            '从本次编辑中移除「' + dateName(d.r.blocks[idx]) + '」，保存后生效。',
             '移除',
             true,
           )
@@ -2887,6 +2982,7 @@ export function initializeAnnualBoard() {
     },
   });
   function fullDates(b) {
+    if(b.guess) return formatted(boundsOf(b),'full');
     return b.a === b.b ? longdate(b.a) : longdate(b.a) + ' — ' + longdate(b.b);
   }
   function allDates(row) {

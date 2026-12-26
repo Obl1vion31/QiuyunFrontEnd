@@ -95,71 +95,23 @@ body.annualBoard .rvBody .rvLegend i.est {
 }
 body.annualBoard .rvLine .rvLeft.nodeCap {
   display: flex;
-  gap: 18px;
+  gap: 10px;
   align-items: center;
-  padding-left: 19px;
+  padding: 0 12px 0 17px;
+  background: color-mix(in srgb,var(--plan-paid) 5%,white);
 }
 body.annualBoard .nodeCap .nodeSwitch {
   font-weight: 610;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 1px;
+  color:#324c66;
+  font-size:13px;
+  min-height:30px;
 }
 .annualBoard .nodeTrack {
   position: relative;
   height: 100%;
-}
-body.annualBoard .eventPin {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  transform: translateX(-5px);
-  top: 10px;
-  z-index: 3;
-  height: 24px;
-  white-space: nowrap;
-  color: var(--plan-ink);
-  font-size: 13px;
-  line-height: 20px;
-}
-body.annualBoard .eventPin.flip {
-  transform: translateX(calc(-100% + 5px));
-  flex-direction: row-reverse;
-}
-.annualBoard .eventPin i {
-  display: block;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-radius: 2px;
-  background: var(--plan-paid);
-  border: 1.5px solid var(--plan-paid);
-}
-.annualBoard .eventPin.guess i {
-  background: #fff;
-}
-.annualBoard .eventPin span {
-  background: #fff;
-  padding: 0 1px;
-  border-radius: 4px;
-  font-weight: 580;
-}
-.annualBoard .eventPin:hover span,
-.annualBoard .eventPin:focus-visible span {
-  background: #ebf2ff;
-  color: #1c54c4;
-}
-.annualBoard .eventPin small {
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 520;
-  color: #48617b;
-}
-body.annualBoard .rvBody .allEvents {
-  font-size: 13px;
-  color: var(--plan-ink);
-  padding: 4px;
 }
 .annualBoard .setIcon {
   font: 500 14px/16px var(--console-font);
@@ -379,36 +331,15 @@ body.annualBoard .rvDetail button.nodeEntry span {
 }
 
 /* 统一月份位置与学科总览。明细只改变左栏和帖名的呈现。 */
-body.annualBoard .rvLine.nodeLine {
-  background:color-mix(in srgb,var(--plan-paid) 6%,#fff);
-  border-bottom:1px solid color-mix(in srgb,var(--plan-paid) 15%,white);
-}
-body.annualBoard .rvLine .rvLeft.nodeCap {
-  gap:5px;
-  padding:0 12px 0 17px;
-}
+body.annualBoard .rvLine.nodeLine { border-bottom:1px solid color-mix(in srgb,var(--plan-paid) 15%,white); }
 body.annualBoard .nodeCap h2 {
   color:var(--plan-ink);
   font:675 17px/1.35 var(--console-font);
-  margin:0 13px 0 0;
+  margin:0;
+  padding-right:16px;
+  border-right:1px solid #cbd9e7;
   white-space:nowrap;
 }
-body.annualBoard .nodeCap .nodeSwitch {
-  color:var(--plan-ink);
-  font-size:13px;
-  min-height:30px;
-}
-body.annualBoard .nodeCap .allEvents {
-  margin-left:auto;
-  font-size:12px;
-  text-overflow:ellipsis;
-  overflow:hidden;
-  white-space:nowrap;
-  min-width:0;
-  display:block;
-}
-body.annualBoard .eventPin span { background:transparent; }
-body.annualBoard .eventPin:hover span { background:white; }
 body.annualBoard .rvMatrix .planGroup {
   position:relative;
   border-bottom:1px solid #cedce8;
@@ -535,10 +466,6 @@ body.annualBoard .rvBody .rvRow .rvBar:is(.isHoverLink,.isFocusLink) {
   outline-offset:2px;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--plan-paid) 10%,transparent);
 }
-body.annualBoard .eventPin:is(.isHoverLink,.isFocusLink) span {
-  background:var(--plan-paid);color:white;
-}
-body.annualBoard .eventPin:is(.isHoverLink,.isFocusLink) small {color:white}
 body.annualBoard .closedCaption{
   opacity:0;
   align-self:start;
@@ -592,4 +519,105 @@ body.annualBoard .isClosed .closedCaption{
   }
   #exam-form .bookLine option:checked,#booking-type option:checked{background:#e8f1ff;color:#1853ac}
   #exam-form .bookLine option:hover,#booking-type option:hover {background:#f1f6fc}
+}
+
+/* 时间轴上的点固定在实际日期，标签拥挤时错开到轴的两侧。 */
+body.annualBoard .nodeTrack:has(.eventPin)::before {
+  position:absolute;
+  inset:0;
+  z-index:1;
+  content:"";
+  background:linear-gradient(transparent 45px,color-mix(in srgb,var(--plan-paid) 35%,white) 45px 47px,transparent 47px) 0 0/100% 58px;
+  pointer-events:none;
+}
+body.annualBoard .nodeTrack.paired::before {background-size:100% 92px}
+body.annualBoard .rvLine.nodeLine:has(.eventPin) .rvLeft {height:100%}
+body.annualBoard .nodeTrack .eventPin {
+  position:absolute;
+  z-index:3;
+  top:0;
+  width:16px;
+  height:56px;
+  padding:0;
+  transform:translateX(-8px);
+  overflow:visible;
+  border:none;
+  background:transparent;
+  white-space:nowrap;
+  font-size:13px;
+  line-height:20px;
+  color:var(--plan-ink);
+}
+body.annualBoard .nodeTrack .eventPin::before {
+  content:"";
+  position:absolute;
+  top:45px;
+  left:50%;
+  width:var(--connector);
+  height:1.5px;
+  transform-origin:0 50%;
+  transform:rotate(var(--tilt));
+  background:var(--plan-paid);
+  opacity:.55;
+}
+body.annualBoard .nodeTrack .eventPin i {
+  position:absolute;
+  left:50%;
+  top:46px;
+  width:7px;
+  height:7px;
+  border-radius:2px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  box-shadow:0 0 0 2px white;
+  background:var(--plan-paid);
+}
+body.annualBoard .nodeTrack .eventPin.registration i {width:8px;height:8px;border-radius:50%}
+body.annualBoard .nodeTrack .eventPin.guess i {border:1.5px dashed var(--plan-paid);background:#fff}
+body.annualBoard .nodeTrack .eventPin span {
+  position:absolute;
+  top:6px;
+  left:calc(50% + var(--shift,0px));
+  transform:translateX(-50%);
+  display:flex;
+  flex-direction:row-reverse;
+  align-items:center;
+  gap:5px;
+  width:max-content;
+  max-width:240px;
+  border-radius:7px;
+  background:color-mix(in srgb,var(--plan-paid) 10%,white);
+  padding:5px 7px;
+  color:var(--plan-ink);
+  line-height:19px;
+}
+body.annualBoard .nodeTrack .eventPin strong {
+  font-size:13px;
+  font-weight:600;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+body.annualBoard .nodeTrack .eventPin small {
+  color:inherit;
+  font-size:13px;
+  font-weight:630;
+  line-height:18px;
+  font-variant-numeric:tabular-nums;
+}
+body.annualBoard .nodeTrack.nearby .eventPin:not(.registration) i {
+  width:6px; height:6px; border-radius:1px; box-shadow:0 0 0 1px white;
+}
+body.annualBoard .nodeTrack.paired .eventPin {height:44px}
+body.annualBoard .nodeTrack.paired .eventPin.lower {margin-top:45px}
+body.annualBoard .nodeTrack.paired .eventPin.lower span {top:12px}
+body.annualBoard .nodeTrack.paired .eventPin.lower i {top:1px}
+body.annualBoard .nodeTrack.paired .eventPin.lower::before {top:0;transform:rotate(calc(-1 * var(--tilt)))}
+body.annualBoard .nodeLine .nodeTrack .rvBtn.eventPin:is(:hover,:focus-visible,.isHoverLink,.isFocusLink) span {
+  outline:2px solid var(--plan-paid);
+  outline-offset:1px;
+  box-shadow:0 2px 8px #162d4614;
+}
+body.annualBoard .nodeLine .nodeTrack .rvBtn.eventPin:focus-visible {outline:none!important}
+body.annualBoard .nodeTrack .eventPin:is(:hover,:focus-visible,.isHoverLink,.isFocusLink) i {
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--plan-paid) 18%,white);
 }

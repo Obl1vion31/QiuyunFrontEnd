@@ -3113,3 +3113,20 @@ body.annualBoard #row-inspector footer.rvPanelFoot[hidden] {
 .annualBoard .rvDetail .between .link {
   flex-shrink: 0;
 }
+
+body.annualBoard .rvBar.approximate:is(:hover,:focus-visible) {
+  outline:2px dashed var(--plan-paid)!important; outline-offset:2px;
+}
+body.annualBoard .annualForm .rvDatePair .dateControl {
+  position:relative; display:inline-flex; align-items:center;
+}
+body.annualBoard .annualForm .rvDatePair .approxValue {
+  position:absolute; left:6px; right:32px; top:3px; bottom:3px;
+  display:flex; align-items:center; padding-left:6px; pointer-events:none;
+  background:white; font:550 14px/1.3 var(--console-font); color:#1d3a55;
+}
+body.annualBoard .annualForm .rvDatePair .optionalEnd {color:#657991;font-weight:470}
+body.annualBoard .rvDatePair input:focus + .approxValue {display:none}
+body.annualBoard .rvDetail .periodHeading h4 {width:100%;font-size:16px;}
+body.annualBoard .rvDetail .periodHeading .periodInfo {width:100%;flex-wrap:wrap;gap:4px;}
+body.annualBoard .rvDetail .rvSplit {height:9px;border-radius:3px;margin:2px 0}
