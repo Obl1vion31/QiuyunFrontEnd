@@ -1,5 +1,8 @@
 import { tally, display, applies } from './composition.js';
 import { effective, linkFor, allUnits, materials, runCode } from './batch.js';
+export const absent = (value) =>
+  value == null || (typeof value === 'string' && ['', '待补', '代补'].includes(value.trim()));
+
 export const groups = {
   info: '产品档案',
   fit: '产品定位',
@@ -243,6 +246,8 @@ export const flatten = (doc, admins) => {
 const flat = (data) => {
   const table = tally(data);
   const o = { 课前安排: data.study.preclass ? '已添加' : '待添加' };
+  if (data.study.unsegmented) o.教学阶段 = '不分阶段教学';
+  if (data.courses.noItems) o.产品组成 = '无子课程或配套项目';
   for (const [g, rows] of Object.entries(fieldsBySection)) {
     for (const [k, l] of rows) {
       const v = data[g][k];

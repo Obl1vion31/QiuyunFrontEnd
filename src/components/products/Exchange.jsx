@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { ImportReview } from './Review';
 import { Dialog } from './Dialog';
 import { importProduct } from './product-json.js';
 import { productPrompt, promptText, teacherMessage } from './product-prompt.js';
@@ -24,13 +25,18 @@ export function PromptGuide() {
         </button>
       </div>
       <p>
-        先保存草稿，点「更多 → 复制产品 JSON」。选「复制给老师」，一次复制 AI 提问说明、这门课的核对清单和产品 JSON。请老师将整段粘贴给 AI。空白项会附上填写提示，已填项只核对遗漏和矛盾。AI 先列出待补项、需要核对的清单和重复的标准。老师选好负责的部分，再确认具体改动。
+        先保存草稿，点「更多 → 复制产品 JSON」。选「复制给老师」，一次复制 AI 提问说明、这门课的核对清单和产品
+        JSON。请老师将整段粘贴给
+        AI。空白项会附上填写提示，已填项只核对遗漏和矛盾。清单包含所有班别，共用资料只列一次。AI
+        将待补与待确认分开，已确认不分阶段或没有项目的跳过。老师选好负责的部分，再确认具体改动。
       </p>
       <p>
-        选「只复制 JSON」可以单独复制数据。两种方式都优先取已保存的草稿，没有草稿时取生效版。内容包含学生报价和销售底价，发送前请核对接收人。教师到手价和占比不会带出。
+        选「只复制
+        JSON」可以单独复制数据。两种方式都优先取已保存的草稿，没有草稿时取生效版。内容包含学生报价和销售底价，发送前请核对接收人。教师到手价和占比不会带出。
       </p>
       <p>
-        收到回复后，在「更多」里点「JSON 导入」，只粘贴 AI 返回的 JSON。核对后存为草稿，点「更新版本」才会生效。
+        收到回复后，在「更多」里点「JSON 导入」，只粘贴 AI 返回的
+        JSON。核对后存为草稿，点「更新版本」才会生效。
       </p>
       <span role="status">{message}</span>
       {message.startsWith('请') && (
@@ -70,7 +76,7 @@ export function CopyOptions({ product, version, onClose, onCopied }) {
       width={560}
       onClose={onClose}
       busy={copying}
-      footer="含学生报价和销售底价，不含教师到手价。"
+      footer="含学生报价和销售底价。教师到手价由管理员手填，不计入老师清单。"
     >
       {fallback ? (
         <div className="pc-json">
@@ -238,6 +244,7 @@ export function Exchange({ base, ctx, busy, save, onClose }) {
                 返回修改
               </button>
             </div>
+            <ImportReview before={base} after={preview.doc} />
             {preview.warning && <p className="json-tip">{preview.warning}</p>}
             {!!preview.impacts.length && (
               <div className="json-effects">

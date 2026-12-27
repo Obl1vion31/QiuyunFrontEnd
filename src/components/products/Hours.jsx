@@ -67,11 +67,17 @@ export default function HoursCheck({ x }) {
       {checks.map(({ key, name, value, issue }) => (
         <div key={key} data-match={issue ? 'warn' : 'ok'}>
           <span>{name}合计</span>
-          <strong>
-            {value}
-            {value && issue && '，'}
-            {issue ? (summary ? issue.replace(/^比总时长/, '') : issue) : ' ✓'}
-          </strong>
+          {summary && key === 'study' && !x.table.derive && x.table.stages.some((v) => v === null) ? (
+            <button className="doc-link" type="button" onClick={() => x.nav('study')}>
+              已填 {x.table.stages.reduce((a, b) => a + (b?.[0] || 0), 0) / 100} 小时 · 查看待补阶段 ›
+            </button>
+          ) : (
+            <strong>
+              {value}
+              {value && issue && '，'}
+              {issue ? (summary ? issue.replace(/^比总时长/, '') : issue) : ' ✓'}
+            </strong>
+          )}
         </div>
       ))}
     </div>

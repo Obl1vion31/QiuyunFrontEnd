@@ -1,3 +1,4 @@
+import { Add } from './Review';
 import { Fold } from '../BusinessFold';
 import React, { useId, useRef, useState } from 'react';
 import { InfoButton } from './InfoButton';
@@ -112,12 +113,17 @@ export function QuestionTable({ x }) {
             <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" />
           </svg>
         </button>
-        {editing && (
-          <button type="button" data-q="add" className="pc-btn q-add" onClick={() => addCategories([''])}>
-            ＋ 添加一列
-          </button>
-        )}
       </div>
+      {editing && (
+        <div className="doc-tools">
+          <Add aria-label="添加题量列" data-q="add" onClick={() => addCategories([''])}>
+            题量列
+          </Add>
+          <Add aria-label="添加统计项目" data-q="more" onClick={addRow} disabled={!categories.length}>
+            统计项目
+          </Add>
+        </div>
+      )}
       <Fold open={opened} id={exampleId}>
         <div className="q-help">
           <div className="q-example-controls">
@@ -232,10 +238,10 @@ export function QuestionTable({ x }) {
                   <td colSpan={4 + Math.max(1, categories.length) + (editing ? 1 : 0)} className="q-blank">
                     {editing
                       ? categories.length
-                        ? '点下方「添加一行」，填写用途、来源和题数。'
+                        ? '点上方「添加统计项目」，填写用途、来源和题数。'
                         : opened
-                          ? '可以沿用上面的表头，也可以点「添加一列」自己写。'
-                          : '点「添加一列」自定表头，或点「查看填写示例」选用示例表头。'
+                          ? '可以沿用上面的表头，也可以点「添加题量列」自己写。'
+                          : '点「添加题量列」自定表头，或点「查看填写示例」选用示例表头。'
                       : '待补'}
                   </td>
                 </tr>
@@ -272,7 +278,7 @@ export function QuestionTable({ x }) {
                     );
                   })}
                   {!categories.length && (
-                    <td className="q-center q-muted">{editing ? '请先添加一列' : '待补'}</td>
+                    <td className="q-center q-muted">{editing ? '请先添加题量列' : '待补'}</td>
                   )}
                   <td className="q-sum">{total(r.cols.slice(2))}</td>
                   {editing && (
@@ -305,11 +311,6 @@ export function QuestionTable({ x }) {
               </tfoot>
             )}
           </table>
-          {editing && (
-            <button data-q="more" type="button" className="pc-text q-row" onClick={addRow}>
-              ＋ 添加一行
-            </button>
-          )}
         </div>
       ) : (
         <p className="void">待补</p>

@@ -66,6 +66,7 @@ const handouts = z.array(
   }),
 );
 const study = z.strictObject({
+  unsegmented: z.literal(true).optional(),
   preclass: z.boolean(),
   test: text,
   trial: text,
@@ -100,7 +101,10 @@ const item = unitBase.extend({
     })
     .optional(),
 });
-const courses = z.strictObject({ units: z.array(z.union([item, legacyUnit])) });
+const courses = z.strictObject({
+  noItems: z.literal(true).optional(),
+  units: z.array(z.union([item, legacyUnit])),
+});
 const links = z.array(z.strictObject({ ids, members: z.record(id, id), hours: text }));
 const price = z.strictObject({
   unit: z.enum(['', '按人', '按人按小时', '按小时']),

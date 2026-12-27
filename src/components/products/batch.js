@@ -101,12 +101,19 @@ export function effective(doc, id) {
 }
 export function edited(doc, k, id, patch) {
   const group = doc[k];
+  // 只有明确选择「没有」才保存标记。添加内容后再删空，应重新核对。
+  function merge(local, changes) {
+    const next = { ...local, ...changes };
+    if (k === 'study' && (next.stages.length || !next.unsegmented)) delete next.unsegmented;
+    if (k === 'courses' && (next.units.length || !next.noItems)) delete next.noItems;
+    return next;
+  }
   if (!group.byRun) {
     if (k === 'price' && patch.pay) {
       patch.rows = group.rows.map((r, i) => [...r.slice(0, 3), patch.pay[i]]);
       delete patch.pay;
     }
-    return { ...group, ...patch };
+    return merge(group, patch);
   }
   const local = { ...group.byRun[id] },
     out = { ...group };
@@ -124,7 +131,7 @@ export function edited(doc, k, id, patch) {
     if (sharedFields[k]?.includes(name)) out[name] = value;
     else local[name] = value;
   }
-  out.byRun = { ...group.byRun, [id]: local };
+  out.byRun = { ...group.byRun, [id]: merge(local) };
   return out;
 }
 // 板块保存、取消只处理当前班和该板块明确标出共用的部分。

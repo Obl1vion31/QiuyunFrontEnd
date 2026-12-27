@@ -1,3 +1,4 @@
+import { Add, FieldTag, Summary, EmptyChoice } from './Review';
 import { Fold } from '../BusinessFold';
 import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
@@ -107,7 +108,7 @@ export function Price({ value, set, editing, run, single }) {
                         </label>
                       ) : (
                         <strong className={v === '' ? 'missing' : ''}>
-                          {v !== '' ? '¥' + num(v) : '待补'}
+                          {v !== '' ? '¥' + num(v) : <span className="unfilled">待补</span>}
                         </strong>
                       )}
                     </div>
@@ -128,39 +129,6 @@ export function Price({ value, set, editing, run, single }) {
   );
 }
 
-export function missing(body, table) {
-  const list = [];
-  const add = (g, k, t, d) => list.push([g, k, t, d]);
-  if (
-    !body.overview.mode ||
-    !(body.overview.mode === '区间' ? body.overview.min && body.overview.max : body.overview.fixed)
-  )
-    add('overview', 'duration', '预计总时长', '选择区间或固定时长，再填写小时数。');
-  if (!body.overview.handouts.some((h) => !h.isGroup))
-    add('overview', 'catalogue', '课件资料', '添加资料类型，再把需要单独关联的资料分行填写。');
-  const lack = body.study.stages.filter((_, i) => !table.stages[i] || (!table.flex && !table.stages[i][0]));
-  if (lack.length)
-    add(
-      table.derive ? 'courses' : 'study',
-      table.derive ? 'composition' : 'hrs-' + lack[0].id,
-      '各阶段预计小时数',
-      lack.map((s) => s.cols[0]).join('、') +
-        (table.derive
-          ? '。请在产品组成中补齐本阶段的授课小时。'
-          : table.flex
-            ? '。请填写固定小时数或区间，例如 0–10 小时。'
-            : '。请为每个阶段填写固定小时数。'),
-    );
-  const cols = payLabels.filter(
-    (_, j) => (j === 3 || body.price.unit !== '按人') && body.price.rows.some((r) => r[j] === ''),
-  );
-  if (body.price.unit === '按人' && body.price.perPerson.some((v) => !v))
-    add('price', 'rates', '学生报价', '请补充每人整门课程的最高对外价、优惠价和底价。');
-  if (cols.length) add('price', 'rates', '各档价格', cols.join('、') + '。请按教师档位分别确认。');
-  if (!body.service.replay.trim() || body.service.replay.includes('尚待确认'))
-    add('service', 'replay', '录播与回放说明', '确认观看期限从哪一天开始计算，直接补在同一句说明中。');
-  return list;
-}
 const showHours = (v) => (!v ? '待补' : v + ' 小时');
 const short = (t) => t || <span className="unfilled">待补</span>;
 function Source({ children }) {
@@ -240,7 +208,7 @@ function Field({ item, x }) {
       }
     />
   );
-  const display = short(text.trim());
+  const display = x.needs?.some((r) => r.k === k && !r.ask) ? short('') : text.trim() || '未填写';
   const flag = review && seed && (
     <Source>{text !== seed[g][k] ? '已修改' : menu ? '母文档' : info || '母文档'}</Source>
   );
@@ -250,6 +218,7 @@ function Field({ item, x }) {
         <label>
           <span>
             {label}
+            <FieldTag rows={x.needs} k={k} />
             {flag}
           </span>
           {input}
@@ -258,6 +227,7 @@ function Field({ item, x }) {
         <>
           <div className="term">
             {label}
+            {x.needs.some((r) => r.k === k && r.ask) && <FieldTag rows={x.needs} k={k} />}
             {flag}
           </div>
           <div className="definition">{display}</div>
@@ -288,8 +258,8 @@ function Stages({ x }) {
     defaults = seed?.[g]?.[prop]?.map((r) => r.cols),
     items = value[prop];
   const [sort, toggle] = useState(false),
-    [closed, fold] = useState([]);
-  React.useEffect(() => {
+    [closed, fold] = useState(() => (editing ? [] : items.map((i) => i.id)));
+  React.useLayoutEffect(() => {
     if (x.at?.startsWith('hrs-')) {
       fold((c) => c.filter((k) => k !== x.at.slice(4)));
       toggle(false);
@@ -316,7 +286,15 @@ function Stages({ x }) {
     >
       {(yes || items.length > 1) && (
         <Heading
-          source={yes && (eq(items.map((r) => r.cols), defaults) ? '母文档 · 三阶段教学' : '已修改')}
+          source={
+            yes &&
+            (eq(
+              items.map((r) => r.cols),
+              defaults,
+            )
+              ? '母文档 · 三阶段教学'
+              : '已修改')
+          }
           action={
             items.length > 1 && (
               <div className="row-actions">
@@ -385,7 +363,7 @@ function Stages({ x }) {
               apply(
                 items.map((r, n) => (n === i ? { ...r, cols: r.cols.map((u, m) => (m === j ? t : u)) } : r)),
               );
-            if (!editing) return short(v);
+            if (!editing) return j === 3 && !v ? '' : short(v);
             if (j === 1) return <HoursInput label={label} value={v} change={assign} fixed={x.fixedHours} />;
             if (j > 1)
               return (
@@ -453,9 +431,13 @@ function Stages({ x }) {
                           'duration ' + ((x.table.derive ? !x.table.stages[i] : !cols[1]) ? 'pending' : '')
                         }
                       >
-                        {x.table.derive
-                          ? '按产品组成合计　' + display(x.table.stages[i])
-                          : '预计时长　' + (cols[1] ? showHours(cols[1]) : '待补')}
+                        {x.table.derive ? (
+                          '按产品组成合计　' + display(x.table.stages[i])
+                        ) : cols[1] ? (
+                          showHours(cols[1])
+                        ) : (
+                          <span className="unfilled">预计时长待补</span>
+                        )}
                       </span>
                     )}
                     {actions}
@@ -466,7 +448,14 @@ function Stages({ x }) {
                         {labels.map((l, j) =>
                           j === 1 ? (
                             <div key={l} className="step-hours" id={'note-hrs-' + id}>
-                              {x.table.derive ? '根据产品组成合计' : l}
+                              {x.table.derive ? (
+                                '根据产品组成合计'
+                              ) : (
+                                <>
+                                  {l}
+                                  {!cols[1] && <span className="doc-flag">待补</span>}
+                                </>
+                              )}
                               {x.table.derive ? (
                                 <button className="lc-derived" type="button" onClick={() => x.nav('courses')}>
                                   {display(x.table.stages[i])}　查看分配 ↗
@@ -477,7 +466,14 @@ function Stages({ x }) {
                             </div>
                           ) : (
                             <label key={l}>
-                              {j === 3 ? '材料说明（选填）' : l}
+                              {j === 3 ? (
+                                '材料说明（选填）'
+                              ) : (
+                                <>
+                                  {l}
+                                  {!cols[j].trim() && <span className="doc-flag">待补</span>}
+                                </>
+                              )}
                               {cell(j)}
                             </label>
                           ),
@@ -509,8 +505,16 @@ function Stages({ x }) {
         })}
       </div>
       {editing && !sort && (
-        <div className="row-plus">
-          {btn('＋ 添加' + noun, () => apply([...items, append(labels.map(() => ''))]))}
+        <div className="row-plus doc-tools">
+          <Add aria-label="添加教学阶段" onClick={() => apply([...items, append(labels.map(() => ''))])}>
+            教学阶段
+          </Add>
+          {!value.preclass && (
+            <Add aria-label="添加课前安排（选填）" onClick={() => set({ preclass: true })}>
+              课前安排<span className="doc-option">（选填）</span>
+            </Add>
+          )}
+          {!items.length && <EmptyChoice x={x} />}
         </div>
       )}
     </div>
@@ -583,7 +587,10 @@ function Duration({ x }) {
     <div className="duration-setting" id="note-duration">
       <div className={'duration-fields ' + (range ? 'range' : v.mode ? 'fixed' : 'undecided')}>
         <div>
-          <span>预计总时长 {flag}</span>
+          <span>
+            预计总时长
+            <FieldTag rows={x.needs} k="duration" /> {flag}
+          </span>
           <div className="duration-mode" role="radiogroup" aria-label="总时长类型">
             {['区间', '固定时长'].map((mode) => (
               <label key={mode}>
@@ -661,6 +668,7 @@ function filled(v) {
 }
 export function Content(x) {
   const { g, value: v, editing, seed, review, set } = x;
+  if (!editing && g === 'price' && !v.unit && !v.bill && !v.cycle) return <Summary rows={x.needs} />;
   if (
     !editing &&
     g !== 'study' &&
@@ -673,7 +681,7 @@ export function Content(x) {
           : v,
     )
   )
-    return <p className="void">待补</p>;
+    return <Summary rows={x.needs} />;
   const b = (ids, n = 0) => <Blocks x={x} ids={ids} grid={n} />;
 
   switch (g) {
@@ -688,23 +696,26 @@ export function Content(x) {
       );
     case 'study': {
       const visible = v.preclass ? ['test', 'trial'].filter((k) => editing || v[k].trim()) : [];
-      if (!editing && !visible.length && !v.stages.length)
-        return <p className="void">尚未填写教学阶段</p>;
       return (
         <>
           {visible.length > 0 && <Preclass x={x} visible={visible} />}
-          {editing && !v.preclass && (
-            <button type="button" className="pc-text" onClick={() => set({ preclass: true })}>
-              ＋ 添加课前安排（选填）
-            </button>
+          {!editing && !v.stages.length && (
+            <Summary rows={x.needs} confirmed={v.unsegmented && '不分阶段教学'} />
           )}
           {(editing || v.stages.length > 0) && <Stages key={String(editing)} x={x} />}
-          <HoursCheck x={x} />
+          {!x.table.stages.some((item) => item === null) && <HoursCheck x={x} />}
         </>
       );
     }
     case 'courses':
-      return <Composition x={x} />;
+      return (
+        <>
+          {!x.units.length && !editing && (
+            <Summary rows={x.needs} confirmed={v.noItems && '无子课程或配套项目'} />
+          )}
+          <Composition x={x} />
+        </>
+      );
     case 'price': {
       const single = x.doc.info.format === '一对一',
         flat = v.unit === '按人';

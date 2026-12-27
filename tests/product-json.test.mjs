@@ -67,14 +67,24 @@ test('老师按教学阶段核对讲授和讲评，跳过空的课前安排，�
   assert.match(promptText, /同一教学阶段可以有多门子课程.*先问老师.*分别承诺.*灵活调整/);
   assert.match(promptText, /课前安排选填.*未填就跳过/);
   assert.deepEqual(JSON.parse(teacherMessage(product).split('\n\n产品 JSON\n')[1]), product);
-  assert.deepEqual(product.教学阶段.正课阶段.map((s) => s.阶段名称), ['分章', '模考']);
+  assert.deepEqual(
+    product.教学阶段.正课阶段.map((s) => s.阶段名称),
+    ['分章', '模考'],
+  );
   const { changes } = apply(sample(), { 教学阶段: { 正课阶段: [{ 阶段名称: '分章', 预计时长: '8' }] } });
-  assert.deepEqual(changes.map(({ field }) => field), ['教学阶段 / 分章 / 预计时长']);
+  assert.deepEqual(
+    changes.map(({ field }) => field),
+    ['教学阶段 / 分章 / 预计时长'],
+  );
 });
 test('试课和授课说明允许输入文字，资料来源不是选项，收款方式仍须从列表中选', () => {
   const patch = {
     教学阶段: { 课前安排: { 试课安排: '先试讲一题。' } },
-    授课与服务: { 录播与回放说明: '每节课回放可看一年。', 批改与答疑: '任课老师答疑。', 赠送服务: '课后练习。' },
+    授课与服务: {
+      录播与回放说明: '每节课回放可看一年。',
+      批改与答疑: '任课老师答疑。',
+      赠送服务: '课后练习。',
+    },
   };
   const d = fresh();
   d.service.replay = '旧说明';
@@ -264,7 +274,10 @@ test('阶段材料说明选填，关联整类和逐份勾选都不催填，已�
   const product = copy(doc);
   const [guide, json] = teacherMessage(product).split('\n\n产品 JSON\n');
   const stages = product.教学阶段.正课阶段;
-  assert.deepEqual(stages.map((r) => r.使用材料), ['', '']);
+  assert.deepEqual(
+    stages.map((r) => r.使用材料),
+    ['', ''],
+  );
   assert.deepEqual(stages[0].关联类型, ['讲义']);
   assert.deepEqual(stages[1].关联资料, ['数列', '试卷一']);
   assert.deepEqual(JSON.parse(json), product);
@@ -277,14 +290,18 @@ test('阶段材料说明选填，关联整类和逐份勾选都不催填，已�
   });
   const multi = appendRun(updated, { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
   const byRun = copy(multi).班别[0].教学阶段.正课阶段;
-  assert.deepEqual(byRun.map((r) => r.使用材料), ['', note]);
+  assert.deepEqual(
+    byRun.map((r) => r.使用材料),
+    ['', note],
+  );
   assert.deepEqual(apply(multi, copy(multi)).changes, []);
 });
 test('空白产品先问是否适用，多班别共同核对课件、分别确认阶段和项目', () => {
   const empty = teacherMessage(copy(fresh())).split('本次核对事项')[1].split('\n\n产品 JSON')[0];
-  assert.match(empty, /会用到哪些资料/);
+  assert.match(empty, /老师待补资料（25 项）/);
+  assert.match(empty, /课程概览 → 课件资料/);
   assert.match(empty, /这门课分几个教学阶段.*不分阶段可跳过/);
-  assert.doesNotMatch(empty, /待补|undefined|已列/);
+  assert.doesNotMatch(empty, /undefined|已列|课前安排/);
   let doc = appendRun(sample(), {
     id: 'a',
     name: '基础班',

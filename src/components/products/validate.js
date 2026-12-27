@@ -74,6 +74,9 @@ export function validateBody(next) {
     const v = effective(next, batch?.id);
     if (!unique(v.study.stages) || !unique(v.courses.units) || !unique(v.bank.sets))
       throw Error('重复的教学记录。');
+    if (v.study.unsegmented && v.study.stages.length) throw Error('已有教学阶段，不能选择不分阶段教学。');
+    if (v.courses.noItems && v.courses.units.length)
+      throw Error('已有产品组成，不能选择无子课程或配套项目。');
     if (!v.study.preclass && (v.study.test || v.study.trial)) throw Error('请先添加课前安排。');
     if (
       v.study.stages.some((s) => s.books?.some((k) => !known.has(k))) ||

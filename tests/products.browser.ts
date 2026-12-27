@@ -231,8 +231,8 @@ try {
   const save = (g: string) => persist(() => click('保存草稿', block(g)));
   const publish = () => persist(() => click('更新版本', pane));
   const study = block('study');
-  const emptyStudy = study.getByText('尚未填写教学阶段', { exact: true });
-  const addPreclass = button('＋ 添加课前安排（选填）', study);
+  const emptyStudy = study.getByText('是否分阶段教学？', { exact: true });
+  const addPreclass = button('添加课前安排（选填）', study);
   await emptyStudy.waitFor();
   assert.doesNotMatch(await study.innerText(), /课前安排|待添加|正课阶段/);
   await shot('profile');
@@ -240,7 +240,7 @@ try {
   assert.deepEqual(await pane.locator('.pc-close').boundingBox(), cross);
   assert.deepEqual(await pane.locator('.tools-menu .drop-trigger').boundingBox(), toolsBefore);
   assert.equal(await pane.locator('.pc-facts strong').count(), 5);
-  assert.equal(await block('price').locator('.void').innerText(), '待补');
+  assert.equal(await block('price').locator('.doc-summary').innerText(), '缴费模式、收款方式、收费规则');
   await edit('info');
   await shot('edit');
   await checkProfileLayout();
@@ -468,7 +468,7 @@ try {
   assert(await addPreclass.isVisible());
   assert.doesNotMatch(await study.innerText(), /待添加|正课阶段/);
   await shot('study-edit-empty');
-  await click('＋ 添加阶段', study);
+  await click('添加教学阶段', study);
   await study.getByLabel('阶段1阶段名称').fill('分章学习');
   await addPreclass.press('Enter');
   await study.getByLabel('试课安排').fill('讲解一道题');
@@ -814,7 +814,7 @@ try {
   const courses = block('courses');
   await edit('courses');
   async function addLecture(qty: string) {
-    await click('＋ 添加子课程', courses);
+    await click('添加子课程', courses);
     await dialog.getByLabel('项目名称', { exact: true }).fill('作业讲评课');
     await dialog.getByText('只填总时长', { exact: true }).click();
     await dialog.getByLabel('项目数量').fill(qty);
@@ -924,7 +924,7 @@ try {
   await shot('bank-example');
   await click('只用这组表头', bank);
   assert.equal(await bank.locator('.q-data tbody input').count(), 0);
-  await click('＋ 添加一行', bank);
+  await click('添加统计项目', bank);
   await bank.locator('.q-data tbody input[data-q]:focus').waitFor();
   await bank.getByLabel('第 1 行 用途').fill('分章教学');
   await bank.getByLabel('第 1 行 来源及年份').fill('历年真题，2010—2020 年');
@@ -933,7 +933,7 @@ try {
   assert.equal(await bank.locator('.q-sum').innerText(), '待补');
   await bank.getByLabel('第 1 行 概率与统计').fill('0');
   assert.equal(await bank.locator('.q-sum').innerText(), '18');
-  await click('＋ 添加一列', bank);
+  await click('添加题量列', bank);
   await bank.locator('[data-q=h3]:focus').waitFor();
   await bank.getByLabel('列名 4').fill('力学');
   assert.match(await bank.locator('[role=alert]').innerText(), /换一个/);
@@ -1191,9 +1191,9 @@ try {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(route);
   await rows.filter({ hasText: 'STEP-1VN-WINTER-2037' }).click();
-  await click('编辑产品组成', courses);
+  await edit('courses');
   const compositionSummary = courses.locator('.pc-section-head h3 .lc-summary');
-  assert.equal(await compositionSummary.innerText(), '暂未添加');
+  assert.equal(await courses.locator('h3 .doc-ask').innerText(), '待确认');
   const help = button('什么时候需要添加子课程？', courses);
   const serviceInfo = button('什么时候需要添加配套服务或产品？', courses);
   const tooltip = courses.locator('.lc-help:popover-open');
@@ -1213,7 +1213,7 @@ try {
     await dialog.waitFor({ state: 'hidden' });
   };
   const fillParts = async (name: string, values: string[]) => {
-    await click('＋ 添加子课程', courses);
+    await click('添加子课程', courses);
     await dialog.getByLabel('项目名称', { exact: true }).fill(name);
     for (const [i, n] of values.entries()) await dialog.locator('.qd-step .qd-value input').nth(i).fill(n);
     await done();
@@ -1222,7 +1222,7 @@ try {
   await fillParts('作业讲评课', ['24', '0', '0']);
   assert.equal(await compositionSummary.innerText(), '2 门子课程');
   await fillParts('模考讲评', ['0', '12', '16']);
-  await click('＋ 添加配套服务或产品', courses);
+  await click('添加配套服务或产品', courses);
   await dialog.getByLabel('项目名称', { exact: true }).fill('模考');
   await dialog.getByLabel('项目数量').fill('14');
   await dialog
@@ -1247,6 +1247,7 @@ try {
   await scrollBlock('study');
   assert.doesNotMatch(await study.innerText(), /正课阶段|课前安排|尚未填写/);
   assert.match(await study.innerText(), /教学阶段合计/);
+  await click('全部展开', study);
   await click('全部收起', study);
   assert.equal(await study.locator('.seq-toggle[aria-expanded="false"]').count(), 3);
   await click('全部展开', study);
@@ -1274,8 +1275,8 @@ try {
   assert.equal(final.history[0].value.courses.units[3].parts.st2, '8');
   await click('返回目录', pane);
   await rows.filter({ hasText: 'STEP-1V1-2037' }).click();
-  assert.equal(await compositionSummary.innerText(), '暂未添加');
-  await click('编辑产品组成', courses);
+  assert.equal(await courses.locator('h3 .doc-ask').innerText(), '待确认');
+  await edit('courses');
   await scrollBlock('courses');
   await shot('composition-empty');
   await page.setViewportSize({ width: 1024, height: 900 });
@@ -1287,11 +1288,11 @@ try {
   await shot('composition-help');
   await serviceInfo.click();
   assert.match(await tooltip.innerText(), /赠送 14 次模考/);
-  await compositionSummary.click();
+  await courses.locator('h3 .doc-ask').click();
   await tooltip.waitFor({ state: 'hidden' });
   assert(await button('保存草稿', courses).isDisabled());
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await click('＋ 添加配套服务或产品', courses);
+  await click('添加配套服务或产品', courses);
   await click('引用已有产品', dialog);
   const options = dialog.locator('select option');
   const choice = options.filter({ hasText: /STEP 寒假班.*2037/ });
@@ -1305,7 +1306,7 @@ try {
   await dialog.getByLabel('项目数量').fill('7');
   await dialog.getByLabel('项目备注').fill('只提供 STEP 2，每张卷算 1 次。');
   await done('完成设置');
-  await click('＋ 添加配套服务或产品', courses);
+  await click('添加配套服务或产品', courses);
   await dialog.getByLabel('项目名称', { exact: true }).fill('课后答疑');
   await dialog.getByLabel('计量单位').selectOption('不计量');
   await done();

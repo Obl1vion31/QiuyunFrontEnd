@@ -1,3 +1,4 @@
+import { Add, FieldTag } from './Review';
 import { Fold } from '../BusinessFold';
 import { tally, text } from './composition.js';
 import React, { useState } from 'react';
@@ -12,7 +13,11 @@ const action = (txt, onClick, props = {}) => (
   </button>
 );
 const amount = (v) =>
-  v !== '' && v != null ? '¥' + Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) : '待补';
+  v !== '' && v != null ? (
+    '¥' + Number(v).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+  ) : (
+    <span className="unfilled">待补</span>
+  );
 const names = (doc, ids) =>
   doc.runs
     .filter((r) => ids.includes(r.id))
@@ -799,7 +804,7 @@ export function Materials({ x }) {
   const { value: v, set, editing } = x,
     rows = v.handouts,
     types = rows.filter((r) => r.isGroup);
-  const [fold, setFold] = useState([]);
+  const [fold, setFold] = useState(() => types.map((t) => t.id));
   const pasteFor = x.pasteFor,
     target = x.target;
   const put = (handouts) => set({ handouts });
@@ -862,18 +867,21 @@ export function Materials({ x }) {
     <div className="resource-box" id="note-catalogue">
       <div className="resource-head">
         <strong>课件资料</strong>
+        <FieldTag rows={x.needs} k="catalogue" />
         <small>
-          {rows.some((h) => !h.isGroup) ? (
-            types.length + ' 类 · ' + rows.filter((h) => !h.isGroup).length + ' 份'
-          ) : (
-            <span className="unfilled">待补</span>
-          )}
-          {x.run ? ' · 各班别共用' : ''}
+          {rows.some((h) => !h.isGroup)
+            ? types.length + ' 类 · ' + rows.filter((h) => !h.isGroup).length + ' 份'
+            : ''}
+          {x.run ? (rows.some((h) => !h.isGroup) ? ' · ' : '') + '各班别共用' : ''}
         </small>
-        {editing && action('＋ 添加类型', () => add(null), { className: 'pc-btn' })}
       </div>
-      {editing && !types.length && (
-        <p className="mini">先添加类型，如讲义或模考。需要单独关联的资料各填一行。</p>
+      {editing && (
+        <div className="doc-tools doc-materials">
+          <Add aria-label="添加资料类型" onClick={() => add(null)}>
+            资料类型
+          </Add>
+          {!types.length && <span className="doc-tip">如讲义、真题、模拟试卷</span>}
+        </div>
       )}
       {types.map((t, i) => {
         const list = items(t),
@@ -924,9 +932,9 @@ export function Materials({ x }) {
                     'aria-expanded': pasting,
                     disabled: !!pasteFor && t.id !== dest && !!x.pasting,
                   })}
-                  {action('＋ 添加一行', () => add(t), {
-                    'aria-label': tn + '添加一行',
-                  })}
+                  <Add aria-label={tn + '添加资料'} onClick={() => add(t)}>
+                    资料
+                  </Add>
                 </div>
               )}
             </div>
@@ -1017,13 +1025,6 @@ export function Materials({ x }) {
                         },
                       )}
                     </div>
-                  </div>
-                </Fold>
-                <Fold open={!pasting}>
-                  <div className="resource-foot">
-                    {action('＋ 添加一行', () => add(t), {
-                      'aria-label': '在' + tn + '末尾添加一行',
-                    })}
                   </div>
                 </Fold>
               </>

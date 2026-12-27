@@ -1,4 +1,4 @@
-import { fieldsBySection, payLabels, tiers, uid, eq } from './model.js';
+import { absent, fieldsBySection, payLabels, tiers, uid, eq } from './model.js';
 import { effective, edited, runCode, selectedBooks } from './batch.js';
 import { tally, applies, course, support, text, parse } from './composition.js';
 import { validateBody, hourParts } from './validate.js';
@@ -12,8 +12,15 @@ const plain = {
 };
 const priceKeys = payLabels.slice(0, 3);
 const scopeNames = { none: '不分阶段', some: '指定阶段', all: '全部阶段' };
-const topKeys = [...Object.keys(plain), '课程概览', '教学阶段', '产品组成', '师资与定价', '题库说明'];
-const absent = (v) => v == null || (typeof v === 'string' && ['', '待补', '代补'].includes(v.trim()));
+const topKeys = [
+  ...Object.keys(plain),
+  '课程概览',
+  '教学阶段',
+  '产品组成',
+  '无子课程或配套项目',
+  '师资与定价',
+  '题库说明',
+];
 const title = (r) => r.cols[0];
 const tag = (r, k) => ({ 标识: r.id, [k]: title(r) });
 const filled = (o) => (typeof o === 'string' ? !!o.trim() : Array.isArray(o) ? o.some(filled) : !!o);
@@ -45,9 +52,8 @@ function ref(row, rows) {
     ? title(row)
     : { 标识: row.id, 名称: title(row) };
 }
-function project(v, run) {
-  const table = tally(v, run?.id),
-    { overview: o, study: s, price: p, bank: b } = v;
+export function projectBody(v, table = tally(v), legacy = false) {
+  const { overview: o, study: s, price: p, bank: b } = v;
   const blank = hasBody(v) ? '待补' : '';
   const show = (x) => (absent(x) ? blank : x);
   const quote = (row) => Object.fromEntries(priceKeys.map((k, i) => [k, show(row[i])]));
@@ -97,9 +103,11 @@ function project(v, run) {
     课程概览: { 预计总时长: show(hours), 排课原则: show(o.schedule) },
     教学阶段: {
       课前安排: s.preclass ? fields('study', s, (x) => x) : {},
-      正课阶段: stages.length ? stages : blank || [],
+      正课阶段: legacy && !stages.length && blank ? blank : stages,
+      ...(s.unsegmented && { 不分阶段教学: true }),
     },
     产品组成: units,
+    ...(v.courses.noItems && { 无子课程或配套项目: true }),
     师资与定价: {
       ...fields('price', p, show),
       ...(p.unit === '按人'
@@ -117,14 +125,23 @@ function project(v, run) {
       题量列: b.categories,
       题量统计: b.sets.map((r) => ({
         ...tag(r, '用途'),
-        来源及年份: r.cols[1],
+        来源及年份: legacy ? r.cols[1] : show(r.cols[1]),
         题数: Object.fromEntries(b.categories.map((name, i) => [name, show(r.cols[i + 2])])),
       })),
     },
     资料使用范围: fields('usage', v.usage, show),
   };
 }
-function projection(doc, { year, admins = [] }) {
+export function projectMaterials(rows) {
+  return rows
+    .filter((h) => h.isGroup)
+    .map((h) => ({
+      ...tag(h, '类型'),
+      资料: rows.filter((r) => !r.isGroup && r.cols[1] === h.id).map((r) => tag(r, '名称')),
+    }));
+}
+function projection(doc, { year, admins = [] }, legacy = false) {
+  const project = (body, run) => projectBody(body, tally(body, run?.id), legacy);
   const i = doc.info,
     rows = doc.overview.handouts;
   const runs = doc.runs.map((r) => ({
@@ -133,12 +150,7 @@ function projection(doc, { year, admins = [] }) {
     编号: i.stem + '-' + runCode(r) + '-' + year,
     ...project(effective(doc, r.id), r),
   }));
-  const resources = rows
-    .filter((h) => h.isGroup)
-    .map((h) => ({
-      ...tag(h, '类型'),
-      资料: rows.filter((r) => !r.isGroup && r.cols[1] === h.id).map((r) => tag(r, '名称')),
-    }));
+  const resources = projectMaterials(rows);
   return {
     产品编号: i.stem + '-' + year,
     年度: year,
@@ -334,7 +346,7 @@ function patchPrice(p, data) {
 }
 function patchStudy(v, data) {
   const s = v.study;
-  checkKeys(data, ['课前安排', '正课阶段'], '教学阶段');
+  checkKeys(data, ['课前安排', '正课阶段', '不分阶段教学'], '教学阶段');
   if (!absent(data.课前安排)) {
     writeFields(data.课前安排, s, 'study');
     if (s.test || s.trial) s.preclass = true;
@@ -486,6 +498,16 @@ function patchBody(doc, patch, run, original) {
     patchUnits(v, p.产品组成, run);
     touched.add('courses');
   }
+  // 缺省、空数组和占位符都不表示用户已确认没有。明确的否定也不能删除已有记录。
+  function choice(answer, group, key, entries, label) {
+    if (absent(answer)) return;
+    if (typeof answer !== 'boolean') throw Error(label + '请填 true 或 false。');
+    if (answer && entries.length) throw Error('已有记录，不能同时选择「' + label + '」。');
+    v[group][key] = answer;
+    touched.add(group);
+  }
+  choice(p.教学阶段?.不分阶段教学, 'study', 'unsegmented', v.study.stages, '不分阶段教学');
+  choice(p.无子课程或配套项目, 'courses', 'noItems', v.courses.units, '无子课程或配套项目');
   const table = tally(v, run?.id);
   for (const [row, h] of hours) {
     if (table.derive) {
@@ -602,7 +624,13 @@ export function importProduct(base, p, ctx) {
   validateBody(doc);
   const after = projection(doc, ctx);
   const changes = differences(before, after);
-  if (changes.length && !absent(p.校对码) && p.校对码 !== stamp(before))
+  // 旧副本把空的阶段写成「待补」，题目来源留空。仍按当前文档核对，不放过过期内容。
+  if (
+    changes.length &&
+    !absent(p.校对码) &&
+    p.校对码 !== stamp(before) &&
+    p.校对码 !== stamp(projection(base, ctx, true))
+  )
     throw Error('复制后产品内容已变化。请重新复制最新版，让 AI 只合入这次确认的改动。');
   return {
     doc,

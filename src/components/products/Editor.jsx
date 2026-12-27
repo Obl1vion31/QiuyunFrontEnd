@@ -1,3 +1,5 @@
+import { Badge, Gaps } from './Review';
+import { documentNeeds } from './product-review.js';
 import { CopyOptions, Exchange } from './Exchange';
 import { exportProduct } from './product-json.js';
 import { Drop, Strip, AddRun, JoinPanel, RunInfo } from './BatchUI';
@@ -31,7 +33,7 @@ import {
   formatRevision as ver,
 } from '../../data/products';
 import { groups, keys, emptyBody, clone, eq, flatten } from './model';
-import { Content, missing } from './Details';
+import { Content } from './Details';
 import { CompositionSummary } from './Composition';
 function display(k, d, y, catalog) {
   if (k === 'owners')
@@ -180,43 +182,6 @@ function Archive({ base, dirty, restore, clear, onClose, catalog }) {
   );
 }
 
-function Gaps({ rows, go, onClose }) {
-  return (
-    <Dialog
-      secondary
-      width={870}
-      title="待补资料"
-      subtitle="2027 STEP 一对一 · 按当前填写情况整理"
-      onClose={onClose}
-      footer="可以先留空。补好对应字段并存入草稿即可，清单会自动更新。"
-    >
-      <div className="gaps">
-        {rows.length === 0 ? (
-          <p>当前清单已填完。</p>
-        ) : (
-          rows.map(([g, k, t, desc]) => (
-            <button
-              type="button"
-              key={k}
-              onClick={async () => {
-                await onClose();
-                go(g, k);
-              }}
-            >
-              <span>{groups[g]}</span>
-              <div>
-                <strong>{t}</strong>
-                <p>{desc}</p>
-              </div>
-              <b>去填写 ↗</b>
-            </button>
-          ))
-        )}
-      </div>
-    </Dialog>
-  );
-}
-
 export function Editor(props) {
   const [loaded, set] = useState(null),
     [message, error] = useState(''),
@@ -350,8 +315,9 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const namesForTab = (g) => (g === 'runs' ? '班别档案' : groups[g]);
 
   const readSection = (doc, g) => section(doc, g, run);
-  const changedHere = (g) => !showLive && !eq(readSection(work, g), readSection(saved, g));
   const draftHere = (g) => !showLive && !eq(readSection(saved, g), readSection(live, g));
+  const changedHere = (g) => !showLive && !eq(readSection(work, g), readSection(saved, g));
+
   function assignSection(dest, k, src) {
     return { ...dest, [k]: replaceSection(dest, k, src, run) };
   }
@@ -362,6 +328,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     }));
   function selectRun(id, where = cur) {
     checkpoint.current = {};
+    setAt(null);
     pickRun(id);
     reset();
     edits([]);
@@ -438,9 +405,13 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const canRestore = d.manual || d.stem !== automaticStem || d.format !== rule.name;
   const resolved = base?.source && !run ? base.source : null;
   const pending = !!base?.draft;
-  const [at, setAt] = useState('');
+  const [at, setAt] = useState(null);
   const goal = useRef('');
-  const gaps = base ? missing(body, table) : [];
+
+  const rows = base ? documentNeeds(body, table) : [];
+  const gaps = rows.filter((r) => !r.ask);
+  const asks = rows.filter((r) => r.ask);
+  const subset = (g) => rows.filter((r) => r.g === g);
   const anchor = () => rail.current?.parentElement?.parentElement;
   const reset = () => {
     warn('');
@@ -453,7 +424,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     const delta = section.getBoundingClientRect().top - pane.getBoundingClientRect().top;
     goal.current = g;
     pane.scrollTo({
-      top: pane.scrollTop + delta - 1,
+      top: pane.scrollTop + delta - (innerWidth <= 900 ? rail.current.offsetHeight : 0) - 1,
       behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
     });
     jump(g);
@@ -593,7 +564,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   function stage(next, section) {
     return send(
       { kind: 'draft', compact: true, document: next },
-      eq(next, live) ? '与当前版一致，已清除草稿' : '草稿已保存 · 当前版本未变',
+      eq(next, live) ? '与当前版一致，已清除草稿' : '已保存本地示例草稿 · 切换验收画面后重置',
       section,
     );
   }
@@ -775,21 +746,41 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
         ?.focus({ preventScroll: true });
     });
   };
-  function fill(g, k) {
-    setAt(k);
+  function fill(g, k, focus) {
+    checkpoint.current[g] ??= saved;
     reset();
     edits((e) => [...new Set([...e, g])]);
-    setTimeout(() => {
-      nav(g, false);
-      const el = document.getElementById('note-' + k) || document.getElementById('block-' + g);
-      el.scrollIntoView({ behavior: 'instant', block: 'center' });
-      (
-        el.querySelector('input:not([disabled]):not([type=radio]),textarea,select') ||
-        el.querySelector('input:checked') ||
-        el.querySelector('button')
-      )?.focus({ preventScroll: true });
-    }, 100);
+    setAt({ g, k, focus });
   }
+  // 等表单和折叠内容挂载后再定位，切换班别或离开时取消旧的定位。
+  useEffect(() => {
+    if (!at) return;
+    const { g, k, focus } = at;
+    const frame = requestAnimationFrame(() => {
+      const root = document.getElementById('block-' + g);
+      const pane = anchor();
+      if (!root || !pane) return;
+      const region = document.getElementById('note-' + k) || root;
+      const target =
+        (focus && root.querySelector('[aria-label="' + CSS.escape(focus) + '"]')) ||
+        (k === 'duration' && region.querySelector('.amount-h input:not([disabled])')) ||
+        region.querySelector('textarea,select,input:not([disabled]),.doc-add');
+      if (!target) return;
+      nav(g, false);
+      const dy = target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      if (dy < (innerWidth <= 900 ? 55 : 5) || dy > pane.clientHeight - 80)
+        pane.scrollTop += dy - pane.clientHeight * 0.35;
+      target.focus({ preventScroll: true });
+      const line =
+        target.closest('.line,.step-hours,.resource-box,.duration-fields,.tier-box>div,.amt,.qtable') ||
+        target;
+      line.classList.remove('doc-jump');
+      void line.offsetWidth;
+      line.classList.add('doc-jump');
+      setAt(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [at]);
 
   const subbar =
     base && !tab ? (
@@ -885,7 +876,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                   >
                     复制产品 JSON
                   </button>
-                  <button type="button" disabled={busy || !!tab || showLive} onClick={() => exchange('import')}>
+                  <button
+                    type="button"
+                    disabled={busy || !!tab || showLive}
+                    onClick={() => exchange('import')}
+                  >
                     JSON 导入
                   </button>
                 </>
@@ -957,15 +952,29 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                   <button
                     type="button"
                     className="rail-btn"
+                    aria-label={namesForTab(g)}
+                    aria-description={
+                      subset(g)
+                        .map((item) => item.label)
+                        .join('、') || undefined
+                    }
                     key={g}
                     aria-current={cur === g ? 'true' : undefined}
                     onClick={() => nav(g)}
                   >
                     {namesForTab(g)}
-                    {changedHere(g) ? <i /> : draftHere(g) ? <i className="saved-dot" /> : null}
+                    <span className="doc-end">
+                      {' '}
+                      {changedHere(g) ? (
+                        <span className="doc-dot" title="未保存" aria-label="未保存" />
+                      ) : draftHere(g) ? (
+                        <span className="doc-dot" data-saved title="草稿未生效" aria-label="草稿未生效" />
+                      ) : null}
+                      <Badge items={subset(g)} mini />
+                    </span>
                   </button>
                 ))}
-                {(pending || (base && !showLive && gaps.length > 0)) && (
+                {(pending || (base && !showLive)) && (
                   <div className="side-meta">
                     {pending && (
                       <button
@@ -985,11 +994,21 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                       <>
                         <button
                           type="button"
-                          className="side-switch extra-btn"
+                          className={'side-switch extra-btn' + (!gaps.length ? ' doc-done' : '')}
                           onClick={() => dialog('gaps')}
                         >
-                          待补资料 · {gaps.length}
+                          <span>待补资料</span>
+                          <strong aria-live="polite">{gaps.length} 项</strong>
                         </button>
+                        <span className="doc-scope">
+                          {active?.name || '当前产品'}
+                          {active ? '及共用资料' : ''}
+                        </span>
+                        {asks.length > 0 && (
+                          <button className="doc-questions" type="button" onClick={() => dialog('asks')}>
+                            另有 {asks.length} 项待确认
+                          </button>
+                        )}
                         {resolved && (
                           <label className="origin-switch">
                             <input
@@ -1014,9 +1033,10 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                   <div className="pc-section-head">
                     <h3>
                       {namesForTab(g)}
-                      {g === 'courses' && <CompositionSummary table={table} />}
+                      <Badge items={subset(g)} />
+                      {g === 'courses' && table.marks.length > 0 && <CompositionSummary table={table} />}
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
-                      {g !== 'info' && changedHere(g) && <small className="origin changed">未保存</small>}
+                      {changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>
                     {!showLive && g === 'runs' && (
                       <button type="button" className="pc-text run-danger" onClick={deleteRun}>
@@ -1060,7 +1080,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                           >
                             <path d="m2 14 1-4L12 1l3 3-9 9zM10 3l3 3M2 14l4-1" />
                           </svg>
-                          {g === 'courses' && !body.courses.units.length ? '编辑产品组成' : '编辑'}
+                          编辑
                         </button>
                       ))}
                   </div>
@@ -1227,6 +1247,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         join: setJoin,
                         g,
                         editing: isEdit(g),
+                        needs: subset(g),
 
                         seed: resolved,
                         value: body[g],
@@ -1246,7 +1267,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         openEdit,
                         showLive,
                         review,
-                        at,
+                        at: at?.k,
                         nav,
                         pasting,
                         paste,
@@ -1299,7 +1320,19 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
           }}
         />
       )}
-      {panel === 'gaps' && <Gaps rows={gaps} go={fill} onClose={dismissPanel} />}
+      {(panel === 'gaps' || panel === 'asks') && (
+        <Gaps
+          initial={panel === 'asks' ? 'ask' : 'all'}
+          rows={rows}
+          title={productName(d)}
+          year={target}
+          dirty={dirty}
+          draft={pending}
+          run={active?.name}
+          go={fill}
+          onClose={dismissPanel}
+        />
+      )}
     </>
   );
 }

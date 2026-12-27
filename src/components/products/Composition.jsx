@@ -1,3 +1,4 @@
+import { Add, EmptyChoice } from './Review';
 import { Fold } from '../BusinessFold';
 import React, { useState } from 'react';
 import { Dialog } from './Dialog';
@@ -157,7 +158,7 @@ function Settings({ x, onEnd, initial, kind }) {
                   autoFocus
                   aria-label="项目名称"
                   value={r.cols[0]}
-                  placeholder={extra ? '例如，模考、课后答疑' : '例如，正课、作业讲评课'}
+                  placeholder={extra ? '例如，模考、课后答疑' : '例如，专题教学、作业讲评'}
                   onChange={(e) => patch({ cols: [e.target.value, r.cols[1]] })}
                 />
               </label>
@@ -305,13 +306,15 @@ export function CompositionSummary({ table }) {
   const summary = [courses && courses + ' 门子课程', services && services + ' 项配套服务']
     .filter(Boolean)
     .join(' · ');
-  return <small className="lc-summary">{summary || '暂未添加'}</small>;
+  return <small className="lc-summary">{summary}</small>;
 }
 
 function AddItem({ name, label, onClick, help }) {
   return (
     <div className="lc-add">
-      <Btn onClick={onClick}>＋ 添加{name}</Btn>
+      <Add aria-label={'添加' + name} onClick={onClick}>
+        {name}
+      </Add>
       <InfoButton label={label} boundary="#block-courses">
         {help.map((text) => (
           <p key={text}>{text}</p>
@@ -321,7 +324,7 @@ function AddItem({ name, label, onClick, help }) {
   );
 }
 
-function CompositionTools({ sortable, sort, order, show }) {
+function CompositionTools({ sortable, sort, order, show, x }) {
   return (
     <div className="lc-controls">
       {!sort && (
@@ -340,6 +343,7 @@ function CompositionTools({ sortable, sort, order, show }) {
           />
         </>
       )}
+      {!x.units.length && <EmptyChoice x={x} />}
       {sortable && (
         <Btn kind="link" onClick={() => order(!sort)}>
           {sort ? '完成排序' : '调整顺序'}
@@ -366,7 +370,7 @@ export function Composition({ x }) {
   const updateRow = (id, change) =>
     update(rows.map((r, i) => (r.id === id ? { ...t.marks[i].r, ...change } : r)));
   const sources = x.catalog.products;
-  const errors = [...t.draftErrors, ...t.errors];
+  const errors = [...t.draftErrors, ...t.errors.filter((e) => t.derive || !e.startsWith('教学阶段'))];
   const totalsCol = !steps.length || t.hours.length > 0;
   const num = steps.length + (totalsCol ? 4 : 3);
   async function end(added, closed = false) {
@@ -415,7 +419,7 @@ export function Composition({ x }) {
 
   return (
     <div className="lc">
-      {edit && <CompositionTools sortable={rows.length > 1} sort={sort} order={order} show={show} />}
+      {edit && <CompositionTools x={x} sortable={rows.length > 1} sort={sort} order={order} show={show} />}
       {rows.length > 0 && (
         <>
           <div className="lc-scroll" tabIndex={0} aria-label="各阶段的课时和次数" role="region">
