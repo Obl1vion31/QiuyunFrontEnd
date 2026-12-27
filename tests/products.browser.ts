@@ -520,12 +520,20 @@ try {
   await aligned(block('overview'), ['时长区间起点', '时长区间终点']);
   doc = await save('study');
   assert.equal(doc.draft.study.test, '入学摸底');
+  const prep = study.locator('.prep .seq-toggle');
+  assert.equal(await prep.getAttribute('aria-expanded'), 'false');
+  assert.match(await prep.innerText(), /摸底测试/);
+  assert.equal(await button('全部展开', study).count(), 0);
+  await prep.press('Enter');
+  await settleBusinessUI(page);
   assert.match(await study.innerText(), /入学摸底/);
   assert.doesNotMatch(await study.innerText(), /第 0 阶段|试课安排|添加课前安排|尚未填写/);
   await study.scrollIntoViewIfNeeded();
   await shot('study-preclass');
   assert.equal(doc.draft.overview.start, '');
   await save('overview');
+  assert.doesNotMatch(await pane.innerText(), /本地示例草稿|验收画面/);
+  assert.match(await pane.innerText(), /草稿已保存/);
   await click('添加班别', pane);
   await dialog.getByLabel('班别名称').fill('基础班');
   await dialog.getByLabel('班别代码').fill('basic');
@@ -1267,8 +1275,8 @@ try {
   await click('全部展开', study);
   assert.equal(await study.locator('.seq-toggle[aria-expanded="true"]').count(), 3);
   assert.deepEqual(
-    await study.locator('.duration').allTextContents(),
-    ['72', '12', '16'].map((n) => '按产品组成合计　' + n + ' 小时'),
+    await study.locator('.phase-hours[title="按产品组成合计"]').allTextContents(),
+    ['72', '12', '16'].map((n) => '按产品组成合计' + n + ' 小时'),
   );
   await shot('composition-teaching');
   await scrollBlock('courses');
@@ -1403,9 +1411,15 @@ try {
   assert.equal((await post({ kind: 'year', year: 2038 })).status(), 200);
   const solo = await sampleProduct('一对一', 'P-MATH-STEP-1V1', 2038);
   const plan = solo.history[0].value;
+  Object.assign(plan.overview, { mode: '区间', min: '20', max: '60' });
+  Object.assign(plan.study, {
+    preclass: true,
+    test: '试课前进行入学测试，了解各章掌握情况。',
+    trial: '根据答卷讲评，课后给出学习计划。',
+  });
   plan.study.stages = ['分章学习', '首轮模考', '再测与冲刺'].map((name, i) => ({
     id: 'st' + i,
-    cols: [name, '', '', '', ''],
+    cols: [name, i ? '8–16' : '20–40', i ? '试卷讲评和变式训练。' : '按章学习。', '', '反馈学习情况。'],
     books: [],
   }));
   const shared = { scope: 'some', picks: ['st1', 'st2'] };
@@ -1416,7 +1430,68 @@ try {
   const savedPlan = await post({ kind: 'draft', id: solo.id, revision: 10, token: null, document: plan });
   assert.equal(savedPlan.status(), 200, savedPlan.ok() ? '' : await savedPlan.text());
   await page.goto(route);
-  await rows.filter({ hasText: 'STEP-1V1-2038' }).click();
+  const soloRow = rows.filter({ hasText: 'STEP-1V1-2038' });
+  await soloRow.click();
+  await scrollBlock('study');
+  const stageButtons = study.locator('.seq-toggle');
+  const opened = study.locator('.seq-toggle[aria-expanded="true"]');
+  const all = button('全部展开', study.locator('.pc-section-head'));
+  assert((await all.boundingBox())!.y < (await prep.boundingBox())!.y);
+  assert.equal(await opened.count(), 0);
+  assert.deepEqual(await stageButtons.locator('.phase-no').allTextContents(), [
+    '课前安排',
+    '第 1 阶段',
+    '第 2 阶段',
+    '第 3 阶段',
+  ]);
+  assert.deepEqual(await stageButtons.locator('.phase-hours').allTextContents(), [
+    '不计入课时',
+    '20–40 小时',
+    '8–16 小时',
+    '8–16 小时',
+  ]);
+  assert.doesNotMatch(await study.innerText(), /参考时长|第一轮|第二轮/);
+  assert.equal(await study.locator('.prep .business-fold').evaluate((n: HTMLElement) => n.offsetHeight), 0);
+  await shot('study-folded');
+  await prep.press('Space');
+  await settleBusinessUI(page);
+  assert.equal(await opened.count(), 1);
+  assert.equal(await prep.getAttribute('aria-expanded'), 'true');
+  assert(await study.locator('.prep .business-fold').evaluate((n: HTMLElement) => n.offsetHeight > 0));
+  await all.click();
+  assert.equal(await opened.count(), 4);
+  await shot('study-open');
+  await click('全部收起', study);
+  await stageButtons.nth(2).press('Enter');
+  assert.equal(await opened.count(), 1);
+  await all.click();
+  await click('全部收起', study);
+  await settleBusinessUI(page);
+  assert.equal(await opened.count(), 0);
+  await edit('study');
+  assert.equal(await opened.count(), 4);
+  await click('调整顺序', study);
+  assert.equal(await study.locator('.sorting').count(), 3);
+  await button('下移', study).first().click();
+  await click('完成排序', study);
+  assert.equal(await stageButtons.nth(1).locator('.phase-topic').innerText(), '首轮模考');
+  await click('取消', study);
+  assert.equal(await stageButtons.nth(1).locator('.phase-topic').innerText(), '分章学习');
+  await edit('study');
+  await study.getByLabel('试课安排').fill('试课后给出学习计划。');
+  await save('study');
+  await page.reload();
+  await soloRow.click();
+  await scrollBlock('study');
+  assert.equal(await opened.count(), 0);
+  await prep.click();
+  await settleBusinessUI(page);
+  assert.match(await study.locator('.prep-fields').innerText(), /试课后给出学习计划/);
+  await prep.click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await all.click();
+  await click('全部收起', study);
+  assert.equal(await opened.count(), 0);
   await scrollBlock('courses');
   assert.equal(await compositionSummary.innerText(), '2 项配套服务');
   assert.equal(await courses.locator('.lc-help').count(), 0);

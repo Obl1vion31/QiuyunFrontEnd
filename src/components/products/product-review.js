@@ -53,7 +53,7 @@ export function publicNeeds(body, materials) {
   if (!stages.length && !study.不分阶段教学)
     rows.push({ g: 'study', k: 'study', ask: true, label: '是否分阶段教学', focus: '添加教学阶段' });
   stages.forEach((stage, i) => {
-    const prefix = '第 ' + (i + 1) + ' 轮' + (stage.阶段名称 ? '「' + stage.阶段名称 + '」' : '');
+    const prefix = '第 ' + (i + 1) + ' 阶段' + (stage.阶段名称 ? '「' + stage.阶段名称 + '」' : '');
     for (const j of [0, 1, 2, 4]) {
       const key = stageLabels[j];
       if (j === 1 && !Object.hasOwn(stage, key)) continue;

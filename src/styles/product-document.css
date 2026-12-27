@@ -1160,6 +1160,15 @@
   #product-pane #block-study .study-tools {
     gap: 5px;
   }
+  #product-pane #block-study .pc-section-head:has(.pc-primary) h3 {
+    flex-basis: 100%;
+  }
+  #product-pane #block-study .pc-section-head:has(.pc-primary) .study-tools {
+    margin-right: auto;
+  }
+  #product-pane #block-study .study-tools .pc-text {
+    padding-inline: 2px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   #product-pane #block-study .seq-toggle,
