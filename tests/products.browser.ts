@@ -234,6 +234,11 @@ try {
   const emptyStudy = study.getByText('是否分阶段教学？', { exact: true });
   const addPreclass = button('添加课前安排（选填）', study);
   await emptyStudy.waitFor();
+  const rail = pane.locator('.mother aside');
+  const dotKey = rail.locator('.doc-key');
+  const infoDot = button('产品档案', rail).locator('.doc-dot');
+  assert.equal(await dotKey.count(), 0);
+  assert(await rail.getByText('数字表示待补项数').isVisible());
   assert.doesNotMatch(await study.innerText(), /课前安排|待添加|正课阶段/);
   await shot('profile');
   assert.deepEqual(await pane.boundingBox(), before);
@@ -260,7 +265,12 @@ try {
     assert(await field.evaluate((el: HTMLElement) => el === document.activeElement));
   }
   await pane.getByLabel('别名').fill('取消的输入');
+  assert.equal(await infoDot.getAttribute('title'), '未保存');
+  assert.equal(await infoDot.getAttribute('data-saved'), null);
+  assert(await dotKey.getByText('未保存').isVisible());
+  assert(await dotKey.getByText('草稿未生效').isVisible());
   await click('取消', pane);
+  assert.equal(await dotKey.count(), 0);
   await edit('info');
   assert.equal(await pane.getByLabel('别名').inputValue(), '');
   assert.equal(await pane.locator('input[type=checkbox]').count(), 2);
@@ -283,6 +293,9 @@ try {
   let doc = await persist(() => page.keyboard.press('Control+s'));
   assert.equal(doc.revision, 10);
   assert.equal(doc.draft.info.alias, '隔离试填');
+  assert.equal(await infoDot.getAttribute('title'), '草稿未生效');
+  assert.equal(await infoDot.getAttribute('data-saved'), 'true');
+  await shot('legend-draft');
   assert(await button('上线产品', pane).isDisabled());
   const blocked = await second.post(api, {
     headers: { Origin: baseURL },
@@ -301,9 +314,12 @@ try {
   await rows.first().click();
   await block('info').getByText('隔离试填').waitFor();
   await click('查看生效版', pane);
+  assert.equal(await dotKey.count(), 0);
   assert(!(await pane.getByText('隔离试填').count()));
   await click('回到草稿', pane);
+  assert(await dotKey.isVisible());
   doc = await publish();
+  assert.equal(await dotKey.count(), 0);
   assert.equal(doc.revision, 11);
   await menu('版本记录');
   await dialog

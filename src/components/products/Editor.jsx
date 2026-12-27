@@ -412,7 +412,15 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const rows = base ? documentNeeds(body, table) : [];
   const gaps = rows.filter((r) => !r.ask);
   const asks = rows.filter((r) => r.ask);
-  const subset = (g) => rows.filter((r) => r.g === g);
+  const sections = blockKeys.map((g) => {
+    const changed = changedHere(g);
+    return {
+      g,
+      changed,
+      status: changed ? '未保存' : draftHere(g) ? '草稿未生效' : '',
+      needs: rows.filter((r) => r.g === g),
+    };
+  });
   const anchor = () => rail.current?.parentElement?.parentElement;
   const reset = () => {
     warn('');
@@ -949,15 +957,13 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
             {reader}
             {!tab && (
               <>
-                {blockKeys.map((g) => (
+                {sections.map(({ g, changed, status, needs }) => (
                   <button
                     type="button"
                     className="rail-btn"
                     aria-label={namesForTab(g)}
                     aria-description={
-                      subset(g)
-                        .map((item) => item.label)
-                        .join('、') || undefined
+                      [status, ...needs.map((item) => item.label)].filter(Boolean).join('、') || undefined
                     }
                     key={g}
                     aria-current={cur === g ? 'true' : undefined}
@@ -966,15 +972,31 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                     {namesForTab(g)}
                     <span className="doc-end">
                       {' '}
-                      {changedHere(g) ? (
-                        <span className="doc-dot" title="未保存" aria-label="未保存" />
-                      ) : draftHere(g) ? (
-                        <span className="doc-dot" data-saved title="草稿未生效" aria-label="草稿未生效" />
-                      ) : null}
-                      <Badge items={subset(g)} mini />
+                      {status && (
+                        <i
+                          className="doc-dot"
+                          data-saved={!changed || undefined}
+                          title={status}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Badge items={needs} mini />
                     </span>
                   </button>
                 ))}
+                {sections.some((item) => item.status) && (
+                  <div className="doc-key" aria-hidden="true">
+                    <small>
+                      <i className="doc-dot" />
+                      未保存
+                    </small>
+                    <small>
+                      <i className="doc-dot" data-saved />
+                      草稿未生效
+                    </small>
+                  </div>
+                )}
+                {gaps.length > 0 && <div className="doc-count-key">数字表示待补项数</div>}
                 {(pending || (base && !showLive)) && (
                   <div className="side-meta">
                     {pending && (
@@ -1029,15 +1051,15 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
           </aside>
           {!tab ? (
             <section className="reading">
-              {blockKeys.map((g) => (
+              {sections.map(({ g, changed, needs }) => (
                 <article key={g} id={'block-' + g}>
                   <div className="pc-section-head">
                     <h3>
                       {namesForTab(g)}
-                      <Badge items={subset(g)} />
+                      <Badge items={needs} />
                       {g === 'courses' && table.marks.length > 0 && <CompositionSummary table={table} />}
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
-                      {changedHere(g) && <small className="origin changed">未保存</small>}
+                      {changed && <small className="origin changed">未保存</small>}
                     </h3>
                     {g === 'study' && <div ref={setStudyBar} className="study-tools" />}
                     {!showLive && g === 'runs' && (
@@ -1046,7 +1068,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                       </button>
                     )}
                     {!showLive &&
-                      (isEdit(g) || changedHere(g) ? (
+                      (isEdit(g) || changed ? (
                         <>
                           {!isEdit(g) && (
                             <button type="button" className="pc-text" onClick={() => openEdit(g)}>
@@ -1060,7 +1082,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                             className="pc-btn pc-primary"
                             type="button"
                             onClick={() => save([g])}
-                            disabled={!changedHere(g) && !!base}
+                            disabled={!changed && !!base}
                           >
                             {savingPart === g || savingPart === 'create'
                               ? '保存中…'
@@ -1249,7 +1271,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         join: setJoin,
                         g,
                         editing: isEdit(g),
-                        needs: subset(g),
+                        needs,
                         studyBar,
                         seed: resolved,
                         value: body[g],

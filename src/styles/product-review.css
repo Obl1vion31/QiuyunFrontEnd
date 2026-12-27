@@ -40,7 +40,7 @@
   align-items: center;
   gap: 5px;
 }
-#product-pane .mother aside .rail-btn .doc-dot {
+#product-pane .mother aside .doc-dot {
   display: block;
   width: 7px;
   height: 7px;
@@ -49,6 +49,31 @@
   flex: none;
   border-radius: 50%;
   background: #396ada;
+}
+#product-pane .mother aside .doc-dot[data-saved] {
+  background: transparent;
+  border: 1.5px solid #6883a2;
+}
+#product-pane .mother aside :is(.doc-key, .doc-count-key) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding-top: 4px;
+  color: #50647b;
+  font: 480 12px/18px var(--console-font);
+}
+#product-pane .mother aside .doc-key small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  white-space: nowrap;
+}
+#product-pane .mother aside .doc-count-key {
+  color: var(--doc-amber);
 }
 #product-pane .mother .doc-badge,
 #product-pane .mother aside .doc-badge.doc-mini {
@@ -661,10 +686,6 @@
   background: #edf4ff;
   border-radius: 6px;
   padding: 4px 8px;
-}
-#product-pane .mother aside .rail-btn .doc-dot[data-saved] {
-  background: transparent;
-  border: 1.5px solid #6883a2;
 }
 #product-pane .mother .doc-flag.doc-ask,
 #product-secondary .doc-preview .doc-ask {
