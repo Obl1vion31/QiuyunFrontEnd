@@ -395,7 +395,13 @@ export function Composition({ x }) {
     const v = s ? (r.parts[s.id] ?? '') : r.cols[1],
       value = s ? inputs[i] : m.result;
     if (!edit || sort || (m.link && (!s || !m.raw.kind)))
-      return value === false ? '请核对' : value ? text(value, r.unit) : <span className="lc-mute">待补</span>;
+      return value === false ? (
+        '请核对'
+      ) : value ? (
+        text(value, r.unit)
+      ) : (
+        <span className="unfilled">待补</span>
+      );
     return (
       <input
         key={r.id + (s?.id || 'sum')}
@@ -551,7 +557,7 @@ export function Composition({ x }) {
                             ) : result === false ? (
                               '请核对'
                             ) : (
-                              '待补'
+                              '—'
                             )}
                           </td>
                         )}
@@ -657,9 +663,9 @@ export function Composition({ x }) {
                     <td>授课小时合计</td>
                     <td>小时</td>
                     {steps.map((s, i) => (
-                      <td key={s.id}>{!t.derive ? '—' : text(t.stages[i]) || '待补'}</td>
+                      <td key={s.id}>{!t.derive ? '—' : text(t.stages[i]) || '—'}</td>
                     ))}
-                    <td className="lc-sum">{text(t.hSum) || '待补'}</td>
+                    <td className="lc-sum">{text(t.hSum) || '—'}</td>
                     <td />
                   </tr>
                 </tfoot>

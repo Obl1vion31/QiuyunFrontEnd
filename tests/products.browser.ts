@@ -468,6 +468,20 @@ try {
   assert(await addPreclass.isVisible());
   assert.doesNotMatch(await study.innerText(), /待添加|正课阶段/);
   await shot('study-edit-empty');
+  const gaps = pane.locator('.extra-btn');
+  assert.equal(await gaps.locator('strong').innerText(), '25 项');
+  await gaps.click();
+  const needs = dialog.locator('.doc-rows button');
+  await needs.first().waitFor();
+  assert.equal(await needs.count(), 25);
+  assert.equal(await needs.filter({ hasText: '课件资料' }).count(), 1);
+  await dialog.locator('.doc-filters button').filter({ hasText: '待确认' }).click();
+  assert.equal(await needs.count(), 2);
+  await needs.filter({ hasText: '教学阶段' }).click();
+  await study.locator('[aria-label="添加教学阶段"]:focus').waitFor();
+  await click('不分阶段教学', study);
+  assert.equal(await pane.locator('.doc-questions').innerText(), '另有 1 项待确认');
+  assert.equal(await gaps.locator('strong').innerText(), '25 项');
   await click('添加教学阶段', study);
   await study.getByLabel('阶段1阶段名称').fill('分章学习');
   await addPreclass.press('Enter');
@@ -930,7 +944,7 @@ try {
   await bank.getByLabel('第 1 行 来源及年份').fill('历年真题，2010—2020 年');
   await bank.getByLabel('第 1 行 纯数').fill('12');
   await bank.getByLabel('第 1 行 力学').fill('6');
-  assert.equal(await bank.locator('.q-sum').innerText(), '待补');
+  assert.equal(await bank.locator('.q-sum').innerText(), '—');
   await bank.getByLabel('第 1 行 概率与统计').fill('0');
   assert.equal(await bank.locator('.q-sum').innerText(), '18');
   await click('添加题量列', bank);
@@ -1363,9 +1377,13 @@ try {
   await click('预览改动', dialog);
   await dialog.getByText(/分章学习 将使用/).waitFor();
   await dialog.getByText('教学阶段 / 分章学习 / 预计时长', { exact: true }).waitFor();
+  const preview = dialog.locator('.doc-preview summary');
+  const delta = (await preview.innerText()).match(/(\d+) 项 → (\d+) 项/);
+  assert(delta && Number(delta[1]) > Number(delta[2]));
   await shot('study-import');
   const imported = await persist(() => click('确认并保存草稿', dialog));
   assert.equal(imported.revision, refDoc.revision);
+  assert.equal(await gaps.locator('strong').innerText(), delta[2] + ' 项');
   assert.equal(imported.draft.service.replay, patch.授课与服务.录播与回放说明);
   assert.equal(imported.draft.service.help, patch.授课与服务.批改与答疑);
   assert.deepEqual(imported.draft.courses, refDoc.draft.courses);
@@ -1439,10 +1457,14 @@ try {
     await trigger.click();
     await tooltip.waitFor({ state: 'hidden' });
   }
+  // 展开上方的阶段，保证文档足够长，按钮能滚动到视口下沿。
+  await click('全部展开', study);
+  await settleBusinessUI(page);
   await help.evaluate((el: HTMLElement) => {
     const parent = el.closest('.pc-body')!;
     parent.scrollTop += el.getBoundingClientRect().bottom - (innerHeight - 130);
   });
+  assert((await help.boundingBox())!.y > 820);
   await help.click();
   await tooltip.waitFor();
   assert((await tooltip.boundingBox())!.y < (await help.boundingBox())!.y);

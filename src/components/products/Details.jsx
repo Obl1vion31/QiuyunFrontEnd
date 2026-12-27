@@ -356,6 +356,7 @@ function Stages({ x }) {
                 },
               )
             ));
+          const stageNeeds = (j) => x.needs.filter((r) => r.focus === noun + (i + 1) + labels[j]);
           function cell(j) {
             const v = cols[j],
               label = noun + (i + 1) + labels[j];
@@ -363,7 +364,7 @@ function Stages({ x }) {
               apply(
                 items.map((r, n) => (n === i ? { ...r, cols: r.cols.map((u, m) => (m === j ? t : u)) } : r)),
               );
-            if (!editing) return j === 3 && !v ? '' : short(v);
+            if (!editing) return j === 3 && !v ? '' : short(stageNeeds(j).some((r) => !r.ask) ? '' : v);
             if (j === 1) return <HoursInput label={label} value={v} change={assign} fixed={x.fixedHours} />;
             if (j > 1)
               return (
@@ -432,7 +433,8 @@ function Stages({ x }) {
                         }
                       >
                         {x.table.derive ? (
-                          '按产品组成合计　' + display(x.table.stages[i])
+                          '按产品组成合计　' +
+                          (x.table.stages[i] === null ? '明细未齐' : display(x.table.stages[i]))
                         ) : cols[1] ? (
                           showHours(cols[1])
                         ) : (
@@ -453,12 +455,13 @@ function Stages({ x }) {
                               ) : (
                                 <>
                                   {l}
-                                  {!cols[1] && <span className="doc-flag">待补</span>}
+                                  <FieldTag rows={stageNeeds(1)} k={'hrs-' + id} />
                                 </>
                               )}
                               {x.table.derive ? (
                                 <button className="lc-derived" type="button" onClick={() => x.nav('courses')}>
-                                  {display(x.table.stages[i])}　查看分配 ↗
+                                  {x.table.stages[i] === null ? '明细未齐' : display(x.table.stages[i])}
+                                  　查看分配 ↗
                                 </button>
                               ) : (
                                 cell(j)
@@ -471,7 +474,7 @@ function Stages({ x }) {
                               ) : (
                                 <>
                                   {l}
-                                  {!cols[j].trim() && <span className="doc-flag">待补</span>}
+                                  <FieldTag rows={stageNeeds(j)} k={'hrs-' + id} />
                                 </>
                               )}
                               {cell(j)}
@@ -577,8 +580,11 @@ function Duration({ x }) {
           </div>
           <HoursCheck x={x} />
           <div className="full-note">
-            <span>排课原则</span>
-            <p>{v.schedule.trim() || short('')}</p>
+            <span>
+              排课原则
+              {x.needs.some((r) => r.k === 'schedule' && r.ask) && <FieldTag rows={x.needs} k="schedule" />}
+            </span>
+            <p>{x.needs.some((r) => r.k === 'schedule' && !r.ask) ? short('') : v.schedule.trim()}</p>
           </div>
         </div>
       </>

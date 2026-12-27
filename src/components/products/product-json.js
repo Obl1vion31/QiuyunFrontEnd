@@ -64,9 +64,9 @@ export function projectBody(v, table = tally(v), legacy = false) {
     const selected = (h) => r.books?.includes(h.id);
     return {
       ...tag(r, '阶段名称'),
-      [table.derive ? '授课合计（自动）' : '预计时长']: show(
-        table.derive ? text(table.stages[i]) : r.cols[1],
-      ),
+      ...(table.derive
+        ? { '授课合计（自动）': legacy ? show(text(table.stages[i])) : text(table.stages[i]) }
+        : { 预计时长: show(r.cols[1]) }),
       教学安排: show(r.cols[2]),
       使用材料: absent(r.cols[3]) ? '' : r.cols[3],
       阶段交付: show(r.cols[4]),
@@ -92,7 +92,7 @@ export function projectBody(v, table = tally(v), legacy = false) {
               阶段: ref(s, table.steps),
               ...(skip ? {} : { 数量: show(r.parts[s.id]) }),
             })),
-          ...(!skip ? { '合计（自动）': show(text(result, r.unit)) } : {}),
+          ...(!skip ? { '合计（自动）': legacy ? show(text(result, r.unit)) : text(result, r.unit) } : {}),
         }),
     ...(link ? { 合班: v.runs.filter((t) => link.ids.includes(t.id)).map(runCode) } : {}),
     ...(r.src ? { 引用来源: r.src.title } : {}),

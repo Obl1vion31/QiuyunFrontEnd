@@ -27,7 +27,7 @@
   min-height: 37px;
   white-space: nowrap;
 }
-#product-pane .mother aside :is(.doc-end, .side-switch span, .doc-scope, .doc-dot, .doc-mini) {
+#product-pane .mother aside :is(.doc-end, .side-switch span, .doc-scope, .doc-mini) {
   background: none;
   min-height: 0;
   color: inherit;
@@ -40,9 +40,13 @@
   align-items: center;
   gap: 5px;
 }
-#product-pane .mother aside .doc-dot {
-  width: 6px;
-  height: 6px;
+#product-pane .mother aside .rail-btn .doc-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
   border-radius: 50%;
   background: #396ada;
 }
@@ -132,7 +136,9 @@
   color: #546d85;
 }
 #product-pane .mother :is(.doc-flag, .unfilled),
-#product-pane .mother .q-muted {
+#product-pane .mother .q-muted,
+#product-pane .mother .q-blank .unfilled,
+#product-pane .mother .money input:placeholder-shown::placeholder {
   color: var(--doc-amber);
   font: 550 13px/20px var(--console-font);
 }
@@ -666,7 +672,7 @@
   border-radius: 6px;
   padding: 4px 8px;
 }
-#product-pane .mother aside .doc-dot[data-saved] {
+#product-pane .mother aside .rail-btn .doc-dot[data-saved] {
   background: transparent;
   border: 1.5px solid #6883a2;
 }

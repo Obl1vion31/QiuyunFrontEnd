@@ -763,7 +763,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       const region = document.getElementById('note-' + k) || root;
       const target =
         (focus && root.querySelector('[aria-label="' + CSS.escape(focus) + '"]')) ||
-        (k === 'duration' && region.querySelector('.amount-h input:not([disabled])')) ||
+        (k === 'duration' && region.querySelector('.hour-values input:not([disabled])')) ||
         region.querySelector('textarea,select,input:not([disabled]),.doc-add');
       if (!target) return;
       nav(g, false);

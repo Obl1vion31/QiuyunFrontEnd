@@ -15,7 +15,7 @@ const samples = {
   TMUA: { heads: ['Paper 1', 'Paper 2'], use: '模考', source: '教研组原创题', numbers: ['6', '4'] },
 };
 function total(cells) {
-  if (!cells.length || !cells.every(validCount)) return <span className="q-muted">待补</span>;
+  if (!cells.length || !cells.every(validCount)) return <span title="题数填齐后自动合计">—</span>;
   return cells.reduce((n, c) => n + Number(c), 0).toLocaleString('zh-CN');
 }
 export function QuestionTable({ x }) {
@@ -236,13 +236,17 @@ export function QuestionTable({ x }) {
               {!sets.length && (
                 <tr>
                   <td colSpan={4 + Math.max(1, categories.length) + (editing ? 1 : 0)} className="q-blank">
-                    {editing
-                      ? categories.length
-                        ? '点上方「添加统计项目」，填写用途、来源和题数。'
-                        : opened
-                          ? '可以沿用上面的表头，也可以点「添加题量列」自己写。'
-                          : '点「添加题量列」自定表头，或点「查看填写示例」选用示例表头。'
-                      : '待补'}
+                    {editing ? (
+                      categories.length ? (
+                        '点上方「添加统计项目」，填写用途、来源和题数。'
+                      ) : opened ? (
+                        '可以沿用上面的表头，也可以点「添加题量列」自己写。'
+                      ) : (
+                        '点「添加题量列」自定表头，或点「查看填写示例」选用示例表头。'
+                      )
+                    ) : (
+                      <span className="unfilled">待补</span>
+                    )}
                   </td>
                 </tr>
               )}
@@ -313,7 +317,7 @@ export function QuestionTable({ x }) {
           </table>
         </div>
       ) : (
-        <p className="void">待补</p>
+        <p className="unfilled">待补</p>
       )}
       {editing && error && (
         <p role="alert" className="field-err">
