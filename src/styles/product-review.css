@@ -281,7 +281,13 @@
 #product-pane .mother .reading .pc-section-head h3 {
   gap: 10px;
 }
-#product-pane .mother .reading .pc-section-head h3 .origin.changed {
+#product-pane .mother .reading .pc-section-head h3 .doc-unsaved {
+  display: inline-flex;
+  align-items: center;
+  font: 520 12px/18px var(--console-font);
+  border-radius: 5px;
+  padding: 2px 7px;
+  white-space: nowrap;
   color: #285fbe;
   background: #edf4ff;
 }

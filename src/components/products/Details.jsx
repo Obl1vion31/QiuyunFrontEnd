@@ -7,7 +7,7 @@ import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI'
 import { Composition } from './Composition.jsx';
 import { display, applies, asItem } from './composition.js';
 import React, { useState, useRef, useLayoutEffect } from 'react';
-import { fieldsBySection, uid, tiers, payLabels, positions, eq, specs } from './model';
+import { fieldsBySection, uid, tiers, payLabels, positions, specs } from './model';
 export function Note({ text, label, change, placeholder }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
@@ -132,25 +132,15 @@ export function Price({ value, set, editing, run, single }) {
 
 const showHours = (v) => (!v ? '待补' : v + ' 小时');
 const short = (t) => t || <span className="unfilled">待补</span>;
-function Source({ children }) {
-  return (
-    <small
-      className={'origin ' + (children === '管理层确认' ? 'agreed' : children === '已修改' ? 'changed' : '')}
-    >
-      {children}
-    </small>
-  );
-}
-function Heading({ children, source }) {
+function Heading({ children }) {
   return (
     <div className="sub-head">
-      {children && <strong>{children}</strong>}
-      {source && <Source>{source}</Source>}
+      <strong>{children}</strong>
     </div>
   );
 }
 function Field({ item, x }) {
-  const { value, set, editing, seed, review, g } = x;
+  const { value, set, editing, g } = x;
   const [k, label, , hint, info] = item,
     text = value[k],
     menu = Array.isArray(info);
@@ -209,9 +199,6 @@ function Field({ item, x }) {
     />
   );
   const display = x.needs?.some((r) => r.k === k && !r.ask) ? short('') : text.trim() || '未填写';
-  const flag = review && seed && (
-    <Source>{text !== seed[g][k] ? '已修改' : menu ? '母文档' : info || '母文档'}</Source>
-  );
   return (
     <div className={'line item-' + k} id={'note-' + k}>
       {editing ? (
@@ -219,7 +206,6 @@ function Field({ item, x }) {
           <span>
             {label}
             <FieldTag rows={x.needs} k={k} />
-            {flag}
           </span>
           {input}
         </label>
@@ -228,7 +214,6 @@ function Field({ item, x }) {
           <div className="term">
             {label}
             {x.needs.some((r) => r.k === k && r.ask) && <FieldTag rows={x.needs} k={k} />}
-            {flag}
           </div>
           <div className="definition">{display}</div>
         </>
@@ -276,9 +261,8 @@ function StageToggle({ open, toggle, label, topic, hours, prep, derived }) {
   );
 }
 function Stages({ x, visible }) {
-  const { g, editing, review, seed, value, set } = x;
+  const { g, editing, value, set } = x;
   const [prop, labels] = specs[g],
-    defaults = seed?.[g]?.[prop]?.map((r) => r.cols),
     items = value[prop];
   const ids = items.map((i) => i.id);
   if (visible.length) ids.unshift(preclassId);
@@ -300,7 +284,6 @@ function Stages({ x, visible }) {
   });
   const move = (i, j) => apply(reorder(items, i, j));
   const noun = '阶段';
-  const yes = review && seed;
   const btn = (label, click, props = {}) => (
     <button type="button" className="pc-text" onClick={click} {...props}>
       {label}
@@ -320,18 +303,6 @@ function Stages({ x, visible }) {
           </>,
           x.studyBar,
         )}
-      {yes && items.length > 0 && (
-        <Heading
-          source={
-            eq(
-              items.map((r) => r.cols),
-              defaults,
-            )
-              ? '母文档 · 三阶段教学'
-              : '已修改'
-          }
-        />
-      )}
       {editing && items.length > 0 && (
         <p className="mini">
           按教学顺序填写，勾选各阶段用到的课件。
@@ -568,16 +539,11 @@ function Stages({ x, visible }) {
   );
 }
 function Duration({ x }) {
-  const { value: v, set, editing, seed, review } = x;
+  const { value: v, set, editing } = x;
   const memories = useRef({ min: '', max: '', fixed: '' });
   const range = v.mode === '区间';
   const desc = range ? (v.min && v.max ? v.min + '–' + v.max : '') : v.fixed;
   const issue = durationIssue(v);
-  const flag = seed && review && (
-    <Source>
-      {range && v.min === seed.overview.min && v.max === seed.overview.max ? '母文档 · 课时估算' : '已修改'}
-    </Source>
-  );
   function switchMode(mode) {
     if (mode === v.mode) return;
     const mem = memories.current;
@@ -619,7 +585,7 @@ function Duration({ x }) {
       <>
         <div className="course-dates duration-summary">
           <div>
-            <span>预计总时长{flag}</span>
+            <span>预计总时长</span>
             <strong>{desc ? showHours(desc) : short('')}</strong>
           </div>
           <HoursCheck x={x} />
@@ -639,7 +605,7 @@ function Duration({ x }) {
         <div>
           <span>
             预计总时长
-            <FieldTag rows={x.needs} k="duration" /> {flag}
+            <FieldTag rows={x.needs} k="duration" />
           </span>
           <div className="duration-mode" role="radiogroup" aria-label="总时长类型">
             {['区间', '固定时长'].map((mode) => (
@@ -716,7 +682,7 @@ function filled(v) {
   return typeof v === 'string' ? !!v.trim() : !!v;
 }
 export function Content(x) {
-  const { g, value: v, editing, seed, review, set } = x;
+  const { g, value: v, editing, set } = x;
   if (!editing && g === 'price' && !v.unit && !v.bill && !v.cycle) return <Summary rows={x.needs} />;
   if (
     !editing &&
@@ -800,11 +766,6 @@ export function Content(x) {
               <p className="mini">先选择缴费模式，再填写价格。</p>
             )}
           </div>
-          {review && seed && v.unit === '按小时' && (
-            <p className="mini">
-              原件提供三档最高对外价。岗位与档位对应由管理层确认，优惠价、底价、教师到手价另填。
-            </p>
-          )}
         </>
       );
     }

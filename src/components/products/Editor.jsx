@@ -285,8 +285,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const [panel, dialog] = useState(''),
     [notice, notify] = useState(''),
     [error, warn] = useState('');
-  const [review, reviewing] = useState(false),
-    [showLive, readOnly] = useState(false);
+  const [showLive, readOnly] = useState(false);
   const stemInput = useRef(null),
     rail = useRef(null);
   const [target, setYear] = useState(year);
@@ -403,7 +402,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const series = subjects.find((r) => r.name === d.series);
   const automaticStem = stemFor(series, rule);
   const canRestore = d.manual || d.stem !== automaticStem || d.format !== rule.name;
-  const resolved = base?.source && !run ? base.source : null;
   const pending = !!base?.draft;
   const [at, setAt] = useState(null);
   const [studyBar, setStudyBar] = useState(null);
@@ -587,7 +585,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
     write(clone(p.draft || snapshot(p)));
     pickRun('');
     readOnly(false);
-    reviewing(false);
   }
   function tidy(next) {
     const books = new Set(next.overview.handouts.map((r) => r.id));
@@ -1032,16 +1029,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                             另有 {asks.length} 项待确认
                           </button>
                         )}
-                        {resolved && (
-                          <label className="origin-switch">
-                            <input
-                              type="checkbox"
-                              checked={review}
-                              onChange={(e) => reviewing(e.target.checked)}
-                            />
-                            显示资料来源
-                          </label>
-                        )}
                       </>
                     )}
                   </div>
@@ -1059,7 +1046,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                       <Badge items={needs} />
                       {g === 'courses' && table.marks.length > 0 && <CompositionSummary table={table} />}
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
-                      {changed && <small className="origin changed">未保存</small>}
+                      {changed && <small className="doc-unsaved">未保存</small>}
                     </h3>
                     {g === 'study' && <div ref={setStudyBar} className="study-tools" />}
                     {!showLive && g === 'runs' && (
@@ -1273,7 +1260,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         editing: isEdit(g),
                         needs,
                         studyBar,
-                        seed: resolved,
                         value: body[g],
                         set: (t) => changeGroup(g, t),
                         base: effective(live, run)[g],
@@ -1290,7 +1276,6 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                             : body.courses.units,
                         openEdit,
                         showLive,
-                        review,
                         at: at?.k,
                         nav,
                         pasting,

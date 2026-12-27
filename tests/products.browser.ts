@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { startPostgresFixture } from './postgres.fixture';
 import { organizationAccounts } from './organization.fixture';
 import { respondToBusinessConfirm, settleBusinessUI } from './business-confirm.helper';
@@ -120,6 +120,18 @@ try {
   assert.equal((await db.select().from(courseProduct)).length, 1);
   assert.equal((await context.request.get(api)).status(), 401);
   const [admin, second, employee, ordinary] = await Promise.all([0, 1, 2, 3].map(login));
+  // 旧产品留有原稿，打开和保存草稿时都不应将它发给浏览器。
+  const [initialProduct] = await db.select({ id: courseProduct.id }).from(courseProduct);
+  const documentUrl = api + '?document=1&id=' + initialProduct.id;
+  const initialDoc = await (await admin.get(documentUrl)).json();
+  const storedSource = initialDoc.history[0].value;
+  await db
+    .update(courseProduct)
+    .set({ sourceDocument: storedSource })
+    .where(eq(courseProduct.id, initialProduct.id));
+  const reopened = await (await admin.get(documentUrl)).json();
+  assert(!Object.hasOwn(reopened, 'source'));
+  assert.deepEqual(reopened.history, initialDoc.history);
   for (const denied of [employee, ordinary]) {
     assert.equal((await denied.get(route)).status(), 403);
     assert.equal((await denied.get(api)).status(), 403);
@@ -235,6 +247,7 @@ try {
   const addPreclass = button('添加课前安排（选填）', study);
   await emptyStudy.waitFor();
   const rail = pane.locator('.mother aside');
+  assert.equal(await pane.getByText('显示资料来源').count(), 0);
   const dotKey = rail.locator('.doc-key');
   const infoDot = button('产品档案', rail).locator('.doc-dot');
   assert.equal(await dotKey.count(), 0);
@@ -265,6 +278,7 @@ try {
     assert(await field.evaluate((el: HTMLElement) => el === document.activeElement));
   }
   await pane.getByLabel('别名').fill('取消的输入');
+  assert(await block('info').getByText('未保存', { exact: true }).isVisible());
   assert.equal(await infoDot.getAttribute('title'), '未保存');
   assert.equal(await infoDot.getAttribute('data-saved'), null);
   assert(await dotKey.getByText('未保存').isVisible());
@@ -293,6 +307,12 @@ try {
   let doc = await persist(() => page.keyboard.press('Control+s'));
   assert.equal(doc.revision, 10);
   assert.equal(doc.draft.info.alias, '隔离试填');
+  assert(!Object.hasOwn(doc, 'source'));
+  const [retained] = await db
+    .select({ source: courseProduct.sourceDocument })
+    .from(courseProduct)
+    .where(eq(courseProduct.id, initialProduct.id));
+  assert.deepEqual(retained.source, storedSource);
   assert.equal(await infoDot.getAttribute('title'), '草稿未生效');
   assert.equal(await infoDot.getAttribute('data-saved'), 'true');
   await shot('legend-draft');

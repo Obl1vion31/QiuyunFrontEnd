@@ -209,27 +209,31 @@ export async function productDocument(db: Database, actor: OperationsUser, id: s
   if (!canOpenOverview(actor)) throw new AccessDenied();
   if (!z.uuid().safeParse(id).success) throw new WorkflowError('请选择产品。', 422);
   const [head] = await db
-    .select({ p: products, draft: productDraft })
+    .select({
+      year: products.year,
+      revision: products.revision,
+      visibility: products.visibility,
+      draft: productDraft,
+    })
     .from(products)
     .leftJoin(productDraft, eq(products.id, productDraft.productId))
     .where(and(eq(products.id, id), eq(products.archived, false)));
   if (!head) throw new WorkflowError('产品目录有更新，请刷新后重新选择。', 404);
-  const { p, draft } = head;
+  const { year, revision, visibility, draft } = head;
   const rows = await db
     .select({ v: versions, by: sql<string>`coalesce(${authUser.name},'系统')` })
     .from(versions)
     .leftJoin(authUser, eq(authUser.id, versions.actor))
     .where(eq(versions.productId, id))
     .orderBy(desc(versions.revision));
-  if (rows[0]?.v.revision !== p.revision) throw new StaleWriteError('产品已更新，请重新打开。');
+  if (rows[0]?.v.revision !== revision) throw new StaleWriteError('产品已更新，请重新打开。');
 
   return {
     id,
-    year: p.year,
-    revision: p.revision,
-    visibility: p.visibility,
+    year,
+    revision,
+    visibility,
     details: rows[0].v.snapshot,
-    source: p.sourceDocument && withQuestionHeaders(p.sourceDocument),
     draft: draft ? withQuestionHeaders(draft.document) : null,
     token: draft?.token ?? null,
     history: rows.map(({ v, by }) => ({

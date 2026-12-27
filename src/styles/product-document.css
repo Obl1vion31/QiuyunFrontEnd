@@ -93,16 +93,6 @@
   border-color: #b1dcd0;
   background: #effaf6;
 }
-.pc-focus .mother .origin-switch {
-  font: 480 12px/1.5 var(--console-font);
-  color: #4a6680;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 12px auto 0;
-  justify-content: center;
-  cursor: pointer;
-}
 :where(.product-dialog) .mother :is(input, textarea),
 :where(.product-dialog) .review-item input {
   accent-color: #2c60d3;
@@ -155,30 +145,6 @@
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.product-dialog .origin {
-  display: inline-flex !important;
-  align-items: center;
-  font: 520 12px/18px var(--console-font) !important;
-  border-radius: 5px !important;
-  padding: 2px 7px !important;
-  background: #eff3f8;
-  color: #536d88;
-  white-space: nowrap;
-  width: max-content;
-  min-height: 0;
-}
-.product-dialog .origin.added {
-  color: #0f6d58;
-  background: #e1f6ee;
-}
-.product-dialog .origin.changed {
-  color: #925511;
-  background: #fff0d9;
-}
-.product-dialog .origin.agreed {
-  color: #61459a;
-  background: #f0eafa;
-}
 :where(.product-dialog) .line {
   display: grid;
   grid-template-columns: 136px minmax(0, 1fr);
@@ -198,10 +164,6 @@
   font-weight: 560;
   font-size: 14px;
   color: var(--dim);
-}
-:where(.product-dialog) .term .origin {
-  display: flex !important;
-  margin-top: 3px;
 }
 :where(.product-dialog) .definition {
   white-space: pre-line;
@@ -601,8 +563,7 @@
     overflow: auto;
   }
   .pc-focus .mother .rail-btn,
-  .pc-focus .mother .side-switch,
-  .pc-focus .mother .origin-switch {
+  .pc-focus .mother .side-switch {
     width: auto;
     display: inline-flex;
     margin: 0;
@@ -711,9 +672,6 @@
 }
 #product-pane .teacher span {
   color: #425e7d;
-}
-#product-pane .mother .origin-switch {
-  flex-direction: row;
 }
 #product-pane .mother .writing .extra > label > span {
   display: flex;
@@ -883,10 +841,6 @@
 #product-pane .mother .compact:not(.writing) .line + .line {
   border-left: 1px solid #dbe5ee;
   padding-left: 18px;
-}
-#product-pane .mother .compact .term .origin {
-  display: inline-flex !important;
-  margin-left: 7px;
 }
 #product-pane .mother .unfilled,
 :where(.product-dialog) .duration.pending {
@@ -1533,9 +1487,6 @@
   font-weight: 470;
   font-size: 13px;
 }
-#product-pane .mother :is(.assignment, .duration-fields) .origin {
-  margin-top: 3px;
-}
 #product-pane .mother .assignment label {
   display: block;
   margin: 0;
@@ -1685,9 +1636,6 @@
     padding: 6px 1px;
     margin: 5px 4px 0;
   }
-  #product-pane .mother .origin-switch {
-    margin: 5px 0 0;
-  }
   #product-pane .mother .side-meta > b {
     margin: 0 4px 6px;
   }
@@ -1805,9 +1753,6 @@
   outline: 2px solid #3564db;
   outline-offset: 1px;
 }
-#product-pane .mother .duration-fields .origin {
-  margin-top: 0;
-}
 @media (max-width: 1150px) {
   #product-pane .mother .lead-options label.pc-check {
     font-size: 13px;
@@ -1840,12 +1785,6 @@
 #product-pane .mother .dates .writing .line label > span:first-child {
   gap: 4px;
   flex-wrap: wrap;
-}
-#product-pane .mother .dates .origin {
-  padding-inline: 5px !important;
-}
-#product-pane .mother .dates .line .term .origin {
-  margin-left: 4px;
 }
 
 /* 第五稿 */
@@ -1913,15 +1852,6 @@
 #product-pane .mother .hour-values .range-dash {
   color: #59708b;
   flex: none;
-}
-#product-pane .mother .duration-fields .origin {
-  font-size: 11px !important;
-  padding-inline: 5px !important;
-}
-@container duration (max-width:515px) {
-  #product-pane .mother .duration-fields .origin {
-    display: none !important;
-  }
 }
 #product-pane .mother .structured.overview .roster .tr {
   grid-template-columns: 42px minmax(0, 1.45fr) minmax(0, 1fr);
