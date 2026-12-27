@@ -1,9 +1,10 @@
+import { documentNeeds, reviewScopes } from '../src/components/products/product-review.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportProduct, importProduct } from '../src/components/products/product-json.js';
 import { promptText, teacherMessage } from '../src/components/products/product-prompt.js';
 import { emptyBody, fieldsBySection } from '../src/components/products/model.js';
-import { appendRun, effective } from '../src/components/products/batch.js';
+import { appendRun, effective, edited } from '../src/components/products/batch.js';
 import { tally } from '../src/components/products/composition.js';
 import { publicationHoursIssue } from '../src/components/products/validate.js';
 const ctx = { year: 2027 };
@@ -541,4 +542,85 @@ test('同一配题标准在两轮重复，只提示一次。确认整理后只�
     教学阶段: { 正课阶段: [{ 阶段名称: rounds[0], 阶段交付: rule + '。' }] },
   });
   assert.doesNotMatch(teacherMessage(copy(exception.doc)), /有相同表述/);
+});
+
+const needs = (d) => documentNeeds(d, tally(d));
+const countMissing = (rows) => rows.filter((row) => !row.ask).length;
+
+test('空白、未确定和已明确没有的选择分开，补录和手填都能恢复为有明细', () => {
+  const d = fresh();
+  assert.equal(countMissing(needs(d)), 25);
+  assert.deepEqual(
+    needs(d)
+      .filter((r) => r.ask)
+      .map((r) => r.g),
+    ['study', 'courses'],
+  );
+  const partial = apply(d, {
+    产品定位: { 目标学生: '具体年级待确认' },
+    教学阶段: { 正课阶段: [] },
+    产品组成: [],
+  }).doc;
+  assert.equal(countMissing(needs(partial)), 24);
+  assert.equal(needs(partial).filter((r) => r.ask).length, 3);
+  const confirmed = apply(d, { 教学阶段: { 不分阶段教学: true }, 无子课程或配套项目: true }).doc;
+  assert.equal(needs(confirmed).filter((r) => r.ask).length, 0);
+  assert.deepEqual(apply(confirmed, copy(confirmed)).doc, confirmed);
+  const checks = teacherMessage(copy(confirmed)).split('本次核对事项')[1].split('产品 JSON')[0];
+  assert.doesNotMatch(checks, /这门课分几个教学阶段|产品组成暂未添加|课前安排|材料说明/);
+  const items = { 产品组成: [{ 项目名称: '模考', 种类: '配套', 数量: 0, 计入课时: false }] };
+  const followed = apply(confirmed, { ...items, 教学阶段: { 正课阶段: [{ 阶段名称: '基础' }] } }).doc;
+  assert.equal(followed.study.unsegmented, undefined);
+  assert.equal(followed.courses.noItems, undefined);
+  assert.equal(edited(confirmed, 'study', null, { stages: followed.study.stages }).unsegmented, undefined);
+  assert.throws(() => apply(followed, { 教学阶段: { 不分阶段教学: true } }), /已有记录/);
+  assert.throws(() => apply(followed, { 无子课程或配套项目: true }), /已有记录/);
+  assert.equal(needs(followed).filter((r) => r.g === 'courses').length, 0);
+});
+
+test('各班别共用资料仅计一次，管理员的三档到手价只计入页面和导入预览', () => {
+  const d = fresh();
+  const a = appendRun(d, { id: 'a', name: '基础班', code: 'BASIC', num: '001' });
+  const both = appendRun(a, { id: 'b', name: '过 Con 班', code: 'CON', num: '002' }, 'a');
+  assert.deepEqual(
+    reviewScopes(both).map((s) => countMissing(s.rows)),
+    [24, 24, 1],
+  );
+  assert.match(teacherMessage(copy(both)), /老师待补资料（49 项）/);
+  const withRates = apply(both, {
+    班别: [
+      { 班别代码: 'BASIC', 师资与定价: { 缴费模式: '按人' } },
+      { 班别代码: 'CON', 师资与定价: { 缴费模式: '按小时' } },
+    ],
+  }).doc;
+  const scopes = reviewScopes(withRates);
+  assert.deepEqual(
+    scopes.map((s) => countMissing(s.rows)),
+    [26, 32, 4],
+  );
+  const message = teacherMessage(copy(withRates)).split('本次核对事项')[1].split('需要确认的内容')[0];
+  assert.match(message, /老师待补资料（59 项）/);
+  assert.equal(message.match(/各班别共用 → 课程概览 → 课件资料/g)?.length, 1);
+  assert.doesNotMatch(message, /到手价/);
+  const patch = {
+    班别: [{ 班别代码: 'BASIC', 产品定位: { 建议基础: '无' } }],
+    校对码: copy(withRates).校对码,
+  };
+  const { doc, changes } = apply(withRates, patch);
+  assert.equal(changes.length, 1);
+  assert.deepEqual(
+    reviewScopes(doc).map((s) => countMissing(s.rows)),
+    [25, 32, 4],
+  );
+  assert.match(teacherMessage(copy(doc)), /老师待补资料（58 项）/);
+});
+
+test('旧格式校对码仍只允许补回对应版本的资料', () => {
+  const d = fresh();
+  d.fit.focus = '证明';
+  // 7cc6180 导出的未分阶段产品。
+  const patch = { 校对码: '478675', 产品定位: { 建议基础: '微积分' } };
+  assert.equal(apply(d, patch).doc.fit.foundation, '微积分');
+  d.fit.focus = '已修改目标';
+  assert.throws(() => apply(d, patch), /复制后产品内容已变化/);
 });
