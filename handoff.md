@@ -4,6 +4,12 @@
 
 [首页与公司管理](docs/modules/README.md#首页与公司管理) · [规划与执行](docs/modules/README.md#规划与执行) · [复盘与经营](docs/modules/README.md#复盘与经营) · [系统设置与平台接入](docs/modules/README.md#系统设置与平台接入) · [销售与客户来源](docs/modules/README.md#销售与客户来源)
 
+## 周会次日定稿与缺项核对（2026-12-27）
+
+应用 `63f7711`，合并发布 `c32223a`，部署 `dpl_2pcvTVhPXNt5YQADAmYXPvV23MJU`。[例会总览](https://qiuyun-frontend.vercel.app/business/meeting-review)和[每日推广复盘](https://qiuyun-frontend.vercel.app/business/daily-promotion-review)共用[缺项和冲突规则](docs/modules/weekly-meeting.md#次日自动会后定稿)。从 12 月 28 日起检查，原定稿版本保留。只要 PDF 已生成，手动、自动和补齐后定稿都用原归档操作。
+
+正式包和本机隔离 PostgreSQL 验证了最新草稿、编辑避让、并发双触发、手动跳过、缺项与冲突、原日报和会前版保留、补齐确认及 PDF。1440、1024 检查桌面，390 只查明显遮挡和页面溢出。两个正式域名 18 项公开检查通过。Vercel 已启用两次调度，首次真实执行需看次日记录。
+
 ## 产品管理与母文档
 
 **2026-12-27 · [产品母文档的待补清单](docs/modules/product-management.md#怎样看待补资料)已上线。** 应用 `3149e02`，测试 `44996bf`，部署 `dpl_44uk2gLY867c2CSZgnTDFWErEvfv`。课件资料、教学阶段、产品组成和题量统一添加入口。手填、复制给老师和 JSON 预览共用缺项判断，待确认单列。STEP 一对一上次补录留给管理层对照生效版后更新。
