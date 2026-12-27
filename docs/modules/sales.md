@@ -1,6 +1,65 @@
-# 销售工作台与企业微信客服
+# 销售工作台与旧台账
 
-## 先验收客户扫码收发
+[业务模块目录](README.md) · [代码与测试](#09-代码与测试入口) · [后续开发](#10-后续开发)
+
+| 接手时先看 | 当前情况 |
+| --- | --- |
+| 业务入口 | [销售部 → 销售旧台账](https://qiuyun-frontend.vercel.app/business/sales) |
+| 源码核对 | 2026-12-27 · 旧台账读取正式帖，客户资料按账号保存在当前浏览器 |
+| 下一步 | 先确认所用浏览器和旧台账资格，企微客服仍待联调 |
+
+## 01 模块定位
+
+销售登记客户、记录咨询方向，运营核对客户来自哪篇帖子。进入[销售部组织页](https://qiuyun-frontend.vercel.app/business/sales/organization)可以看团队职责，有旧台账资格的人才能打开销售记录。
+
+## 02 当前完成情况
+
+已开放「销售台账」「核对来源」「销售统计」。正式站提供已发布帖子的查询，客户资料与统计还在本机。下方的企业微信客服、模型回复与质检属于后续方案。
+
+## 03 功能结构
+
+1. 在销售台账登记微信名、微信号和咨询方向。新客户先进入待跟进。同一客户可以有多个方向，科目包括 STEP、TMUA、ESAT 和牛剑数学面试课。
+2. 在[核对来源](https://qiuyun-frontend.vercel.app/business/sales?view=queue)从待办行打开，粘贴分享链接，或按笔记 ID、标题搜索。核对版本与实际发布日期后选取。
+3. 从[销售统计](https://qiuyun-frontend.vercel.app/business/sales?view=monthly)查看结果。按月、客户批次或来源帖核对时，都要使用存有这些记录的浏览器和账号。
+
+## 04 核心业务逻辑
+
+能找到帖子时选「已确认来源帖」，保存对应排期和笔记身份。无法确定是哪篇时用「无法确认来源帖」。明确来自别的入口时选「其他来源」并填写入口和具体来源。旧样例关联需要重新核对。
+
+## 05 重要设计决策
+
+同名帖可能有多次发布。保留具体排期才能回到当时那次实发。来源未知单独记录，不能随便挑一篇同名帖子填上。
+
+## 06 数据与模块关联
+
+[排期](operations-schedule.md)提供已实发的推广、非推广和历史版本，来源查询只读。客户登记、核对结果和统计保存在当前浏览器的 IndexedDB，按账号分开。换电脑、换浏览器或清除站点数据都可能看不到原记录。[私域人数](monthly-operations.md)继续手工登记。
+
+## 07 权限与操作
+
+销售任职与旧台账资格分开。台账行尾删除需确认，会永久移除当前浏览器中的档案和合并归属资料，来源队列和统计随之变化，不会删除原帖。
+
+## 08 AI 与 JSON
+
+目前的销售登记和来源确认由人完成。以下 AI 接待、评测与训练设想仅针对有相应授权的资料，不能把现有台账当成已经接通的训练数据。
+
+## 09 代码与测试入口
+
+| 需要查什么 | 从哪里开始 |
+| --- | --- |
+| 页面和表单 | [`sales.astro`](../../src/pages/business/sales.astro) · [`SalesTrialForms.astro`](../../src/components/SalesTrialForms.astro) · [`SalesTrialSheet.astro`](../../src/components/SalesTrialSheet.astro) · [`sales-trial.css`](../../src/styles/sales-trial.css) |
+| 登记、跟进和统计 | [`model.ts`](../../src/sales-trial/model.ts) · [`client.ts`](../../src/sales-trial/client.ts) · [`render.ts`](../../src/sales-trial/render.ts) · [`store.ts`](../../src/sales-trial/store.ts) · [`browser-storage.ts`](../../src/sales-trial/browser-storage.ts) |
+| 来源与访问 | [`sales-source-posts.ts`](../../src/pages/api/sales-source-posts.ts) · [`sales-source-posts.ts`](../../src/db/sales-source-posts.ts) · [`workspaces.ts`](../../src/auth/workspaces.ts) |
+| 测试 | [`sales-trial.browser.ts`](../../tests/sales-trial.browser.ts) · [`company.browser.ts`](../../tests/company.browser.ts) |
+
+**改动后核对**　在隔离浏览器里核对登记、来源三种结论、同名不同版本、刷新、切换账号、删除与统计变化。不要清理业务人员日用浏览器的数据。
+
+过往验证见[销售来源接入正式内容库](../../handoff.md#销售来源接入正式内容库已发布)。
+
+## 10 后续开发
+
+以下保留原有的[企业微信客服方案](#先验收客户扫码收发)，用于后续联调。判断是否接通要看实际收发记录。现阶段不能按这份计划假设客户、课程或订单已经自动同步。
+
+### 先验收客户扫码收发
 
 首个验证对象是从专用链接或二维码进入的企业微信客服会话。企业微信后台通常将这项能力标为「微信客服」。企业内部的「智能机器人」可以另行测试员工与机器人的对话，客户侧验收以客服号为准。
 
@@ -19,7 +78,7 @@ CorpID、测试客服号标识用于定位。应用 Secret、回调 Token 和 En
 
 [企业微信管理后台](https://work.weixin.qq.com/wework_admin/frame) · [腾讯云客服回调配置](https://cloud.tencent.com/document/product/1759/122567) · [企微接收消息与事件](https://developer.work.weixin.qq.com/document/path/94670) · [企微发送消息](https://developer.work.weixin.qq.com/document/path/94677) · [获取客服入口链接](https://developer.work.weixin.qq.com/document/path/94665)
 
-## 工作台的目标流程
+### 工作台的目标流程
 
 两个入口共用接待逻辑。新客由企微客服号收消息。已加顾问企微好友的客户由销售选取有授权的对话，或在符合开通和授权条件时读取会话存档。两者统一整理上下文、查课程资料、起草回复，再按各自的会话权限确定发送方式。好友会话首版由员工回企微发送。正式销售来源核对继续按已确认流程操作，月度运营「私域来源与成本」仍在原入口手填。
 
@@ -30,7 +89,7 @@ CorpID、测试客服号标识用于定位。应用 Secret、回调 Token 和 En
 
 [企微会话存档](https://developer.work.weixin.qq.com/document/path/91361) · [腾讯云客服工作台接入](https://cloud.tencent.com/document/product/269/117050) · [企微应用提醒](https://cloud.tencent.com/document/product/1301/101120)
 
-## 评测与回流
+### 评测与回流
 
 从有相应授权的对话提取咨询内容、来源帖、成交用时和可复用话术，区分客户明确反馈和顾问判断。纳入成交、未成交、待定和转人工案例，由模型初标、顾问复核。按客户切分训练、验证和测试集后再拆为片段，训练输入只带当轮可见的内容。
 

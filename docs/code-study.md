@@ -1,6 +1,6 @@
 # 架构与代码索引
 
-从功能定位入口，再阅读目标目录 README 和实现。这里维护代码关系，业务口径见 [已确认决定](DECISIONS.md)，字段见 [数据模型](data-model/DATA-MODEL.md)。
+按板块找入口时，打开[业务模块目录](modules/README.md)，第 09 节列出各自的代码和测试。本页维护共享实现的关系，跨模块口径见[已确认决定](DECISIONS.md)，字段见[数据模型](data-model/DATA-MODEL.md)。
 
 ```mermaid
 flowchart LR

@@ -1,5 +1,7 @@
 # 前端团队管理系统
 
+从[业务模块目录](docs/modules/README.md)按板块找开发文件。每份模块说明的第 09 节可直接打开对应源码和测试。
+
 正式发布先保存本机运行包，切换并核对后，本机常留现用版和前两个可用版本。操作见[发布归档与保留规则](docs/deployment.md#正式运行包归档与旧部署清理)。
 
 面向内容运营的团队工作台：年度规划、帖子版本与排期、推广与非推广复盘、月度运营及周／月例会。月会先确认预排期，员工在原月历落实首轮安排，整月提交管理员核对；核对通过后整场月会与计划永久封存。后续排期调整填写原因并留档，不改月会基准。
@@ -49,7 +51,6 @@
 - [前端内容工作台](https://qiuyun-frontend.vercel.app/)展示九张真实作品。[销售工作台](https://qiuyun-frontend.vercel.app/#sales)和[中端工作台](https://qiuyun-frontend.vercel.app/#delivery)可切换查看部门协作场景。登录后可查看本部门组织架构。
 - [公网工作台](https://qiuyun-frontend.vercel.app/business/operations-schedule)
 - [最新交接](handoff.md)记录最近交付、验证范围和接手顺序。
-- [业务模块目录](docs/modules/README.md)按模块查阅现状、业务规则、设计理由和后续开发入口。
 - [文档导航](docs/README.md)：业务规则、代码、数据库和发布说明。
 
 ## 本地启动
@@ -118,7 +119,8 @@ Astro 5、React 18、TypeScript、Neon PostgreSQL、Drizzle ORM、Better Auth。
 | `tests/` | 规则、数据库与隔离浏览器验收 |
 | `public/` | 网站实际使用的公开图片与脚本 |
 | `data/` | 本机私有原始表格和核对素材 |
-| `docs/` | 当前有效的规则、专题说明与历史归档 |
+| [docs/modules/](docs/modules/README.md) | 按业务板块查操作规则和对应的页面、接口、测试 |
+| [docs/](docs/README.md) | 跨模块规则、专题说明与历史归档 |
 | `.tools/` | 被忽略的本机工具、原始测试产物和私有备份 |
 
 全站使用用户确认的湫云纯图形图标；[SVG 矢量源](public/images/brand/qiuyun-mark.svg)与[透明 PNG](public/images/brand/qiuyun-mark.png)公开下载，首页、登录与工作台共用站点图标引用，网页品牌区通过静态`QiuyunMark`复用原图。

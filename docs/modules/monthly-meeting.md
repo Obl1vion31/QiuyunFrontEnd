@@ -6,7 +6,7 @@
 | 本次核对 | 2026-12-27。跨月选择规划、临时新增和篇数调整已上线 |
 | 下一步 | [发帖频率和帖集 SOP](#10-后续开发)暂缓。当前由月会决定篇数和发布周 |
 
-[排一篇 STEP 考试信息](#03-功能结构) · [什么时候写原因](#05-重要设计决策) · [确认后去哪里改](#07-权限与操作) · [代码与测试](#09-代码与测试入口)
+[排一篇 STEP 考试信息](#03-功能结构) · [什么时候写原因](#05-重要设计决策) · [确认后去哪里改](#07-权限与操作) · [代码与测试](#09-代码与测试入口) · [业务模块目录](README.md)
 
 ## 01 模块定位
 
@@ -86,6 +86,8 @@
 | 新增窗口、篇数、分周和原规划链接 | [新增窗口](../../src/components/MonthlyPlanAdd.tsx)、[计划编辑](../../src/components/MonthlyPlanEditor.tsx)、[来源详情](../../src/components/MonthlyPlanSummary.tsx) |
 | 本月带入、其他月份候选、保存校验 | [annualGroups 与 monthlyChoices](../../src/db/schedule-bookings.ts)、[查询接口](../../src/pages/api/monthly-plans.ts)、[创建与保存](../../src/db/monthly-plans.ts)、[项目判定](../../src/db/annual-project.ts) |
 | 提前排期、周次、封存和文字修订 | [提前排期](../../src/components/MonthlyAgenda.tsx)、[篇数与名额](../../src/db/booking-plan.ts)、[周次](../../src/db/monthly-plan-types.ts)、[封存](../../src/db/monthly-arrangement.ts)、[封存后修订](../../src/db/meeting-sealed-revision.ts) |
+| 会议与材料 | [例会总览](../../src/pages/business/meeting-review.astro) · [月会材料](../../src/pages/api/meeting-reviews/%5Bid%5D/monthly-material.ts) · [当月安排](../../src/pages/api/month-agenda.ts) |
+| 月计划与排期核对 | [安排确认](../../src/pages/api/monthly-plans/%5Bid%5D/arrangement.ts) · [对应排期](../../src/pages/api/monthly-plans/%5Bid%5D/links.ts) |
 
 最近一次功能发布为 `c877416`。用发布包和隔离库实际走过跨年新增、临时新增、已有项目加减、原因校验、重复与失效来源、取消、分周、保存刷新和原规划跳转。桌面核对 1280 和 1520 宽度，390 宽度只检查窗口与关闭入口。两个正式域名核对了脚本、样式和登录保护。
 
