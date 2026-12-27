@@ -18,6 +18,14 @@
     {
       "path": "/api/cron/juguang-renewal",
       "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-post",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/cron/weekly-post",
+      "schedule": "0 22 * * *"
     }
   ]
 }

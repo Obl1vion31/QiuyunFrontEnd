@@ -2,6 +2,10 @@
 import viewStyles from '../../styles/workspace-views.css?url';
 import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
+import {weeklyReviews} from '../../db/weekly-post-review';
+import {DailyWeeklyNotice} from '../../components/WeeklyPostNotice';
+import type {WeeklyReview} from '../../db/weekly-post';
+import '../../styles/weekly-post.css';
 import BusinessPromotionDataTable from '../../components/BusinessPromotionDataTable.astro';
 import BusinessPromotionSummary from '../../components/BusinessPromotionSummary.astro';
 import BusinessPromotionDetails from '../../components/BusinessPromotionDetails.astro';
@@ -71,6 +75,7 @@ const statusLabels = {...promotionLabels,none:'已转非推广'};
 let timelineRows:Awaited<ReturnType<typeof readPromotionTimeline>>=[];
 let databaseError = '';
 let timelineAudits:(typeof operationsPromotionTimelineAudit.$inferSelect)[]=[];
+let reviews:WeeklyReview[]=[];
 let promotionContext: Awaited<ReturnType<typeof readPromotionContext>> = { meetingDecisions:[], stateChanges: [], pauses: [], targets: [], holds: [], waitRanges: [], campaigns: [], metrics: [] };
 
 
@@ -179,6 +184,10 @@ try {
   readPromotionContext(database),
   database.select().from(operationsPromotionTimelineAudit).orderBy(desc(operationsPromotionTimelineAudit.createdAt)),
   ]) as [typeof campaigns, typeof stages, typeof metrics, typeof promotionContext,typeof timelineAudits];
+  if(activeView==='daily'){
+    try{reviews=[...(await weeklyReviews(database,now,undefined,promotionContext)).values()].filter(r=>r.due);}
+    catch{console.error('weekly review reminders unavailable');}
+  }
   timelineRows=await readPromotionTimeline(database,now,undefined,promotionContext);
   campaigns = campaigns.map(campaign => {
     if (!promotionContext.waitRanges.some(range => range.campaignId === campaign.id)) return campaign;
@@ -245,6 +254,7 @@ const historyHref = (overrides: Record<string, string>) => {
           {databaseError && <p class="notice" role="alert">{databaseError}</p>}
 
           {activeView === 'daily' && <>
+          {reviews.length>0&&<DailyWeeklyNotice client:load reviews={reviews}/>}
           <section class="calendar-section" aria-labelledby="calendar-title">
             <BusinessSectionHeader title="推广生命周期" headingId="calendar-title" contained/>
             {continuationError&&<p class="notice" role="status">{continuationError}</p>}

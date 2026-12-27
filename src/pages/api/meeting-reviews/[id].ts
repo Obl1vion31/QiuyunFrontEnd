@@ -26,6 +26,7 @@ import { and, eq } from 'drizzle-orm';
 import { assembleMeetingSnapshot, meetingDraftSchema } from '../../../db/meeting-snapshots';
 import { lockSchedule, WorkflowError } from '../../../db/schedule-workflow';
 import { workflowErrorResponse } from '../../../db/workflow-api';
+import {weeklyReviews} from '../../../db/weekly-post-review';
 import { getDb } from '../../../db/client';
 import { operationsReviewMeeting, operationsReviewMeetingVersion, type WeeklyMeetingDraft } from '../../../db/schema';
 
@@ -33,7 +34,13 @@ export const prerender = false;
 
 const emptyDraft: WeeklyMeetingDraft = { schemaVersion: 2, coreConclusion: '', nextAction: '', promotionInputs: {}, issues: [], nonPromotionSelections: [] };
 
-export const GET:APIRoute=async({params})=>{
+export const GET:APIRoute=async({params,url})=>{
+ if(url.searchParams.has('postCheck')){
+  try{
+   const review=(await weeklyReviews(getDb(),new Date(),params.id)).get(params.id!);
+   return Response.json({review},{headers:{'Cache-Control':'private, no-store'}});
+  }catch(e){return workflowErrorResponse(e);}
+ }
  try{const [meeting]=await getDb().select().from(operationsReviewMeeting).where(eq(operationsReviewMeeting.id,params.id!));if(!meeting)return Response.json({message:'会议不存在。'},{status:404});return Response.json({meeting},{headers:{'Cache-Control':'private, no-store'}});}catch(error){return workflowErrorResponse(error);}
 };
 

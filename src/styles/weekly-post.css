@@ -1,0 +1,59 @@
+.wk-message,.wk-panel,.wk-btn,.post-line{font-family:var(--console-font,'MiSans VF',sans-serif);box-sizing:border-box}
+.wk-message *,.wk-panel *{box-sizing:border-box}
+.wk-panel,.wk-message,.post-line,.meeting-record[data-tone]{--ink:#8c520c;--pale:#fff6df;--edge:#e6d6b5;--paper:#fffcf6}
+:is(.wk-panel,.wk-message,.post-line).conflict,.meeting-record[data-tone=conflict]{--ink:#993b30;--pale:#ffedea;--edge:#e8c8c0;--paper:#fffbfa}
+:is(.wk-message,.post-line).good,.meeting-record[data-tone=good]{--ink:#12634d;--pale:#def4eb;--edge:#bbdbd1;--paper:#f5fcfa}
+:is(.wk-message,.post-line).info,.meeting-record[data-tone=info],.post-line.neutral{--ink:#2e5578;--pale:#e8f1fa;--edge:#c7daeb;--paper:#f6fbff}
+.wk-panel,.wk-message{background:var(--paper);border:1px solid var(--edge);border-radius:14px;color:#203852;font-size:14px;line-height:1.6;overflow:clip;margin:0 0 18px;width:100%;min-width:0}
+.wk-panel header,.wk-message,.wk-item,.wk-preserve,.wk-notice-core,.wk-compare{display:flex;align-items:center;gap:14px}
+.wk-message{padding:15px 21px;gap:11px}
+.wk-message>svg,.wk-panel header svg,.post-line svg{color:var(--ink);flex:none}
+.wk-message .wk-notice-body,.wk-notice-core,.wk-notice-core>div{min-width:0;flex:1}
+.wk-notice-core{justify-content:space-between}
+.wk-message h3,.wk-panel header h2,.wk-panel strong,.wk-compare b{font-size:15px;font-weight:600;color:#1d354c;margin:0;line-height:1.55;letter-spacing:0}
+.wk-panel header h2,.wk-message h3{font-size:16px}
+.wk-message h3 span{color:var(--ink);font-size:13px;margin-left:12px}
+.wk-message p,.wk-preserve span,.wk-item>span,.wk-compare span,.wk-panel header span{font-size:13px;color:#4c6075;margin:3px 0 0;line-height:1.6}
+.wk-panel header{padding:15px 21px;background:var(--pale);gap:9px}
+.wk-panel header>span{margin:0 0 0 auto;color:var(--ink)}
+.wk-panel .wk-item,.wk-panel .wk-preserve,.wk-panel .wk-compare{margin:0 21px;min-height:54px;padding:7px 0;gap:18px}
+.wk-panel :is(.wk-item,.wk-preserve,.wk-compare)+:is(.wk-item,.wk-preserve,.wk-compare){border-top:1px solid #dfe5eb}
+.wk-item strong{min-width:190px;font-size:14px}
+.wk-item>span,.wk-preserve>span{margin:0}
+.wk-item>button,.wk-preserve>button{margin-left:auto}
+.wk-panel .wk-compare{padding:18px 0;gap:24px}
+.wk-compare>div{display:flex;align-items:flex-start;flex-direction:column;gap:4px;flex:1}
+.wk-compare>div.wk-compare-who{flex:1.22}
+.wk-compare>div.wk-compare-ops{flex:0 0 auto;flex-direction:row;align-items:center;gap:13px}
+.wk-compare>div:nth-child(2) b{color:var(--ink)}
+.wk-compare span{margin:0}
+.wk-panel .wk-btn,.wk-message .wk-btn,.meeting-record .wk-btn,.wk-btn{border-radius:9px;min-height:36px;padding:7px 14px;font-size:14px;font-weight:550;cursor:pointer;line-height:1.4;text-align:center;white-space:nowrap;margin-block:0;border:1px solid transparent;box-shadow:none;flex-shrink:0}
+.wk-btn.solid{background:#305bd4;color:white;border-color:#305bd4}
+.wk-btn.solid:hover{background:#214abf}
+.wk-btn.outline{color:#274eae;background:white;border-color:#c3d3f0}
+.wk-btn.text{color:#2452bf;background:none;padding:3px 0;font-size:13px;min-height:32px}
+.wk-btn.text:hover,.wk-btn.outline:hover{text-decoration:underline;text-underline-offset:4px}
+.wk-btn:focus-visible{outline:3px solid #5c8ff0;outline-offset:3px}
+.wk-message .wk-notice-body>button{margin-top:4px}
+.wk-message .wk-notice-core+.wk-btn+.wk-notice-core{padding-top:12px;border-top:1px solid var(--edge);margin-top:9px}
+.post-line{display:flex;align-items:center;gap:7px;color:var(--ink);font-size:13px;font-weight:500;line-height:1.6;margin-top:2px}
+.post-line svg{width:16px;height:16px}
+.meeting-record[data-tone] .meeting-record__status{background:var(--pale);color:var(--ink)}
+.meeting-record[data-tone]:not([data-tone=good]) .meeting-record__actions{align-self:center}
+.wk-daily{margin:0}
+main.business-console-content>.wk-message{margin:0}
+.weekly-promotion-arrangement select[aria-invalid=true]{background:#fffaf1;border-color:#cb9743}
+[data-wk-detail] .weekly-fields{min-inline-size:0}
+[data-wk-detail] .weekly-report-actions{margin-top:16px}
+.wk-pin-point{outline:2px solid #6086ec;outline-offset:6px;border-radius:6px}
+@media(max-width:1170px){.wk-panel .wk-compare{gap:12px}.wk-compare>div.wk-compare-ops{flex-direction:column;gap:4px}.wk-panel .wk-compare-who strong{font-size:14px}.wk-item strong{min-width:155px}}
+@media(max-width:900px){.wk-panel .wk-compare,.wk-item,.wk-preserve,.wk-panel header,.wk-notice-core{flex-wrap:wrap}.wk-notice-core>div{flex-basis:75%}.wk-panel .wk-compare>div{flex:1 1 130px}.wk-panel .wk-compare .wk-compare-ops{flex-direction:row;flex-wrap:wrap;gap:12px}.wk-panel header>span{margin-left:0}.wk-panel .wk-item,.wk-panel .wk-preserve{gap:5px 12px;padding:10px 0}.wk-item strong{min-width:0}.wk-panel header,.wk-message{padding:12px}.wk-panel header,.wk-message{align-items:flex-start}.wk-message svg,.wk-panel header svg{margin-top:3px}.wk-message .wk-btn{white-space:normal}.wk-panel header h2{font-size:15px}.wk-panel .wk-item,.wk-panel .wk-preserve,.wk-panel .wk-compare{margin-inline:14px}.wk-notice-core{gap:7px}.wk-panel header{gap:5px}.wk-panel .wk-compare-who{flex-basis:100%!important}.post-line{align-items:flex-start}.post-line svg{margin-top:2px}.wk-btn.solid{font-size:13px;padding-inline:10px}.wk-message h3 span{display:inline-block}}
+@media(prefers-reduced-motion:no-preference){.wk-pin-point{animation:wk-locate 1.7s ease-out forwards}@keyframes wk-locate{0%,50%{outline-color:#6086ec}100%{outline-color:transparent}}}
+.wk-message a.wk-btn,.wk-panel a.wk-btn,.meeting-record a.wk-btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.wk-message .wk-btn.solid,.wk-panel .wk-btn.solid,.meeting-record .meeting-record__actions a.wk-btn.solid{color:white;background:#305bd4}
+.wk-message .wk-btn.solid:hover,.wk-panel .wk-btn.solid:hover,.meeting-record .meeting-record__actions a.wk-btn.solid:hover{background:#214abf}
+.wk-notice-core+.wk-notice-core{margin-top:12px;border-top:1px solid var(--edge);padding-top:12px}
+.wk-item>a{margin-left:auto}
+.wk-daily{margin-bottom:16px}
+.meeting-record[data-tone] .meeting-record__status[data-state]{color:var(--ink);background:var(--pale)}
+.post-line span,.wk-item strong,.wk-message h3,.wk-compare strong{overflow-wrap:anywhere}

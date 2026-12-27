@@ -50,7 +50,9 @@ Production 变量为 `DATABASE_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL` �
 vercel deploy --prod --skip-domain
 ```
 
-聚光定时任务的本机预构建使用 `vercel build --prod`，确认 `.vercel/output/config.json` 包含与 `vercel.json` 一致的三个 `crons`；仅运行 `astro build`／`pnpm build` 不会把定时配置合入预构建产物。
+周会任务复用 Production 的 `CRON_SECRET`，不向浏览器提供。核对 `/api/cron/weekly-post` 每天 UTC 21:00、22:00 两次调度，分别对应北京时间次日 05 点和 06 点。Hobby 套餐按小时触发。仅在隔离库测试有授权的调用，公网检查不带凭据返回 401。
+
+定时任务的本机预构建使用 `vercel build --prod`，确认 `.vercel/output/config.json` 包含与 `vercel.json` 一致的五个 `crons`；仅运行 `astro build`／`pnpm build` 不会把定时配置合入预构建产物。
 
 本机使用 `--prebuilt` 发布时，构建必须带 `VERCEL=1 VERCEL_ENV=production`。优先构建并验收实际发布目标，同一输入的产物不重复构建；Node与Vercel只有在adapter差异或现有夹具确需分别验证时才各构建一次。应用输入变化后仅重建最终受影响目标，说明文档／验收记录变化不触发重建。
 
