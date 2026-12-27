@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { Add, FieldTag, Summary, EmptyChoice } from './Review';
 import { Fold } from '../BusinessFold';
 import HoursCheck, { HoursInput } from './Hours';
@@ -140,12 +141,11 @@ function Source({ children }) {
     </small>
   );
 }
-function Heading({ children, source, action }) {
+function Heading({ children, source }) {
   return (
     <div className="sub-head">
       {children && <strong>{children}</strong>}
       {source && <Source>{source}</Source>}
-      {action}
     </div>
   );
 }
@@ -252,13 +252,40 @@ function reorder(arr, i, j) {
   copy.splice(j, 0, copy.splice(i, 1)[0]);
   return copy;
 }
-function Stages({ x }) {
+const preclassId = Symbol('课前安排');
+function StageToggle({ open, toggle, label, topic, hours, prep, derived }) {
+  return (
+    <button type="button" className="seq-toggle" aria-expanded={open} onClick={toggle}>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path
+          d="M6 3.5l4.5 4.5L6 12.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span className={'phase-no' + (prep ? ' neutral' : '')}>{label}</span>
+      <span className="phase-topic">{topic}</span>
+      <span className="phase-hours" title={derived ? '按产品组成合计' : undefined}>
+        {derived && <span className="derived-source">按产品组成合计</span>}
+        {hours}
+      </span>
+    </button>
+  );
+}
+function Stages({ x, visible }) {
   const { g, editing, review, seed, value, set } = x;
   const [prop, labels] = specs[g],
     defaults = seed?.[g]?.[prop]?.map((r) => r.cols),
     items = value[prop];
+  const ids = items.map((i) => i.id);
+  if (visible.length) ids.unshift(preclassId);
   const [sort, toggle] = useState(false),
-    [closed, fold] = useState(() => (editing ? [] : items.map((i) => i.id)));
+    [closed, fold] = useState(() => (editing ? [] : ids));
+  const flip = (id) => fold((prev) => (prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]));
+  const allOpen = ids.every((id) => !closed.includes(id));
   React.useLayoutEffect(() => {
     if (x.at?.startsWith('hrs-')) {
       fold((c) => c.filter((k) => k !== x.at.slice(4)));
@@ -273,7 +300,6 @@ function Stages({ x }) {
   });
   const move = (i, j) => apply(reorder(items, i, j));
   const noun = '阶段';
-  const expanded = items.some((i) => !closed.includes(i.id));
   const yes = review && seed;
   const btn = (label, click, props = {}) => (
     <button type="button" className="pc-text" onClick={click} {...props}>
@@ -284,31 +310,31 @@ function Stages({ x }) {
     <div
       className={'structured ' + g + (editing ? ' in-edit' : '') + (x.fixedHours ? '' : ' flexible-hours')}
     >
-      {(yes || items.length > 1) && (
+      {x.studyBar &&
+        createPortal(
+          <>
+            {editing && items.length > 1 && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
+            {!sort &&
+              ids.length > 1 &&
+              btn(allOpen ? '全部收起' : '全部展开', () => fold(allOpen ? ids : []))}
+          </>,
+          x.studyBar,
+        )}
+      {yes && items.length > 0 && (
         <Heading
           source={
-            yes &&
-            (eq(
+            eq(
               items.map((r) => r.cols),
               defaults,
             )
               ? '母文档 · 三阶段教学'
-              : '已修改')
-          }
-          action={
-            items.length > 1 && (
-              <div className="row-actions">
-                {!sort &&
-                  btn(expanded ? '全部收起' : '全部展开', () => fold(expanded ? items.map((i) => i.id) : []))}
-                {editing && btn(sort ? '完成排序' : '调整顺序', () => toggle(!sort))}
-              </div>
-            )
+              : '已修改'
           }
         />
       )}
       {editing && items.length > 0 && (
         <p className="mini">
-          按教学顺序填写，勾选本阶段用到的课件。
+          按教学顺序填写，勾选各阶段用到的课件。
           {x.table.derive
             ? '阶段时长按「产品组成」里的授课小时自动合计。'
             : '如果按阶段分配子课程课时，这里会自动显示合计。'}
@@ -316,13 +342,33 @@ function Stages({ x }) {
       )}
 
       <div className="roster">
+        {!!visible.length && !sort && (
+          <div className="stage prep">
+            <div className="seq-line">
+              <StageToggle
+                prep
+                open={!closed.includes(preclassId)}
+                toggle={() => flip(preclassId)}
+                label="课前安排"
+                topic={
+                  fieldsBySection.study
+                    .filter(([k]) => value[k].trim())
+                    .map(([, label]) => label)
+                    .join('、') || '填写摸底或试课安排'
+                }
+                hours="不计入课时"
+              />
+            </div>
+            <Fold open={!closed.includes(preclassId)}>
+              <Preclass x={x} visible={visible} />
+            </Fold>
+          </div>
+        )}
         {items.map(({ id, cols }, i) => {
           const opened = !closed.includes(id);
           const patch = (change) => apply(items.map((row) => (row.id === id ? { ...row, ...change } : row)));
           const shared = <JoinLink x={x} row={items[i]} stage />;
 
-          const round =
-            '第' + (['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][i] || String(i + 1)) + '轮';
           const removeMessage = x.units.some((u) => applies(asItem(u), { id }))
             ? '删除本阶段也会移除对应的课时或次数。只在这个阶段安排的项目会保留原数量，改为不分阶段。其他阶段保持原样。'
             : '从当前草稿移除「' + (cols[0] || '新阶段') + '」？取消本板块编辑可恢复。';
@@ -413,35 +459,27 @@ function Stages({ x }) {
               ) : (
                 <>
                   <div className="seq-line">
-                    <button
-                      type="button"
-                      className="seq-toggle"
-                      aria-expanded={opened}
-                      onClick={() => fold(opened ? [...closed, id] : closed.filter((x) => x !== id))}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 16 16">
-                        <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth={1.6} />
-                      </svg>
-                      <b>{round}</b>
-                      {cols[0] || '新阶段'}
-                    </button>
-                    {shared}
-                    {!editing && (
-                      <span
-                        className={
-                          'duration ' + ((x.table.derive ? !x.table.stages[i] : !cols[1]) ? 'pending' : '')
-                        }
-                      >
-                        {x.table.derive ? (
-                          '按产品组成合计　' +
-                          (x.table.stages[i] === null ? '明细未齐' : display(x.table.stages[i]))
+                    <StageToggle
+                      open={opened}
+                      toggle={() => flip(id)}
+                      label={'第 ' + (i + 1) + ' 阶段'}
+                      topic={cols[0] || '新阶段'}
+                      derived={x.table.derive}
+                      hours={
+                        x.table.derive ? (
+                          x.table.stages[i] == null ? (
+                            <span className="unfilled">明细未齐</span>
+                          ) : (
+                            display(x.table.stages[i])
+                          )
                         ) : cols[1] ? (
                           showHours(cols[1])
                         ) : (
                           <span className="unfilled">预计时长待补</span>
-                        )}
-                      </span>
-                    )}
+                        )
+                      }
+                    />
+                    {shared}
                     {actions}
                   </div>
                   <Fold open={opened}>
@@ -513,7 +551,13 @@ function Stages({ x }) {
             教学阶段
           </Add>
           {!value.preclass && (
-            <Add aria-label="添加课前安排（选填）" onClick={() => set({ preclass: true })}>
+            <Add
+              aria-label="添加课前安排（选填）"
+              onClick={() => {
+                set({ preclass: true });
+                fold((prev) => prev.filter((k) => k !== preclassId));
+              }}
+            >
               课前安排<span className="doc-option">（选填）</span>
             </Add>
           )}
@@ -654,17 +698,16 @@ function Preclass({ x, visible }) {
     x.set({ preclass: false, test: '', trial: '' });
   }
   return (
-    <div className="zero preclass">
-      <div className="seq-line">
-        <strong>课前安排</strong>
-        {editing && (
-          <button type="button" className="pc-text" onClick={remove}>
+    <div className="prep-fields">
+      <Blocks x={x} ids={visible.join(' ')} />
+      {editing && (
+        <div className="prep-actions">
+          <p className="input-guide">测试和试课可只填一项，时长写在对应的安排里。</p>
+          <button type="button" className="pc-text remove" onClick={remove}>
             移除课前安排
           </button>
-        )}
-      </div>
-      <Blocks x={x} ids={visible.join(' ')} />
-      {editing && <p className="input-guide">测试和试课可只填一项，时长写在对应的安排里。</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -704,11 +747,12 @@ export function Content(x) {
       const visible = v.preclass ? ['test', 'trial'].filter((k) => editing || v[k].trim()) : [];
       return (
         <>
-          {visible.length > 0 && <Preclass x={x} visible={visible} />}
           {!editing && !v.stages.length && (
             <Summary rows={x.needs} confirmed={v.unsegmented && '不分阶段教学'} />
           )}
-          {(editing || v.stages.length > 0) && <Stages key={String(editing)} x={x} />}
+          {(editing || visible.length > 0 || v.stages.length > 0) && (
+            <Stages key={editing ? 'edit' : x.showLive ? 'live' : 'read'} x={x} visible={visible} />
+          )}
           {!x.table.stages.some((item) => item === null) && <HoursCheck x={x} />}
         </>
       );

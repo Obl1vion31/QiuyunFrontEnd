@@ -458,7 +458,7 @@
 #product-pane .mother #block-overview .time-check [data-match='warn'] strong {
   color: var(--doc-amber);
 }
-#product-pane .mother #block-study .stage .duration .unfilled {
+#product-pane .mother #block-study .stage .phase-hours .unfilled {
   color: var(--doc-amber);
 }
 #product-pane .mother .duration-setting .full-note textarea::placeholder {
@@ -472,16 +472,6 @@
   background: #ebf1f9;
 }
 @media (min-width: 901px) {
-  #product-pane .mother .reading article#block-study:not(:has(.in-edit)) .sub-head:has(.row-actions) {
-    margin: -44px 84px 12px auto;
-    height: 32px;
-    padding: 0;
-    justify-content: flex-end;
-    width: max-content;
-  }
-  #product-pane .mother .reading article#block-study:not(:has(.in-edit)) .roster {
-    margin: 0;
-  }
   #product-pane .mother #block-overview .resource-box:has(.resource-type[data-edit='false']) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

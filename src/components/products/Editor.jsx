@@ -406,6 +406,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   const resolved = base?.source && !run ? base.source : null;
   const pending = !!base?.draft;
   const [at, setAt] = useState(null);
+  const [studyBar, setStudyBar] = useState(null);
   const goal = useRef('');
 
   const rows = base ? documentNeeds(body, table) : [];
@@ -564,7 +565,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
   function stage(next, section) {
     return send(
       { kind: 'draft', compact: true, document: next },
-      eq(next, live) ? '与当前版一致，已清除草稿' : '已保存本地示例草稿 · 切换验收画面后重置',
+      eq(next, live) ? '与当前版一致，已清除草稿' : '',
       section,
     );
   }
@@ -1038,6 +1039,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                       {g === 'info' && run && <small className="scope-note">{active.name}</small>}
                       {changedHere(g) && <small className="origin changed">未保存</small>}
                     </h3>
+                    {g === 'study' && <div ref={setStudyBar} className="study-tools" />}
                     {!showLive && g === 'runs' && (
                       <button type="button" className="pc-text run-danger" onClick={deleteRun}>
                         {doc.runs.length === 1 ? '取消班别划分' : '删除当前班别'}
@@ -1248,7 +1250,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         g,
                         editing: isEdit(g),
                         needs: subset(g),
-
+                        studyBar,
                         seed: resolved,
                         value: body[g],
                         set: (t) => changeGroup(g, t),
