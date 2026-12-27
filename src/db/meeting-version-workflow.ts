@@ -1,3 +1,6 @@
+import {lockWriteResources} from './collaboration';
+import {weeklyEditor,checkWeeklyRecords,validWeeklyDecision} from './weekly-post-review';
+import {weeklyPostStart,postTasks,decisionCards,weeklyCutoff} from './weekly-post';
 import {unchangedContentMessage,weeklyDeadlineMessage,staleRecordMessage} from './business-messages';
 import {StaleWriteError} from './schedule-workflow';
 /** 定稿修订只合并文字；回溯在原生效日前原子撤销，并保留失效版本。 */
@@ -49,8 +52,9 @@ async function undoEffects(tx:Transaction,meetingId:string,effects:any[]){
   else {if(other.some(p=>p.meetingId!==meetingId))throw new WorkflowError('后续会议已引用这条事项，当前不能恢复旧版本。请到最新会议核对该事项。');await tx.delete(items).where(eq(items.id,effect.afterItem.id));}
  }
 }
-export async function reviseMeetingVersion(db:Database,meetingId:string,payload:any,actor:string,at?:Date){
+export async function reviseMeetingVersion(db:Database,meetingId:string,payload:any,actor:string,at?:Date,automatic=false){
  return db.transaction(async tx=>{
+  if(automatic)await lockWriteResources(tx,['meeting:'+meetingId]);
   await lockPromotionWorkflow(tx);
   await assertMeetingMutable(tx,meetingId);
   const now=at??new Date();
@@ -63,6 +67,9 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
   const current=latestValidMeetingVersion(all),active=activeMeetingDraft(all),source=all.find(v=>v.id===payload.sourceVersionId);
   if(!current||!source||source.lifecycleStatus==='draft'||source.invalidatedAt||(source.snapshot as any).schemaVersion!==4)throw new WorkflowError('这份会议版本不能直接修改或恢复，请打开最新版本继续编辑。');
   const effectiveOn=meetingEffectiveOn(meeting,all),expired=meetingArrangementsExpired(effectiveOn,now),versionNumber=Math.max(...all.map(v=>v.versionNumber))+1;
+  const managed=meeting.meetingType==='weekly'&&effectiveOn>=weeklyPostStart&&(current.snapshot as any).finalizationStage==='pre';
+  if(automatic&&(!managed||!expired||payload.action!=='finalize_version_draft'||payload.stage!=='post'||meeting.updatedAt.getTime()>=weeklyCutoff(effectiveOn)||await weeklyEditor(tx,meetingId,now)))throw new WorkflowError('本场已更新、仍在编辑或未到检查时间。');
+  if(managed&&payload.expectedUpdatedAt!==meeting.updatedAt.toISOString())throw new StaleWriteError(staleRecordMessage('这场会议'));
   const updatedAt=new Date(Math.max(now.getTime(),meeting.updatedAt.getTime()+1));
   if(payload.action==='rollback_version'){
    if(expired)throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'restore'),422);
@@ -88,7 +95,7 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
   baseline.draft.promotionDecisions=active?canonicalDecisions(baseline):original;
   const draft=mergeDiscussion(baseline,parsed.data,source.id);
   preserveMonthlyMeetingIdentity(meeting,draft);
-  if(expired&&!same(original,draft.promotionDecisions))throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'arrangements'),422);
+  if(expired&&!managed&&!same(original,draft.promotionDecisions))throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'arrangements'),422);
   const finalizing=payload.action==='finalize_version_draft';
   if(draft.monthlyPlan){const plan=await checkMonthlyPlan(tx,draft.monthlyPlan,finalizing&&payload.stage==='post');if(plan.meetingId!==meeting.id)throw new WorkflowError('月计划与会议不匹配。',422);}
   const stage=finalizing?payload.stage:baseline.finalizationStage;
@@ -96,7 +103,8 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
   const firstPost=stage==='post'&&(originalSnapshot.finalizationStage!=='post'||active?.versionKind==='rollback');
   // 草稿可直接同号定稿，会前转会后也可维持原方案；其余新修订必须真正改过内容。
   if(!active&&!firstPost&&meetingDiscussionKey({...originalSnapshot.draft,promotionDecisions:original})===meetingDiscussionKey(draft))throw new WorkflowError(unchangedContentMessage,422);
-  if(finalizing&&firstPost&&expired&&!(draft.monthlySchemaVersion&&(baseline.generated.monthly?.layoutVersion===2||draft.monthlyRefreshFingerprint)))throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'post'),422);
+  if(managed&&finalizing&&expired&&!firstPost)throw new WorkflowError('已到会后定稿时间，请保存草稿或完成会后定稿。',422);
+  if(finalizing&&firstPost&&expired&&!managed&&!(draft.monthlySchemaVersion&&(baseline.generated.monthly?.layoutVersion===2||draft.monthlyRefreshFingerprint)))throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'post'),422);
   if(finalizing&&draft.issues.some(i=>!i.problem.trim()))throw new WorkflowError('请补充事项的问题，或删除新增空行。',422);
   if(finalizing){const issue=meetingFinalizationIssue(draft,stage,[],baseline.generated.monthly?.layoutVersion===2||!!draft.monthlyRefreshFingerprint);if(issue)throw new WorkflowError(issue.message,422);}
   const targetNumber=active?.versionNumber??versionNumber;
@@ -110,10 +118,32 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
   if(draft.monthlyPlanReference&&!same(draft.monthlyPlanReference,originalSnapshot.draft.monthlyPlanReference))snapshot.generated.monthlyPlanExecution=await readReferencedMonthlyPlan(tx,draft.monthlyPlanReference,now);
   const arrangementChanged=!same(original,draft.promotionDecisions);
   if(finalizing&&stage==='post'&&snapshot.generated.monthly?.layoutVersion!==2&&(firstPost||arrangementChanged)){
-   if(expired)throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'arrangements'),422);
+   if(expired&&!managed)throw new WorkflowError(weeklyDeadlineMessage(effectiveOn,'arrangements'),422);
    const context=await readPromotionContext(tx),today=shanghaiDateKey(now),decisions:any[]=[];
-   for(const card of snapshot.generated.promotions??[]){
+   const cards=snapshot.generated.promotions??[];
+   const checks=managed?checkWeeklyRecords(context,cards,effectiveOn):{};
+   if(managed){
+    const [task]=postTasks(draft,cards,effectiveOn,checks);
+    if(task)throw new WorkflowError(task.label+' '+task.why+'。请核对后再定稿。',422);
+    snapshot.postMethod=automatic?'automatic':expired?'completed':'manual';
+    if(expired){
+     for(const issue of draft.issues){
+      if(!issue.id)continue;
+      const [live]=await tx.select().from(items).where(eq(items.id,issue.id)).for('update');
+      if(!live||live.updatedAt>(source.finalizedAt??source.createdAt))throw new WorkflowError('事项已有后续更新，请先核对事项。');
+     }
+    }
+   }
+   for(const card of managed?decisionCards(cards):cards){
     if(card.testCycleEndedOn||decisions.some(d=>d.campaignId===card.campaignId))continue;
+    if(managed){
+     const check=checks[card.campaignId];
+     if(check.closed)continue;
+     const target=draft.promotionDecisions?.[card.campaignId];
+     if(!target||!validWeeklyDecision(context,card,effectiveOn,target))throw new WorkflowError(card.contentName+' 的安排与后续记录冲突，请先核对推广记录。',422);
+     decisions.push({id:meetingId+':'+card.campaignId+':'+effectiveOn,campaignId:card.campaignId,scheduleId:card.scheduleId,effectiveOn,targetStatus:target==='restart_testing'?'testing':target,...(target==='restart_testing'?{action:'restart_testing'}:{}),stageType:check.stage,meetingId,versionNumber:targetNumber,label:meeting.name});
+     continue;
+    }
     const campaign=context.campaigns.find(c=>c.id===card.campaignId),state=campaign&&promotionStateOn(campaign,context,today);
     if(!state?.currentStage)continue;
     const target=draft.promotionDecisions?.[card.campaignId]??((draft as any).arrangementsRequireConfirmation?undefined:state?.currentStatus);
@@ -137,5 +167,5 @@ export async function reviseMeetingVersion(db:Database,meetingId:string,payload:
   }
   await tx.update(meetings).set({...(finalizing?{currentVersionNumber:targetNumber,finalizedAt:now}:{}),draftSnapshot:snapshot.draft,updatedAt,status:'completed'}).where(eq(meetings.id,meetingId));
   return {versionNumber:targetNumber,versionId:created.id,stage,lifecycleStatus,updatedAt:updatedAt.toISOString()};
- },{isolationLevel:'repeatable read'});
+ },{isolationLevel:automatic||payload.stage==='post'?'read committed':'repeatable read'});
 }

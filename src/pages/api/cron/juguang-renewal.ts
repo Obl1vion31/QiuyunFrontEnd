@@ -1,14 +1,11 @@
 import type { APIRoute } from 'astro';
-import { timingSafeEqual } from 'node:crypto';
+import {authorizedCron} from '../../../db/cron-authorization';
 import { renewJuguangConnections } from '../../../integrations/juguang-renewal';
 import { JuguangError } from '../../../integrations/xiaohongshu-juguang';
 export const prerender = false;
 const headers = {'Cache-Control':'private, no-store'};
 export const GET: APIRoute = async ({request}) => {
-  const secret = process.env.CRON_SECRET;
-  const received = Buffer.from(request.headers.get('Authorization') ?? '');
-  const expected = Buffer.from('Bearer '+(secret ?? ''));
-  if (!secret || secret.length < 32 || received.length !== expected.length || !timingSafeEqual(received,expected)) return Response.json({code:'UNAUTHORIZED'},{status:401,headers});
+  if(!authorizedCron(request))return Response.json({code:'UNAUTHORIZED'},{status:401,headers});
   try {
     const result = await renewJuguangConnections();
     console.info('juguang-renewal',JSON.stringify(result));

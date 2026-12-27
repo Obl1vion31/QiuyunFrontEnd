@@ -40,7 +40,17 @@
 
 ## 07 权限与操作
 
-前端员工与管理员都能按条件完成周会定稿。最新有效版本可开修订草稿，旧版只读。原生效日上海时间 05:00 起，周会首次会后定稿、更改下一步安排和回溯关闭，文字仍可按规则修订。
+前端员工与管理员都能按条件完成周会定稿。最新有效版本可开修订草稿，旧版只读。已会后定稿的安排和回溯仍在原生效日北京时间 05:00 锁定，按规则可继续修订文字。
+
+### 次日自动会后定稿
+
+从生效日 2026-12-28 起，已会前定稿的周会使用最近保存的讨论草稿，没有草稿时使用会前版。系统在北京时间次日 05 点这一小时内检查，06 点这一小时内补查。只处理当天到期的会议，记录真实完成时刻。未完成会前定稿的草稿、月会、已完成会后定稿的会议和以前的历史记录都跳过。
+
+- 须有核心结论、下一步行动和每个仍需安排的推广活动的明确选择。相同活动只决定一次，已结束的测试轮次不用再选。观察、行动和补充分析可以留空。原有会前材料和事项校验继续有效。
+- 整场一起生效。按固定生效日核对每一篇帖子的原日报、同日安排及后续事实。与日报相符时保留原记录并标明周会来源。有缺项、冲突或核对失败就保留草稿，推广决定和事项都不执行。
+- 例会总览和推广帖每日复盘显示待处理周会。从「去补充」定位输入框，从「去核对」比较周会与日报。可以沿用日报，也可打开原记录更正后回到周会点「重新核对日报」。只有点「保存并完成会后定稿」并确认才会提交补齐的内容，单独保存草稿不会生效。
+- 04:55 至 07:00 编辑中的标签页定时报告状态，仅供自动任务避让。连接中断或关闭后保护最多持续 90 秒。05:00 后新保存的草稿由人确认。并发写入重新核对会议版本，旧页面不能覆盖已定稿的内容。
+- 手动、自动、补齐后定稿统一使用原有「查看 PDF」「下载」「更多」。标题进入会后版。PDF 失败单独重试。
 
 回溯要求没有活动草稿。确认后保留被标失效的版本，按目标内容另开会前恢复草稿，重新会后定稿。事项已有后续变更时不能覆盖。月会确认和封存另按[月会权限](monthly-meeting.md#07-权限与操作)。
 
@@ -55,6 +65,7 @@
 | 总览与准备 | [`meeting-review.astro`](../../src/pages/business/meeting-review.astro) · [`meeting-review.js`](../../src/scripts/meeting-review.js) · [`meeting-reviews.ts`](../../src/pages/api/meeting-reviews.ts) · [`meeting-readiness.ts`](../../src/db/meeting-readiness.ts) · [`meeting-weekly-material.ts`](../../src/db/meeting-weekly-material.ts) |
 | 周会与事项 | [`BusinessWeeklyMeeting.tsx`](../../src/components/BusinessWeeklyMeeting.tsx) · [`WeeklyReviewCards.tsx`](../../src/components/WeeklyReviewCards.tsx) · [`MeetingIssueBoard.tsx`](../../src/components/MeetingIssueBoard.tsx) · [`meeting-discussion.ts`](../../src/db/meeting-discussion.ts) |
 | 定稿、版本与安排 | [`meeting-finalization.ts`](../../src/db/meeting-finalization.ts) · [`meeting-version-workflow.ts`](../../src/db/meeting-version-workflow.ts) · [`meeting-version-rules.ts`](../../src/db/meeting-version-rules.ts) · [`meeting-decisions.ts`](../../src/db/meeting-decisions.ts) · [`meeting-decisions.ts`](../../src/pages/api/meeting-decisions.ts) |
+| 自动定稿与补齐 | [定时任务](../../src/db/weekly-post-job.ts) · [逐帖核对](../../src/db/weekly-post-review.ts) · [缺项](../../src/db/weekly-post.ts) · [提示与入口](../../src/components/WeeklyPostNotice.tsx) · [验收](../../tests/weekly-post.browser.ts) |
 | 归档 | [`MeetingPdfArchive.tsx`](../../src/components/MeetingPdfArchive.tsx) · [`meeting-pdf.ts`](../../src/db/meeting-pdf.ts) · [`meeting-pdf-render.tsx`](../../src/db/meeting-pdf-render.tsx) · [`pdf.ts`](../../src/pages/api/meeting-versions/%5Bid%5D/pdf.ts) |
 | 会议与资料 | [会议详情](../../src/pages/api/meeting-reviews/%5Bid%5D.ts) · [周会材料](../../src/pages/api/meeting-reviews/%5Bid%5D/material.ts) · [附件](../../src/pages/api/meeting-attachments.ts) · [单个附件](../../src/pages/api/meeting-attachments/%5Bid%5D.ts) |
 | 旧例会地址 | [页面跳转](../../src/pages/business/stage-review.astro) · [旧列表](../../src/pages/api/stage-reviews.ts) · [旧会议](../../src/pages/api/stage-reviews/%5Bid%5D.ts) |
