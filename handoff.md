@@ -4,6 +4,12 @@
 
 [首页与公司管理](docs/modules/README.md#首页与公司管理) · [规划与执行](docs/modules/README.md#规划与执行) · [复盘与经营](docs/modules/README.md#复盘与经营) · [系统设置与平台接入](docs/modules/README.md#系统设置与平台接入) · [销售与客户来源](docs/modules/README.md#销售与客户来源)
 
+## 推广生命周期截止与复盘提示（2027-01-02）
+
+正式版 `9524f3d`，部署 `dpl_B8wpfVpy8AkuXgK3FKGKyxwnc6x9`。[推广生命周期](docs/modules/promotion-review.md)展示到持续复盘最终截止日，次日从每日页移走，历史与非推广填写保留。旧帖缺链接和 ID 时只展示备注。保存和重读留在行末，聚光忙时自动重试一次。通用提示位置见[设计原则](docs/DESIGN.md)。
+
+构建和 33 项检查通过。正式包隔离库核对员工和主管跨午夜、最后一次录入、历史节点、两种旧帖、单条与批量、补录和刷新失败后只读重试。桌面核对 1024 至 2050，窄屏仅查明显遮挡和溢出。正式库只读核对截止日和待办。切换后自动联网检查超时，独立核对正式域名、首页、会话、三页登录保护、聚光未登录拒绝和 7 个页面文件通过。
+
 ## 旧帖链接与历史日报复查（2027-01-02）
 
 应用 `d80c145`，测试与说明 `72bbfa2`，正式部署 `dpl_7qT1TrC3VCNTFC6d53nhTM7yGULD`。[排期](docs/modules/operations-schedule.md)和[历史复盘](docs/modules/promotion-review.md)支持复制缺链接旧帖的 ID，历史详情解释已核实的重发记录。[聚光](docs/modules/juguang.md)复查优先用日报保存的 ID，新日报从版本链接识别。
