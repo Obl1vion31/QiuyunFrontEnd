@@ -30,11 +30,11 @@
 - `meeting-snapshots.ts`：旧 v2/v3 例会兼容与通用草稿校验；`meeting-weekly-material.ts`：v4 周例会的实际日期候选、跨期阶段、基准、来源指纹及二轮首轮对照；可编辑旧草稿缺失的日度状态按真实记录只读补齐，冻结视图不补。
 - `meeting-finalization.ts`：会前／会后必填与非推广处理门槛的共享纯规则，前端定位缺项，服务端事务复核；不限制草稿保存。
 - `meeting-card-rules.ts`：非零日期边界、手填点击率区间复核、非推广发布时间排序、自动会议名和草稿事项内容判断；新增信息进入原JSON，不增加表或改写旧定稿。
-- `promotion-daily-write.ts`：单条／批量共用事务写入，批量入口统一先验指纹和共享 ID，任何错误整批回滚。
+- `promotion-daily-write.ts`：单条／批量共用事务写入，批量入口统一先验指纹，按 `promotion-ownership.ts` 核对当天版本和发布链接，任何错误整批回滚。
 
 - `publication-workflow.ts`：统一发布登记、帖子链接和按操作授权的时间更正事务；`publication-rules.mjs` 维护发布状态及历史空链接边界，旧预约只保留历史。
 
-`publication-link.mjs` 在前后端共用分享文案及完整ID识别；`publication-note-link.ts`只在推广保存前受限解析短链，身份区间保留来源链接，历史空来源兼容手填；旧预约表保留只读历史，写入接口已停用。
+`publication-link.mjs` 在前后端共用分享文案及完整ID识别；`publication-note-link.ts`在发布前受限解析短链，身份区间保留来源链接，历史空来源需补链；旧预约表保留只读历史，写入接口已停用。
 
 - `business-approvals.ts`：逐操作授权、待审变更、原入口事务预检与原子审核；`proposal-diff.ts` 输出业务字段差异，不公开账号凭据。
 

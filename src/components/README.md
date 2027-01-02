@@ -54,7 +54,7 @@
 
 `BusinessPromotionInitialRow.astro` 在每日主表处理首次安排与待定。`BusinessPromotionPendingRows.astro` 处理旧活动区间。`BusinessPromotionTimeline.astro` 只展示复盘业务历史。排期按版本链接到推广历史。`BusinessScheduleApprovals.astro` 沿用排期台账与共享 Inspector。`BusinessChangeDiff.astro` 与 `src/scripts/business-change-diff.ts` 为 SSR／异步详情提供相同的纵向字段对照，不另建详情开关或横向对比表。
 
-`BusinessPromotionDailyPosts.astro` 按活动与日期组织可填写、待开放与前日未完成分组；`BusinessPromotionMetricForm.astro` 在主表管理当日指标与次日安排，使用稳定列、居中表头和独立状态气泡。名称／版本旁的 `BusinessPostReferences` 就近展示资料和 ID，不复制表单到 Inspector；`WeeklyCardDetails` 与它共享 `business-popover` 的行为与视觉，各自声明容器边界。已有 ID 只读复制，缺失才委托 `promotion-note-id` 补填并随原行复盘保存。例会固定安排以状态／修改两行显示且带上标，普通安排保留下拉；保存独立于指标，保持原行草稿、节点和滚动。
+`BusinessPromotionDailyPosts.astro` 按活动与日期组织可填写、待开放与前日未完成分组；`BusinessPromotionMetricForm.astro` 在主表管理当日指标与次日安排，使用稳定列、居中表头和独立状态气泡。名称／版本旁的 `BusinessPostReferences` 就近展示资料和 ID，不复制表单到 Inspector；`WeeklyCardDetails` 与它共享 `business-popover` 的行为与视觉，各自声明容器边界。笔记 ID 只读复制，缺失时提示补充发布链接。例会固定安排以状态／修改两行显示且带上标，普通安排保留下拉；保存独立于指标，保持原行草稿、节点和滚动。
 
 `BusinessPromotionSummary` 在每日与历史共用真实日期的黄绿阶段节点，`BusinessPromotionData / BusinessPromotionDataTable` 在本条展开逐日表格及表尾汇总，`BusinessPromotionTotals` 继续用于 Inspector 的单日指标。记录点击交给公共 Inspector，`BusinessPromotionDetails / BusinessPromotionMetric` 负责所选记录、业务安排与原编辑表单，不在页面复制详情开关或重复维护汇总。
 

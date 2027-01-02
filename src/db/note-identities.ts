@@ -23,6 +23,7 @@ export async function readVersionNotes(db:Reader,versionIds:string[]) {
   const rows=ids.length?await db.select({id:s.operationsContentVersion.id,contentId:s.operationsContentVersion.contentId,
     versionNumber:s.operationsContentVersion.versionNumber,sourceVersionId:s.operationsContentVersion.sourceVersionId,workType:s.operationsContentVersion.workType,
     promoted:promotedHistory,published}).from(s.operationsContentVersion)
+    .innerJoin(s.operationsContent,eq(s.operationsContent.id,s.operationsContentVersion.contentId))
     .where(inArray(s.operationsContentVersion.id,ids)):[];
   const urls=ids.length?await db.select({versionId:s.operationsContentSchedule.contentVersionId,link:s.operationsContentSchedule.publicationUrl})
     .from(s.operationsContentSchedule).where(and(inArray(s.operationsContentSchedule.contentVersionId,ids),isNull(s.operationsContentSchedule.cancelledAt))):[];
@@ -80,7 +81,7 @@ export async function confirmPublicationNote(db:Reader,scheduleId:string,actual:
  if(input.platformNoteId)throw new NoteIdentityError('笔记 ID 现已从发布链接自动提取。请先保留需要的输入，再刷新页面填写发布链接。','NOTE_ID_ENTRY_MOVED',422);
  const latest=noteIdOn(original.periods,'9999-12-31');
  const known=latest??publicationNoteId(schedule.publicationUrl);
- const changesIdentity=original.published&&(known?known!==resolved.noteId:input.publicationUrl!==schedule.publicationUrl);
+ const changesIdentity=!!schedule.actualPublishAt&&(known?known!==resolved.noteId:input.publicationUrl!==schedule.publicationUrl);
  if(changesIdentity&&!input.linkScope)throw new NoteIdentityError('链接指向了另一篇笔记，请选择更正本版本或从指定日期起使用新链接。','NOTE_LINK_SCOPE_REQUIRED',422);
  if(input.linkScope==='from_date'&&(!input.linkEffectiveOn||input.linkEffectiveOn<shanghaiDateKey(actual)))throw new NoteIdentityError('请选择不早于首次发布日期的链接生效日期。','NOTE_LINK_DATE_REQUIRED',422);
  if((changesIdentity||input.expectedNoteIdFingerprint)&&original.fingerprint!==input.expectedNoteIdFingerprint)throw new NoteIdentityError('发布链接的笔记归属已变化，请重新核对；当前输入已保留。');
@@ -104,6 +105,6 @@ export async function confirmPublicationNote(db:Reader,scheduleId:string,actual:
  }
  const from=input.linkScope==='from_date'?input.linkEffectiveOn!:null;
  await db.delete(s.operationsVersionNoteId).where(and(eq(s.operationsVersionNoteId.versionId,state.id),...(from?[gte(s.operationsVersionNoteId.effectiveOn,from)]:[])));
- await db.insert(s.operationsVersionNoteId).values({versionId:state.id,contentId:state.contentId,effectiveOn:from,platformNoteId:resolved.noteId,publicationUrl:resolved.url,mode:original.published?'correction':'initial',sourceVersionId:state.sourceVersionId});
+ await db.insert(s.operationsVersionNoteId).values({versionId:state.id,contentId:state.contentId,effectiveOn:from,platformNoteId:resolved.noteId,publicationUrl:resolved.url,mode:schedule.actualPublishAt?'correction':'initial',sourceVersionId:state.sourceVersionId});
  return input.linkScope?{scope:input.linkScope,effectiveOn:from??shanghaiDateKey(actual)}:undefined;
 }

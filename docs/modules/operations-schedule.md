@@ -5,7 +5,7 @@
 | 接手时先看 | 当前情况 |
 | --- | --- |
 | 业务入口 | [前端 → 排期管理](https://qiuyun-frontend.vercel.app/business/operations-schedule) |
-| 源码核对 | 2026-12-27 · 月历、时间轴台账、排期待审和发布登记已开放 |
+| 源码核对 | 2027-01-02 · 月历、时间轴台账、排期待审和发布登记已开放 |
 | 下一步 | 先确认目标月是否已确认预排期，再决定走哪个入口 |
 
 ## 01 模块定位
@@ -50,7 +50,7 @@
 
 ## 06 数据与模块关联
 
-四种运营类型见[业务配置](content-config.md)。推广链接用于识别笔记，改成另一篇笔记时核对适用日期。实发后按类型进入[推广](promotion-review.md)或[非推广](non-promotion-review.md)复盘。排期与[助手](workspace-assistant.md)共用业务历史。[月度运营](monthly-operations.md)按应发和实发分别归月。
+四种运营类型见[业务配置](content-config.md)。所有帖子都从小红书发布链接识别笔记 ID，缺链接先补登记，改成另一篇笔记时核对适用日期。实发后按类型进入[推广](promotion-review.md)或[非推广](non-promotion-review.md)复盘。排期与[助手](workspace-assistant.md)共用业务历史。[月度运营](monthly-operations.md)按应发和实发分别归月。
 
 ## 07 权限与操作
 
@@ -65,7 +65,7 @@
 | 帖子与改帖 | [`operations-content.ts`](../../src/pages/api/operations-content.ts) · [`[id].ts`](../../src/pages/api/operations-content/%5Bid%5D.ts) · [`revisions.ts`](../../src/pages/api/operations-content/versions/%5BsourceVersionId%5D/revisions.ts) · [`schedule-workflow.ts`](../../src/db/schedule-workflow.ts) · [`schedule-edit-policy.ts`](../../src/db/schedule-edit-policy.ts) |
 | 发布和笔记链接 | [`publication.ts`](../../src/pages/api/operations-content/%5Bid%5D/publication.ts) · [`publication-workflow.ts`](../../src/db/publication-workflow.ts) · [`publication-note-link.ts`](../../src/db/publication-note-link.ts) · [`note-identities.ts`](../../src/db/note-identities.ts) |
 | 改期、延期和历史 | [`schedule-placement.ts`](../../src/db/schedule-placement.ts) · [`schedule-delay-periods.ts`](../../src/db/schedule-delay-periods.ts) · [`schedule-business-history-read.ts`](../../src/db/schedule-business-history-read.ts) · [`schedule-dependency.ts`](../../src/db/schedule-dependency.ts) |
-| 单篇排期 | [业务记录](../../src/pages/api/operations-content/%5Bid%5D/workflow.ts) · [移动对换](../../src/pages/api/operations-content/%5Bid%5D/placement.ts) · [延期原因](../../src/pages/api/operations-content/%5Bid%5D/delay-reasons.ts) · [笔记身份](../../src/pages/api/operations-content/%5BcontentId%5D/platform-note-id.ts) |
+| 单篇排期 | [业务记录](../../src/pages/api/operations-content/%5Bid%5D/workflow.ts) · [移动对换](../../src/pages/api/operations-content/%5Bid%5D/placement.ts) · [延期原因](../../src/pages/api/operations-content/%5Bid%5D/delay-reasons.ts) |
 | 旧预约写入（已停用） | [预约](../../src/pages/api/operations-content/%5Bid%5D/publication-reservations.ts) · [处理预约](../../src/pages/api/operations-content/%5Bid%5D/publication-reservations/%5BreservationId%5D.ts) |
 | 测试 | [`schedule-booking.browser.ts`](../../tests/schedule-booking.browser.ts) · [`schedule-panel.browser.ts`](../../tests/schedule-panel.browser.ts) · [`schedule-placement.integration.ts`](../../tests/schedule-placement.integration.ts) · [`schedule-revision-gate.integration.ts`](../../tests/schedule-revision-gate.integration.ts) · [`publication.browser.ts`](../../tests/publication.browser.ts) · [`schedule-v0.browser.ts`](../../tests/schedule-v0.browser.ts) |
 
