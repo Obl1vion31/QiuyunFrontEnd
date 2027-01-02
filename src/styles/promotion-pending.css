@@ -38,8 +38,9 @@
 #daily-table [data-residual-warning][data-checking] button,#daily-table [data-residual-warning][data-checking]>svg{display:none}
 #daily-table [data-residual-warning][data-checking]::before{content:"";width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%}
 @media(prefers-reduced-motion:no-preference){#daily-table [data-residual-warning][data-checking]::before{animation:write-turn .8s linear infinite}}
-#daily-table .review-metric-row:has([data-success]) [data-form-message]:has(button){color:#785015;background:#fffaef;padding:6px 10px;border-radius:6px;margin-bottom:8px}
-#daily-table .review-metric-row [data-form-message] button{background:transparent;padding:2px 6px;border:0;color:var(--console-blue);font:inherit;cursor:pointer}
+#daily-table .review-refresh{display:grid;justify-items:center;text-align:center;color:#80540b;font:400 12px/17px var(--console-font);text-wrap:balance}
+#daily-table .review-refresh button{background:transparent;padding:3px 6px;border:0;color:var(--console-blue);font:500 13px/18px var(--console-font);cursor:pointer}
+#daily-table .review-refresh button:hover{text-decoration:underline}
 /* 保存已有原位反馈。刷新列表时不用第二个浮层遮住表格或生命周期。 */
 #daily-table:has([data-write-state="saved"]) [data-promotion-pending-body]>.business-read-feedback,
 .calendar-section:has(+ #daily-table [data-write-state="saved"]) .lifecycle-card>.business-read-feedback{display:none}

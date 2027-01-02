@@ -16,7 +16,7 @@ const shortOpening=(value:string)=>`${Number(value.slice(5,7))}/${Number(value.s
 const groups=[{key:'arrangements',label:'待处理推广安排',records:queue.arrangements},{key:'blocked',label:'待前日复盘',records:queue.blocked},{key:'continuing',label:'待定 / 暂停中',records:queue.continuing}];
 const metrics=[['spend','消耗（元）','0.01'],['platformOpenCount','平台开口（人）','1'],['actualOpenCount','实际开口（人）','1'],['platformLeadCount','平台留资（人）','1'],['actualLeadCount','实际留资（人）','1']];
 ---
-<div class="promotion-pending-content" data-promotion-pending-body data-server-now={now.toISOString()} data-due-count={queue.ready.length} data-saved-count={queue.saved.length}>
+<div class="promotion-pending-content" data-promotion-pending-body data-server-now={now.toISOString()} data-arrangements={queue.initialCount} data-due-count={queue.ready.length} data-saved-count={queue.saved.length}>
  {yesterday>=JUGUANG_START_DATE&&<div data-auto-residual data-through={yesterday}>
    <div data-residual-warning hidden>
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 14v.2"/></svg>

@@ -88,7 +88,7 @@ export function promotionReviewQueue<T extends PromotionQueueRow>(posts:ReturnTy
  const openingTimes=[...new Set(upcoming.map(({day})=>day.opensAt))].sort();
  const initial=records.filter(({row,day})=>day.kind==='arrangement'&&!row.campaign&&row.canArrangeInitial);
  const saved=records.filter(({day})=>day.kind==='saved');
- return {ready,saved,main:records.filter(record=>ready.includes(record)||initial.includes(record)||saved.includes(record)),upcoming,openingGroups:openingTimes.map(opensAt=>({opensAt,records:upcoming.filter(({day})=>day.opensAt===opensAt)})),
+ return {ready,saved,initialCount:initial.filter(({day})=>!day.waitingThrough||day.waitingThrough<=day.date).length,main:records.filter(record=>ready.includes(record)||initial.includes(record)||saved.includes(record)),upcoming,openingGroups:openingTimes.map(opensAt=>({opensAt,records:upcoming.filter(({day})=>day.opensAt===opensAt)})),
   arrangements:records.filter(record=>record.day.kind==='arrangement'&&!initial.includes(record)),
   continuing:records.filter(({day})=>day.kind==='preview'&&(day.waitingThrough||day.initialWaiting)),
   blocked:records.filter(({day})=>day.kind==='metric'&&!day.editable)};

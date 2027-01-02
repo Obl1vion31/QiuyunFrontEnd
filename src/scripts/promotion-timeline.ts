@@ -8,6 +8,19 @@ import {businessConfirm} from './business-dialog';
 import {getInspector} from './business-inspector';
 import {readBusiness} from './business-read';
 export const randomRequestKey=()=>crypto.randomUUID();
+
+/** 写入已成功，只能重读。沿用行末的操作位，不为提示增加表格行。 */
+export function retryReviewList(form:HTMLFormElement,retry:()=>Promise<unknown>){
+ const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+ const area=submit.closest<HTMLElement>('.review-row-actions')??submit;
+ const output=document.createElement('span');
+ output.className='review-row-actions review-refresh';output.setAttribute('role','status');
+ area.hidden=true;area.after(output);
+ readAgain(output,async()=>{
+  await retry();
+  output.remove();area.hidden=false;
+ });
+}
 /** 更新数据不收起用户正在查看的本帖表格，也不重置横向比较位置。 */
 function replacePromotionRow(old:Element,next:Element){
  const focused=document.activeElement as HTMLInputElement|HTMLSelectElement|null;
@@ -138,7 +151,7 @@ function reconcileDailySchedule(scheduleId:string,fresh:Document){
  }
  // 其他帖的已保存行跨午夜移出时，排序可能移动原输入；同一节点的焦点仍留在原处。
  if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
- body.dataset.dueCount=source.dataset.dueCount;body.dataset.savedCount=source.dataset.savedCount;
+ body.dataset.arrangements=source.dataset.arrangements;body.dataset.dueCount=source.dataset.dueCount;body.dataset.savedCount=source.dataset.savedCount;
  const savedCount=document.querySelector<HTMLElement>('[data-promotion-saved-count]');if(savedCount){savedCount.textContent=` · 已保存 ${source.dataset.savedCount??0} 项`;savedCount.hidden=source.dataset.savedCount==='0';}
 }
 /** 仅替换本篇业务行；其他帖子输入、公共表头、工具栏与滚动保持原样。 */

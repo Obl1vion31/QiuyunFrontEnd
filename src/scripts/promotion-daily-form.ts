@@ -1,13 +1,13 @@
 import {openDailyBudget} from './promotion-daily-budget';
 import { beginWrite, readAgain } from './business-write';
-import {saveResultUnknownMessage} from '../db/business-messages';
+import {promotionPendingLabel,saveResultUnknownMessage} from '../db/business-messages';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
 import {guardInitialArrangementSubmission} from './promotion-initial-arrangement';
 import {guardMeetingDecisionSubmission} from './meeting-decision';
 import {preparePromotionEditor,registerPromotionEditor} from './promotion-editor-lifecycle';
 import {readBusiness} from './business-read';
 import {businessConfirm} from './business-dialog';
-import {randomRequestKey,refreshPromotionSchedule} from './promotion-timeline';
+import {randomRequestKey,refreshPromotionSchedule,retryReviewList} from './promotion-timeline';
 import {promotionActualLabels,promotionSuccessorOptions} from '../db/promotion-successors.mjs';
 import {clonePromotionBudgetChoice,promotionBudgetSubmission,syncPromotionBudgetChoice,syncPromotionBudgetData} from './promotion-budget';
 
@@ -105,7 +105,21 @@ window.addEventListener('scroll',()=>{for(const state of stateDrafts.values())if
 document.addEventListener('astro:before-swap',()=>{for(const state of stateDrafts.values())state.form.remove();stateDrafts.clear();});
 function initialize(){
  const drafts=documents.get(document)??new Map<string,Draft>();documents.set(document,drafts);
- const refreshBatch=()=>{const button=document.querySelector<HTMLButtonElement>('[data-save-all]');if(!button)return;const forms=[...document.querySelectorAll<HTMLFormElement>('#daily-table [data-review-container="ready"] [data-metric-form]')],busy=forms.some(form=>drafts.get(formKey(form))?.busy);button.disabled=!forms.length||busy||forms.some(form=>drafts.get(formKey(form))?.success);button.textContent=`一键保存 (${forms.length})`;};
+ const refreshBatch=()=>{
+  const button=document.querySelector<HTMLButtonElement>('[data-save-all]');if(!button)return;
+  const forms=[...document.querySelectorAll<HTMLFormElement>('#daily-table [data-review-container="ready"] [data-metric-form]')];
+  const completed=forms.filter(form=>drafts.get(formKey(form))?.success).length;
+  button.disabled=!forms.length||!!completed||forms.some(form=>drafts.get(formKey(form))?.busy);
+  button.textContent=`一键保存 (${forms.length-completed})`;
+  if(!completed)return;
+  const body=document.querySelector<HTMLElement>('[data-promotion-pending-body]')!;
+  const pending=document.querySelector<HTMLElement>('[data-promotion-pending-count]')!;
+  const saved=document.querySelector<HTMLElement>('[data-promotion-saved-count]')!;
+  const remaining=Math.max(0,Number(body.dataset.dueCount)-completed);
+  const arrangements=Number(body.dataset.arrangements);
+  pending.textContent=promotionPendingLabel(arrangements,remaining);
+  saved.textContent=` · 已保存 ${Number(body.dataset.savedCount)+completed} 项`;saved.hidden=false;
+ };
  const render=(form:HTMLFormElement,draft:Draft)=>{
   for(const field of fields(form))if(field.name in draft.values&&field.value!==draft.values[field.name])field.value=draft.values[field.name];
   const complete=metricNames.every(name=>draft.values[name]!==''&&draft.values[name]!=null&&Number.isFinite(Number(draft.values[name])));
@@ -115,8 +129,9 @@ function initialize(){
   const output=form.querySelector<HTMLElement>('[data-form-message]')!;
   if(!output.querySelector('button'))output.textContent=draft.message;
   for(const field of fields(form))if(field.type!=='hidden')field.disabled=draft.busy||!!draft.success||field.hasAttribute('data-lock-disabled');for(const trigger of form.querySelectorAll<HTMLButtonElement>('[data-note-id-trigger]'))trigger.disabled=draft.busy||trigger.hasAttribute('data-lock-disabled');const stateTrigger=form.querySelector<HTMLButtonElement>('[data-toggle-day-state]');if(stateTrigger)stateTrigger.disabled=draft.busy||stateTrigger.hasAttribute('data-lock-disabled')||!statusOptions(form).length;
-  syncPromotionBudgetChoice(form,draft.busy);
-  form.dataset.juguangSaving=String(draft.busy);form.dispatchEvent(new CustomEvent('business:juguang-render'));
+  syncPromotionBudgetChoice(form,draft.busy||!!draft.success);
+  if(draft.success)form.dataset.juguangPending='false';
+  form.dataset.juguangSaving=String(draft.busy||!!draft.success);form.dispatchEvent(new CustomEvent('business:juguang-render'));
   form.dataset.dirty=String(draft.dirty);
  };
  const sync=(draft:Draft)=>{for(const form of draft.views){if(!form.isConnected){draft.views.delete(form);continue;}render(form,draft);}};
@@ -159,14 +174,12 @@ function initialize(){
     const data=new FormData();for(const [name,value]of Object.entries(submitted))data.set(name,value);data.set('requestKey',state.requestKey);data.set('fingerprint',form.dataset.fingerprint??'');
     const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}});
     const result=await response.json();if(!response.ok){state.message=result.message??'保存失败，请重试。';return;}
-    write.saved('已完成');state.dirty=false;state.success=true;state.message='';sync(state);
+    write.saved('已完成');state.dirty=false;state.success=true;state.message='';sync(state);refreshBatch();
     // 成功态短暂留在操作位置，随后只合并相关活动的队列。
     await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
     try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{
       document.dispatchEvent(new Event('business:workflow-updated'));
-      state.message='已保存，列表更新失败。';
-      sync(state);
-      readAgain(form.querySelector<HTMLElement>('[data-form-message]')!,async()=>{
+      retryReviewList(form,async()=>{
        await refreshPromotionSchedule(form.dataset.scheduleId!);
        drafts.delete(key);pending?.form.remove();stateDrafts.delete(key);setUnsaved();refreshBatch();
       });
@@ -213,14 +226,14 @@ function initialize(){
   try{const response=await fetch('/api/promotion-daily/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});const result=await response.json();
    if(!response.ok){for(const form of forms){const draft=drafts.get(formKey(form))!;draft.message=result.key&&result.key!==formKey(form)?'整批未保存，输入已保留。':result.message??'整批未保存，输入已保留。';sync(draft);}const invalid=forms.find(form=>formKey(form)===result.key)??forms[0];invalid.scrollIntoView({block:'nearest'});invalid.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});return;}
    saved=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.dirty=false;draft.success=true;draft.message='';sync(draft);}
-   write.saved();
+   write.saved();refreshBatch();
    await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
    await refreshSavedRows();
   }catch{
    if(saved){
     document.dispatchEvent(new Event('business:workflow-updated'));
     const current=forms.find(form=>form.isConnected);
-    if(current)readAgain(current.querySelector<HTMLElement>('[data-form-message]')!,refreshSavedRows);
+    if(current)retryReviewList(current,refreshSavedRows);
    }else for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.message=saveResultUnknownMessage;sync(draft);}}
   }
   finally{write.finish();for(const form of forms){const draft=drafts.get(formKey(form));if(draft){draft.busy=false;sync(draft);}}refreshBatch();}

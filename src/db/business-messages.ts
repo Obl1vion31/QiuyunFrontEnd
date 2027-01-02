@@ -19,6 +19,9 @@ export function preplanRequiredMessage(month:string,role?:'admin'|'employee'){
  const next=role==='admin'?'请先到该月月会确认预排期':role==='employee'?'请联系管理员在该月月会中确认预排期':'请先在该月月会完成预排期确认';
  return `${month} 的预排期尚未确认。${next}，再新增或移入帖子。`;
 }
+export function promotionPendingLabel(arrangements:number,pending:number){
+ return [arrangements&&arrangements+' 篇待安排',(pending||!arrangements)&&pending+' 项待填写'].filter(Boolean).join(' · ');
+}
 export function readableOperationError(error:unknown,fallback=operationUnavailableMessage()){
  // 浏览器网络／解析错误不直接展示英文异常；业务接口的中文说明继续保留。
  return error instanceof Error&&/[\u4e00-\u9fff]/.test(error.message)?error.message:fallback;

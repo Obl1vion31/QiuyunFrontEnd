@@ -1,8 +1,8 @@
-import { beginWrite, readAgain } from './business-write';
+import { beginWrite } from './business-write';
 import {saveResultUnknownMessage,readableOperationError} from '../db/business-messages';
 import {prepareJuguangResidual} from './juguang-residual';
 import {readBusiness} from './business-read';
-import {randomRequestKey,refreshPromotionSchedule} from './promotion-timeline';
+import {randomRequestKey,refreshPromotionSchedule,retryReviewList} from './promotion-timeline';
 import {businessConfirm} from './business-dialog';
 import {queueJuguangRead} from './juguang-daily';
 import type {JuguangMetricPreview} from '../integrations/juguang-metric-types';
@@ -54,15 +54,15 @@ function initialize(){
    event.preventDefault();if(busy||submit.hasAttribute('data-success')||!form.reportValidity())return;busy=true;form.dataset.juguangSaving='true';form.dispatchEvent(new Event('business:juguang-render'));const write=beginWrite(submit,'补录');submit.disabled=true;feedback.textContent='';
    try{const data=new FormData(form);data.set('requestKey',requestKey);data.set('fingerprint',fingerprint);data.set('platformNoteId',selectedNoteId);const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}}),result=await response.json();if(!response.ok){feedback.textContent=result.message??'补录失败，输入已保留。';return;}
     const label=preview?'已保存':'已补录';
-    write.saved(label);form.dataset.dirty='false';submit.textContent=label;submit.dataset.success='';
+    write.saved(label);form.dataset.dirty='false';form.dataset.juguangPending='false';submit.textContent=label;submit.dataset.success='';
     for(const field of form.querySelectorAll<HTMLInputElement>('input'))field.disabled=true;
     document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));
     await refreshPromotionSchedule(candidate.scheduleId);
    }catch{
     const saved=submit.hasAttribute('data-success');
-    feedback.textContent=saved?'已补录，刷新失败。':saveResultUnknownMessage;
-    if(saved)readAgain(feedback,()=>refreshPromotionSchedule(candidate.scheduleId));
-   }finally{write.finish();busy=false;form.dataset.juguangSaving='false';form.dispatchEvent(new Event('business:juguang-render'));if(!submit.hasAttribute('data-success')){submit.disabled=false;submit.textContent=preview?'保存':'完成补录';}}
+    if(saved)retryReviewList(form,()=>refreshPromotionSchedule(candidate.scheduleId));
+    else feedback.textContent=saveResultUnknownMessage;
+   }finally{write.finish();busy=false;form.dataset.juguangSaving=String(submit.hasAttribute('data-success'));form.dispatchEvent(new Event('business:juguang-render'));if(!submit.hasAttribute('data-success')){submit.disabled=false;submit.textContent=preview?'保存':'完成补录';}}
   });rows.hidden=false;rows.append(form);document.dispatchEvent(new Event('business:juguang-form-added'));if(!preview){form.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});message.textContent='';}
  }
  const host=document.querySelector<HTMLElement>('[data-auto-residual]');
