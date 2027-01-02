@@ -83,7 +83,7 @@ function signedInLocals(user: NonNullable<App.Locals['user']>): App.Locals {
   },
  };
 }
-async function seed(){const [c]=await db.insert(s.operationsContent).values({platformNoteId:randomUUID().replaceAll('-','').slice(0,24)}).returning();const [v]=await db.insert(s.operationsContentVersion).values({contentId:c.id,versionNumber:0,workType:'new',contentName:'隔离状态测试',subjectId:'tmua',categoryId:'temporary'}).returning();const [schedule]=await db.insert(s.operationsContentSchedule).values({contentVersionId:v.id,isPromoted:true,promotionStatus:'testing',completionStatus:'on_time',plannedPublishAt:new Date('2026-10-17T12:00:00+08:00'),actualPublishAt:new Date('2026-10-17T12:00:00+08:00')}).returning();const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:'2026-10-17',dailyReviewEnabledOn:'2026-10-17',currentStage:'testing',currentStatus:'testing'}).returning();return {schedule,campaign};}
+async function seed(){const [c]=await db.insert(s.operationsContent).values({platformNoteId:randomUUID().replaceAll('-','').slice(0,24)}).returning();const [v]=await db.insert(s.operationsContentVersion).values({contentId:c.id,versionNumber:0,workType:'new',contentName:'隔离状态测试',subjectId:'tmua',categoryId:'temporary'}).returning();const [schedule]=await db.insert(s.operationsContentSchedule).values({contentVersionId:v.id,publicationUrl:'https://www.xiaohongshu.com/explore/'+c.platformNoteId,isPromoted:true,promotionStatus:'testing',completionStatus:'on_time',plannedPublishAt:new Date('2026-10-17T12:00:00+08:00'),actualPublishAt:new Date('2026-10-17T12:00:00+08:00')}).returning();const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:schedule.id,startedOn:'2026-10-17',dailyReviewEnabledOn:'2026-10-17',currentStage:'testing',currentStatus:'testing'}).returning();return {schedule,campaign};}
 async function change(id:string,date:string,targetStatus:string,extra:Record<string,unknown>={}){
  const body=timelineSchema.parse({scheduleId:id,reviewDate:date,action:'status',targetStatus,reason:'隔离测试原因',requestKey:randomUUID(),fingerprint:timelineFingerprint(await promotionSnapshot(db,id)),...extra});
  const preview=await changePromotionTimeline(db,body,actor,new Date('2026-10-21T12:00:00+08:00'));
@@ -160,7 +160,7 @@ test('追加兼容迁移保留旧事实与冻结快照，解除等待零值限�
  }finally{await isolated.close();}
 });
 
-test('真实日度 API 原子保存 ID 与指标、幂等返回、T+1、非零等待与残留边界',async()=>{
+test('真实日度 API 按链接保存指标、幂等返回、T+1、非零等待与残留边界',async()=>{
  const {withDatabase}=await import('../src/db/client');const daily=await import('../src/pages/api/promotion-daily');
  const post=async(values:Record<string,unknown>)=>{if(!values.fingerprint){const [campaign]=await db.select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.id,String(values.campaignId)));values={...values,fingerprint:timelineFingerprint(await promotionSnapshot(db,campaign.scheduleId))};}const form=new FormData();for(const [key,value] of Object.entries(values))if(value!=null)form.set(key,String(value));const url=new URL('http://isolated.test/api/promotion-daily');return withDatabase(db,async()=>daily.POST({request:new Request(url,{method:'POST',headers:{origin:url.origin},body:form}),url,locals:signedInLocals(actor)} as never));};
  const {schedule,campaign}=await seed();await change(schedule.id,'2026-10-17','test_pending');const requestKey=randomUUID(),fingerprint=timelineFingerprint(await promotionSnapshot(db,schedule.id));

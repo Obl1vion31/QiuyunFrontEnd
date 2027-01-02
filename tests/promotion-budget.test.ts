@@ -89,14 +89,14 @@ test('跨版本累计预算、批准调整与独立提需求记录', async () =>
     const on='2026-12-01',now=new Date(on+'T10:00:00+08:00');
     const stageBudget={scheduleId:revised.id,stage:'testing' as const,startedOn:'2026-11-27',planFen:50_000};
     await db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget},employee,{now,effectiveOn:on}));
-    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget:{...stageBudget,planFen:70_000}},employee,{now,expectedRevision:1,reason:'隔离测试'})),/管理员/);
+    await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget:{...stageBudget,planFen:70_000}},employee,{now,expectedRevision:1,reason:''})),/更正依据/);
     await assert.rejects(db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget:{...stageBudget,planFen:70_000}},admin,{now,expectedRevision:0,reason:'隔离测试'})),/预算已被更新/);
     const budget=await readPromotionBudget(db,revised.id,on);
     assert.deepEqual([budget.testSpentFen,budget.scaleSpentFen,budget.roundSpentFen,budget.testRemainingFen,budget.totalRemainingFen],[120_000,10_000,50_000,10_000,null]);
-    await db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget:{...stageBudget,planFen:70_000}},admin,{now,expectedRevision:1,reason:'批准调整该轮额度'}));
+    await db.transaction(tx=>savePromotionBudget(tx,content.id,{stageBudget:{...stageBudget,planFen:70_000}},employee,{now,expectedRevision:1,reason:'调整该轮额度'}));
     assert.equal((await readPromotionBudget(db,revised.id,on)).testRemainingFen,34_000);
     const [stored]=await db.select().from(schema.operationsPromotionBudget);
-    assert.equal(stored.history[1].actorId,admin.id);
+    assert.equal(stored.history[1].actorId,employee.id);
     assert.deepEqual(stored.history.map(item=>item.stageBudget?.planFen),[50_000,70_000]);
     await assert.rejects(db.transaction(tx=>savePromotionDecisionBudget(tx,{scheduleId:revised.id,action:'start_scaling',effectiveOn:on,totalBudget:100_000},employee,now)),/已达到本阶段的投放上限/);
     assert.equal((await readPromotionBudget(db,revised.id,on)).revision,2);
@@ -205,7 +205,7 @@ test('首次待定的次日开始与日度次日安排共用实填预算，缺�
       }).returning();
       const [schedule]=await db.insert(schema.operationsContentSchedule).values({
         contentVersionId:version.id,plannedPublishAt:publishedAt,actualPublishAt:publishedAt,isPromoted:true,
-        promotionStatus:status??'awaiting_promotion',completionStatus:'on_time',
+        publicationUrl:'https://www.xiaohongshu.com/explore/'+noteId,promotionStatus:status??'awaiting_promotion',completionStatus:'on_time',
       }).returning();
       const stage=status?.startsWith('scaling')?'scaling':'testing';
       const [campaign]=status?await db.insert(schema.operationsPromotionCampaign).values({
