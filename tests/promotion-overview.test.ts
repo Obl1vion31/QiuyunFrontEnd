@@ -34,11 +34,11 @@ test('按真实时刻叠加团队暂停，等待窗口不形成漏填指标',()=
 
 test('重发前的消耗只在旧日报和整帖说明，普通更正不能推断成重发',()=>{
  const post={platformNoteId:'b',previousLinkId:'a'} as PromotionTimelineRow;
- const row=(metricDate:string,noteId:string,spend:number)=>fact({metricDate,spend,juguangSource:{
+ const row=(metricDate:string,noteId:string,spend:number)=>({...fact({metricDate,spend,juguangSource:{
   kind:'juguang_offline_note',noteId,mappingFingerprint:'old',fetchedAt:'2026-11-17T04:00:00Z',
   advertiserIds:[1],overriddenFields:[],overrideReason:null,
   original:{spend,platformOpenCount:0,platformLeadCount:0,impressionCount:200,clickCount:1},
- }});
+ }}),effectiveActualStatus:'testing'});
  const before=row('2026-10-31','a',10.25),after=row('2026-11-04','b',98);
  const entry={post,metrics:[before,row('2026-11-01','a',3.15),after]};
  assert.match(promotionSourceMessage(entry)!,/原笔记隐藏.*10 月 31 日至 11 月 1 日的 13.40 元/);
