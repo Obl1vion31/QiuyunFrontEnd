@@ -8,8 +8,8 @@ import {readVersionNotes} from '../src/db/note-identities';
 import {noteIdOn} from '../src/db/note-identity-rules';
 import {settleBusinessUI} from './business-confirm.helper';
 import * as s from '../src/db/schema';
-const dir='.tools/test-artifacts/publication-note-links/browser';await mkdir(dir+'/screenshots',{recursive:true});
-const f=await startPostgresFixture({entry:'.tools/serve-vercel.mjs'}),{db,baseURL}=f;let browser:any,page:any;
+const dir=process.env.LINK_ID_DIR??'.tools/test-artifacts/publication-note-links/browser';await mkdir(dir+'/screenshots',{recursive:true});
+const f=await startPostgresFixture({entry:process.env.NOTE_ID_ENTRY??'tests/vercel-server.fixture.mjs'}),{db,baseURL}=f;let browser:any,page:any;
 try{
  const post=await seedLinkPost(db,'历史身份未知 · 补登记链接','2026-10-01T10:00');
  await db.update(s.operationsContent).set({operationType:'promotion_only'}).where(eq(s.operationsContent.id,post.content.id));
@@ -17,7 +17,7 @@ try{
  await db.update(s.operationsContentSchedule).set({isPromoted:true,promotionStatus:'testing',actualPublishAt:new Date('2026-10-01T02:00Z')}).where(eq(s.operationsContentSchedule.id,post.schedule.id));
  const [campaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:post.schedule.id,startedOn:'2026-10-01',initialStage:'testing',currentStage:'testing',currentStatus:'testing'}).returning();
  const [fact]=await db.insert(s.operationsPromotionDailyMetric).values({campaignId:campaign.id,metricDate:'2026-10-01',stageTypeSnapshot:'testing',spend:'11',platformOpenCount:0,actualOpenCount:2,platformLeadCount:0,actualLeadCount:1,reviewDecision:'test_continue'}).returning();
- const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true});
+ const {chromium}=await import('./playwright.mjs');browser=await chromium.launch({headless:true,executablePath:process.env.PERFORMANCE_CHROMIUM});
  const context=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN'});await context.addInitScript({content:'window.__name=value=>value;'});
  const login=await context.request.post(baseURL+'/api/auth/sign-in/username',{headers:{Origin:baseURL},data:admin});assert.equal(login.status(),200);page=await context.newPage();
  await page.goto(baseURL+'/business/operations-schedule?month=2026-10&row='+post.schedule.id);await page.locator('#schedule-panel[open][data-view=detail]').waitFor();await page.locator('[data-inspector-publication]').click();await page.locator('#publication-form[data-publication-ready=true]').waitFor({state:'attached'});

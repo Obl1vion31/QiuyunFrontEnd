@@ -19,7 +19,7 @@
 ## 03 功能结构
 
 1. 在销售台账登记微信名、微信号和咨询方向。新客户先进入待跟进。同一客户可以有多个方向，科目包括 STEP、TMUA、ESAT 和牛剑数学面试课。
-2. 在[核对来源](https://qiuyun-frontend.vercel.app/business/sales?view=queue)从待办行打开，粘贴分享链接，或按笔记 ID、标题搜索。核对版本与实际发布日期后选取。
+2. 在[核对来源](https://qiuyun-frontend.vercel.app/business/sales?view=queue)从待办行打开，粘贴分享链接，或按笔记 ID、标题搜索。核对版本与实际发布日期后选取。更正链接后，用该版本更正后的笔记 ID 搜索。
 3. 从[销售统计](https://qiuyun-frontend.vercel.app/business/sales?view=monthly)查看结果。按月、客户批次或来源帖核对时，都要使用存有这些记录的浏览器和账号。
 
 ## 04 核心业务逻辑

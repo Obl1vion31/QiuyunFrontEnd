@@ -25,7 +25,7 @@
 
 ## 04 核心业务逻辑
 
-按名称可跨月找到多条同名结果，查笔记 ID 用完整值。列表按应发时间从新到旧，每批 20 条。查历史时按对应版本和日期找笔记，避免把同一版本换过的链接混在一起。
+按名称可跨月找到多条同名结果，查笔记 ID 用完整值。列表按应发时间从新到旧，每批 20 条。查历史时按对应版本查找笔记。链接更正后，整版使用更正后的链接。
 
 ## 05 重要设计决策
 
@@ -51,7 +51,7 @@
 | 查找与详情 | [`content-search.ts`](../../src/pages/api/content-search.ts) · [`content-posts.ts`](../../src/db/content-posts.ts) · [`note-identities.ts`](../../src/db/note-identities.ts) · [`schedule-business-history-read.ts`](../../src/db/schedule-business-history-read.ts) · [`inspector-history.ts`](../../src/db/inspector-history.ts) |
 | 测试 | [`workspace-assistant.browser.ts`](../../tests/workspace-assistant.browser.ts) · [`collaboration-lookup.browser.ts`](../../tests/collaboration-lookup.browser.ts) · [`business-history-inspector.browser.ts`](../../tests/business-history-inspector.browser.ts) |
 
-**改动后核对**　核对桌面右侧面板的宽度、手机全宽、固定标题和正文滚动。从有草稿的页面打开，查同名不同版本、完整笔记 ID 和无结果，再返回、关闭。对照原帖历史与链接日期。
+**改动后核对**　核对桌面右侧面板的宽度、手机全宽、固定标题和正文滚动。从有草稿的页面打开，查同名不同版本、完整笔记 ID 和无结果，再返回、关闭。对照原帖历史与版本链接。
 
 过往验证见[工作台助手左侧固定入口](../../handoff.md#工作台助手左侧固定入口2026-10-29)。
 

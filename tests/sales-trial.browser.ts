@@ -182,7 +182,9 @@ try {
   assert.equal((await context.request.get(sales, { maxRedirects: 0 })).status(), 403);
   assert.equal((await context.request.get(sources + '?q=' + oldNote)).status(), 403);
   const assistant = await context.request.get(origin + '/api/content-search?q=' + oldNote);
-  assert.equal((await assistant.json()).rows[0].id, promo.schedule.id);
+  assert.deepEqual((await assistant.json()).rows, []);
+  const corrected = await context.request.get(origin + '/api/content-search?q=' + currentNote);
+  assert.equal((await corrected.json()).rows[0].id, promo.schedule.id);
   const staff = await context.request.get(origin + '/business/workspaces', { maxRedirects: 0 });
   assert.equal(staff.headers().location, '/business/operations-schedule');
   await page.goto(origin);
@@ -205,10 +207,11 @@ try {
   };
   const matches = await lookup('来源联调');
   assert.deepEqual(new Set(matches.map((post: { id: string }) => post.id)), new Set([promo.schedule.id, organic.schedule.id]));
-  const historical = (await lookup(oldNote.toUpperCase()))[0];
+  assert.deepEqual(await lookup(oldNote.toUpperCase()), []);
+  const historical = (await lookup(currentNote.toUpperCase()))[0];
   assert.equal(historical.id, promo.schedule.id);
-  assert.equal(historical.note, oldNote);
-  assert.equal(historical.publication, postUrl(oldNote));
+  assert.equal(historical.note, currentNote);
+  assert.equal(historical.publication, postUrl(currentNote));
   assert.equal(historical.published, businessDateTime(sourcePublishedAt));
   assert.equal(historical.type, '推广');
   const plain = (await lookup('复制分享文案 ' + postUrl(organicNote) + '?from=fixture'))[0];
@@ -407,12 +410,12 @@ try {
   await pending.getByText(organicTitle, { exact: true }).waitFor();
 
   await button(pending, '更正来源').click();
-  await input(source, 'postQuery').fill(oldNote);
+  await input(source, 'postQuery').fill(currentNote);
   await button(source, '查找').click();
   await selectedSource.getByText('推广帖', { exact: true }).waitFor();
   assert.equal(await input(source, 'postId').inputValue(), promo.schedule.id);
   assert.match(await selectedSource.locator('[data-post-promotion]').innerText(), /放量/);
-  assert.equal(await link(selectedSource, '查看原帖').getAttribute('href'), postUrl(oldNote));
+  assert.equal(await link(selectedSource, '查看原帖').getAttribute('href'), postUrl(currentNote));
   await shot(page, '06-source-selection-1440');
   await page.setViewportSize({ width: 1024, height: 820 });
   const bounds = await selectedSource.boundingBox();
@@ -423,7 +426,7 @@ try {
   await pending.getByText(promotedTitle, { exact: true }).waitFor();
   await button(pending, '更正来源').click();
   await selectedSource.getByText(promotedTitle, { exact: true }).waitFor();
-  await selectedSource.getByText(oldNote, { exact: true }).waitFor();
+  await selectedSource.getByText(currentNote, { exact: true }).waitFor();
   await button(source, '关闭表单').click();
   await source.waitFor({ state: 'hidden' });
   sourceEnd = (Date.now() - timingOrigin) / 1000;
@@ -729,7 +732,7 @@ try {
       video: await deleteVideo.path(), start: deleteStart, retry: deleteRetry, end: deleteEnd,
     }));
   }
-  console.log('正式运行包通过推广与非推广查找、历史笔记、分享链接、保存回显、旧记录复核、账号权限及月度运营隔离。');
+  console.log('正式运行包通过推广与非推广查找、更正后的笔记、分享链接、保存回显、旧记录复核、账号权限及月度运营隔离。');
 } finally {
   await context?.close();
   await fixture.stop();

@@ -34,7 +34,7 @@
 
 - `publication-workflow.ts`：统一发布登记、帖子链接和按操作授权的时间更正事务；`publication-rules.mjs` 维护发布状态及历史空链接边界，旧预约只保留历史。
 
-`publication-link.mjs` 在前后端共用分享文案及完整ID识别；`publication-note-link.ts`在发布前受限解析短链，身份区间保留来源链接，历史空来源需补链；旧预约表保留只读历史，写入接口已停用。
+`publication-link.mjs` 在前后端共用分享文案及完整ID识别；`publication-note-link.ts`在发布前受限解析短链，每个版本保留一条来源链接，历史空来源需补链；旧预约表保留只读历史，写入接口已停用。
 
 - `business-approvals.ts`：逐操作授权、待审变更、原入口事务预检与原子审核；`proposal-diff.ts` 输出业务字段差异，不公开账号凭据。
 
@@ -50,7 +50,7 @@
 
 `promotion-successors.mjs` 为前后端共享的实际状态／次日安排目录；`promotion-replay.mjs` 分离精确状态事件与指标事实，残留不推动生命周期。日度事实以 `recordKind` 和 `sourceStageStartedOn` 关联稳定原阶段，旧行仍可读取；新暂停／待定逐日规则从活动的 `dailyReviewEnabledOn` 启用，不补造历史零值。迁移 `0036` 只在隔离库验证，发布时另行授权执行。
 
-`schedule-delay-cleanup.ts` 在改期／实发更正的原事务内清理失效原因与结构化副本；最新排期之外不计延期。`meeting-note-ids.ts` 独立批量读取版本对应的笔记 ID，不进入例会指标指纹或冻结快照。`note-identities.ts`集中处理归属、版本基线、日期更正和发布继承；`note-identity-rules.ts`为浏览器安全的日期解析。0055保留非推广旧字段，归属触发器保护旧字段写入；迁移回填既有已发布推广版本的现值，不重建未知旧ID。
+`schedule-delay-cleanup.ts` 在改期／实发更正的原事务内清理失效原因与结构化副本；最新排期之外不计延期。`meeting-note-ids.ts` 独立批量读取版本对应的笔记 ID，不进入例会指标指纹或冻结快照。`note-identities.ts`集中处理归属和整版链接更正；`note-identity-rules.ts`为浏览器安全的日期解析。0055保留非推广旧字段，归属触发器保护旧字段写入；迁移回填既有已发布推广版本的现值，不重建未知旧ID。
 
 - `taxonomy-store.ts`：数据库字典读取、管理员追加与重名复用关联，`validation.ts` 的运行时排期校验依赖此字典；旧分类规则仅保留技术历史。
 - `promotion-cycles.mjs`：复测边界与轮次读取，日度事实通过原阶段起点归属；`promotion-replay.mjs` 将restart_testing作为独立动作回放，同日例会与日度去重。兼容迁移只扩展约束，旧指标及冻结版本不重建。

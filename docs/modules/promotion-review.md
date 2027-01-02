@@ -45,11 +45,11 @@
 
 ## 06 数据与模块关联
 
-[排期](operations-schedule.md)提供实发日期、链接和笔记身份。同一版本换笔记要先确认从哪天起适用。[聚光](juguang.md)提供报表预览。月度运营按日汇总，周会按轮次和日期取数，绩效按结束月判断。已定稿的会议保留当时结果。
+[排期](operations-schedule.md)提供实发日期、链接和笔记身份。每个版本只用一个链接。更正后读取全版统一的链接，已保存的指标和来源保留。[聚光](juguang.md)提供报表预览。月度运营按日汇总，周会按轮次和日期取数，绩效按结束月判断。已定稿的会议保留当时结果。
 
 ## 07 权限与操作
 
-前端员工与管理员可处理日常复盘。有前端复盘权限的员工和主管均可在历史总览点帖名，按版本和轮次更正已填测试预算或适用的整帖预算。更正原预算追溯至该轮起点，正在投放也可从今天起调整。修改需写明原因，记录修改人、时间和前后金额，不改实际消耗或已终审结果。排期和超支处理权限不变。涉及已有阶段的日期或状态更正先核对影响，若提醒资料已变化，重新读取后再确认。已保存但重读失败时只重读，避免重复提交。
+前端员工与管理员可处理日常复盘。有前端复盘权限的员工和主管均可在历史总览点帖名，按版本和轮次更正已填测试预算或适用的整帖预算。测试预算适用于整轮，整帖预算包含测试和放量。更正后重算未确认绩效。修改需写明原因，记录修改人、时间和前后金额，不改实际消耗或已终审结果。排期和超支处理权限不变。涉及已有阶段的日期或状态更正先核对影响，若提醒资料已变化，重新读取后再确认。已保存但重读失败时只重读，避免重复提交。
 
 ## 09 代码与测试入口
 
@@ -64,7 +64,7 @@
 | 已停用的团队暂停 | [团队暂停](../../src/pages/api/promotion-pauses.ts) · [单次暂停](../../src/pages/api/promotion-pauses/%5Bid%5D.ts) |
 | 测试 | [`promotion-day.browser.ts`](../../tests/promotion-day.browser.ts) · [`promotion-chain.integration.ts`](../../tests/promotion-chain.integration.ts) · [`promotion-budget-arrangements.browser.ts`](../../tests/promotion-budget-arrangements.browser.ts) · [`promotion-status-correction.browser.ts`](../../tests/promotion-status-correction.browser.ts) · [`promotion-continuation.test.ts`](../../tests/promotion-continuation.test.ts) |
 
-**改动后核对**　覆盖首次待定与投放暂停的差别、次日开放、同次转放量、批量失败、残留、更正和预算生效日期。
+**改动后核对**　覆盖首次待定与投放暂停的差别、次日开放、同次转放量、批量失败、残留、更正和整轮预算。
 
 过往验证见[推广复盘分栏与次日安排](../../handoff.md#推广复盘分栏与次日安排2026-12-25)。
 
