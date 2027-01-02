@@ -409,9 +409,10 @@ async function budgetRows(
           const round=testRounds.get(campaign.id+':'+cycle.startedOn);
           if(round) {
             const used=fen(round.spent)+spent;
-            testOver=Math.min(spent,Math.max(0,used-fen(round.limit)));
+            const excess=Math.max(0,used-fen(round.limit));
+            testOver=Math.min(spent,excess);
             round.spent=yuan(used);
-            round.excess=yuan(fen(round.excess)+testOver);
+            round.excess=yuan(excess);
           }
         }
       } else scaleSpent+=spent;
