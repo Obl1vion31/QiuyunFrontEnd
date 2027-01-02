@@ -159,8 +159,6 @@ body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-next{d
 body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-calculated{padding:0 5px}
 body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :is(.review-pilot-api-heading,.review-pilot-actual-heading)>span{padding-inline:1px}
 body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid :is(.review-number,[data-juguang-field]) input{width:calc(100% - 10px);padding-inline:4px;margin-inline:5px}
-body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid:has([data-success]) [data-form-message]{color:#156441}
-body[data-workspace-view] #daily-table [data-residual-rows] .review-pilot-grid .review-submit[data-success]{cursor:default;background:#ecf9f0;border-color:#91d2a5;color:#156441;opacity:1}
 @media(max-width:600px){
 body[data-workspace-view] #daily-table .review-pilot-grid :is(.review-pilot-date,.review-date-block,.review-pilot-identity,.review-entry-identity){position:static}
 }

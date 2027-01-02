@@ -18,7 +18,11 @@ const metrics=[['spend','消耗（元）','0.01'],['platformOpenCount','平台�
 ---
 <div class="promotion-pending-content" data-promotion-pending-body data-server-now={now.toISOString()} data-due-count={queue.ready.length} data-saved-count={queue.saved.length}>
  {yesterday>=JUGUANG_START_DATE&&<div data-auto-residual data-through={yesterday}>
-   <div data-residual-warning hidden><output role="status"></output> <button type="button" class="business-action-secondary">重新读取</button></div>
+   <div data-residual-warning hidden>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 14v.2"/></svg>
+    <output role="status"><strong></strong><span></span></output>
+    <button type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3v5h-5M17 8A7 7 0 1 0 17 12"/></svg>重新检查</button>
+   </div>
    <div class="review-entry-scroll" data-auto-rows hidden><BusinessJuguangReviewHeader idPrefix="auto-residual"/></div>
  </div>}
  <section class="review-residual-editor"  id="residual-entry" data-residual-editor hidden aria-label="淘汰后残留补录"><h3>补录淘汰后的残留数据</h3>

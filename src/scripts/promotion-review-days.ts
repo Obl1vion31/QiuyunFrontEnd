@@ -15,7 +15,10 @@ async function refreshBoundary(){
  try{
   const fresh=await readBusiness(host,async read=>{const response=await fetch(location.href,{cache:'no-store',headers:{Accept:'text/html'},signal:read.signal});if(!response.ok)throw new Error('日期状态更新失败');return new DOMParser().parseFromString(await response.text(),'text/html');});if(!fresh)return;
   const ids=new Set([...document.querySelectorAll<HTMLElement>('[data-review-post]'),...fresh.querySelectorAll<HTMLElement>('[data-review-post]')].map(post=>post.dataset.reviewPost!));
+  // 持续复盘帖通常已经没有推广日行，跨午夜时也要更新生命周期。
+  for(const doc of [document,fresh])for(const card of doc.querySelectorAll<HTMLElement>('.has-continuation[data-lifecycle-schedule]'))ids.add(card.dataset.lifecycleSchedule!);
   for(const id of ids)await refreshPromotionSchedule(id,fresh);
+  if(!ids.size)host.dataset.serverNow=fresh.querySelector<HTMLElement>('[data-promotion-pending-body]')!.dataset.serverNow!;
   host.querySelector('[data-date-refresh-error]')?.remove();initialize();
  }catch{
   if(!host.querySelector('[data-date-refresh-error]')){const button=document.createElement('button');button.type='button';button.dataset.dateRefreshError='';button.className='business-action-secondary';button.textContent='日期状态更新失败，点击重试';button.addEventListener('click',()=>void refreshBoundary());host.prepend(button);}

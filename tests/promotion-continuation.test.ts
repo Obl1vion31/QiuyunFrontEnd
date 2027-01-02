@@ -26,7 +26,20 @@ test('已取消与起点前节点不显示；没有日期显示待安排，完�
  const extra=[...nodes,{id:'cancelled',scheduleId:'s',dueOn:'2026-11-20',cancelledAt:now},{id:'prior',scheduleId:'s',dueOn:'2026-11-10',cancelledAt:null}];
  assert.equal(promotionContinuations(identities(),extra,[],[],[],today).get('s')!.checkpoints.length,3);
  assert.equal(promotionContinuations(identities(),[],[],[],[],today).get('s')!.detail,'待安排复盘日期');
- const skipped=nodes.map(n=>({scheduleId:'s',checkpointType:'custom:'+n.id,action:'skip' as const}));assert.equal(promotionContinuations(identities(),nodes,[],[],skipped,today).get('s')!.label,'持续复盘已完成');
+ const skipped=nodes.map(n=>({scheduleId:'s',checkpointType:'custom:'+n.id,action:'skip' as const}));const early=promotionContinuations(identities(),nodes,[],[],skipped,today).get('s')!;
+ assert.equal(early.pastEnd,false);assert.equal(early.detail,'跳过 3 次');
+});
+test('北京时间最终截止日当天仍显示，次日起离开每日页，最后一次仍可在非推广页处理',()=>{
+ const on=(date:string)=>promotionContinuations(identities(),nodes,[],[],[],date).get('s')!;
+ assert.equal(on('2026-11-30').pastEnd,false);
+ assert.equal(on('2026-12-01').pastEnd,true);assert.equal(on('2026-12-01').checkpoints.at(-1)?.state,'due');
+ assert.equal(on('2026-12-01').label,'持续复盘已截止');
+ assert.equal(promotionContinuations([{...identities()[0],finalReviewOn:null}],[],[],[],[],'2026-12-01').get('s')!.pastEnd,false);
+ const metric={id:'m',scheduleId:'s',checkpointType:'custom:n0',recordedThrough:'2026-11-17',statisticsFrom:null};
+ const review={metricId:'m',scheduleId:'s',checkpointType:'custom:n0'};
+ const skips=nodes.slice(1).map(n=>({scheduleId:'s',checkpointType:'custom:'+n.id,action:'skip' as const}));
+ const closed=promotionContinuations(identities(),nodes,[metric],[review],skips,'2026-12-01').get('s')!;
+ assert.equal(closed.label,'持续复盘已结束');assert.equal(closed.detail,'已复盘 1 次 · 跳过 2 次');
 });
 test('淘汰、暂停、待定、纯推广不接入持续阶段，也不制造任何节点',()=>{
  for(const status of ['test_discarded','formal_discarded','testing','test_pending','test_paused','scaling_paused']){

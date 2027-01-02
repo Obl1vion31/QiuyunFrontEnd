@@ -51,25 +51,34 @@ function initialize(){
   const updateCost=()=>{const values=Object.fromEntries(new FormData(form)),complete=['spend','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount'].every(name=>values[name]!==''),spend=Number(values.spend);for(const [selector,name]of [['[data-open-cost]','actualOpenCount'],['[data-lead-cost]','actualLeadCount']])form.querySelector(selector)!.textContent=complete&&Number(values[name])>0?`¥${(spend/Number(values[name])).toFixed(2)}`:'—';};
   form.addEventListener('input',()=>{form.dataset.dirty='true';document.documentElement.dataset.unsaved='true';updateCost();});form.addEventListener('business:juguang-preview',updateCost);
   form.addEventListener('submit',async event=>{
-   event.preventDefault();if(busy||!form.reportValidity())return;busy=true;form.dataset.juguangSaving='true';form.dispatchEvent(new Event('business:juguang-render'));const write=beginWrite(submit,'补录');submit.disabled=true;feedback.textContent='';
+   event.preventDefault();if(busy||submit.hasAttribute('data-success')||!form.reportValidity())return;busy=true;form.dataset.juguangSaving='true';form.dispatchEvent(new Event('business:juguang-render'));const write=beginWrite(submit,'补录');submit.disabled=true;feedback.textContent='';
    try{const data=new FormData(form);data.set('requestKey',requestKey);data.set('fingerprint',fingerprint);data.set('platformNoteId',selectedNoteId);const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}}),result=await response.json();if(!response.ok){feedback.textContent=result.message??'补录失败，输入已保留。';return;}
-    write.saved(preview?'已保存':'已补录');form.dataset.dirty='false';submit.textContent='已补录';submit.dataset.success='';feedback.textContent='补录已完成';await refreshPromotionSchedule(candidate.scheduleId);document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));for(const field of form.querySelectorAll<HTMLInputElement>('input'))field.disabled=true;submit.disabled=true;return;
+    const label=preview?'已保存':'已补录';
+    write.saved(label);form.dataset.dirty='false';submit.textContent=label;submit.dataset.success='';
+    for(const field of form.querySelectorAll<HTMLInputElement>('input'))field.disabled=true;
+    document.documentElement.dataset.unsaved=String(!!document.querySelector('form[data-dirty=true]'));
+    await refreshPromotionSchedule(candidate.scheduleId);
    }catch{
-    const saved=form.dataset.dirty==='false';
+    const saved=submit.hasAttribute('data-success');
     feedback.textContent=saved?'已补录，刷新失败。':saveResultUnknownMessage;
     if(saved)readAgain(feedback,()=>refreshPromotionSchedule(candidate.scheduleId));
-   }finally{write.finish();busy=false;form.dataset.juguangSaving='false';form.dispatchEvent(new Event('business:juguang-render'));if(form.dataset.dirty!=='false'){submit.disabled=false;submit.textContent=preview?'保存':'完成补录';}}
+   }finally{write.finish();busy=false;form.dataset.juguangSaving='false';form.dispatchEvent(new Event('business:juguang-render'));if(!submit.hasAttribute('data-success')){submit.disabled=false;submit.textContent=preview?'保存':'完成补录';}}
   });rows.hidden=false;rows.append(form);document.dispatchEvent(new Event('business:juguang-form-added'));if(!preview){form.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});message.textContent='';}
  }
  const host=document.querySelector<HTMLElement>('[data-auto-residual]');
  if(!host)return;
  const automatic=host.querySelector<HTMLElement>('[data-auto-rows]')!,warning=host.querySelector<HTMLElement>('[data-residual-warning]')!;
  const empty=document.querySelector<HTMLElement>('[data-review-empty]');
+ const retry=warning.querySelector('button')!,summary=warning.querySelector('strong')!,hint=warning.querySelector('span')!;
  let generation=0;
  async function scan(){
   const id=++generation;
   let date=host!.dataset.through!;
-  warning.hidden=true;
+  let retried=false;
+  if(!warning.hidden){
+   warning.dataset.checking='true';retry.disabled=true;
+   summary.textContent='正在核对淘汰后的消耗…';hint.textContent='';
+  }
   const found=new Set<string>();
   try{
    while(date&&host!.isConnected&&id===generation){
@@ -77,10 +86,18 @@ function initialize(){
      if(!host!.isConnected||id!==generation)return null;
      const res=await fetch('/api/promotion-daily/juguang-preview?residual=1&date='+date,{cache:'no-store',headers:{'X-Business-Feedback':'local'}});
      const value=await res.json();
-     if(!res.ok)throw new Error(value.message);
+     if(!res.ok){
+      if(value.code==='JUGUANG_BUSY')return 'busy' as const;
+      throw new Error(value.message);
+     }
      return value as {next:string|null;items:Array<{candidate:Candidate;date:string;noteId:string;fingerprint:string;preview:JuguangMetricPreview}>};
     });
     if(!result||!host!.isConnected||id!==generation)return;
+    if(result==='busy'){
+     if(retried)throw new Error('聚光正忙，暂时无法核对淘汰后的消耗。');
+     // 退回队列外等待，给正常的逐帖读取让路。只重试被占用的这一天。
+     retried=true;await new Promise(resolve=>setTimeout(resolve,1000));continue;
+    }
     for(const item of result.items){
      const key=item.candidate.campaignId+':'+item.date;
      found.add(key);
@@ -97,6 +114,7 @@ function initialize(){
     date=result.next??'';
    }
    if(id!==generation||!host!.isConnected)return;
+   warning.hidden=true;
    for(const row of automatic.querySelectorAll<HTMLFormElement>('[data-residual-form]')){
     if(found.has(row.dataset.residualKey!))continue;
     if(row.dataset.dirty==='true'){row.querySelector('[data-form-message]')!.textContent='安排已变化，输入已保留，请核对投放日期。';continue;}
@@ -104,15 +122,18 @@ function initialize(){
    }
   }catch(error){
     if(!host!.isConnected||id!==generation)return;
-    warning.hidden=false;warning.querySelector('output')!.textContent=readableOperationError(error,'残留消耗读取失败，请重试。');
+    warning.hidden=false;
+    summary.textContent=readableOperationError(error,'暂时无法核对淘汰后的消耗，请稍后重试。');
+    hint.textContent='可以继续填写下方复盘。';
   }finally{
    if(id===generation&&host!.isConnected){
+    delete warning.dataset.checking;retry.disabled=false;
     automatic.hidden=!automatic.querySelector('[data-residual-form]');
     if(empty)empty.hidden=!automatic.hidden||!warning.hidden||!!document.querySelector('[data-review-container=ready] [data-review-record]');
    }
   }
  }
- warning.querySelector('button')!.addEventListener('click',scan);
+ retry.addEventListener('click',scan);
  const refresh=()=>{if(host.isConnected)void scan();else document.removeEventListener('business:promotion-fragment-updated',refresh);};
  document.addEventListener('business:promotion-fragment-updated',refresh);
  document.addEventListener('astro:before-swap',()=>document.removeEventListener('business:promotion-fragment-updated',refresh),{once:true});

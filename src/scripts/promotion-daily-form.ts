@@ -159,7 +159,7 @@ function initialize(){
     const data=new FormData();for(const [name,value]of Object.entries(submitted))data.set(name,value);data.set('requestKey',state.requestKey);data.set('fingerprint',form.dataset.fingerprint??'');
     const response=await fetch('/api/promotion-daily',{method:'POST',body:data,headers:{Accept:'application/json'}});
     const result=await response.json();if(!response.ok){state.message=result.message??'保存失败，请重试。';return;}
-    write.saved('已完成');state.dirty=false;state.success=true;state.message='复盘已完成';sync(state);
+    write.saved('已完成');state.dirty=false;state.success=true;state.message='';sync(state);
     // 成功态短暂留在操作位置，随后只合并相关活动的队列。
     await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
     try{await refreshPromotionSchedule(form.dataset.scheduleId!);}catch{
@@ -212,7 +212,7 @@ function initialize(){
   let saved=false;
   try{const response=await fetch('/api/promotion-daily/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});const result=await response.json();
    if(!response.ok){for(const form of forms){const draft=drafts.get(formKey(form))!;draft.message=result.key&&result.key!==formKey(form)?'整批未保存，输入已保留。':result.message??'整批未保存，输入已保留。';sync(draft);}const invalid=forms.find(form=>formKey(form)===result.key)??forms[0];invalid.scrollIntoView({block:'nearest'});invalid.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});return;}
-   saved=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.dirty=false;draft.success=true;draft.message='复盘已完成';sync(draft);}
+   saved=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.dirty=false;draft.success=true;draft.message='';sync(draft);}
    write.saved();
    await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));
    await refreshSavedRows();

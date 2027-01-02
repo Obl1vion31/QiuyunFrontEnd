@@ -53,6 +53,12 @@ try{
   assert.equal(await oldPanel.locator('[data-copy-id]').getAttribute('data-copy-id'),id(legacyId));
   assert.equal(await oldPanel.locator('[data-kind=post][href]').count(),0);
   await shot(page,role+'-legacy-schedule-1440');
+  const missing=await seed('TMUA · 早期历史记录','2026-04-18');
+  await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-04-18T02:00Z'),completionStatus:'on_time',promotionStatus:'ended'}).where(eq(s.operationsContentSchedule.id,missing.schedule.id));
+  await page.goto(baseURL+'/business/operations-schedule?month=2026-04&row='+missing.schedule.id);
+  await oldPanel.getByText('该帖为早期历史记录，未记录发布链接和笔记 ID。',{exact:true}).waitFor();
+  assert.equal(await oldPanel.locator('[data-copy-id]:visible,[data-kind=post][href]').count(),0);
+  await shot(page,role+'-missing-schedule-1440');
   checks.push(role+'：真实发布自动ID、更正链接整版保存、短链失败保留及成功重试、API只填事实、历史统一链接与缺链接提示；1440桌面');const video=page.video();await context.close();if(i===0&&video)await writeFile(dir+'/video-path.txt',await video.path());
  }
  assert.deepEqual(errors,[]);await writeFile(dir+'/browser.json',JSON.stringify({passed:true,checks,viewports:['1440x1000','1024x1000','390x844: close/overflow only'],errors},null,2));console.log(checks.join('\n'));

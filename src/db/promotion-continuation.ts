@@ -27,7 +27,15 @@ export function promotionContinuations(posts:Identity[],nodes:Node[],metrics:Met
   });
   const next=checkpoints.find(n=>n.state==='due'||n.state==='upcoming');
   const completed=checkpoints.length>0&&!next;
-  return [post.id,{start,statisticsFrom:shanghaiDateKey(post.actualPublishAt),checkpoints,completed,next,finalReviewOn:post.finalReviewOn,href:next?.href??checkpoints.at(-1)?.href??'/business/non-promotion-review?mode=continuous',label:completed?'持续复盘已完成':'持续复盘',detail:next?`${next.state==='due'?'待复盘':'下次截止'} ${next.dueOn}`:completed?`共 ${checkpoints.length} 次已处理`:'待安排复盘日期'}] as const;
+  // 最后一次数据次日才开放填写。每日页看截止日，历史和非推广待办仍看实际处理结果。
+  const pastEnd=!!post.finalReviewOn&&today>post.finalReviewOn;
+  const skipped=checkpoints.filter(n=>n.state==='skipped').length;
+  const reviewed=checkpoints.filter(n=>n.state==='recorded'||n.state==='historical').length;
+  const handled=[reviewed&&`已复盘 ${reviewed} 次`,skipped&&`跳过 ${skipped} 次`].filter(Boolean).join(' · ');
+  const detail=next?`${next.state==='due'?'待复盘':'下次截止'} ${next.dueOn}`:handled||'待安排复盘日期';
+  const label=pastEnd?(completed?'持续复盘已结束':'持续复盘已截止'):'持续复盘';
+  return [post.id,{start,statisticsFrom:shanghaiDateKey(post.actualPublishAt),checkpoints,completed,pastEnd,next,finalReviewOn:post.finalReviewOn,
+   href:next?.href??checkpoints.at(-1)?.href??'/business/non-promotion-review?mode=continuous',label,detail}] as const;
  }));
 }
 export type PromotionContinuation=ReturnType<typeof promotionContinuations> extends Map<string,infer T>?T:never;

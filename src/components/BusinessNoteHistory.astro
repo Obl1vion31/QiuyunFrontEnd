@@ -1,13 +1,15 @@
 ---
 import BusinessNoteIdentity from './BusinessNoteIdentity.astro';
-interface Props {legacyId?:string|null;dynamic?:boolean;message?:string|null}
-const {legacyId=null,dynamic=false,message}=Astro.props;
+interface Props {missing?:boolean;legacyId?:string|null;dynamic?:boolean;message?:string|null}
+const {legacyId=null,dynamic=false,message,missing=false}=Astro.props;
+const missingNote='该帖为早期历史记录，未记录发布链接和笔记 ID。';
 ---
-{(legacyId||dynamic||message)&&<div class="note-history" data-note-history hidden={dynamic}>
+{(legacyId||dynamic||message||missing)&&<div class="note-history" data-note-history hidden={dynamic}>
   {(legacyId||dynamic)&&<BusinessNoteIdentity value={legacyId} label="历史笔记 ID" dynamic={dynamic}/>}
   <div class="note-history-text">
     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="8" cy="8" r="6.6"/><path d="M8 7.4v3.8M8 4.75v.25"/></svg>
-    <span>{message??'该帖为旧版本记录，因此只有笔记 ID，没有记录对应的笔记链接。'}</span>
+    <span data-historical-message>{message??(missing?missingNote:'该帖为旧版本记录，因此只有笔记 ID，没有记录对应的笔记链接。')}</span>
+    {dynamic&&<span data-missing-note hidden>{missingNote}</span>}
   </div>
 </div>}
 <style>

@@ -264,8 +264,12 @@ function initialize(){
         setInspectorText('[data-inspector-actual]', record.actualDisplay);
         setInspectorCompletion(record);
         const historyNote=inspector.querySelector('[data-note-history]');
-        const legacyId=record.actualPublishAt&&!record.publicationUrl?record.legacyNoteId:null;
-        historyNote.hidden=!legacyId;
+        const withoutLink=!!record.actualPublishAt&&!record.publicationUrl;
+        const legacyId=withoutLink?record.legacyNoteId:null;
+        historyNote.hidden=!withoutLink;
+        historyNote.querySelector('[data-note-identity]').hidden=!legacyId;
+        historyNote.querySelector('[data-historical-message]').hidden=!legacyId;
+        historyNote.querySelector('[data-missing-note]').hidden=!!legacyId;
         historyNote.querySelector('[data-current-note-id]').textContent=legacyId??'';
         const copyNote=historyNote.querySelector('[data-copy-id]');
         copyNote.dataset.copyId=legacyId??'';

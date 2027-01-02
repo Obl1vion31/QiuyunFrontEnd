@@ -211,7 +211,7 @@ const queue=promotionReviewQueue(reviewPosts);
 const pendingCount=queue.ready.length;
 const initialCount=queue.main.filter(({day})=>day.kind==='arrangement'&&(!day.waitingThrough||day.waitingThrough<=day.date)).length;
 const overview=promotionOverview({posts:timelineRows,campaigns,stages,metrics,context:promotionContext,today,now,selected:selectedCampaignId}).map(row=>({...row,continuation:continuations.get(row.scheduleId)}));
-const lifecycleRows=overview.filter(row=>row.latest&&(!row.closed||row.continuation));
+const lifecycleRows=overview.filter(row=>row.latest&&(!row.closed||row.continuation&&!row.continuation.pastEnd));
 const historyRows=overview.filter(row=>(!contentFilter||row.post.contentId===contentFilter)&&(!historyTo||row.startedOn<=historyTo)&&(!row.endedOn||row.endedOn>=historyFrom)&&(!historyQuery||row.post.contentName.toLocaleLowerCase().includes(historyQuery.toLocaleLowerCase()))&&(!historyStatus||row.status===historyStatus));
 const activeHistoryRows=historyRows.filter(row=>!row.closed),endedHistoryRows=historyRows.filter(row=>row.closed);
 const templateRows=overview.filter(row=>(activeView==='daily'?lifecycleRows:historyRows).includes(row)||activeView==='daily'&&reviewPosts.some(pending=>pending.row.scheduleId===row.scheduleId)||row.key===selectedCampaignId||row.metrics.some(metric=>metric.id===selectedCampaignId));
