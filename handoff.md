@@ -4,6 +4,12 @@
 
 [首页与公司管理](docs/modules/README.md#首页与公司管理) · [规划与执行](docs/modules/README.md#规划与执行) · [复盘与经营](docs/modules/README.md#复盘与经营) · [系统设置与平台接入](docs/modules/README.md#系统设置与平台接入) · [销售与客户来源](docs/modules/README.md#销售与客户来源)
 
+## 旧帖链接与历史日报复查（2027-01-02）
+
+应用 `d80c145`，测试与说明 `72bbfa2`，正式部署 `dpl_7qT1TrC3VCNTFC6d53nhTM7yGULD`。[排期](docs/modules/operations-schedule.md)和[历史复盘](docs/modules/promotion-review.md)支持复制缺链接旧帖的 ID，历史详情解释已核实的重发记录。[聚光](docs/modules/juguang.md)复查优先用日报保存的 ID，新日报从版本链接识别。
+
+正式包构建、118 项相关检查、5 组接口和浏览器专项通过。隔离库 1440 桌面检查两种账号、旧帖和重发详情、复制、编辑与重新读取，390 检查排期详情防遮挡。正式库只读核对历史日报与归属，正式域名、两页 6 个脚本和登录保护核对通过。
+
 ## 版本发布链接和整轮测试预算（2027-01-02）
 
 应用 `e05e367`，测试与说明 `15bf65f`，部署 `dpl_ENRkKRYHCPYUEDUUE8vW1GdzpyHu`。[排期](docs/modules/operations-schedule.md)按版本登记唯一链接，改错整版生效，重发建新版本。旧链接记录统一读取最后登记的链接，已保存的指标与来源保留。[推广帖复盘](docs/modules/promotion-review.md)更正整轮测试预算或整帖预算，重算未确认绩效。保留 `dbc24c1` 的淘汰明细、聚光按实际安排取数和残留待办。
