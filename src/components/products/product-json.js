@@ -111,7 +111,19 @@ export function projectBody(v, table = tally(v), legacy = false) {
     师资与定价: {
       ...fields('price', p, show),
       ...(p.unit === '按人'
-        ? { 学生报价: quote(p.perPerson) }
+        ? {
+            学生报价: quote(p.perPerson),
+            ...(p.plans?.length && {
+              购买方案: p.plans.map((plan) => ({
+                ...tag(plan, '方案名称'),
+                教学阶段: s.stages.filter((r) => plan.stages.includes(r.id)).map((r) => ref(r, s.stages)),
+                不含配套: v.courses.units
+                  .filter((r) => plan.omit.includes(r.id))
+                  .map((r) => ref(r, v.courses.units)),
+                ...quote(plan.quote),
+              })),
+            }),
+          }
         : p.unit
           ? {
               教师档位: Object.fromEntries(tiers.map((t, i) => [t, quote(p.rows[i])])),
@@ -312,17 +324,18 @@ function patchBank(b, data) {
     }
   }
 }
-function patchPrice(p, data) {
+function patchPrice(v, data) {
+  const p = v.price;
   const old = p.unit,
     cycle = p.cycle,
     bill = p.bill;
-  writeFields(data, p, 'price', ['学生报价', '教师档位']);
+  writeFields(data, p, 'price', ['学生报价', '教师档位', '购买方案']);
   if (bill && bill === p.bill && (cycle !== p.cycle || old !== p.unit))
     throw Error('收费方式变了，请一起提供新的收费规则，或在网站修改。');
   if (
     old &&
     p.unit !== old &&
-    (p.perPerson.some(Boolean) || p.rows.some((row) => row.slice(0, 3).some(Boolean)))
+    (p.plans?.length || p.perPerson.some(Boolean) || p.rows.some((row) => row.slice(0, 3).some(Boolean)))
   )
     throw Error('切换缴费模式会替换已有报价，请先在网站确认。');
   function prices(values, row) {
@@ -334,6 +347,34 @@ function patchPrice(p, data) {
   if (!absent(data.学生报价)) {
     one(p.unit, ['按人'], '缴费模式');
     prices(data.学生报价, p.perPerson);
+  }
+  const seen = new Set();
+  for (const entry of list(data.购买方案, '购买方案')) {
+    one(p.unit, ['按人'], '缴费模式');
+    checkKeys(entry, ['标识', '方案名称', '教学阶段', '不含配套', ...priceKeys], '购买方案');
+    p.plans ??= [];
+    const plan = upsert(
+      p.plans,
+      entry,
+      '方案名称',
+      (row) => add(p.plans, { ...row, stages: [], omit: [], quote: ['', '', ''] }),
+      seen,
+    );
+    for (const [i, key] of priceKeys.entries())
+      if (!absent(entry[key])) plan.quote[i] = scalar(entry[key], key);
+    // 同其他列表，只合并明确给出的新选择，不用空数组或省略项删除原来的关联。
+    for (const [key, choices, ids] of [
+      ['教学阶段', v.study.stages, plan.stages],
+      ['不含配套', v.courses.units, plan.omit],
+    ]) {
+      const refs = list(entry[key], key).map((value) => resolve(choices, value, key).id);
+      if (new Set(refs).size !== refs.length) throw Error('购买方案中有重复的' + key + '。');
+      if (refs.length) {
+        if (ids.some((id) => !refs.includes(id)))
+          throw Error('请在网站中修改购买方案的' + key + '，避免移除已有选择。');
+        for (const id of refs) if (!ids.includes(id)) ids.push(id);
+      }
+    }
   }
   if (!absent(data.教师档位)) {
     checkKeys(data.教师档位, tiers, '教师档位');
@@ -516,7 +557,7 @@ function patchBody(doc, patch, run, original) {
     } else row.cols[1] = h;
   }
   if (!absent(p.师资与定价)) {
-    patchPrice(v.price, p.师资与定价);
+    patchPrice(v, p.师资与定价);
     touched.add('price');
   }
   if (!absent(p.题库说明)) {
@@ -548,7 +589,8 @@ function differences(before, after, path = [], out = []) {
     return out;
   if (Array.isArray(after) && after.some((v) => v && typeof v === 'object' && !v.名称)) {
     after.forEach((v, i) => {
-      const name = v.班别名称 || v.阶段名称 || v.项目名称 || v.类型 || v.用途 || describe(v.阶段);
+      const name =
+        v.班别名称 || v.方案名称 || v.阶段名称 || v.项目名称 || v.类型 || v.用途 || describe(v.阶段);
       differences(Array.isArray(before) ? before[i] : undefined, v, [...path, name], out);
     });
   } else if (

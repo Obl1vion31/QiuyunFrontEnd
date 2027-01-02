@@ -1,0 +1,256 @@
+#product-pane .wp {
+  --line: #d8e4f2;
+  --ink: #173551;
+  --quiet: #536e89;
+  --blue: #255bd9;
+  min-width: 0;
+  font: 500 14px/1.55 var(--console-font);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#product-pane .wp .pay-label .doc-add {
+  margin-left: auto;
+}
+#product-pane .wp-scroll {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  overflow: auto;
+}
+#product-pane .wp-table {
+  min-width: 720px;
+  background: white;
+}
+#product-pane .wp-grid {
+  display: grid;
+  grid-template-columns: minmax(156px, 1.6fr) 0.87fr 1fr 0.96fr 1.22fr 1.18fr;
+  align-items: start;
+  text-align: right;
+  gap: clamp(12px, 1.75vw, 32px);
+  padding: 0 22px 0 16px;
+}
+#product-pane .wp-grid > :first-child {
+  text-align: left;
+}
+#product-pane .wp-header {
+  background: #f2f6fb;
+  line-height: 40px;
+  font-size: 13px;
+  font-weight: 570;
+  color: #445f7a;
+  white-space: nowrap;
+}
+#product-pane .wp-header > :first-child {
+  padding-left: 28px;
+}
+#product-pane .wp-plan {
+  border-top: 1px solid var(--line);
+}
+#product-pane .wp-values {
+  padding-block: 10px;
+  align-items: start;
+}
+#product-pane .wp-values > div {
+  line-height: 34px;
+  min-width: 0;
+}
+#product-pane .wp-name {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+#product-pane .wp-toggle {
+  cursor: pointer;
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: 0;
+  min-height: 34px;
+  min-width: 24px;
+  border-radius: 5px;
+  padding: 0 3px;
+  color: var(--ink);
+  font: inherit;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+#product-pane .wp-toggle svg {
+  flex: none;
+  stroke: currentColor;
+  color: #546e87;
+}
+#product-pane .wp-number,
+#product-pane .wp-toggle strong {
+  font-weight: 625;
+}
+#product-pane .wp-number {
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+#product-pane .wp-hours {
+  font-weight: 570;
+}
+#product-pane .wp-dim {
+  color: #637a95;
+  font-size: 13px;
+}
+#product-pane .wp-difference {
+  color: #087466;
+  font-weight: 570;
+  white-space: nowrap;
+}
+#product-pane .wp-detail {
+  background: #f7fafe;
+  padding: 12px 22px 13px 44px;
+  border-top: 1px solid #e2ecf7;
+  display: grid;
+  gap: 8px;
+}
+#product-pane .wp-subrow {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+  line-height: 23px;
+}
+#product-pane .wp-subrow > strong {
+  width: 68px;
+  flex: none;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 570;
+}
+#product-pane .wp-subrow > span {
+  min-width: 0;
+}
+#product-pane .wp-checks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+#product-pane .wp label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  line-height: 23px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 520;
+}
+#product-pane .wp .wp-checks label span {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 480;
+}
+#product-pane .wp input[type='checkbox'] {
+  margin: 0;
+  flex: none;
+  accent-color: var(--blue);
+  height: 15px;
+  width: 15px;
+  cursor: pointer;
+}
+#product-pane .wp .wp-del {
+  color: #b1413d;
+  font-size: 13px;
+  line-height: 20px;
+  padding: 0;
+  margin-left: auto;
+  white-space: nowrap;
+}
+#product-pane .wp .wp-del:hover {
+  color: #ae1616;
+  text-decoration: underline;
+}
+#product-pane .wp .wp-input {
+  position: relative;
+  display: flex;
+  flex: auto;
+  min-width: 0;
+}
+#product-pane .wp .wp-input input {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  max-width: none;
+  background: #fff;
+  line-height: 22px;
+  height: 37px;
+  font-size: 14px;
+  border: 1px solid #bfd2e9;
+  border-radius: 7px;
+  margin: 0;
+  padding: 5px 10px;
+  color: var(--ink);
+  font-weight: 550;
+  text-align: right;
+}
+#product-pane .wp .wp-name input {
+  text-align: left;
+}
+#product-pane .wp .wp-input input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px #235cd71a;
+}
+
+#product-pane .wp .wp-input input::placeholder {
+  color: #985112;
+  font-weight: 560;
+}
+#product-pane .wp .wp-detail .wp-subrow {
+  align-items: center;
+}
+#product-pane .wp .wp-detail .wp-subrow:has(.wp-checks) {
+  min-height: 28px;
+}
+#product-pane .wp .wp-error {
+  font-size: 13px;
+  font-weight: 550;
+  color: #b6362f;
+  margin: 0 22px 10px 44px;
+}
+#product-pane #note-rates,
+#product-pane .wp {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 1130px) {
+  #product-pane .wp-grid {
+    gap: 12px;
+    padding-inline: 12px;
+    grid-template-columns: minmax(135px, 1.5fr) 0.85fr 1fr 1fr 1.25fr 1.15fr;
+  }
+  #product-pane .wp-detail {
+    padding-left: 40px;
+  }
+}
+@media (max-width: 560px) {
+  #product-pane .wp .pay-label {
+    gap: 5px;
+  }
+}
+
+#product-pane .wp-toggle:hover,
+#product-pane .wp-toggle[aria-expanded='true'] svg {
+  color: var(--blue);
+}
+#product-pane .wp-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #product-pane .wp-toggle svg {
+    transition: transform var(--fold-duration) var(--fold-ease);
+  }
+}
+#product-pane .wp .wp-cash label.group-cash {
+  line-height: normal;
+  gap: 4px;
+}
+#product-pane .wp .wp-cash input:not(:placeholder-shown) {
+  text-align: right;
+}

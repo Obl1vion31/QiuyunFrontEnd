@@ -29,7 +29,7 @@ export function durationIssue(v) {
 
 import { classify, effective, allUnits, validatePlan } from './batch.js';
 import { specs, groups } from './model.js';
-import { tally, validateItems } from './composition.js';
+import { tally, validateItems, optionalService } from './composition.js';
 export function hourChecks(body) {
   return tally(body).totals;
 }
@@ -40,6 +40,14 @@ export function publicationHoursIssue(doc) {
     if (fail) return (r ? r.name + ' · ' : '') + fail;
   }
   return '';
+}
+
+export function planError(p, plans) {
+  const name = p.cols[0].trim();
+  if (!name || name === '待补' || name === '代补') return '请填写购买方案名称';
+  if (name === '完整方案' || plans.some((other) => other !== p && other.cols[0].trim() === name))
+    return '购买方案名称重复，请换一个名称';
+  return check(p.quote);
 }
 
 export function validateBody(next) {
@@ -84,13 +92,24 @@ export function validateBody(next) {
     )
       throw Error('请核对资料和阶段关联。');
     if (
-      (v.price.unit !== '按人' && v.price.perPerson.some(Boolean)) ||
+      (v.price.unit !== '按人' && (v.price.perPerson.some(Boolean) || v.price.plans?.length)) ||
       (v.price.unit === '按人' && v.price.rows.some((r) => r.slice(0, 3).some(Boolean)))
     )
       throw Error('请核对缴费模式和销售报价。');
     const prefix = batch ? batch.name + ' · ' : '';
     {
       if (v.price.unit === '按人' && check(v.price.perPerson)) throw Error(prefix + check(v.price.perPerson));
+      const plans = v.price.plans || [];
+      if (!unique(plans)) throw Error(prefix + '重复的购买方案。');
+      for (const plan of plans) {
+        const issue = planError(plan, plans);
+        if (issue) throw Error(prefix + (plan.cols[0].trim() || '购买方案') + ' · ' + issue);
+        if (
+          plan.stages.some((id) => !v.study.stages.some((s) => s.id === id)) ||
+          plan.omit.some((id) => !v.courses.units.some((u) => u.id === id && optionalService(u)))
+        )
+          throw Error(prefix + '请核对购买方案的教学阶段和配套服务。');
+      }
       for (const row of v.price.rows) if (check(row)) throw Error(prefix + check(row));
       if (!v.price.unit && v.price.rows.some((r) => r.slice(0, 3).some(Boolean)))
         throw Error(prefix + '请在「师资与定价」选择缴费模式。');

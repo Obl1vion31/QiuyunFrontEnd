@@ -91,7 +91,15 @@ export function publicNeeds(body, materials) {
     for (const key of payLabels.slice(0, 3))
       check('price', 'rates', group + ' · ' + key, values[key], tier + key);
   }
-  if (price.学生报价) quotes('学生报价', price.学生报价);
+  if (price.学生报价) quotes(price.购买方案?.length ? '完整方案' : '学生报价', price.学生报价);
+  for (const [i, p] of (price.购买方案 || []).entries()) {
+    const key = '方案 ' + (i + 2);
+    const label = absent(p.方案名称) ? key : p.方案名称;
+    check('price', 'rates', label + ' · 方案名称', p.方案名称, key + ' 方案名称');
+    if (Array.isArray(body.教学阶段.正课阶段) && body.教学阶段.正课阶段.length && !p.教学阶段.length)
+      check('price', 'rates', label + ' · 教学阶段', null, key + ' 教学阶段');
+    quotes(label, p, key + ' ');
+  }
   if (price.教师档位) for (const tier of tiers) quotes(tier, price.教师档位[tier], tier);
 
   fields('service');

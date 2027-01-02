@@ -17,7 +17,7 @@ import {
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { Guide } from './Guide';
 import { businessDateTime } from '../../scripts/business-date';
-import { tally, pruneStages } from './composition.js';
+import { tally, pruneStages, optionalService } from './composition.js';
 import { publicationHoursIssue, validateBody } from './validate';
 import { Dialog, Conflict } from './Dialog';
 import { showReceipt } from '../../scripts/business-write';
@@ -594,6 +594,11 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
       const stages = new Set(study.stages.map((s) => s.id));
       for (const s of study.stages) if (s.books) s.books = s.books.filter((k) => books.has(k));
       for (const u of courses.units) pruneStages(u, stages);
+      const price = r ? next.price.byRun[r.id] : next.price;
+      for (const plan of price.plans || []) {
+        plan.stages = plan.stages.filter((id) => stages.has(id));
+        plan.omit = plan.omit.filter((id) => courses.units.some((u) => u.id === id && optionalService(u)));
+      }
     }
   }
   function valid(next) {
@@ -648,6 +653,13 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
           )
             throw Error('课件资料尚未保存，请点底部「保存全部草稿」。');
       }
+      if (
+        which.length === 1 &&
+        which[0] === 'price' &&
+        (dirtyKeys.includes('study') || dirtyKeys.includes('courses')) &&
+        effective(work, run).price.plans?.length
+      )
+        throw Error('教学阶段或产品组成也有修改，请点「保存全部草稿」一起保存购买方案。');
       tidy(next);
       valid(next);
       if (!base) {
@@ -1266,6 +1278,7 @@ function DocumentEditor({ catalog, initial, year, onClose, onSaved, view, onCopy
                         totals,
                         table,
                         dismissPanel,
+                        planTarget: at?.focus,
                         pid: base?.id,
                         catalog,
                         fixedHours: body.overview.mode === '固定时长',

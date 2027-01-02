@@ -5,7 +5,7 @@ import { exportProduct, importProduct } from '../src/components/products/product
 import { promptText, teacherMessage } from '../src/components/products/product-prompt.js';
 import { emptyBody, fieldsBySection } from '../src/components/products/model.js';
 import { appendRun, effective, edited } from '../src/components/products/batch.js';
-import { tally } from '../src/components/products/composition.js';
+import { tally, planContents, support, course } from '../src/components/products/composition.js';
 import { publicationHoursIssue } from '../src/components/products/validate.js';
 const ctx = { year: 2027 };
 const fresh = () => ({
@@ -168,6 +168,67 @@ test('报价可改，到手价、占比、内部快照无论如何都不交换',
   assert.throws(() => apply(doc, { 师资与定价: { 教师档位: { 一档: { 底价: 880 } } } }), /底价/);
   assert.deepEqual(apply(doc, copy(doc)).doc, doc);
 });
+test('按人购买方案各自报价，待补和老师清单一致，旧文件不覆盖新报价', () => {
+  const d = sample();
+  d.price.unit = '按人';
+  d.price.perPerson = ['100', '90', '80'];
+  d.price.rows[0][3] = '41';
+  const legacy = copy(d);
+  const patch = { 方案名称: '只学分章', 教学阶段: ['分章'], 最高对外价: 95 };
+  const add = (plan) => ({ 师资与定价: { 购买方案: [plan] } });
+  const { doc, changes } = apply(d, add(patch));
+  assert(changes.some((c) => c.field.includes('只学分章')));
+  const v = copy(doc);
+  const p = v.师资与定价.购买方案[0];
+  assert.equal(p.优惠价, '待补');
+  assert.equal(p.底价, '待补');
+  assert(!JSON.stringify(v).includes('教师到手价'));
+  assert.equal(documentNeeds(doc, tally(doc)).filter((r) => r.label.startsWith('只学分章')).length, 2);
+  assert.match(teacherMessage(v), /只学分章.*优惠价/);
+  assert.deepEqual(apply(doc, v).doc, doc);
+  const saved = apply(doc, add({ 方案名称: '只学分章', 优惠价: 90, 底价: 80 })).doc;
+  const revised = apply(saved, { 师资与定价: { 学生报价: { 最高对外价: 120, 优惠价: 105, 底价: 100 } } }).doc;
+  assert.deepEqual(revised.price.plans[0].quote, ['95', '90', '80']);
+  assert.deepEqual(apply(revised, { 师资与定价: legacy.师资与定价 }).doc.price.plans, saved.price.plans);
+  assert.equal(saved.price.rows[0][3], '41');
+  assert.throws(() => apply(saved, add({ ...patch, 优惠价: 96 })), /优惠价不能/);
+  assert.throws(() => apply(saved, add({ ...patch, 底价: 91 })), /底价不能/);
+  assert.throws(() => apply(saved, add({ ...patch, 教学阶段: ['未知'] })), /找不到/);
+  assert.throws(() => apply(saved, add({ ...patch, 不含配套: ['未知'] })), /找不到/);
+  assert.throws(() => apply(saved, add({ ...patch, 方案名称: '完整方案' })), /重复/);
+  for (const unit of ['按小时', '按人按小时']) {
+    const hourly = fresh();
+    hourly.price.unit = unit;
+    assert.throws(() => apply(hourly, add(patch)), /按人/);
+  }
+});
+
+test('所选阶段决定授课时长和配套数量，额外付费、单独排除项不计为赠送', () => {
+  const d = sample();
+  const [a, b] = d.study.stages.map((s) => s.id);
+  d.price.unit = '按人';
+  d.courses.units = [
+    course('讲评', { [a]: '20', [b]: '28' }),
+    support('模考', { [b]: '7' }, { scope: 'some', picks: [b] }),
+    support('答疑', { [a]: '2', [b]: '5' }),
+    support('批改', {}, { unit: '不计量' }),
+    support('另购资料', {}, { unit: '不计量', offer: '额外付费' }),
+  ];
+  const plan = { 方案名称: '分章', 教学阶段: ['分章'], 不含配套: ['批改'] };
+  const { doc } = apply(d, { 师资与定价: { 购买方案: [plan] } });
+  const table = tally(doc);
+  const view = planContents(table, doc.price.plans[0], doc.overview);
+  assert.deepEqual(view.hours, [2000, 2000]);
+  assert.deepEqual(view.courses, ['讲评 20 小时']);
+  assert.deepEqual(
+    view.services.filter((s) => s.selected).map((s) => s.label),
+    ['答疑 2 次（赠送）'],
+  );
+  assert.deepEqual(view.excluded, ['模考 7 次（赠送）', '批改（赠送）', '另购资料（额外付费）']);
+  assert.deepEqual(planContents(table, null, doc.overview).hours, [4800, 4800]);
+  assert.deepEqual(apply(doc, copy(doc)).doc, doc);
+});
+
 test('各班独立按人报价，整类资料共用但选择独立', () => {
   let d = sample();
   d.price.unit = '按人';

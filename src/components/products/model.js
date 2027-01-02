@@ -314,6 +314,19 @@ const flat = (data) => {
       row.slice(0, 3).forEach((v, j) => (o[tiers[i] + ' · ' + payLabels[j]] = v)),
     );
   else data.price.perPerson.forEach((v, i) => (o['学生报价 · ' + payLabels[i]] = v ? v + ' 元/人' : ''));
+  for (const [i, p] of (data.price.plans || []).entries()) {
+    const key = '购买方案 ' + (i + 2) + ' · ';
+    o[key + '名称'] = p.cols[0];
+    o[key + '教学阶段'] = data.study.stages
+      .filter((s) => p.stages.includes(s.id))
+      .map((s) => s.cols[0])
+      .join('、');
+    o[key + '不含配套'] = data.courses.units
+      .filter((u) => p.omit.includes(u.id))
+      .map((u) => u.cols[0])
+      .join('、');
+    p.quote.forEach((v, j) => (o[key + payLabels[j]] = v ? v + ' 元/人' : ''));
+  }
   return o;
 };
 export const uid = () => crypto.randomUUID();

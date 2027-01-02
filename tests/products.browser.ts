@@ -602,8 +602,28 @@ try {
   await block('price').getByLabel('缴费模式').selectOption('按人');
   await block('price').getByLabel('最高对外价', { exact: true }).fill('100');
   await block('price').getByLabel('一档教师到手价', { exact: true }).fill('20');
+  const pricing = block('price');
+  await click('添加购买方案', pricing);
+  const extra = pricing.locator('.wp-plan').nth(1);
+  await extra.getByLabel('方案 2 方案名称').fill('部分课程');
+  for (const label of ['最高对外价', '优惠价', '底价'])
+    assert.equal(await extra.getByLabel('方案 2 ' + label).inputValue(), '');
+  await extra.getByLabel('方案 2 最高对外价').fill('80');
+  await extra.getByLabel('方案 2 优惠价').fill('70');
+  await extra.getByLabel('方案 2 底价').fill('65');
+  assert.match(await extra.innerText(), /低 20/);
+  await pricing.getByLabel('最高对外价', { exact: true }).fill('105');
+  assert.match(await extra.innerText(), /低 25/);
+  await pricing.getByLabel('最高对外价', { exact: true }).fill('100');
   await shot('price');
   doc = await save('price');
+  assert.deepEqual(doc.draft.price.byRun[doc.draft.runs[1].id].plans[0].quote, ['80', '70', '65']);
+  await edit('price');
+  await pricing.getByLabel('缴费模式').selectOption('按小时');
+  await confirm();
+  assert.equal(await pricing.getByText('添加购买方案').count(), 0);
+  await click('取消', pricing);
+  assert.match(await pricing.innerText(), /部分课程/);
   assert.equal(doc.draft.price.pay[0], '20');
   await pane.locator('[data-num="001"]').click();
   await facts.getByText('基础班', { exact: true }).waitFor();
@@ -613,6 +633,7 @@ try {
   await click('取消', block('info'));
   await edit('price');
   await block('price').getByLabel('缴费模式').selectOption('按人按小时');
+  assert.equal(await pricing.getByText('添加购买方案').count(), 0);
   assert.equal(await block('price').getByLabel('一档教师到手价').inputValue(), '20');
   await block('price').getByLabel('一档最高对外价').fill('100');
   doc = await save('price');

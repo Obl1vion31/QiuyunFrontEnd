@@ -111,6 +111,17 @@ const price = z.strictObject({
   cycle: z.enum(['', '按月预缴', '按阶段收款', '一次性收款', '按次结算', '其他']),
   bill: text,
   perPerson: three,
+  plans: z
+    .array(
+      z.strictObject({
+        id,
+        cols: z.tuple([z.string().max(40)]),
+        stages: ids,
+        omit: ids,
+        quote: three,
+      }),
+    )
+    .optional(),
 });
 const special = z.record(id, three);
 const service = z.strictObject({

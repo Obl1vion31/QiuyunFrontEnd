@@ -206,6 +206,43 @@ export function pruneStages(u, ids) {
   }
 }
 
+export const optionalService = (u) => u.kind === '配套' && !u.count && u.offer !== '额外付费';
+
+// 只取已购阶段的分配量。次、小时分别相加，未分阶段的整课服务只出现一次。
+export function planContents(table, plan, overview) {
+  const { steps, marks, stages } = table;
+  const chosen = (s) => !plan || plan.stages.includes(s.id);
+  const included = steps.filter(chosen);
+  const hours = steps.length
+    ? total(stages.filter((_, i) => chosen(steps[i])))
+    : (table.hSum ??
+      (overview.mode === '区间' ? parse(overview.min + '–' + overview.max, '小时', true) : table.expected));
+  const courses = [],
+    services = [],
+    excluded = [];
+  for (const { r, active, result, inputs, skip, direct } of marks) {
+    const applicable = direct || active.some(chosen);
+    const offered = r.offer !== '额外付费';
+    const selected = applicable && offered && !plan?.omit.includes(r.id);
+    const quantity = direct || !applicable ? result : total(inputs.filter((_, i) => chosen(steps[i])));
+    const label =
+      r.cols[0] +
+      (skip ? '' : ' ' + display(quantity, r.unit)) +
+      (r.offer === '赠送'
+        ? '（赠送）'
+        : !offered
+          ? '（额外付费）'
+          : skip && !direct && r.scope === 'all' && included.length < steps.length && applicable
+            ? '（已购阶段）'
+            : '');
+    if (!selected) excluded.push(label);
+    if (taught(r)) {
+      if (selected) courses.push(label);
+    } else if (applicable && offered) services.push({ id: r.id, label, selected });
+  }
+  return { included, hours, courses, services, excluded };
+}
+
 export function validateItems(body, run) {
   const table = tally(body, run),
     stages = new Set(table.steps.map((s) => s.id));

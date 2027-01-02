@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { validHours, hourParts } from './validate.js';
 import { HoursInput } from './Hours';
 import { Dialog } from './Dialog';
-import { uid, tiers, positions, payLabels } from './model';
+import { uid, tiers, positions } from './model';
 import { effective, runCode, labelRun, updateLinks, matchUnit, linkedUnit } from './batch';
 const action = (txt, onClick, props = {}) => (
   <button type="button" className="pc-text" {...props} onClick={onClick}>
@@ -266,7 +266,7 @@ export function RunInfo({ r, change, edit }) {
     </>
   );
 }
-function Money({ v, change, label, placeholder = '待补', suffix = '' }) {
+export function Money({ v, change, label, placeholder = '待补', suffix = '' }) {
   return (
     <label className="group-cash">
       <span>¥</span>
@@ -280,35 +280,6 @@ function Money({ v, change, label, placeholder = '待补', suffix = '' }) {
       />
       {suffix && <span>{suffix}</span>}
     </label>
-  );
-}
-export function StudentFee({ x, error }) {
-  const { doc, run, editing, value: p, set } = x;
-  const active = doc.runs.find((r) => r.id === run);
-  const change = (i, v) => set({ perPerson: p.perPerson.map((a, j) => (i === j ? v : a)) });
-  return (
-    <div className="class-pay student-fee">
-      <div className="pay-label">
-        学生报价 <span>元 / 人{active ? ' · 仅' + active.name : ''}</span>
-      </div>
-      <div className="tier-box">
-        {p.perPerson.map((v, i) => (
-          <div key={i}>
-            <b>{payLabels[i]}</b>
-            {editing ? (
-              <Money label={payLabels[i]} v={v} change={(val) => change(i, val)} />
-            ) : (
-              <strong>{amount(v)}</strong>
-            )}
-          </div>
-        ))}
-      </div>
-      {error && (
-        <div role="alert" className="field-err">
-          {error}
-        </div>
-      )}
-    </div>
   );
 }
 export function ClassRate({ x, onlyExtras = false }) {

@@ -3,7 +3,8 @@ import { Add, FieldTag, Summary, EmptyChoice } from './Review';
 import { Fold } from '../BusinessFold';
 import HoursCheck, { HoursInput } from './Hours';
 import { QuestionTable } from './QuestionTable';
-import { JoinLink, BookLink, ClassRate, Materials, StudentFee } from './BatchUI';
+import { JoinLink, BookLink, ClassRate, Materials } from './BatchUI';
+import { StudentFee } from './StudentFee';
 import { Composition } from './Composition.jsx';
 import { display, applies, asItem } from './composition.js';
 import React, { useState, useRef, useLayoutEffect } from 'react';
@@ -148,11 +149,15 @@ function Field({ item, x }) {
     const patch = { [k]: v };
     if (g === 'price' && v !== text && k === 'cycle') patch.bill = '';
     if (g === 'price' && text && v !== text && k === 'unit') {
-      const hasPrices = value.perPerson.some(Boolean) || value.rows.some((r) => r.slice(0, 3).some(Boolean));
+      const hasPrices =
+        value.plans?.length ||
+        value.perPerson.some(Boolean) ||
+        value.rows.some((r) => r.slice(0, 3).some(Boolean));
       if (
         (hasPrices || value.bill) &&
         !(await window.businessConfirm(
-          (hasPrices ? '改用新单位后需重填销售价，教师每小时到手价保留。' : '') +
+          (value.plans?.length ? '购买方案会一并清空。' : '') +
+            (hasPrices ? '改用新单位后需重填销售价，教师每小时到手价保留。' : '') +
             (value.bill ? '请按新方式重新填写收费规则。' : '') +
             '取消编辑可恢复原值。',
           {
@@ -166,6 +171,7 @@ function Field({ item, x }) {
       if (hasPrices) {
         patch.rows = value.rows.map((r) => ['', '', '', r[3]]);
         patch.perPerson = ['', '', ''];
+        if (value.plans) patch.plans = [];
       }
       patch.bill = '';
     }
@@ -746,7 +752,7 @@ export function Content(x) {
           <div id="note-rates">
             {flat ? (
               <>
-                <StudentFee x={x} error={check(v.perPerson)} />
+                <StudentFee key={x.run} x={x} />
                 <ClassRate x={x} />
               </>
             ) : v.unit ? (
