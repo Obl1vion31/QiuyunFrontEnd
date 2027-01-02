@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {promotionTotals,promotionOverview,type PromotionFact} from '../src/db/promotion-overview';
+import {promotionTotals,promotionOverview,promotionSourceMessage,type PromotionFact} from '../src/db/promotion-overview';
 import type {PromotionTimelineRow} from '../src/db/promotion-pending';
 const fact=(v:Partial<PromotionFact>={}):PromotionFact=>({id:'m',campaignId:'c',metricDate:'2026-10-17',dailyStatus:'active',stageTypeSnapshot:'testing',spend:'100',platformOpenCount:20,actualOpenCount:10,platformLeadCount:5,actualLeadCount:2,reviewDecision:'test_continue',note:null,...v});
 const context={stateChanges:[],pauses:[],targets:[],holds:[],waitRanges:[],campaigns:[],metrics:[]};
@@ -30,4 +30,21 @@ test('按真实时刻叠加团队暂停，等待窗口不形成漏填指标',()=
  const input={posts,campaigns:[campaign],stages:[{campaignId:'c',stageType:'testing',startedOn:'2026-10-15',endedOn:null}],metrics:[fact()],context:pausedContext,today:'2026-10-19'};
  const before=promotionOverview({...input,now:new Date('2026-10-19T18:59:00+08:00')})[0],after=promotionOverview({...input,now:new Date('2026-10-19T19:01:00+08:00')})[0];
  assert.equal(before.status,'testing');assert.equal(after.status,'promotion_paused');assert.equal(after.stages[0].totals.spend,100);assert.deepEqual(after.stages[0].missingDates,['2026-10-18']);assert.equal(after.timeline[0].days,1,'条形只到最后已登记日，排除暂停窗口，不随缺失日期增长');
+});
+
+test('重发前的消耗只在旧日报和整帖说明，普通更正不能推断成重发',()=>{
+ const post={platformNoteId:'b',previousLinkId:'a'} as PromotionTimelineRow;
+ const row=(metricDate:string,noteId:string,spend:number)=>fact({metricDate,spend,juguangSource:{
+  kind:'juguang_offline_note',noteId,mappingFingerprint:'old',fetchedAt:'2026-11-17T04:00:00Z',
+  advertiserIds:[1],overriddenFields:[],overrideReason:null,
+  original:{spend,platformOpenCount:0,platformLeadCount:0,impressionCount:200,clickCount:1},
+ }});
+ const before=row('2026-10-31','a',10.25),after=row('2026-11-04','b',98);
+ const entry={post,metrics:[before,row('2026-11-01','a',3.15),after]};
+ assert.match(promotionSourceMessage(entry)!,/原笔记隐藏.*10 月 31 日至 11 月 1 日的 13.40 元/);
+ assert.match(promotionSourceMessage(entry,before)!,/这一天的消耗来自原笔记/);
+ assert.equal(promotionSourceMessage(entry,after),null);
+ assert.equal(promotionSourceMessage({post,metrics:[after]}),null);
+ assert.doesNotMatch(promotionSourceMessage({...entry,post:{...post,previousLinkId:null}})!,/隐藏/);
+ assert.equal(promotionSourceMessage(entry,fact()),null);
 });

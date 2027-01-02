@@ -102,6 +102,22 @@ try{
  const [newer]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:future.schedule.id,startedOn:'2026-10-04',initialStage:'testing',currentStage:null,currentStatus:'ended',endedOn:'2026-10-05'}).returning();
  assert.deepEqual(await at('2026-10-03'),[residual.campaign.id]);assert.deepEqual(await at('2026-10-04'),[newer.id]);assert.deepEqual(await at('2026-10-06'),[]);
  checks.push('安排空白不猜，明确待定日归旧版，开测日由新版接手，结束后不回流。跨版汇总平台事实只算一次');
+ // 同一版本重发后，原笔记与新笔记在同一天各有花费。旧日报按原 ID，新的一天按当前链接。
+ const updatedLink='https://www.xiaohongshu.com/explore/'+'e'.repeat(24);
+ await db.update(s.operationsContentSchedule).set({publicationUrl:updatedLink}).where(eq(s.operationsContentSchedule.id,a.post.schedule.id));
+ reports[11].push(report('e'.repeat(24),'2026-10-01','99.88'),report('e'.repeat(24),'2026-10-02','42.50'));
+ reports[11].find(r=>r.note_id===a.note).fee='19.25';await mode();
+ const history=await preview(a),nextDay=await preview(a,'2026-10-02');
+ assert.equal(history.source.noteId,a.note);assert.equal(history.source.original.spend,19.25);
+ assert.equal(nextDay.source.noteId,'e'.repeat(24));assert.equal(nextDay.source.original.spend,42.50);
+ const reload=async()=>(await db.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.id,saved.id)))[0];
+ assert.equal((await reload()).spend,'18.50');
+ const patch=(row:any,status=200)=>call('/api/promotion-daily/'+saved.id,form({...saved,...row.source.original,expectedUpdatedAt:saved.updatedAt.toISOString(),juguangReceipt:row.receipt}),status,'PATCH');
+ await patch(nextDay,409);await patch(history);await patch(history,409);
+ const updated=await reload();assert.equal(updated.juguangSource?.noteId,a.note);assert.equal(updated.spend,'19.25');
+ reports[11]=reports[11].filter(r=>r.note_id!==a.note);await mode();
+ assert.match((await preview(a)).message,/暂无/);assert.equal((await reload()).spend,'19.25');
+ checks.push('换链接后复查原日报仍按原 ID 保存，新日报取当前链接，串日及过期结果拒绝，缺原报表不改读新帖');
  await mode({reports:{11:[]}});assert.match((await preview(b)).message,/暂无/);
  await mode({badResponse:{total_count:1,data_list:[report(b.note!,'2026-10-02')]}});await call('/api/promotion-daily/juguang-preview?date=2026-10-01',undefined,503);
  await mode({badResponse:{total_count:2,data_list:[report(b.note!,'2026-10-01'),report(b.note!,'2026-10-01')]}});await call('/api/promotion-daily/juguang-preview?date=2026-10-01',undefined,503);

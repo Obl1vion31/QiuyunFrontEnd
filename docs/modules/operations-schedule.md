@@ -50,7 +50,7 @@
 
 ## 06 数据与模块关联
 
-四种运营类型见[业务配置](content-config.md)。所有帖子都从小红书发布链接识别笔记 ID，缺链接先补登记。实发后按类型进入[推广](promotion-review.md)或[非推广](non-promotion-review.md)复盘。排期与[助手](workspace-assistant.md)共用业务历史。[月度运营](monthly-operations.md)按应发和实发分别归月。
+四种运营类型见[业务配置](content-config.md)。新登记从小红书发布链接识别笔记 ID。旧帖只有 ID 时，点帖名可复制历史笔记 ID，详情说明未记录链接，不生成跳转。优先用旧版本自己登记的 ID，只有原版可使用早期未分版本的记录。两项都没有时不显示这条说明。实发后按类型进入[推广](promotion-review.md)或[非推广](non-promotion-review.md)复盘。排期与[助手](workspace-assistant.md)共用业务历史。[月度运营](monthly-operations.md)按应发和实发分别归月。
 
 ## 07 权限与操作
 

@@ -67,9 +67,9 @@ try{
  const legacy=await target('历史缺链接 · 补登链接');await db.update(s.operationsContent).set({platformNoteId:id('9')}).where(eq(s.operationsContent.id,legacy.content.id));await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-10-01T02:00Z'),publicationUrl:null}).where(eq(s.operationsContentSchedule.id,legacy.schedule.id));
  const [oldCampaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:legacy.schedule.id,startedOn:'2026-10-01',initialStage:'testing',currentStage:'testing',currentStatus:'testing'}).returning();await db.insert(s.operationsPromotionDailyMetric).values({campaignId:oldCampaign.id,metricDate:'2026-10-01',stageTypeSnapshot:'testing',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,reviewDecision:'test_continue'});
  const oldState=await state(legacy);await expect(await api('/api/operations-content/'+legacy.content.id+'/platform-note-id',{versionId:legacy.version.id,effectiveOn:'2026-10-01',scope:'version',platformNoteId:id('8'),expectedFingerprint:oldState.fingerprint,requestKey:randomUUID(),confirmed:'true'}),410);
- assert.equal(noteIdOn(oldState.periods,'2026-10-01'),null);
+ assert.equal(noteIdOn(oldState.periods,'2026-10-01'),null);assert.equal(oldState.legacyNoteId,id('9'));
  await expect(await publish(legacy,url('8'),{actualPublishAt:'2026-10-01T10:00'}),200);assert.equal(noteLinkOn((await state(legacy)).periods,'2026-10-01'),url('8'));
- checks.push('历史缺链接的旧 ID 不参与取数，补登记链接后自动识别');
+ checks.push('历史缺链接时保留旧 ID，不生成链接，补登记后自动识别');
  const missing=await target('已登记链接仅缺ID');await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-01T02:00Z'),publicationUrl:url('4')}).where(eq(s.operationsContentSchedule.id,missing.schedule.id));
  await expect(await publish(missing,url('4')),200);assert.equal(noteIdOn((await state(missing)).periods,'2026-11-01'),id('4'));
  const unknown=await target('历史原链接和ID均未知');await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-01T02:00Z'),publicationUrl:null}).where(eq(s.operationsContentSchedule.id,unknown.schedule.id));
