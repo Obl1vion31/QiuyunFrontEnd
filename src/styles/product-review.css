@@ -8,7 +8,7 @@
   }
   #product-pane.pc-focus .mother aside {
     max-height: calc(100dvh - 191px);
-    padding-block: 15px 8px;
+    padding: 15px 8px 8px;
     scrollbar-width: thin;
   }
   #product-pane.pc-focus .mother .reading {

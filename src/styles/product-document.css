@@ -11,7 +11,9 @@
   --blue: #265ac5;
   --sea: #08735e;
   color: var(--ink);
-  background: linear-gradient(to right, #f4f8fc 175px, #dce6f0 175px 176px, white 176px);
+  /* 长板块名、草稿圆点与待确认必须同时可见。 */
+  grid-template-columns: 196px minmax(0, 1fr);
+  background: linear-gradient(to right, #f4f8fc 195px, #dce6f0 195px 196px, white 196px);
   font-size: 14px;
   line-height: 1.7;
   min-height: 100%;
@@ -483,13 +485,6 @@
 @media (max-width: 1400px) {
   .pc-focus .mother .reading {
     padding-inline: 24px;
-  }
-  .pc-focus .pc-document.mother {
-    grid-template-columns: 154px minmax(0, 1fr);
-    background: linear-gradient(to right, #f4f8fc 153px, #dce6f0 153px 154px, white 154px);
-  }
-  :where(.product-dialog) .mother aside {
-    padding-inline: 8px;
   }
   :where(.product-dialog) .mother .line {
     grid-template-columns: 125px minmax(0, 1fr);

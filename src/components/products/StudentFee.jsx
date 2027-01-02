@@ -49,7 +49,7 @@ function Plan({ x, plan, index, open, toggle, update }) {
     plan,
     doc.overview.byRun?.[run] || doc.overview,
   );
-  const err = plan ? planError(plan, v.plans) : check(quote);
+  const err = plan?.cols[0].trim() ? planError(plan, v.plans) : check(quote);
   const change = (i, value) => update({ quote: quote.map((v, j) => (i === j ? value : v)) });
   const input = (i) => (
     <Amount
