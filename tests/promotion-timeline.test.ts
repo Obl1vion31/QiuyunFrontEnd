@@ -129,7 +129,7 @@ test('首日有指标时员工和管理员都不能改成首次放量',async()=>
 test('更正发布时间也须确认首次待定影响，确认后清理计划并保留原始审计',async()=>{
  const row=await seed();await changePromotionTimeline(db,await input(row.id,{action:'wait',waitingThrough:'2026-10-20'}),staff,now);
  const [timeline]=await readPromotionTimeline(db,now,row.id);
- const body=publicationSchema.parse({expectedNoteIdFingerprint:timeline.noteIdFingerprint,actualPublishAt:'2026-10-17T19:00',publicationUrl:'https://www.xiaohongshu.com/explore/'+'a'.repeat(24),expectedPlanRevision:0,expectedPublicationRevision:0,linkScope:'version',correctionReason:'核对原发布时间'});
+ const body=publicationSchema.parse({expectedNoteIdFingerprint:timeline.noteIdFingerprint,actualPublishAt:'2026-10-17T19:00',publicationUrl:'https://www.xiaohongshu.com/explore/'+'a'.repeat(24),expectedPlanRevision:0,expectedPublicationRevision:0,correctionReason:'核对原发布时间'});
  const preview=await registerPublication(db,row.id,body,[],false,admin,now);assert.equal(preview.kind,'reset-required');assert.ok((await promotionSnapshot(db,row.id)).plan);
  await registerPublication(db,row.id,body,[],true,admin,now);const snapshot=await promotionSnapshot(db,row.id);assert.equal(snapshot.plan,null);assert.equal(snapshot.schedule.promotionDeferredThrough,null);assert.equal(snapshot.schedule.promotionStatus,'awaiting_promotion');
  const audit=await db.select().from(s.operationsPromotionTimelineAudit).where(eq(s.operationsPromotionTimelineAudit.scheduleId,row.id));assert.ok(audit.some(row=>row.action==='publication_reset'&&row.before.plan));

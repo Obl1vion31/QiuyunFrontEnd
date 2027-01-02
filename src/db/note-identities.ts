@@ -1,8 +1,7 @@
 import {createHash} from 'node:crypto';
-import {and,asc,eq,gte,inArray,isNull,ne,sql} from 'drizzle-orm';
+import {and,asc,eq,inArray,isNull,ne,sql} from 'drizzle-orm';
 import type {Database} from './client';
 import {WorkflowError,type Transaction} from './schedule-workflow';
-import {shanghaiDateKey} from './promotion-rules.mjs';
 import {noteIdOn,type NoteIdPeriod} from './note-identity-rules';
 import * as s from './schema';
 import type {ResolvedPublicationNote} from './publication-note-link';
@@ -31,12 +30,10 @@ export async function readVersionNotes(db:Reader,versionIds:string[]) {
   const saved=ids.length?await db.select().from(s.operationsVersionNoteId).where(inArray(s.operationsVersionNoteId.versionId,ids)).orderBy(asc(s.operationsVersionNoteId.effectiveOn)):[];
   return new Map(rows.map(row=>{
     const stored=saved.filter(p=>p.versionId===row.id);
-    const fallback=links.get(row.id);
-    // 旧版未分段的完整发布链接可以直接识别，不能从其他版本借用 ID。
-    const periods:NoteIdPeriod[]=(stored.length?stored:[{effectiveOn:null,platformNoteId:null,publicationUrl:null}]).map(p=>{
-      const url=p.publicationUrl??(!stored.some(item=>item.publicationUrl)?fallback:null);
-      return {effectiveOn:p.effectiveOn,platformNoteId:publicationNoteId(url),publicationUrl:url??null};
-    }).sort((a,b)=>(a.effectiveOn??'').localeCompare(b.effectiveOn??''));
+    // 旧记录可能存过多条链接。全版本采用最后一次登记的完整链接，短链用登记时解析的结果。
+    const latest=stored.findLast(p=>p.effectiveOn!==null&&p.publicationUrl)??stored.find(p=>p.publicationUrl);
+    const url=latest?.publicationUrl??links.get(row.id)??null;
+    const periods:NoteIdPeriod[]=[{effectiveOn:null,platformNoteId:publicationNoteId(url),publicationUrl:url}];
     return [row.id,{...row,periods,fingerprint:digest(periods.map(({effectiveOn,platformNoteId})=>({effectiveOn,platformNoteId}))),mode:stored.find(p=>p.effectiveOn===null)?.mode??null}];
   }));
 }
@@ -69,12 +66,11 @@ export async function publicationNoteContext(db:Reader,scheduleId:string) {
   if(!schedule)throw new NoteIdentityError('没有找到排期。','NOTE_VERSION_NOT_FOUND',404);
   const target=await requireVersionNote(db,schedule.contentVersionId);
   const source=target.sourceVersionId?await requireVersionNote(db,target.sourceVersionId):null;
-  const metrics=await db.select({date:s.operationsPromotionDailyMetric.metricDate}).from(s.operationsPromotionDailyMetric).innerJoin(s.operationsPromotionCampaign,eq(s.operationsPromotionCampaign.id,s.operationsPromotionDailyMetric.campaignId)).innerJoin(s.operationsContentSchedule,eq(s.operationsContentSchedule.id,s.operationsPromotionCampaign.scheduleId)).where(eq(s.operationsContentSchedule.contentVersionId,target.id));
-  return {required:true,published:!!schedule.actualPublishAt,publicationUrl:schedule.publicationUrl,metricDates:[...new Set(metrics.map(m=>m.date))],versionId:target.id,versionNumber:target.versionNumber,periods:target.periods,fingerprint:target.fingerprint,
+  return {required:true,published:!!schedule.actualPublishAt,publicationUrl:schedule.publicationUrl,versionId:target.id,versionNumber:target.versionNumber,periods:target.periods,fingerprint:target.fingerprint,
     source:source?{versionId:source.id,versionNumber:source.versionNumber,periods:source.periods,fingerprint:source.fingerprint}:null};
 }
 
-export async function confirmPublicationNote(db:Reader,scheduleId:string,actual:Date,input:{publicationUrl?:string|null;platformNoteId?:string;expectedNoteIdFingerprint?:string;linkScope?:'version'|'from_date';linkEffectiveOn?:string},resolved:ResolvedPublicationNote|null) {
+export async function confirmPublicationNote(db:Reader,scheduleId:string,input:{publicationUrl?:string|null;platformNoteId?:string;expectedNoteIdFingerprint?:string},resolved:ResolvedPublicationNote|null) {
  const [schedule]=await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,scheduleId));
  const original=await requireVersionNote(db,schedule.contentVersionId);
  if(!resolved)return;
@@ -82,29 +78,15 @@ export async function confirmPublicationNote(db:Reader,scheduleId:string,actual:
  const latest=noteIdOn(original.periods,'9999-12-31');
  const known=latest??publicationNoteId(schedule.publicationUrl);
  const changesIdentity=!!schedule.actualPublishAt&&(known?known!==resolved.noteId:input.publicationUrl!==schedule.publicationUrl);
- if(changesIdentity&&!input.linkScope)throw new NoteIdentityError('链接指向了另一篇笔记，请选择更正本版本或从指定日期起使用新链接。','NOTE_LINK_SCOPE_REQUIRED',422);
- if(input.linkScope==='from_date'&&(!input.linkEffectiveOn||input.linkEffectiveOn<shanghaiDateKey(actual)))throw new NoteIdentityError('请选择不早于首次发布日期的链接生效日期。','NOTE_LINK_DATE_REQUIRED',422);
  if((changesIdentity||input.expectedNoteIdFingerprint)&&original.fingerprint!==input.expectedNoteIdFingerprint)throw new NoteIdentityError('发布链接的笔记归属已变化，请重新核对；当前输入已保留。');
  await initializeLegacyNotes(db,original.contentId);
  await claimNoteId(db,original.contentId,resolved.noteId);
- const state=await requireVersionNote(db,original.id);
- const existing=await db.select().from(s.operationsVersionNoteId).where(eq(s.operationsVersionNoteId.versionId,state.id));
- // 同一笔记补来源不改日期段，也不改变已有报表的身份指纹。
- if(existing.some(p=>p.publicationUrl)&&latest===resolved.noteId&&existing.some(p=>p.platformNoteId===resolved.noteId)){
-  await db.update(s.operationsVersionNoteId).set({publicationUrl:resolved.url}).where(and(eq(s.operationsVersionNoteId.versionId,state.id),eq(s.operationsVersionNoteId.platformNoteId,resolved.noteId)));
-  const last=state.periods.at(-1)!;
-  return input.linkScope?{scope:last.effectiveOn?'from_date' as const:'version' as const,effectiveOn:last.effectiveOn??shanghaiDateKey(actual)}:undefined;
+ const existing=await db.select().from(s.operationsVersionNoteId).where(eq(s.operationsVersionNoteId.versionId,original.id));
+ if(existing.length===1&&existing[0].effectiveOn===null&&existing[0].platformNoteId===resolved.noteId){
+  await db.update(s.operationsVersionNoteId).set({publicationUrl:resolved.url}).where(eq(s.operationsVersionNoteId.versionId,original.id));
+  return;
  }
- if(input.linkScope==='from_date'&&known&&schedule.publicationUrl&&!existing.some(p=>p.publicationUrl)) {
-   await claimNoteId(db,original.contentId,known);
-   if(!existing.some(p=>p.effectiveOn===null))await db.insert(s.operationsVersionNoteId).values({
-    versionId:state.id,contentId:state.contentId,effectiveOn:null,mode:'initial',sourceVersionId:state.sourceVersionId,
-    platformNoteId:known,publicationUrl:schedule.publicationUrl});
-   else await db.update(s.operationsVersionNoteId).set({platformNoteId:known,publicationUrl:schedule.publicationUrl})
-    .where(and(eq(s.operationsVersionNoteId.versionId,state.id),isNull(s.operationsVersionNoteId.effectiveOn)));
- }
- const from=input.linkScope==='from_date'?input.linkEffectiveOn!:null;
- await db.delete(s.operationsVersionNoteId).where(and(eq(s.operationsVersionNoteId.versionId,state.id),...(from?[gte(s.operationsVersionNoteId.effectiveOn,from)]:[])));
- await db.insert(s.operationsVersionNoteId).values({versionId:state.id,contentId:state.contentId,effectiveOn:from,platformNoteId:resolved.noteId,publicationUrl:resolved.url,mode:schedule.actualPublishAt?'correction':'initial',sourceVersionId:state.sourceVersionId});
- return input.linkScope?{scope:input.linkScope,effectiveOn:from??shanghaiDateKey(actual)}:undefined;
+ await db.delete(s.operationsVersionNoteId).where(eq(s.operationsVersionNoteId.versionId,original.id));
+ await db.insert(s.operationsVersionNoteId).values({versionId:original.id,contentId:original.contentId,effectiveOn:null,
+  platformNoteId:resolved.noteId,publicationUrl:resolved.url,mode:schedule.actualPublishAt?'correction':'initial',sourceVersionId:original.sourceVersionId});
 }

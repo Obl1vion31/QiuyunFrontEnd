@@ -79,8 +79,8 @@ export async function registerPublication(db:Database,id:string,input:z.infer<ty
     const previousConfirmation=workflow.publicationHistory[0]?.after.momentsConfirmation;
     const momentsConfirmation=requiresMomentsConfirmation?{momentsSent:true as const,requestSent:true as const}:previousConfirmation;
     const before={actualPublishAt:schedule.actualPublishAt?.toISOString()??null,publicationUrl:schedule.publicationUrl,projectDocUrl:version.projectDocUrl,...(previousConfirmation?{momentsConfirmation:previousConfirmation}:{})};
-    const noteLink=await confirmPublicationNote(tx,id,actual,input,resolved);
-    const after={actualPublishAt:actual.toISOString(),publicationUrl,projectDocUrl,...(momentsConfirmation?{momentsConfirmation}:{}),...(noteLink?{noteLink}:{})};
+    await confirmPublicationNote(tx,id,input,resolved);
+    const after={actualPublishAt:actual.toISOString(),publicationUrl,projectDocUrl,...(momentsConfirmation?{momentsConfirmation}:{})};
     if(JSON.stringify(before)===JSON.stringify(after)){
       await switchContinuousReviewCycle(tx,version.contentId,id,actual,actor.username);
       if(input.reviewPlan&&!content.operationType&&!schedule.isPromoted)await saveReviewPlan(tx,id,input.reviewPlan,actor.username);

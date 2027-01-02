@@ -368,7 +368,6 @@ async function budgetRows(
     const endedOn=run.endedOn!;
     const items=dayFacts.filter(item=>item.metricDate<=endedOn||item.recordKind==='test_residual');
     const history=budgetHistory(budgets.get(post.contentId));
-    const spendByRound=new Map<string,number>();
     const testRounds=new Map<string,NonNullable<PerformanceBudgetFacts['test']>>();
     const periodById=new Map(periods.map(period=>[period.campaign.id,period]));
     let testSpent=0,scaleSpent=0,overspendFen=0,wholeExcessFen=0;
@@ -407,20 +406,18 @@ async function budgetRows(
         testSpent+=spent;
         const cycle=testingCycleOn(campaign,context,item.sourceStageStartedOn??item.metricDate);
         if(cycle) {
-          const key=campaign.id+':'+cycle.startedOn,used=(spendByRound.get(key)??0)+spent;
-          spendByRound.set(key,used);
-          const plan=roundPlan(campaign,cycle,[on,cycle.endedOn??on,through??on].sort()[0]);
-          if(plan!==null) {
-            const limit=promotionBudgetLimit(plan);
-            testOver=Math.min(spent,Math.max(0,used-limit));
-            const excess=fen(testRounds.get(key)?.excess??0)+testOver;
-            testRounds.set(key,{date:cycle.startedOn,plan:yuan(plan),limit:yuan(limit),spent:yuan(used),excess:yuan(excess)});
+          const round=testRounds.get(campaign.id+':'+cycle.startedOn);
+          if(round) {
+            const used=fen(round.spent)+spent;
+            testOver=Math.min(spent,Math.max(0,used-fen(round.limit)));
+            round.spent=yuan(used);
+            round.excess=yuan(fen(round.excess)+testOver);
           }
         }
       } else scaleSpent+=spent;
 
       if(scalingOn&&on>=scalingOn&&item.recordKind!=='test_residual') {
-        const {cap}=wholeBudget(campaign,scalingOn,on);
+        const {cap}=wholeBudget(campaign,scalingOn,through??endedOn);
         if(cap!==null) wholeOver=Math.min(spent,Math.max(0,testSpent+scaleSpent-cap));
       }
       // 同一笔费用同时超两道线时，只计超出的那一段。

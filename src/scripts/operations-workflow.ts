@@ -277,7 +277,6 @@ function initialize() {
     void showPublication();
   }, { signal });
   publication.addEventListener('input', event => {
-    if(['linkScope','linkEffectiveOn'].includes((event.target as HTMLInputElement).name))updatePublicationNote(publication!);
     if(['actualPublishAt','actualPublishDate','actualPublishTime','correctTime'].includes((event.target as HTMLInputElement).name))queueMicrotask(renderPublicationDelay);
   }, { signal });
   document.addEventListener('business:publication-note-refresh',()=>{void showPublication();},{signal});

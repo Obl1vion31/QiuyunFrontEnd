@@ -12,7 +12,7 @@ import {workflowErrorResponse} from '../../db/workflow-api';
 
 export const prerender=false;
 const input=z.object({scheduleId:z.uuid(),revision:z.number().int().min(0),
-  action:z.enum(['set_missing','adjust','correct','reference']).default('adjust'),
+  action:z.enum(['set_missing','correct','reference'],{error:'预算按整期更正，请刷新后重新操作。'}),
   testBudget:budgetAmountInput,totalBudget:budgetAmountInput,referenceTotal:budgetAmountInput,
   changes:z.array(z.object({scheduleId:z.uuid(),stage:z.enum(['testing','scaling']),startedOn:z.iso.date(),amount:budgetAmountInput})).min(1).max(100).optional(),
   reason:z.string().trim().max(500).optional(),
@@ -51,7 +51,7 @@ export const POST:APIRoute=async ({request,url,locals})=>{
           seen.add(index);
           if(current.lines[index].planFen===planFen)continue;
           await savePromotionBudget(tx,identity.contentId,{stageBudget:{...slot,planFen}},actor,
-            {...options,expectedRevision:revision++,effectiveOn:slot.startedOn});
+            {...options,expectedRevision:revision++});
         }
         if(revision===data.revision)throw new WorkflowError('请先修改预算金额。',422);
       } else {
@@ -64,9 +64,8 @@ export const POST:APIRoute=async ({request,url,locals})=>{
         const planFen=testing?data.testBudget:data.totalBudget;
         if((stage!=='testing'&&stage!=='scaling')||!startedOn||planFen===undefined|| (testing?data.totalBudget:data.testBudget)!==undefined)
           throw new WorkflowError('请填写当前阶段的预算。',422);
-        if(data.action==='set_missing'&&existing!==null) throw new WorkflowError('当前预算已登记，请刷新后核对。',409);
-        await savePromotionBudget(tx,identity.contentId,{stageBudget:{scheduleId:data.scheduleId,stage,startedOn,planFen}},actor,
-          {...options,effectiveOn:data.action==='set_missing'?startedOn:today});
+        if(existing!==null) throw new WorkflowError('当前预算已登记，请刷新后核对。',409);
+        await savePromotionBudget(tx,identity.contentId,{stageBudget:{scheduleId:data.scheduleId,stage,startedOn,planFen}},actor,options);
       }
       return readPromotionBudget(tx,data.scheduleId,today,identity);
     });

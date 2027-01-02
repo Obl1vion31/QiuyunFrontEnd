@@ -39,10 +39,11 @@ export function publicationBudgetPlan(history: readonly PromotionBudgetChange[],
 
 export function recordedStageBudget(history: readonly PromotionBudgetChange[], slot: Omit<StageBudget,'planFen'>, on:string) {
   const {scheduleId,stage,startedOn}=slot;
+  // 轮次由版本排期、阶段和开始日确定，更正时间只留作操作记录。
+  if(on<startedOn)return null;
   return history.findLast(change => {
     const budget=change.stageBudget;
-    return budget?.scheduleId===scheduleId && budget.stage===stage && budget.startedOn===startedOn &&
-      (change.effectiveOn ?? change.at.slice(0,10))<=on;
+    return budget?.scheduleId===scheduleId && budget.stage===stage && budget.startedOn===startedOn;
   })?.stageBudget?.planFen ?? null;
 }
 
@@ -54,8 +55,7 @@ export function referencePromotionBudget(history: readonly PromotionBudgetChange
 }
 
 export function legacyStageBudget(history: readonly PromotionBudgetChange[], scheduleId:string, startedOn:string, on:string) {
-  if (history.some(change => change.stageBudget?.scheduleId === scheduleId && change.stageBudget.startedOn <= startedOn &&
-    (change.effectiveOn ?? change.at.slice(0,10))<=on))
+  if (history.some(change => change.stageBudget?.scheduleId === scheduleId && change.stageBudget.startedOn <= startedOn && change.stageBudget.startedOn<=on))
     return {testPlanFen:null,totalCapFen:null};
   // 旧帖仍按花费时已有的约定，新登记的任何轮次只读取本轮金额。
   const approved = on < promotionBudgetStartsOn;

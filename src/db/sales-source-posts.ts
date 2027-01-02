@@ -46,8 +46,8 @@ export async function searchSalesSourcePosts(query: string, offset: number) {
       sql`regexp_replace(regexp_replace(split_part(split_part(${column}, '?', 1), '#', 1), '^https?://(www[.])?', '', 'i'), '/$', '')`;
     recorded = await searchRows(or(
       sql`${plainLink(sql`${s.operationsContentSchedule.publicationUrl}`)} = ${shortKey}`,
-      sql`exists(select 1 from operations_version_note_id ni where ni.version_id = ${s.operationsContentVersion.id}
-        and ${plainLink(sql`ni.publication_url`)} = ${shortKey})`,
+      sql`(select ${plainLink(sql`ni.publication_url`)} from operations_version_note_id ni where ni.version_id = ${s.operationsContentVersion.id}
+        and ni.publication_url is not null order by ni.effective_on desc nulls last limit 1) = ${shortKey}`,
     ));
   }
   if (containsLink && !noteId && !recorded.length) {

@@ -1,7 +1,7 @@
 /** 浏览器和服务端共用的日期解析；没有值不借用其他版本。 */
 import {publicationNoteId} from './publication-link.mjs';
 export type NoteIdPeriod = {effectiveOn:string|null;platformNoteId:string|null;publicationUrl?:string|null};
-export type PublicationNoteIdentity={required:boolean;published?:boolean;publicationUrl?:string|null;metricDates?:string[];versionId:string;versionNumber:number;periods:NoteIdPeriod[];fingerprint:string;source:{versionId:string;versionNumber:number;periods:NoteIdPeriod[];fingerprint:string}|null};
+export type PublicationNoteIdentity={required:boolean;published?:boolean;publicationUrl?:string|null;versionId:string;versionNumber:number;periods:NoteIdPeriod[];fingerprint:string;source:{versionId:string;versionNumber:number;periods:NoteIdPeriod[];fingerprint:string}|null};
 export function noteIdOn(periods:readonly NoteIdPeriod[],date:string):string|null {
   let value:string|null=null;
   for(const row of [...periods].sort((a,b)=>(a.effectiveOn??'').localeCompare(b.effectiveOn??''))) {

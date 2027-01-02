@@ -151,7 +151,6 @@ function initializeBudgetEditors() {
     if(!opener)return;
     const panel=form.closest<HTMLElement>('[data-promotion-budget-panel]')!;
     const output=form.querySelector('output')!;
-    const scope=form.querySelector<HTMLSelectElement>('[name=scope]');
     const reason=form.querySelector<HTMLInputElement>('[name=reason]');
     const inputs=()=>[...form.querySelectorAll<HTMLInputElement>('[data-budget-line] input')];
     const dirty=(value:boolean)=>{
@@ -163,7 +162,7 @@ function initializeBudgetEditors() {
     const editor=(editing:boolean)=>{
       form.toggleAttribute('data-editing',editing);
       for(const input of inputs()){
-        input.disabled=!editing||(scope?.value==='adjust'&&input.closest('[data-current=no]')!==null);
+        input.disabled=!editing;
         if(input.disabled)input.value=input.defaultValue;
       }
       if(reason)reason.disabled=!editing;
@@ -177,7 +176,6 @@ function initializeBudgetEditors() {
       output.textContent='';editor(true);inputs().find(i=>!i.disabled)?.focus();
     });
     form.querySelector('[data-budget-cancel]')!.addEventListener('click',close);
-    scope?.addEventListener('change',()=>editor(true));
     form.addEventListener('input',()=>{dirty(true);updateLimits(form);output.textContent='';});
     form.addEventListener('submit',async event=>{
       event.preventDefault();
@@ -189,13 +187,13 @@ function initializeBudgetEditors() {
       form.dataset.error='true';
       if(!changes.length||changes.some(c=>!(Number(c.amount)>0))){output.textContent='请填写要修改的预算，金额须大于 0。';return;}
       const missing=changes.length===1&&inputs().some(i=>i.value!==i.defaultValue&&!i.disabled&&i.closest('[data-current=yes][data-amount=""]'));
-      const action=missing?'set_missing':scope?.value??'correct';
+      const action=missing?'set_missing':'correct';
       if(!missing&&!reason?.value.trim()){output.textContent='请填写更正原因。';reason?.focus();return;}
       const payload={scheduleId:form.dataset.schedule,revision:Number(form.dataset.revision),action,reason:reason?.value,
         ...(action==='correct'?{changes}:{[changes[0].stage==='testing'?'testBudget':'totalBudget']:changes[0].amount})};
       const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       form.dataset.saving='true';
-      if(action==='correct'&&!await businessConfirm('将按更正后的预算重算未确认绩效，已确认月份保持不变。',{title:'更正预算',confirmLabel:'确认更正'})){
+      if(action==='correct'&&!await businessConfirm('测试预算按整轮计算，整帖预算包含测试和放量。未确认绩效会重算，已确认月份保持不变。',{title:'更正预算',confirmLabel:'确认更正'})){
         delete form.dataset.saving;return;
       }
       const write=beginWrite(submit,'保存');

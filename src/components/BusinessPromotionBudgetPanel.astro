@@ -1,6 +1,5 @@
 ---
 import type {PromotionBudget} from '../db/promotion-budget';
-import {shanghaiDateKey} from '../db/promotion-rules.mjs';
 const {scheduleId,budget,ended} = Astro.props as {scheduleId:string;budget:PromotionBudget;ended:boolean};
 const money=(value:number|null)=>value===null?'未登记':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
 const {lines,scaling}=budget;
@@ -11,7 +10,6 @@ const active=(line:typeof lines[number])=>!ended&&line.scheduleId===scheduleId&&
 const editable=lines.length>0;
 const current=lines.find(active);
 const action=ended?'更正':current?.planFen===null?'补填':'修改';
-const adjustToday=current&&current.planFen!==null&&current.startedOn<shanghaiDateKey(new Date());
 const label=(line:typeof lines[number])=>{
  const round=lines.some(l=>l.scheduleId===line.scheduleId&&l.round>1);
  const stage=line.stage==='scaling'?'整帖':round?'测试 '+line.round:'测试';
@@ -43,7 +41,6 @@ const label=(line:typeof lines[number])=>{
     {scaling.map(item=><div class="post-budget-scale"><span>{multiple?'V'+item.version+' ':''}{item.only?'仅放量':'放量花费'}</span><strong>{money(item.spentFen)}</strong></div>)}
     <div class="post-budget-diff" data-budget-limit></div>
     {editable&&<div data-edit-only class="post-budget-actions">
-      {adjustToday&&<label data-budget-scope>生效时间<select name="scope"><option value="adjust">从今天起调整</option><option value="correct">更正原预算</option></select></label>}
       <input name="reason" maxlength="500" aria-label="更正原因" placeholder="填写更正原因" disabled required={current?.planFen!==null}/>
       <div><button type="button" data-budget-cancel>取消</button><button class="business-action-primary" type="submit">保存</button></div>
     </div>}

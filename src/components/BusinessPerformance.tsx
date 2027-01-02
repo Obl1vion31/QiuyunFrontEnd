@@ -220,7 +220,7 @@ function BudgetRecordResult({ row }: { row: PerformanceRow }) {
         <strong data-label={budgetColumns[3]}>{asMoney(item.spent)}</strong>
         <span className="performance-budget-verdict" data-label={budgetColumns[4]} data-tone={above ? 'over' : within ? 'within' : undefined}>
           {above ? '超出 ' + asMoney(excess) : within ? (lines.length > 1 ? '上限内' : '上限内，无需处理')
-            : excess === 0 ? '按生效日未超支' : ''}
+            : excess === 0 ? '原记录未超支' : ''}
         </span>
       </div>;
     })}
@@ -1210,7 +1210,7 @@ export default function BusinessPerformance({ initial, initialView, children }: 
               : <li>纯推广帖测试预算 {wholeMoney.format(rules.promotionBudgets.pureTesting)} 元。推广后持续复盘帖测试预算 {wholeMoney.format(rules.promotionBudgets.continuousTesting)} 元、整帖预算 {wholeMoney.format(rules.promotionBudgets.continuousTotal)} 元。系统自动应用。</li>)}
             {rules.version >= 13 ? <li>本轮测试上限和整帖上限分别为对应预算的 120%。</li> :
             <li>测试消耗最多可比已填预算高 20%。{rules.version >= 12 ? '放量后测试和放量共用整帖预算，上限为填报金额的 120%。' : rules.version >= 5 ? '已设整帖预算的帖子受整帖余额约束。' : '同时有整帖总额或独立放量额度时，受相应余额约束。'}</li>}
-            {rules.version >= 14 ? <li>超支按投放当天的额度核算。主管保存扣款金额后，直接计入推广结束月的绩效。未决定或选择不扣款时按 0 元计。</li> :
+            {rules.version >= 14 ? <li>同一轮测试按整轮预算核算，转放量后还要核对整帖上限。主管保存扣款金额后，直接计入推广结束月的绩效。未决定或选择不扣款时按 0 元计。</li> :
             rules.version >= 9 && <li>超支按投放当天的额度核算。前端主管保存扣款决定和告知记录，有生效协议及条款才计入试算。终审计入后显示已执行。</li>}
           </ul>
         </section>

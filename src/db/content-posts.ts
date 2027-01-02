@@ -39,8 +39,9 @@ export function contentNoteMatch(noteId: string) {
   if(!/^[0-9a-f]{24}$/i.test(noteId))return sql`false`;
   const path=String.raw`^https?://(www\.)?xiaohongshu\.com/(explore|discovery/item)/${noteId}([/?#]|$)`;
   return sql`(
-    exists(select 1 from operations_version_note_id ni
-      where ni.version_id = ${s.operationsContentVersion.id} and ni.publication_url is not null and ni.platform_note_id = ${noteId})
+    (select ni.platform_note_id from operations_version_note_id ni
+      where ni.version_id = ${s.operationsContentVersion.id} and ni.publication_url is not null
+      order by ni.effective_on desc nulls last limit 1) = ${noteId}
     or (${s.operationsContentSchedule.publicationUrl} ~* ${path}
       and not exists(select 1 from operations_version_note_id ni where ni.version_id = ${s.operationsContentVersion.id} and ni.publication_url is not null))
   )`;

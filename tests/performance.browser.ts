@@ -426,15 +426,13 @@ try {
   await note.waitFor({state: 'visible'});
   assert.equal(await note.textContent(), firstNote);
   await link.fill(noteLink(updatedNote));
-  await scope.waitFor();
+  assert.equal(await scope.count(),0);
   assert.equal(await note.textContent(), updatedNote);
-  await scope.locator('[name=linkScope][value=from_date]').check();
-  await scope.locator('[name=linkEffectiveOn]').fill('2026-12-03');
-  await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01d-employee-publication-link-scope');
+  await captureEmployeeForm(employeePage.locator('#publication-dialog'), '01d-employee-publication-link-correction');
   await savePublication(publicationCase.schedule.id);
   const notes = (await readVersionNotes(db, [publicationCase.version.id])).get(publicationCase.version.id);
   assert.ok(notes);
-  assert.equal(noteIdOn(notes.periods, '2026-12-02'), firstNote);
+  assert.equal(noteIdOn(notes.periods, '2026-12-02'), updatedNote);
   assert.equal(noteIdOn(notes.periods, '2026-12-03'), updatedNote);
   assert.equal(await storedAmounts(publicationCase.content.id), undefined);
 

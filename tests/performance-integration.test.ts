@@ -231,7 +231,7 @@ test('结束月只列有真实额度的投放，测试淘汰与历史原约定�
     const continuousRecorded = await promote('本期持续复盘已填预算', 'promotion_then_continuous', '2026-12-03');
     const bothLimits = await promote('同一天同时超过测试和整帖上限', 'promotion_then_continuous', '2026-12-03');
     const legacy = await promote('旧推广未填运营类型', null);
-    const adjusted = await promote('事后批准增额', 'promotion_only', '2026-12-01');
+    const adjusted = await promote('事后更正原预算', 'promotion_only', '2026-12-01');
     const oldApproval = await promote('历史已有明确批准', 'promotion_only');
     const afterNovemberApproval = await promote('十一月普通登记，十二月审批增额', 'promotion_only');
     const flatRecord = await promote('已有实填数值但暂缺历史', 'promotion_only', '2026-12-01');
@@ -259,7 +259,7 @@ test('结束月只列有真实额度的投放，测试淘汰与历史原约定�
       {contentId: adjusted.post.id, ...budgets,
         history: [{at: date('2026-12-01T10:00:00').toISOString(), actorId: operator.id, reason: '',
           before: original, after: testEntry},
-        {at: date('2026-12-20T10:00:00').toISOString(), actorId: supervisor.id, reason: '批准提高测试额度',
+        {at: date('2026-12-20T10:00:00').toISOString(), actorId: supervisor.id, reason: '更正测试额度',
           before: testEntry, after: budgets}]},
       {contentId: oldApproval.post.id, ...budgets,
         history: [{at: date('2026-11-10T10:00:00').toISOString(), actorId: supervisor.id, reason: '历史明确批准额度',
@@ -357,7 +357,7 @@ test('结束月只列有真实额度的投放，测试淘汰与历史原约定�
     assert.equal(budget(december,missingBoth),undefined);
     assert.equal(budget(december,missingTotal).budgetFacts?.overspend,1);
     assert.equal(budget(december,missingTotal).budgetRun?.totalLimit,null);
-    assert.equal(budget(december,backfilledBudget).budgetFacts?.overspend,25,'测试预算从补记生效日使用');
+    assert.equal(budget(december,backfilledBudget).budgetFacts?.overspend,1111.98,'补记测试预算覆盖整轮花费');
     assert.equal(budget(december,bothLimits),undefined);
 
     assert.equal(budget(january,bothLimits).budgetFacts?.overspend,46.53);
@@ -366,7 +366,7 @@ test('结束月只列有真实额度的投放，测试淘汰与历史原约定�
     assert.equal(budget(january,continuous),undefined,'跨月结束且无任何额度时不展示');
     assert.equal(budget(january,continuousRecorded).budgetRun?.total,1000.01);
     assert.equal(budget(january,continuousRecorded).budgetFacts?.overspend,0.01,'放量和测试共用已登记的旧整帖上限');
-    assert.equal(budget(january,adjusted).budgetFacts?.overspend,20,'增额保留生效日前的超支');
+    assert.equal(budget(january,adjusted).budgetFacts?.overspend,0,'按整轮最终预算计算超支');
     assert.equal(budget(january,adjusted).promotionPeriod?.endedOn,'2027-01-04');
 
     assert.equal(budget(november,whole),undefined);

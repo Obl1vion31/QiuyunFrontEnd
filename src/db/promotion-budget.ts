@@ -177,7 +177,7 @@ export async function readPromotionBudget(db: Reader,scheduleId:string,on=shangh
 type BudgetEdit = {stageBudget:StageBudget};
 /** 新预算写进同一份历史，旧的金额和来源继续可读。调用方已持有推广写入锁。 */
 export async function savePromotionBudget(db: Transaction,contentId:string,edit:BudgetEdit,actor:OperationsUser,
-  {expectedRevision,reason='',now=new Date(),effectiveOn}: {expectedRevision?:number;reason?:string;now?:Date;effectiveOn?:string}={}) {
+  {expectedRevision,reason='',now=new Date()}: {expectedRevision?:number;reason?:string;now?:Date}={}) {
   const [row]=await db.select().from(operationsPromotionBudget).where(eq(operationsPromotionBudget.contentId,contentId)).for('update');
   if(expectedRevision!==undefined && expectedRevision!==(row?.revision??0))
     throw new StaleWriteError('预算已被更新，请重新打开并核对最新金额。');
@@ -185,18 +185,14 @@ export async function savePromotionBudget(db: Transaction,contentId:string,edit:
   const history=budgetHistory(row);
   const previous=promotionBudgetOverrides(history);
   const {stageBudget}=edit;
-  const asOf=effectiveOn??shanghaiDateKey(now);
-  const priorStage=recordedStageBudget(history,stageBudget,asOf);
-  const latest=history.findLast(h=>h.stageBudget?.scheduleId===stageBudget.scheduleId&&
-    h.stageBudget.startedOn===stageBudget.startedOn&&h.stageBudget.stage===stageBudget.stage);
-  if(stageBudget.planFen===priorStage&&latest?.stageBudget?.planFen===priorStage)return;
-  if(priorStage!=null||latest) {
-    if(!reason.trim() || expectedRevision===undefined) throw new WorkflowError('请核对原预算并填写更正依据。',422);
-  }
+  const priorStage=recordedStageBudget(history,stageBudget,stageBudget.startedOn);
+  if(stageBudget.planFen===priorStage)return;
+  if(priorStage!==null&&(!reason.trim()||expectedRevision===undefined))
+    throw new WorkflowError('请核对原预算并填写更正依据。',422);
   const updated={
     ...previous,revision:(row?.revision??0)+1,updatedAt:now,
     history:[...(row?.history?.length ? row.history : history),{
-      actorId:actor.id,at:now.toISOString(),reason:reason.trim(),before:previous,after:previous,...edit,...(effectiveOn?{effectiveOn}:{}),
+      actorId:actor.id,at:now.toISOString(),reason:reason.trim(),before:previous,after:previous,...edit,effectiveOn:stageBudget.startedOn,
     }],
   };
   await db.insert(operationsPromotionBudget).values({contentId,...updated})
@@ -225,7 +221,7 @@ export async function savePromotionDecisionBudget(db:Transaction,input:{
     const used=testing?(budget.testStartedOn===effectiveOn?budget.roundSpentFen:0):budget.totalSpentFen;
     remaining=promotionBudgetLimit(planFen)-used;
     if(planFen!==savedPlan)
-      await savePromotionBudget(db,identity.contentId,{stageBudget:{scheduleId,stage,startedOn:effectiveOn,planFen}},actor,{now,effectiveOn});
+      await savePromotionBudget(db,identity.contentId,{stageBudget:{scheduleId,stage,startedOn:effectiveOn,planFen}},actor,{now});
   }
   if(remaining!==null && remaining<=0)
     throw new WorkflowError('已达到本阶段的投放上限，请先在聚光停投。',422);

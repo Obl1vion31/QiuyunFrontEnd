@@ -57,9 +57,8 @@ export async function readOwnership(db:Reader,context?:Awaited<ReturnType<typeof
    const same=entries.filter(o=>o.noteId===e.noteId);
    const pendingStart=!!e.noteId&&unresolved.has(e.noteId);
    const recipients=noteRecipients(same,pendingStart);
-   // 新版接手同一篇笔记以后，即使它后来换了链接，也不能倒流到旧版。
-   const handedOff=e.kind==='discarded'&&!!e.noteId&&entries.some(o=>o.startedOn>e.startedOn&&
-     (noteIdOn(o.periods,o.startedOn)===e.noteId||o.periods.some(p=>p.effectiveOn&&p.effectiveOn>=o.startedOn&&p.effectiveOn<=date&&p.platformNoteId===e.noteId)));
+   // 同一笔记已有后续版本开测，旧版不再接收残留。
+   const handedOff=e.kind==='discarded'&&same.some(o=>o.startedOn>e.startedOn);
    const otherSaved=same.some(o=>{
     const saved=savedByDay.get(o.campaignId+':'+date);
     return o.campaignId!==e.campaignId&&saved&&(saved.recordKind==='test_residual'||e.kind==='discarded'||o.kind==='discarded'||o.kind==='closed');

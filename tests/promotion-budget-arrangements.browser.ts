@@ -337,7 +337,10 @@ try {
   assert.deepEqual(attempts.map(response=>response.status()).sort(),[200,409]);
   assert.ok([100_000,110_000].includes((await budget(fillOnce)).testPlanFen!));
   const adjusted=await setBudgetPromise({action:'adjust',revision:1,testBudget:'1200',reason:'隔离验收角色限制'});
-  assert.equal(adjusted.status(),200,'复盘员工可以调整已填预算');
+  assert.equal(adjusted.status(),422,'旧页面不能把更正拆成按天调额');
+  const corrected=await setBudgetPromise({action:'correct',revision:1,reason:'更正本轮预算',
+    changes:[{scheduleId:fillOnce.schedule.id,stage:'testing',startedOn:(await budget(fillOnce)).testStartedOn,amount:'1200'}]});
+  assert.equal(corrected.status(),200,'复盘员工可以更正整轮预算');
 
   const waitTest=await post('示例 · 待定后首次开始测试');
   const waitScale=await post('示例 · 次日待安排');
@@ -690,7 +693,7 @@ try {
   const endpoint=baseURL+'/api/promotion-budget';
   const headers={Origin:baseURL};
   await staffBudget.locator('[data-budget-open]').click();
-  await staffBudget.locator('select[name=scope]').selectOption('correct');
+  assert.equal(await staffBudget.locator('select[name=scope]').count(),0);
   await staffBudget.locator('[data-budget-line] input:enabled').first().fill('730');
   await staffBudget.locator('[name=reason]').fill('更正测试记录');
   await settleBusinessUI(page);
@@ -716,24 +719,27 @@ try {
   await editBudget.press('Enter');
   const field=check.locator('[data-stage=testing] input');
   await field.fill('720');
-  await check.locator('[name=reason]').fill('增加本轮测试额度');
+  await check.locator('[name=reason]').fill('更正本轮测试预算');
   assert.equal(await check.locator('[data-budget-cap]').innerText(),'¥864.00');
-  await capture('22-adjust');
+  assert.equal(await check.locator('select[name=scope]').count(),0);
+  await capture('22-correct');
   await check.locator('[data-budget-cancel]').click();
   assert.equal(await check.locator('[data-budget-cap]').innerText(),'¥840.00');
   await editBudget.click();
   await field.fill('720');
-  await check.locator('[name=reason]').fill('增加本轮测试额度');
+  await check.locator('[name=reason]').fill('更正本轮测试预算');
   await viewer.route('**/api/promotion-budget',(route:any)=>route.abort(),{times:1});
   const saveBudget=check.getByRole('button',{name:'保存',exact:true});
   await saveBudget.click();
+  await respondToBusinessConfirm(viewer,true);
   await check.locator('output:not(:empty)').waitFor();
   assert.equal(await field.inputValue(),'720');
   await capture('23-retry');
   await saveBudget.click();
+  await respondToBusinessConfirm(viewer,true);
   await check.getByText('预算已保存。',{exact:true}).waitFor();
   assert.equal((await budget(sample)).testPlanFen,72_000);
-  assert.equal((await readPromotionBudget(db,sample.schedule.id,yesterday)).testPlanFen,70_000);
+  assert.equal((await readPromotionBudget(db,sample.schedule.id,yesterday)).testPlanFen,72_000);
   assert.equal((await boss.request.post(endpoint,{headers,data:patch})).status(),409);
   assert.equal((await boss.request.post(endpoint,{headers,data:{...patch,revision:2,changes:[{...patch.changes[0],stage:'scaling'}]}})).status(),422);
   await viewer.goto(baseURL+'/business/operations-schedule?display=ledger&month=2026-12&row='+sample.schedule.id);
