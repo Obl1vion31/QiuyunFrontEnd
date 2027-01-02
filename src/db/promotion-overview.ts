@@ -133,3 +133,25 @@ export function promotionOverview(input:{posts:PromotionTimelineRow[];campaigns:
 }
 export type PromotionOverview=ReturnType<typeof promotionOverview>[number];
 export const promotionDecisionLabels:Record<string,string>={restart_testing:'重新开始测试',test_continue:'测试继续',test_discarded:'测试淘汰',start_scaling:'测试接放量',scaling_continue:'放量继续',formal_discarded:'放量淘汰',ended:'推广周期结束',wait_continue:'继续当前状态',test_pause:'测试暂停',test_pending:'测试结束待定',scaling_pause:'放量暂停'};
+
+/** 只在复盘详情解释历史来源。旧版分段登记已经停用，普通的链接更正不能推断为重发。 */
+export function promotionSourceMessage(entry:Pick<PromotionOverview,'post'|'metrics'>,metric?:PromotionFact){
+  const {platformNoteId:current,previousLinkId:previous}=entry.post;
+  const source=metric?.juguangSource?.noteId;
+  if(!current||metric&&(!source||source===current))return null;
+  const earlier=entry.metrics.filter(m=>m.juguangSource?.noteId&&m.juguangSource.noteId!==current);
+  if(!earlier.length)return null;
+  const first=earlier[0].metricDate,last=earlier[earlier.length-1].metricDate;
+  const newPost=entry.metrics.find(m=>m.juguangSource?.noteId===current);
+  // 已核实的旧档同时留下原链接、分段更正和前后两篇的聚光日报。
+  if(!previous||!newPost||last>=newPost.metricDate||!earlier.every(m=>m.juguangSource?.noteId===previous)){
+    return metric?'这一天的聚光数据来自另一篇笔记。重新读取时会用当日保存的笔记 ID。'
+      :'部分日报记录的笔记 ID 与当前链接不同。重新读取时会用各条日报保存的笔记 ID。';
+  }
+  const reason='原笔记隐藏后，团队重新发帖测试。上方链接指向新笔记';
+  if(metric)return reason+'，这一天的消耗来自原笔记。';
+  const display=(date:string)=>first.slice(0,4)===last.slice(0,4)
+    ? Number(date.slice(5,7))+' 月 '+Number(date.slice(8))+' 日' : date;
+  const range=first===last?display(first):display(first)+'至 '+display(last);
+  return reason+'。'+range+'的 '+promotionTotals(earlier).spend!.toFixed(2)+' 元来自原笔记。';
+}

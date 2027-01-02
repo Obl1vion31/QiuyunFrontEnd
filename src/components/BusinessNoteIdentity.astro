@@ -1,12 +1,12 @@
 ---
-interface Props {value:string|null}
-const {value}=Astro.props;
+interface Props {value:string|null;label?:string;dynamic?:boolean}
+const {value,label='笔记 ID',dynamic=false}=Astro.props;
 ---
 <section class="business-note-identity" data-note-identity aria-label="笔记 ID">
-  <div class="business-note-heading"><span>笔记 ID</span><div class="business-note-actions">
-    {value&&<button type="button" data-copy-id={value}>复制</button>}
+  <div class="business-note-heading"><span>{label}</span><div class="business-note-actions">
+    {(value||dynamic)&&<button type="button" data-copy-id={value??""}>复制</button>}
   </div></div>
-  <code data-current-note-id>{value??'请在排期管理补充发布链接'}</code>
+  <code data-current-note-id>{value??(dynamic?'':'请在排期管理补充发布链接')}</code>
 </section>
 <script>import '../scripts/inline-note-identity';</script>
 <style is:global>

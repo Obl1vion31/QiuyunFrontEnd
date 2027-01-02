@@ -1,8 +1,8 @@
 ---
 import {resourceDomain,resourceDefinitions} from '../scripts/business-resource-links';
-interface Props {documentUrl?:string|null;postUrl?:string|null;name:string;dynamic?:boolean}
-const {documentUrl,postUrl,name,dynamic=false}=Astro.props;
-const resources=resourceDefinitions.map(item=>({...item,label:dynamic&&item.kind==='post'?'帖子链接':item.label,url:item.kind==='document'?documentUrl:postUrl}));
+interface Props {documentUrl?:string|null;postUrl?:string|null;name:string;dynamic?:boolean;legacy?:boolean}
+const {documentUrl,postUrl,name,dynamic=false,legacy=false}=Astro.props;
+const resources=resourceDefinitions.map(item=>({...item,label:(dynamic||legacy)&&item.kind==='post'?'帖子链接':item.label,url:item.kind==='document'?documentUrl:postUrl}));
 ---
 <nav class="surface-resources" data-resource-links data-schedule-resources={dynamic||undefined} aria-label={name+'的资料与帖子'}>
  {resources.map(item=>{const Tag=item.url||dynamic?'a':'div';return <Tag class="surface-resource" data-kind={item.kind} data-missing={!item.url||undefined} data-surface-press={item.url||dynamic?'directional':undefined} href={item.url||undefined} target={item.url||dynamic?'_blank':undefined} rel={item.url||dynamic?'noopener noreferrer':undefined} title={item.url||undefined} aria-disabled={dynamic&&!item.url?'true':undefined} tabindex={dynamic&&!item.url?-1:undefined} data-inspector-doc={dynamic&&item.kind==='document'?'':undefined} data-inspector-post={dynamic&&item.kind==='post'?'':undefined}>

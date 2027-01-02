@@ -48,9 +48,11 @@ export async function readOwnership(db:Reader,context?:Awaited<ReturnType<typeof
    const status=state?.currentStatus??c.currentStatus;
    const kind:Kind=endedOn&&endedOn<date?(status==='test_discarded'?'discarded':'closed'):
      ['testing','scaling'].includes(status)?'active':'review';
-   const noteId=noteIdOn(note.periods,date);
+   // 先按日报记录的笔记判断同日归属。换过链接的旧日报仍与当时的笔记核对。
+   const saved=savedByDay.get(c.id+':'+date);
+   const noteId=saved?.savedNoteId??noteIdOn(note.periods,date)??(saved?note.legacyNoteId:null);
    return {campaignId:c.id,scheduleId:p.scheduleId,startedOn:c.startedOn,endedOn,kind,status,
-    contentName:p.contentName,versionNumber:p.versionNumber,noteId,periods:note.periods,mappingFingerprint:note.fingerprint,
+    contentName:p.contentName,versionNumber:p.versionNumber,noteId,periods:note.periods,mappingFingerprint:saved?.savedMapping??note.fingerprint,
     sourceStageStartedOn:testingCycleOn(c,ctx,endedOn??date)?.startedOn??c.startedOn};
   });
   return entries.map(e=>{

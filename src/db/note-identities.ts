@@ -5,6 +5,7 @@ import {WorkflowError,type Transaction} from './schedule-workflow';
 import {noteIdOn,type NoteIdPeriod} from './note-identity-rules';
 import * as s from './schema';
 import type {ResolvedPublicationNote} from './publication-note-link';
+import {mayKeepEmptyPublicationLink} from './publication-rules.mjs';
 import {publicationNoteId} from './publication-link.mjs';
 
 type Reader=Database|Transaction;
@@ -16,25 +17,38 @@ const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value))
 const promotedHistory=sql<boolean>`exists(select 1 from operations_content_schedule ns where ns.content_version_id=${s.operationsContentVersion.id} and (ns.is_promoted or exists(select 1 from operations_promotion_campaign nc where nc.schedule_id=ns.id)))`;
 const published=sql<boolean>`exists(select 1 from operations_content_schedule ns where ns.content_version_id=${s.operationsContentVersion.id} and ns.actual_publish_at is not null)`;
 
+// 最早的帖子没有版本登记。它的 ID 只能给原版使用，不能带到后来创建的改帖。
+export function legacyNoteIdFor(row:{versionNumber:number;sourceVersionId:string|null;actualPublishAt:Date|null;publicationUrl:string|null},
+    baselineId:string|null|undefined, originalId:string|null) {
+  if(!mayKeepEmptyPublicationLink(row))return null;
+  return baselineId??(row.versionNumber===0&&!row.sourceVersionId?originalId:null);
+}
+
 /** 批量读取，不在每个日度记录或资料气泡中重复查库。 */
 export async function readVersionNotes(db:Reader,versionIds:string[]) {
   const ids=[...new Set(versionIds)];
   const rows=ids.length?await db.select({id:s.operationsContentVersion.id,contentId:s.operationsContentVersion.contentId,
     versionNumber:s.operationsContentVersion.versionNumber,sourceVersionId:s.operationsContentVersion.sourceVersionId,workType:s.operationsContentVersion.workType,
-    promoted:promotedHistory,published}).from(s.operationsContentVersion)
+    promoted:promotedHistory,published,originalId:s.operationsContent.platformNoteId}).from(s.operationsContentVersion)
     .innerJoin(s.operationsContent,eq(s.operationsContent.id,s.operationsContentVersion.contentId))
     .where(inArray(s.operationsContentVersion.id,ids)):[];
-  const urls=ids.length?await db.select({versionId:s.operationsContentSchedule.contentVersionId,link:s.operationsContentSchedule.publicationUrl})
+  const urls=ids.length?await db.select({versionId:s.operationsContentSchedule.contentVersionId,publicationUrl:s.operationsContentSchedule.publicationUrl,actualPublishAt:s.operationsContentSchedule.actualPublishAt})
     .from(s.operationsContentSchedule).where(and(inArray(s.operationsContentSchedule.contentVersionId,ids),isNull(s.operationsContentSchedule.cancelledAt))):[];
-  const links=new Map(urls.map(r=>[r.versionId,r.link]));
+  const links=new Map(urls.map(r=>[r.versionId,r]));
   const saved=ids.length?await db.select().from(s.operationsVersionNoteId).where(inArray(s.operationsVersionNoteId.versionId,ids)).orderBy(asc(s.operationsVersionNoteId.effectiveOn)):[];
-  return new Map(rows.map(row=>{
+  return new Map(rows.map(({originalId,...row})=>{
     const stored=saved.filter(p=>p.versionId===row.id);
     // 旧记录可能存过多条链接。全版本采用最后一次登记的完整链接，短链用登记时解析的结果。
     const latest=stored.findLast(p=>p.effectiveOn!==null&&p.publicationUrl)??stored.find(p=>p.publicationUrl);
-    const url=latest?.publicationUrl??links.get(row.id)??null;
+    const schedule=links.get(row.id);
+    const url=latest?.publicationUrl??schedule?.publicationUrl??null;
+    const baseline=stored.find(p=>p.effectiveOn===null);
+    const legacyNoteId=!url&&schedule?legacyNoteIdFor({...row,...schedule},baseline?.platformNoteId,originalId):null;
+    // 旧系统曾按日期换链接。这里只保留原链接的 ID 供复盘解释，不参与取数。
+    const previousLinkId=baseline?.mode==='legacy'&&latest?.effectiveOn&&latest.mode==='correction'
+      ? publicationNoteId(baseline.publicationUrl) : null;
     const periods:NoteIdPeriod[]=[{effectiveOn:null,platformNoteId:publicationNoteId(url),publicationUrl:url}];
-    return [row.id,{...row,periods,fingerprint:digest(periods.map(({effectiveOn,platformNoteId})=>({effectiveOn,platformNoteId}))),mode:stored.find(p=>p.effectiveOn===null)?.mode??null}];
+    return [row.id,{...row,periods,legacyNoteId,previousLinkId,fingerprint:digest(periods.map(({effectiveOn,platformNoteId})=>({effectiveOn,platformNoteId}))),mode:baseline?.mode??null}];
   }));
 }
 export type VersionNote=Awaited<ReturnType<typeof readVersionNotes>> extends Map<string,infer T>?T:never;

@@ -263,6 +263,13 @@ function initialize(){
         setInspectorText('[data-inspector-planned]', record.plannedDisplay);
         setInspectorText('[data-inspector-actual]', record.actualDisplay);
         setInspectorCompletion(record);
+        const historyNote=inspector.querySelector('[data-note-history]');
+        const legacyId=record.actualPublishAt&&!record.publicationUrl?record.legacyNoteId:null;
+        historyNote.hidden=!legacyId;
+        historyNote.querySelector('[data-current-note-id]').textContent=legacyId??'';
+        const copyNote=historyNote.querySelector('[data-copy-id]');
+        copyNote.dataset.copyId=legacyId??'';
+        copyNote.textContent='复制';
         setInspectorText('[data-inspector-delay-label]',record.delayLabel);inspector.querySelector('[data-inspector-delay-label]').hidden=!record.delayLabel;
         const dependency=inspector.querySelector('[data-inspector-dependency]');
         const facts=dependency.querySelector('[data-dependency-facts]');

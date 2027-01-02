@@ -3,8 +3,10 @@ function initialize(){
   root.dataset.noteUiReady='true';
   root.querySelector<HTMLButtonElement>('[data-copy-id]')?.addEventListener('click',async event=>{
    const button=event.currentTarget as HTMLButtonElement;
-   try{await navigator.clipboard.writeText(button.dataset.copyId!);button.textContent='已复制';}
-   catch{button.textContent='复制失败';}
+   const id=button.dataset.copyId;
+   if(!id)return;
+   try{await navigator.clipboard.writeText(id);if(button.dataset.copyId===id)button.textContent='已复制';}
+   catch{if(button.dataset.copyId===id)button.textContent='复制失败';}
   });
  });
 }

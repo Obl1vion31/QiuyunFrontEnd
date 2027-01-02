@@ -19,6 +19,8 @@ import BusinessPendingChanges from '../../components/BusinessPendingChanges.astr
 import BusinessScheduleApprovals from '../../components/BusinessScheduleApprovals.astro';
 import BusinessDateTimeFields from '../../components/BusinessDateTimeFields.astro';
 import BusinessInspector from '../../components/BusinessInspector.astro';
+import BusinessNoteHistory from '../../components/BusinessNoteHistory.astro';
+import {legacyNoteIdFor} from '../../db/note-identities';
 import BusinessResourceLinks from '../../components/BusinessResourceLinks.astro';
 import SchedulePlacement from '../../components/SchedulePlacement.astro';
 import BusinessViewSwitch from '../../components/BusinessViewSwitch.astro';
@@ -38,12 +40,12 @@ import BusinessConsoleToolbar from '../../components/BusinessConsoleToolbar.astr
 import BusinessToolbarActions from '../../components/BusinessToolbarActions.astro';
 import BusinessToolbarPeriodNav from '../../components/BusinessToolbarPeriodNav.astro';
 import BusinessToolbarSegmented from '../../components/BusinessToolbarSegmented.astro';
-import { asc, desc, eq,isNull } from 'drizzle-orm';
+import { and, asc, desc, eq,isNull } from 'drizzle-orm';
 import { getDb } from '../../db/client';
 import {
   operationsCategory,
   operationsContentSchedule,
-  operationsContentVersion,
+  operationsContentVersion,operationsVersionNoteId,
   operationsSubject,
 } from '../../db/schema';
 import { readPromotionContext } from '../../db/promotion-pauses';
@@ -137,6 +139,7 @@ let rows: Array<{
   workType: string; contentName: string; subjectId: string; subjectName: string; categoryId: string | null; categoryName: string | null;
   contentRole:import('../../db/content-roles').ContentRole|null;operationType:import('../../db/operation-types').OperationType|null; revisionSummary: string | null; projectDocUrl: string | null;
   syncToMoments: boolean; isPromoted: boolean; promotionStatus: string; plannedPublishAt: Date; actualPublishAt: Date | null;
+  baselineId:string|null;originalId:string|null;
   completionStatus: string; planRevision: number; delayThresholdHours:number; publicationUrl:string|null;publicationRevision:number;
 }> = [];
 let dependencies:Awaited<ReturnType<typeof readScheduleDependencies>>=new Map();
@@ -146,6 +149,7 @@ try {
   [rows, notifications, campaignRows, promotionContext,versionHistory] = await Promise.all([database.select({
     id: operationsContentSchedule.id,writeVersion:scheduleWriteVersion,
     versionId: operationsContentVersion.id,
+    baselineId:operationsVersionNoteId.platformNoteId,originalId:operationsContent.platformNoteId,
     contentId: operationsContentVersion.contentId,contentRole:operationsContent.contentRole,operationType:operationsContent.operationType,
     versionNumber: operationsContentVersion.versionNumber,
     sourceVersionId: operationsContentVersion.sourceVersionId,
@@ -168,6 +172,7 @@ try {
     completionStatus: operationsContentSchedule.completionStatus,
   }).from(operationsContentSchedule)
     .innerJoin(operationsContentVersion, eq(operationsContentSchedule.contentVersionId, operationsContentVersion.id))
+    .leftJoin(operationsVersionNoteId,and(eq(operationsVersionNoteId.versionId,operationsContentVersion.id),isNull(operationsVersionNoteId.effectiveOn)))
     .innerJoin(operationsContent,eq(operationsContentVersion.contentId,operationsContent.id)).innerJoin(operationsSubject, eq(operationsContentVersion.subjectId, operationsSubject.id))
     .leftJoin(operationsCategory, eq(operationsContentVersion.categoryId, operationsCategory.id))
     .where(isNull(operationsContentSchedule.cancelledAt))
@@ -224,8 +229,9 @@ const clientRows = rows.map((row) => {
   const dependency=dependencies.get(row.id);
   const child = rows.find((candidate) => candidate.sourceVersionId === row.versionId);
   const source = row.sourceVersionId ? rows.find((candidate) => candidate.versionId === row.sourceVersionId) : undefined;
+  const {baselineId,originalId,...details}=row;
   return {
-    ...row, requiresPlanApproval:false,
+    ...details, legacyNoteId:legacyNoteIdFor(row,baselineId,originalId), requiresPlanApproval:false,
     dependencyRevision:dependency?.revision??0,dependencyRequiredBy:inputDateTime(dependency?.requiredBy??null),
     dependencyProposedAt:inputDateTime(dependency?.proposedAt??null),dependencyReceivedAt:dependency?.receivedAt ? inputDateTime(new Date(dependency.receivedAt)) : '',
     dependencySupplements:dependency?.supplements?.map(date => inputDateTime(new Date(date)))??[],dependencyFollowUpAt:inputDateTime(dependency?.followUpAt??null),
@@ -394,6 +400,7 @@ const clientCategories=subjectCategories;
                 <details class="schedule-detail-section" data-inspector-dependency hidden><summary>需求记录</summary><dl class="detail-list" data-dependency-facts></dl><p data-dependency-note></p></details>
                 <section class="inspector-section schedule-workflow-panel" data-schedule-workflow aria-label="当前待处理" hidden></section>
                 <BusinessResourceLinks dynamic name="当前帖子"/>
+                <BusinessNoteHistory dynamic/>
                 <section class="non-plan-panel schedule-detail-section" data-review-plan-panel hidden aria-label="生命周期与复盘">
                   <div data-progress-view></div>
                   <details data-review-management hidden><summary>管理复盘</summary>

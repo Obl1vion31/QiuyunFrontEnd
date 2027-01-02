@@ -1,5 +1,6 @@
 ---
 import BusinessResourceLinks from './BusinessResourceLinks.astro';
+import BusinessNoteHistory from './BusinessNoteHistory.astro';
 import BusinessNoteIdentity from './BusinessNoteIdentity.astro';
 import {businessDateTime} from '../scripts/business-date';
 import {noteIdOn,noteLinkOn} from '../db/note-identity-rules';
@@ -9,23 +10,27 @@ import BusinessPromotionMetric from './BusinessPromotionMetric.astro';
 import BusinessPromotionBudgetPanel from './BusinessPromotionBudgetPanel.astro';
 import BusinessPromotionTimeline from './BusinessPromotionTimeline.astro';
 import BusinessPromotionWaitRanges from './BusinessPromotionWaitRanges.astro';
-import type {PromotionOverview,PromotionFact} from '../db/promotion-overview';
+import {promotionSourceMessage,type PromotionOverview,type PromotionFact} from '../db/promotion-overview';
 import type {readPromotionContext} from '../db/promotion-pauses';
 import type {operationsPromotionTimelineAudit} from '../db/schema';
-interface Props {entry:PromotionOverview;context:Awaited<ReturnType<typeof readPromotionContext>>;audits:(typeof operationsPromotionTimelineAudit.$inferSelect)[];closeHref:string;metric?:PromotionFact}
-const {entry,context,audits,closeHref,metric}=Astro.props;
+interface Props {history:boolean;entry:PromotionOverview;context:Awaited<ReturnType<typeof readPromotionContext>>;audits:(typeof operationsPromotionTimelineAudit.$inferSelect)[];closeHref:string;metric?:PromotionFact}
+const {entry,context,audits,closeHref,metric,history}=Astro.props;
 const selectedNoteId=metric?noteIdOn(entry.post.noteIdPeriods,metric.metricDate):entry.post.platformNoteId;
 const selectedLink=noteLinkOn(entry.post.noteIdPeriods,metric?.metricDate??shanghaiDateKey(new Date()),entry.post.publicationUrl);
+const legacyId=history&&!selectedLink?entry.post.legacyNoteId:null;
+const message=history&&selectedLink?promotionSourceMessage(entry,metric):null;
+const dayId=message&&metric?.juguangSource?.noteId;
 const ranges=context.waitRanges.filter(r=>entry.campaigns.some(c=>c.id===r.campaignId)&&(!metric||r.startedOn<=metric.metricDate&&r.endedOn>=metric.metricDate));
 const holds=context.holds.filter(r=>entry.campaigns.some(c=>c.id===r.campaignId));
 ---
 <header><div class="promotion-inspector-heading"><h2 data-inspector-title>{entry.post.contentName}</h2><div class="promotion-inspector-subline"><p>V{entry.post.versionNumber} · {entry.post.subjectName}</p><span class="promotion-inspector-status" data-stage={entry.status}>当前 · {entry.statusLabel}</span></div></div><a href={closeHref} data-close-inspector aria-label="关闭生命周期详情">×</a></header>
 <div class="promotion-detail" data-collaboration-resource={`schedule:${entry.scheduleId}`} data-collaboration-label={entry.post.contentName}>
- <BusinessResourceLinks documentUrl={entry.post.projectDocUrl} postUrl={selectedLink} name={entry.post.contentName}/>
+ <BusinessResourceLinks documentUrl={entry.post.projectDocUrl} postUrl={selectedLink} legacy={!!legacyId} name={entry.post.contentName}/>
+ <BusinessNoteHistory legacyId={legacyId} message={message}/>
  {metric&&<a class="promotion-all-business" data-inspector-key={entry.key} href={`?${new URLSearchParams({...Object.fromEntries(Astro.url.searchParams),campaign:entry.key})}`}>整帖预算与业务历史</a>}
  {!metric&&entry.post.isPromoted&&<BusinessPromotionBudgetPanel scheduleId={entry.scheduleId} budget={entry.post.budget} ended={entry.closed}/>}
- <details class="surface-resource-meta"><summary>发布时间与笔记 ID</summary><dl class="promotion-detail-meta promotion-references"><div><dt>应发时间</dt><dd>{entry.post.plannedPublishAt?businessDateTime(entry.post.plannedPublishAt):'—'}</dd></div><div><dt>实发时间</dt><dd>{entry.post.actualPublishAt?businessDateTime(entry.post.actualPublishAt):'—'}</dd></div></dl>
- <BusinessNoteIdentity value={selectedNoteId??null}/>
+ <details class="surface-resource-meta"><summary>{legacyId?'发布时间':'发布时间与笔记 ID'}</summary><dl class="promotion-detail-meta promotion-references"><div><dt>应发时间</dt><dd>{entry.post.plannedPublishAt?businessDateTime(entry.post.plannedPublishAt):'—'}</dd></div><div><dt>实发时间</dt><dd>{entry.post.actualPublishAt?businessDateTime(entry.post.actualPublishAt):'—'}</dd></div></dl>
+ {!legacyId&&<BusinessNoteIdentity value={dayId||selectedNoteId} label={dayId?'当日笔记 ID':message?'当前笔记 ID':'笔记 ID'}/>}
  </details>
  {metric&&<BusinessPromotionMetric metric={metric} entry={entry}
    tested={hasReviewedTest(entry.campaigns.find(c=>c.id===metric.campaignId)!,context,metric.metricDate)}/>}

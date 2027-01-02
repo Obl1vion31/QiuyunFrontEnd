@@ -1,0 +1,19 @@
+---
+import BusinessNoteIdentity from './BusinessNoteIdentity.astro';
+interface Props {legacyId?:string|null;dynamic?:boolean;message?:string|null}
+const {legacyId=null,dynamic=false,message}=Astro.props;
+---
+{(legacyId||dynamic||message)&&<div class="note-history" data-note-history hidden={dynamic}>
+  {(legacyId||dynamic)&&<BusinessNoteIdentity value={legacyId} label="历史笔记 ID" dynamic={dynamic}/>}
+  <div class="note-history-text">
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><circle cx="8" cy="8" r="6.6"/><path d="M8 7.4v3.8M8 4.75v.25"/></svg>
+    <span>{message??'该帖为旧版本记录，因此只有笔记 ID，没有记录对应的笔记链接。'}</span>
+  </div>
+</div>}
+<style>
+.note-history{min-width:0;display:flow-root;margin-top:-4px}
+.note-history[hidden]{display:none}
+.note-history :global(.business-note-identity){margin:12px 0 8px}
+.note-history-text{font:400 13px/1.65 var(--console-font);color:#506a7c;display:flex;gap:8px;align-items:flex-start;margin:10px 0 16px;padding:10px 12px;background:#f2f7fb;border-radius:8px;text-align:left}
+.note-history-text svg{flex:none;margin-top:3px;color:#587893}
+</style>

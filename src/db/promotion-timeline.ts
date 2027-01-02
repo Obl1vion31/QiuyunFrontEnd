@@ -124,13 +124,13 @@ export async function readPromotionTimeline(db: Reader, now = new Date(), onlySc
   const today=shanghaiDateKey(now);
   const [noteStates,budgets]=await Promise.all([readVersionNotes(db,rows.map(row=>row.versionId)),readPromotionBudgets(db,rows.map(row=>row.contentId),today)]);
   return (await promotionQueueRows(db,rows,plans,context,now)).map(row=>{
-    const noteIdPeriods=noteStates.get(row.versionId)!.periods;
+    const {periods:noteIdPeriods,legacyNoteId,previousLinkId,fingerprint:noteIdFingerprint}=noteStates.get(row.versionId)!;
     const platformNoteId=noteIdOn(noteIdPeriods,today);
     const owned=context.campaigns.filter(c=>c.scheduleId===row.scheduleId),ids=new Set(owned.map(c=>c.id));
     const snapshot={schedule:withoutLegacyDelay(schedules.find(record=>record.id===row.scheduleId)!),plan:row.plan,campaigns:owned,metrics:allMetrics.filter(m=>ids.has(m.campaignId)),ranges:context.waitRanges.filter(r=>ids.has(r.campaignId)),stages:allStages.filter(r=>ids.has(r.campaignId)),decisions:context.stateChanges.filter(r=>ids.has(r.campaignId)),holds:context.holds.filter(r=>ids.has(r.campaignId))};
     const reviewedBeforeWait=!!row.campaign && row.ranges.some(range=>range.stageType==='testing' && !range.nextDecision &&
       hasReviewedTest(row.campaign,context,range.startedOn));
-    return {...row,reviewedBeforeWait,budget:promotionBudgetForSchedule(budgets.get(row.contentId)!,row.scheduleId,row.campaign??undefined,context,today,row.operationType,row.publishedOn),publicationUrl:noteLinkOn(noteIdPeriods,today,row.publicationUrl),platformNoteId,noteIdPeriods,noteIdFingerprint:noteStates.get(row.versionId)!.fingerprint,
+    return {...row,reviewedBeforeWait,budget:promotionBudgetForSchedule(budgets.get(row.contentId)!,row.scheduleId,row.campaign??undefined,context,today,row.operationType,row.publishedOn),publicationUrl:noteLinkOn(noteIdPeriods,today,row.publicationUrl),platformNoteId,noteIdPeriods,noteIdFingerprint,legacyNoteId,previousLinkId,
       hasMetrics:snapshot.metrics.length>0,fingerprint:timelineFingerprint(snapshot)};
   });
 }
