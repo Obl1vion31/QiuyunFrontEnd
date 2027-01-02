@@ -190,7 +190,8 @@ try {
   }
   timelineRows=await readPromotionTimeline(database,now,undefined,promotionContext);
   campaigns = campaigns.map(campaign => {
-    if (!promotionContext.waitRanges.some(range => range.campaignId === campaign.id)) return campaign;
+    if (!promotionContext.waitRanges.some(range => range.campaignId === campaign.id)
+      && !promotionContext.stateChanges.some(change=>change.campaignId===campaign.id)) return campaign;
     const state = promotionStateOn(campaign, promotionContext, today);
     if (!state) return campaign;
     stages = [...stages.filter(stage => stage.campaignId !== campaign.id), ...state.stages.map(stage => ({ ...stage, campaignId: campaign.id, id: `${campaign.id}:${stage.stageType}:${stage.startedOn}` }))];
@@ -379,7 +380,7 @@ const historyHref = (overrides: Record<string, string>) => {
       document.addEventListener('business:inspector-render', initializeHistoryEditors);
 
     </script>
-    <script>import '../../scripts/promotion-note-correction';import '../../scripts/juguang-daily';</script>
+    <script>import '../../scripts/juguang-daily';</script>
   </body>
 </html>
 

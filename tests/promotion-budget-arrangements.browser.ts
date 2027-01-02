@@ -336,8 +336,8 @@ try {
   ]);
   assert.deepEqual(attempts.map(response=>response.status()).sort(),[200,409]);
   assert.ok([100_000,110_000].includes((await budget(fillOnce)).testPlanFen!));
-  const forbidden=await setBudgetPromise({action:'adjust',revision:1,testBudget:'1200',reason:'隔离验收角色限制'});
-  assert.equal(forbidden.status(),403,'员工只可首次填写，改额度由管理员确认');
+  const adjusted=await setBudgetPromise({action:'adjust',revision:1,testBudget:'1200',reason:'隔离验收角色限制'});
+  assert.equal(adjusted.status(),200,'复盘员工可以调整已填预算');
 
   const waitTest=await post('示例 · 待定后首次开始测试');
   const waitScale=await post('示例 · 次日待安排');
@@ -684,12 +684,19 @@ try {
   await page.goto(target);
   const staffBudget=page.locator('[data-inspector] [data-promotion-budget-panel]').first();
   await staffBudget.waitFor();
-  assert.equal(await staffBudget.locator('[data-budget-open]').count(),0);
+  assert.equal(await staffBudget.locator('[data-budget-open]').count(),1);
   const patch={scheduleId:sample.schedule.id,revision:1,action:'correct',reason:'更正测试记录',
     changes:[{scheduleId:sample.schedule.id,stage:'testing',startedOn:yesterday,amount:'730'}]};
   const endpoint=baseURL+'/api/promotion-budget';
   const headers={Origin:baseURL};
-  assert.equal((await worker.request.post(endpoint,{headers,data:patch})).status(),403);
+  await staffBudget.locator('[data-budget-open]').click();
+  await staffBudget.locator('select[name=scope]').selectOption('correct');
+  await staffBudget.locator('[data-budget-line] input:enabled').first().fill('730');
+  await staffBudget.locator('[name=reason]').fill('更正测试记录');
+  await settleBusinessUI(page);
+  await page.locator('[data-inspector]:visible').first().screenshot({path:resolve(folder,'employee-correction.png'),animations:'disabled'});
+  await staffBudget.locator('[data-budget-cancel]').click();
+  assert.equal((await worker.request.post(endpoint,{headers,data:{...patch,reason:''}})).status(),422);
   const boss=await browser.newContext({viewport:{width:1440,height:940},reducedMotion:'reduce',locale:'zh-CN',timezoneId:'Asia/Shanghai'});
   assert.equal((await boss.request.post(baseURL+'/api/auth/sign-in/username',{headers,data:admin})).status(),200);
   const viewer=await boss.newPage();

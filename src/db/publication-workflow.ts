@@ -30,8 +30,7 @@ function checkRevision(schedule:{planRevision:number;publicationRevision:number}
 }
 /** 统一发布登记；允许定时发布的未来时间，保存后直接已发送。 */
 export async function registerPublication(db:Database,id:string,input:z.infer<typeof publicationSchema>,dailyReasons:z.infer<typeof reasonSchema>[],confirmReset:boolean,actor:OperationsUser,registeredAt?:Date) {
-  const [target]=await db.select({promoted:schedules.isPromoted,hasCampaign:sql<boolean>`exists(select 1 from operations_promotion_campaign c where c.schedule_id=${schedules.id})`}).from(schedules).where(eq(schedules.id,id));
-  const resolved=input.publicationUrl&&(target?.promoted||target?.hasCampaign)?await resolvePublicationNote(input.publicationUrl):null;
+  const resolved=input.publicationUrl?await resolvePublicationNote(input.publicationUrl):null;
   return db.transaction(async tx=>{
     await lockPromotionWorkflow(tx);
     await lockPerformanceClose(tx, true);

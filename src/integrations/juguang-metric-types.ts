@@ -15,6 +15,7 @@ export interface JuguangMetricSource {
   noteId: string;
   mappingFingerprint: string;
   advertiserIds: number[];
+  accounts?: Array<{advertiserId:number;spend:number;platformOpenCount:number;platformLeadCount:number}>;
   original: JuguangMetricValues;
   overriddenFields: JuguangMetricField[];
   overrideReason: string | null;

@@ -1,9 +1,10 @@
 import {savePromotionDecisionBudget} from './promotion-budget';
 import type {OperationsUser} from '../auth/permissions';
 import {requestUsedMessage,staleRecordMessage} from './business-messages';
+import {readOwnership,hasResidualData} from './promotion-ownership';
 import {juguangDailyChanges} from '../integrations/juguang-daily';
 import {StaleWriteError} from './schedule-workflow';
-import {requireVersionNote,fillInitialVersionNote} from './note-identities';
+import {requireVersionNote} from './note-identities';
 import {noteIdOn} from './note-identity-rules';
 import {syncContinuousCheckpoints} from './continuous-schedule';
 import {testingCycleOn} from './promotion-cycles.mjs';
@@ -64,8 +65,8 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
     if (!fingerprintChecked && data.fingerprint && timelineFingerprint(before) !== data.fingerprint)
         throw new StaleWriteError(staleRecordMessage("这篇帖子的推广记录"));
     if (campaign.platformNoteId && data.platformNoteId && campaign.platformNoteId !== data.platformNoteId)
-        throw new WorkflowError('已有笔记 ID 不能在每日复盘中覆盖，请使用资料更正入口。', 422);
-    if (!campaign.platformNoteId && !data.platformNoteId)
+        throw new WorkflowError('发布链接已变化，请重新读取，当前输入已保留。', 422);
+    if (!campaign.platformNoteId)
         return { kind: 'note-id-required' as const };
     const allMetrics = await transaction.select().from(operationsPromotionDailyMetric)
         .where(eq(operationsPromotionDailyMetric.campaignId, campaign.id))
@@ -82,14 +83,18 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
     if(!residual&&!requiredStage&&dailyState?.endedOn&&data.metricDate>dailyState.endedOn)
         return {kind:'not-required' as const};
     const meetingDecision=meetingDecisionOn(context.meetingDecisions,campaign.id,nextDateKey(data.metricDate));
-    if(meetingDecision){
+    if(!residual&&meetingDecision){
         const target=meetingDecision.action==='restart_testing'?'restart_testing':meetingDecision.targetStatus;
         const expected=meetingReviewDecision(actualStatus,target);
         if(!expected)throw new WorkflowError(`${data.metricDate} 是“${promotionActualLabels[actualStatus!]??actualStatus}”，但 ${nextDateKey(data.metricDate)} 的例会安排是“${target==='restart_testing'?'重新开始测试':promotionActualLabels[target]??target}”。请先核对这两天的安排，当前指标未保存。`,422);
         if(data.reviewDecision!==expected)throw new WorkflowError('下一步由例会确定，修改必须填写理由。',422);
     }
+    const owner=(await readOwnership(transaction,context))(data.metricDate).find(o=>o.campaignId===campaign.id);
+    if(!owner||(!owner.eligible&&(residual||hasResidualData(data)||!!data.impressionCount)))
+        throw new WorkflowError('这一天的聚光归属已变化，请核对开测安排并重新读取。',409);
     if (residual) {
-        if (campaign.currentStatus !== 'test_discarded' || !campaign.endedOn || data.metricDate <= campaign.endedOn || data.stageTypeSnapshot !== 'testing' || data.reviewDecision !== 'test_discarded')
+        if(!hasResidualData(data))throw new WorkflowError('仅有曝光或没有消耗、点击和转化，无需补录。',422);
+        if (owner.kind !== 'discarded' || !owner.endedOn || data.metricDate <= owner.endedOn || data.stageTypeSnapshot !== 'testing' || data.reviewDecision !== 'test_discarded')
             return { kind: 'invalid-residual' as const };
     }
     else {
@@ -108,11 +113,7 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
     const replayed = residual ? null : replayPromotionHistory(campaign.startedOn, [...allMetrics, newFact].sort((a, b) => a.metricDate.localeCompare(b.metricDate)), { ...promotionReplayOptions(campaign, context), asOf: today });
     if (!residual && !replayed)
         return { kind: 'invalid-decision' as const };
-    const imported=await juguangDailyChanges(transaction,{id:null,updatedAt:null,campaignId:campaign.id,metricDate:data.metricDate,draftNoteId:data.platformNoteId},data,sessionId);
-    if (!campaign.platformNoteId && data.platformNoteId) {
-        await fillInitialVersionNote(transaction,campaign.versionId,data.metricDate,data.platformNoteId);
-        if(imported.juguangSource)imported.juguangSource={...imported.juguangSource,mappingFingerprint:(await requireVersionNote(transaction,campaign.versionId)).fingerprint};
-    }
+    const imported=await juguangDailyChanges(transaction,{id:null,updatedAt:null,campaignId:campaign.id,metricDate:data.metricDate},data,sessionId,owner);
     const [metric] = await transaction.insert(operationsPromotionDailyMetric).values({
         campaignId: campaign.id,
         metricDate: data.metricDate,
@@ -169,6 +170,6 @@ export async function writePromotionDaily(transaction: Transaction, data: DailyI
 export function requireDailySaved(saved: Awaited<ReturnType<typeof writePromotionDaily>>) {
     if (saved.kind === 'saved')
         return saved;
-    const messages = { 'not-required': '这一天已在推广结束之后，无需补填零值。已有数据仍保留在历史中。', duplicate: '这一天已经完成复盘，请核对后更正原记录。', missing: '没有找到推广活动。', closed: '该推广活动已经结束。', 'note-id-required': '保存日度复盘前，请补填这篇帖子的小红书笔记 ID。', 'invalid-residual': '只允许为测试淘汰活动补录结束日之后的真实残留数据。', 'invalid-decision': '复盘选择与当前推广阶段不匹配。', 'out-of-order': saved.kind === 'out-of-order' ? `请先完成 ${saved.expectedDate} 的日度复盘。` : '' };
+    const messages = { 'not-required': '这一天已在推广结束之后，无需补填零值。已有数据仍保留在历史中。', duplicate: '这一天已经完成复盘，请核对后更正原记录。', missing: '没有找到推广活动。', closed: '该推广活动已经结束。', 'note-id-required': '保存日度复盘前，请在排期管理补充发布链接。', 'invalid-residual': '只允许为测试淘汰活动补录结束日之后的真实残留数据。', 'invalid-decision': '复盘选择与当前推广阶段不匹配。', 'out-of-order': saved.kind === 'out-of-order' ? `请先完成 ${saved.expectedDate} 的日度复盘。` : '' };
     throw new WorkflowError(messages[saved.kind], saved.kind === 'missing' ? 404 : ['note-id-required', 'invalid-residual', 'not-required'].includes(saved.kind) ? 422 : 409);
 }

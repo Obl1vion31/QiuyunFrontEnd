@@ -3,17 +3,15 @@ import type {PromotionBudget} from '../db/promotion-budget';
 import {shanghaiDateKey} from '../db/promotion-rules.mjs';
 const {scheduleId,budget,ended} = Astro.props as {scheduleId:string;budget:PromotionBudget;ended:boolean};
 const money=(value:number|null)=>value===null?'未登记':'¥'+(value/100).toLocaleString('zh-CN',{minimumFractionDigits:2});
-const admin=Astro.locals.user?.role==='admin';
 const {lines,scaling}=budget;
 const multiple=lines.some(line=>line.version!==lines[0].version)||scaling.some(item=>item.version!==lines[0]?.version);
 const single=lines.length===1&&lines[0].stage==='testing'&&!multiple;
 const active=(line:typeof lines[number])=>!ended&&line.scheduleId===scheduleId&&line.stage===budget.currentStage&&
   line.startedOn===(line.stage==='testing'?budget.testStartedOn:budget.scalingOn);
-const mayEdit=(line:typeof lines[number])=>admin||active(line)&&line.planFen===null&&line.limitFen===null;
-const editable=lines.some(mayEdit);
+const editable=lines.length>0;
 const current=lines.find(active);
-const action=admin?(ended?'更正':current?.planFen===null?'补填':'修改'):'补填';
-const adjustToday=admin&&current&&current.planFen!==null&&current.startedOn<shanghaiDateKey(new Date());
+const action=ended?'更正':current?.planFen===null?'补填':'修改';
+const adjustToday=current&&current.planFen!==null&&current.startedOn<shanghaiDateKey(new Date());
 const label=(line:typeof lines[number])=>{
  const round=lines.some(l=>l.scheduleId===line.scheduleId&&l.round>1);
  const stage=line.stage==='scaling'?'整帖':round?'测试 '+line.round:'测试';
@@ -21,7 +19,7 @@ const label=(line:typeof lines[number])=>{
 };
 ---
 {(lines.length>0||scaling.length>0)&&<section class="post-budget" data-promotion-budget-panel data-content-budget-schedule={scheduleId} data-budget-content={budget.contentId}>
-  <form data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision} data-admin={admin?'yes':'no'}>
+  <form data-promotion-budget-form data-schedule={scheduleId} data-revision={budget.revision}>
     <div class="post-budget-heading">
       <h3>投放预算</h3>
       {editable&&<button type="button" data-budget-open>{action}</button>}
@@ -36,7 +34,7 @@ const label=(line:typeof lines[number])=>{
       {lines.map(line=><div role="row" data-budget-line data-stage={line.stage} data-schedule={line.scheduleId} data-start={line.startedOn} data-current={active(line)?'yes':'no'} data-amount={line.planFen??''} data-spent={line.spentFen} data-limit={line.limitFen??''}>
         {!single&&<span role="cell">{label(line)}</span>}
         <span role="cell"><span data-budget-plan>{money(line.planFen)}</span>
-          {mayEdit(line)&&<input disabled data-edit-only type="text" inputmode="decimal" autocomplete="off" aria-label={label(line)+'预算（元）'} maxlength="10" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" value={line.planFen===null?'':(line.planFen/100).toFixed(2)} />}
+          <input disabled data-edit-only type="text" inputmode="decimal" autocomplete="off" aria-label={label(line)+'预算（元）'} maxlength="10" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" value={line.planFen===null?'':(line.planFen/100).toFixed(2)} />
         </span>
         <span role="cell" data-budget-cap>{line.limitFen===null?'—':money(line.limitFen)}</span>
         <span role="cell" data-over={line.limitFen!==null&&line.spentFen>line.limitFen?'yes':'no'}>{money(line.spentFen)}</span>
@@ -46,7 +44,7 @@ const label=(line:typeof lines[number])=>{
     <div class="post-budget-diff" data-budget-limit></div>
     {editable&&<div data-edit-only class="post-budget-actions">
       {adjustToday&&<label data-budget-scope>生效时间<select name="scope"><option value="adjust">从今天起调整</option><option value="correct">更正原预算</option></select></label>}
-      {admin&&<input name="reason" maxlength="500" aria-label="更正原因" placeholder="填写更正原因" disabled required/>}
+      <input name="reason" maxlength="500" aria-label="更正原因" placeholder="填写更正原因" disabled required={current?.planFen!==null}/>
       <div><button type="button" data-budget-cancel>取消</button><button class="business-action-primary" type="submit">保存</button></div>
     </div>}
     <output role="status"></output>

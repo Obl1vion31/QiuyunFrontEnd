@@ -6,7 +6,7 @@ import {lockPromotionWorkflow} from '../../db/promotion-pauses';
 import { readNonPromotionReview } from '../../db/non-promotion-read-model';
 import {readNonPromotionFingerprint} from '../../db/non-promotion-record';
 import type { APIRoute } from 'astro';
-import {requireVersionNote,fillInitialVersionNote} from '../../db/note-identities';
+import {requireVersionNote} from '../../db/note-identities';
 import {noteIdOn} from '../../db/note-identity-rules';
 import { and, eq, isNull } from 'drizzle-orm';
 import { lockSchedule } from '../../db/schedule-workflow';
@@ -73,8 +73,8 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       if (!identity?.actualPublishAt) {
         return { kind: 'invalid-schedule' as const };
       }
-      const noteState=await requireVersionNote(transaction,identity.versionId),managedNote=noteState.promoted||noteState.mode!==null;
-      if(managedNote)identity.platformNoteId=noteIdOn(noteState.periods,result.data.recordedThrough);
+      const noteState=await requireVersionNote(transaction,identity.versionId);
+      identity.platformNoteId=noteIdOn(noteState.periods,result.data.recordedThrough);
       const [previousMetric]=await transaction.select().from(operationsContentPerformanceMetric).where(and(eq(operationsContentPerformanceMetric.scheduleId,result.data.scheduleId),eq(operationsContentPerformanceMetric.checkpointType,result.data.checkpointType)));
       if(post.operationType==='promotion_then_continuous'&&(form.get('expectedStatisticsScope')!==versionCumulativeScope||form.get('expectedStatisticsFrom')!==post.statisticsFrom||previousMetric&&!isCurrentContinuousMetric(previousMetric,post.statisticsFrom)))return {kind:'interval-changed' as const};
       if(post.statisticsFrom&&result.data.recordedThrough<post.statisticsFrom)return {kind:'interval-changed' as const};
@@ -90,16 +90,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
       const resolved = [...completed.map(row => row.type), ...[...events.values()].filter(row => row.action === 'skip').map(row => row.checkpointType)];
       if (!existing && !nodeCanRecord(post.nodes,node,resolved,shanghaiDateKey(new Date()))) return { kind: 'out-of-order' as const, expected:'day_7' };
 
-      if (!identity.platformNoteId && !result.data.platformNoteId) return { kind: 'note-id-required' as const };
-      if (!identity.platformNoteId && result.data.platformNoteId) {
-        if(managedNote)await fillInitialVersionNote(transaction,identity.versionId,result.data.recordedThrough,result.data.platformNoteId);
-        else {
-        await transaction.update(operationsContent).set({
-          platformNoteId: result.data.platformNoteId,
-          updatedAt: new Date(),
-        }).where(eq(operationsContent.id, identity.contentId));
-        }
-      }
+      if(result.data.platformNoteId||(!identity.platformNoteId&&!existing))return {kind:'note-id-required' as const};
 
       const [metric] = await transaction.insert(operationsContentPerformanceMetric).values({
         scheduleId: result.data.scheduleId,
@@ -199,7 +190,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
     if(saved.kind==='interval-changed')return Response.json({code:'STALE_WRITE',message:'这次复盘的统计方式已调整，本次修改尚未保存。请先保留输入，再重新打开记录，按本版本实发日至截止日填写累计数据；旧结果只读保留。'},{status:409});
     if(saved.kind==='conflict')return Response.json({code:'STALE_WRITE',message:'这条复盘已更新，本次修改尚未保存。请先保留需要的输入，再打开最新记录核对。'},{status:409});
     if(saved.kind==='date-window')return Response.json({message:`数据截止日须在 ${saved.min} 至 ${saved.max}，且只能填写昨天及以前的数据。`,fields:{recordedThrough:['请选择窗口内的历史日期']}},{status:422});
-    if (saved.kind === 'note-id-required') return Response.json({ message: '首次保存复盘前，请填写这篇帖子的小红书笔记 ID。', fields: { platformNoteId: ['请填写笔记 ID'] } }, { status: 422 });
+    if (saved.kind === 'note-id-required') return Response.json({ message: '笔记 ID 由链接自动提取，请先到排期管理登记有效的发布链接。', fields: { platformNoteId: ['请补发布链接'] } }, { status: 422 });
     if (saved.kind === 'skipped') return Response.json({ message: '请先恢复这个节点，再补录复盘。' }, { status: 409 });
     if (saved.kind === 'out-of-order') return Response.json({ message: saved.expected ? '请先完成前一个复盘节点。' : '这个节点尚未到期。' }, { status: 409 });
     return Response.json({ ok: true, id: saved.id,fingerprint:saved.fingerprint }, { status: 201 });

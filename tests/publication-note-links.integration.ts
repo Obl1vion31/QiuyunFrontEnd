@@ -55,7 +55,7 @@ try{
  await mode({shortTarget:'https://www.xiaohongshu.com/discovery/item/'+id('b')+'?xsec_token=fictional'});
  await expect(await publish(post,'https://xhslink.cn/o/same',{linkScope:'version'}),200);current=await state(post);assert.equal(current.fingerprint,fingerprint);assert.equal(current.periods.length,2);assert.equal(noteIdOn(current.periods,'2026-11-01'),id('a'));
  checks.push('同一ID更换分享地址不重置历史分段、不让已保存报表全部变成待保存');
- await expect(await api('/api/operations-content/'+post.content.id+'/platform-note-id',{versionId:post.version.id,effectiveOn:'2026-11-01',scope:'from_date',platformNoteId:id('c'),expectedFingerprint:current.fingerprint,requestKey:randomUUID(),confirmed:'true'}),422);
+ await expect(await api('/api/operations-content/'+post.content.id+'/platform-note-id',{versionId:post.version.id,effectiveOn:'2026-11-01',scope:'from_date',platformNoteId:id('c'),expectedFingerprint:current.fingerprint,requestKey:randomUUID(),confirmed:'true'}),410);
  const conflict=await target('另一逻辑帖不可抢占');await expect(await publish(conflict,url('a')),409);assert.equal((await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,conflict.schedule.id)))[0].actualPublishAt,null);
  const short=await target('分享短链 · 故障保留');await mode({shortFailure:true});await expect(await publish(short,'https://xhslink.cn/o/short'),422);assert.equal((await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,short.schedule.id)))[0].actualPublishAt,null);
  await mode();await expect(await publish(short,'https://xhslink.cn/o/short'),200);assert.equal(noteIdOn((await state(short)).periods,'2026-11-01'),id('f'));assert.equal(noteLinkOn((await state(short)).periods,'2026-11-01'),url('f')+'?xsec_token=fictional');
@@ -63,11 +63,12 @@ try{
  const parallel=await target('并发首次发布');const first=await publicationData(parallel,url('6')),second={...first,publicationUrl:url('7')};
  const results=await Promise.all([api('/api/operations-content/'+parallel.schedule.id+'/publication',first,'PATCH'),api('/api/operations-content/'+parallel.schedule.id+'/publication',second,'PATCH')]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.equal((await state(parallel)).periods.length,1);
  checks.push('真实并发首登只有一个成功，另一个修订冲突，无混合链接或身份');
- const legacy=await target('历史缺链接 · 手填保留');await db.update(s.operationsContent).set({platformNoteId:id('9')}).where(eq(s.operationsContent.id,legacy.content.id));await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-10-01T02:00Z'),publicationUrl:null}).where(eq(s.operationsContentSchedule.id,legacy.schedule.id));
+ const legacy=await target('历史缺链接 · 补登链接');await db.update(s.operationsContent).set({platformNoteId:id('9')}).where(eq(s.operationsContent.id,legacy.content.id));await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-10-01T02:00Z'),publicationUrl:null}).where(eq(s.operationsContentSchedule.id,legacy.schedule.id));
  const [oldCampaign]=await db.insert(s.operationsPromotionCampaign).values({scheduleId:legacy.schedule.id,startedOn:'2026-10-01',initialStage:'testing',currentStage:'testing',currentStatus:'testing'}).returning();await db.insert(s.operationsPromotionDailyMetric).values({campaignId:oldCampaign.id,metricDate:'2026-10-01',stageTypeSnapshot:'testing',spend:'0',platformOpenCount:0,actualOpenCount:0,platformLeadCount:0,actualLeadCount:0,reviewDecision:'test_continue'});
- const oldState=await state(legacy);await expect(await api('/api/operations-content/'+legacy.content.id+'/platform-note-id',{versionId:legacy.version.id,effectiveOn:'2026-10-01',scope:'version',platformNoteId:id('8'),expectedFingerprint:oldState.fingerprint,requestKey:randomUUID(),confirmed:'true'}),200);
- await expect(await publish(legacy,url('8'),{actualPublishAt:'2026-10-01T10:00'}),200);assert.equal(noteLinkOn((await state(legacy)).periods,'2026-10-01'),url('8'));
- checks.push('历史缺链接仍能手填，更正／补登记链接后自动切换为链接来源');
+ const oldState=await state(legacy);await expect(await api('/api/operations-content/'+legacy.content.id+'/platform-note-id',{versionId:legacy.version.id,effectiveOn:'2026-10-01',scope:'version',platformNoteId:id('8'),expectedFingerprint:oldState.fingerprint,requestKey:randomUUID(),confirmed:'true'}),410);
+ assert.equal(noteIdOn(oldState.periods,'2026-10-01'),null);
+ await expect(await publish(legacy,url('8'),{linkScope:'version',actualPublishAt:'2026-10-01T10:00'}),200);assert.equal(noteLinkOn((await state(legacy)).periods,'2026-10-01'),url('8'));
+ checks.push('历史缺链接的旧 ID 不参与取数，补登记链接后自动识别');
  const missing=await target('已登记链接仅缺ID');await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-01T02:00Z'),publicationUrl:url('4')}).where(eq(s.operationsContentSchedule.id,missing.schedule.id));
  await expect(await publish(missing,url('4')),200);assert.equal(noteIdOn((await state(missing)).periods,'2026-11-01'),id('4'));
  const unknown=await target('历史原链接和ID均未知');await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-01T02:00Z'),publicationUrl:null}).where(eq(s.operationsContentSchedule.id,unknown.schedule.id));
@@ -77,6 +78,11 @@ try{
  assert.equal(noteIdOn((await state(unknown)).periods,'2026-11-03'),null);assert.equal(noteIdOn((await state(unknown)).periods,'2026-11-04'),id('e'));
  assert.deepEqual((await db.select().from(s.operationsPromotionDailyMetric).where(eq(s.operationsPromotionDailyMetric.id,unknownFact.id)))[0],unknownFact);
  checks.push('已登记链接可补齐空ID；原身份未知的历史记录先确认链接范围，之前未知值不补造');
+ const normal=await seedLinkPost(db,'非推广 · 原有链接','2026-11-01T10:00');
+ await db.update(s.operationsContentSchedule).set({actualPublishAt:new Date('2026-11-01T02:00Z'),publicationUrl:url('2')}).where(eq(s.operationsContentSchedule.id,normal.schedule.id));
+ await expect(await publish(normal,url('3'),{linkScope:'from_date',linkEffectiveOn:'2026-11-04'}),200);
+ const history=await state(normal);assert.equal(noteLinkOn(history.periods,'2026-11-03'),url('2'));assert.equal(noteIdOn(history.periods,'2026-11-04'),id('3'));
+ checks.push('非推广补登日期链接，完整旧链接按原日期保留');
  const [staffUser]=await db.select().from(s.authUser).where(eq(s.authUser.username,employee.username));await db.insert(s.operationsAccountPermission).values({userId:staffUser.id,operation:'schedule.publish',mode:'review'});
  const review=await target('审批按链接识别');const proposed=await expect(await publish(review,url('c'),{},staff),202);
  const {decideProposal}=await import('../src/db/business-approvals');const approval=await withDatabase(db,()=>decideProposal(proposed.requestId,true,'核对链接',{id:session.user.id,username:admin.username,role:'admin'},baseURL));await expect(approval,200);assert.equal(noteIdOn((await state(review)).periods,'2026-11-01'),id('c'));

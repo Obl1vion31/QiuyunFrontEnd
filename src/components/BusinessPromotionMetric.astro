@@ -18,6 +18,7 @@ const totals=promotionTotals([metric]);
 const official=[{key:'spend',label:'消耗',value:'¥'+Number(metric.spend).toFixed(2)},...(pilot?[{key:'impressionCount',label:'曝光量',value:metric.impressionCount??'—'},{key:'clickCount',label:'点击量',value:metric.clickCount??'—'},{key:'ctr',label:'点击率',value:rate==null?'—':rate.toFixed(2)+'%'}]:[]),{key:'platformOpenCount',label:'平台开口',value:metric.platformOpenCount},{key:'platformLeadCount',label:'平台留资',value:metric.platformLeadCount}];
 const formatFullDate=(date:string)=>date;
 const actualStatus=metric.effectiveActualStatus??metric.actualStatusSnapshot??normalizePromotionActualStatus(metric.dailyStatus==='waiting_action'?'waiting_action':metric.stageTypeSnapshot,metric.stageTypeSnapshot);
+const ending=entry.endings.find(e=>e.campaignId===metric.campaignId&&(e.onDay===metric.id||metric.recordKind==='test_residual'&&e.date<=metric.metricDate));
 const residual=metric.recordKind==='test_residual',stateLabel=residual?'淘汰后残留':promotionActualLabels[actualStatus]??actualStatus;
 const scaling=['scaling','scaling_paused','ended','formal_discarded'].includes(actualStatus);
 const dayOptions=Object.entries(promotionActualLabels).filter(([status])=>
@@ -26,7 +27,8 @@ const dayOptions=Object.entries(promotionActualLabels).filter(([status])=>
 ---
 <article class="promotion-day" data-metric-card={metric.id}>
  <header class="promotion-day-heading"><time datetime={metric.metricDate}>{metric.metricDate}</time><span class="promotion-day-status" data-promotion-status={actualStatus}>{stateLabel}</span><button type="button" class="business-action-secondary" data-edit-trigger={metric.id} aria-label={`编辑 ${metric.metricDate} 的复盘`}>编辑</button></header>
- <section class="promotion-day-platform" aria-label={source?'聚光投放数据':'投放数据'}>
+ {ending&&<small class="promotion-end-hint">{ending.title}{ending.reason?'　'+ending.reason:''}</small>}
+ <section class="promotion-day-platform"  aria-label={source?'聚光投放数据':'投放数据'}>
   <h3>{source?'聚光投放数据':'投放数据'}<span class:list={['promotion-source-mark',{'is-api':!!source}]}>{source?'API':'手填'}</span><BusinessFieldHelp id={`source-${metric.id}`} label="投放数据来源" text={sourceLabel}/></h3>
   <dl class="promotion-platform-grid">{official.map(field=><div data-day-fact={field.key}><dt>{field.label}{field.key==='ctr'&&<BusinessFieldHelp id={`ctr-${metric.id}`} label="点击率计算方式" text="点击率 = 点击量 ÷ 曝光量 × 100%，曝光量为0或尚未记录时显示—。"/>}</dt><dd>{field.value}</dd></div>)}</dl>
  </section>

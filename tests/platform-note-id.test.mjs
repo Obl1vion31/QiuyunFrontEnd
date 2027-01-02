@@ -12,7 +12,7 @@ test('笔记 ID 归属帖子主体并由数据库保证格式与唯一性', asyn
   assert.match(migration, /CREATE UNIQUE INDEX/);
 });
 
-test('首次录入和统一更正都受服务端约束', async () => {
+test('旧入口停止写入，复盘仍需发布链接', async () => {
   const [nonPromotion, awaiting, daily, correction] = await Promise.all([
     read('src/pages/api/non-promotion-reviews.ts'), read('src/pages/api/promotion-awaiting.ts'),
     read('src/pages/api/promotion-daily.ts'), read('src/pages/api/operations-content/[contentId]/platform-note-id.ts'),
@@ -20,11 +20,11 @@ test('首次录入和统一更正都受服务端约束', async () => {
   assert.match(nonPromotion, /note-id-required/);
   assert.doesNotMatch(awaiting, /note-id-required/);
   assert.match(daily, /note-id-required/);
-  assert.match(correction, /confirmSharedUpdate/);
-  assert.match(correction, /23505/);
+  assert.match(correction, /410/);
+  assert.match(correction, /发布链接/);
 });
 
-test('推广待办与历史保留帖子身份和首次补填笔记 ID', async () => {
+test('推广待办与历史保留帖子身份和缺少发布链接提示', async () => {
   const page = await read('src/pages/business/daily-promotion-review.astro') + await read('src/components/BusinessPromotionDailyPosts.astro') + await read('src/components/BusinessPromotionMetricForm.astro') + await read('src/components/BusinessPromotionReviewRecord.astro');
   for (const marker of ['lifecycle-list','data-promotion-pending-body','data-review-day','history-workspace','BusinessPostReferences','data-note-id-required']) assert.match(page, new RegExp(marker));
 });

@@ -120,15 +120,7 @@ const inspectorRows=renderRows.map(selected=>{
             <div><dt>实际发布时间</dt><dd>{businessDateTime(selected.row.actualPublishAt)}</dd></div>
           </dl>
 
-          <BusinessNoteIdentity value={selected.row.platformNoteId} editable={!!selected.row.platformNoteId}>
-            {selected.row.platformNoteId&&<form hidden class="business-form" data-id-correction action={`/api/operations-content/${selected.row.contentId}/platform-note-id`}>
-              <input type="hidden" name="confirmSharedUpdate" value="true"/><input type="hidden" name="expectedPlatformNoteId" value={selected.row.platformNoteId}/>
-              <label>新笔记 ID<input name="platformNoteId" pattern="[0-9A-Fa-f]{24}" maxlength="24" autocomplete="off" required placeholder="24 位十六进制 ID"/></label>
-              <p>该帖子的全部版本与复盘都会同步。</p><output role="status"></output>
-              <div class="business-note-form-actions"><button type="button" class="business-action-secondary" data-note-cancel>取消</button><button type="submit" class="business-action-primary">保存更正</button></div>
-            </form>}
-          </BusinessNoteIdentity>
-          {!selected.row.platformNoteId&&<p>{activeView==='skipped'?'跳过节点无需填写笔记 ID。':'首次保存复盘时必须补填。'}</p>}
+          <BusinessNoteIdentity value={selected.row.platformNoteId}/>
           </details>
           <a class="review-schedule-link" href={'/business/operations-schedule?'+new URLSearchParams({month:businessDateTime(selected.row.plannedPublishAt).slice(0,7),row:selected.row.id})} target="_blank" rel="noopener noreferrer">查看排期详情 ↗</a>
           </div>
@@ -157,7 +149,6 @@ const inspectorRows=renderRows.map(selected=>{
           <input type="hidden" name="expectedStatisticsScope" value={selected.cumulative?'version_cumulative':''}/><input type="hidden" name="expectedStatisticsFrom" value={selected.row.statisticsFrom??''}/>
           <input type="hidden" name="fingerprint" value={selected.fingerprint}/>
           <input type="hidden" name="scheduleId" value={selected.row.id}/><input type="hidden" name="checkpointType" value={selected.checkpoint.type}/>
-          {!selected.row.platformNoteId&&<label>小红书笔记 ID<input name="platformNoteId" pattern="[0-9A-Fa-f]{24}" maxlength="24" autocomplete="off" required placeholder="24 位十六进制 ID"/></label>}
           <label>数据截至<input type="date" name="recordedThrough" min={selected.window.min} max={selected.window.max} value={selected.metric?.recordedThrough??selected.window.defaultValue} required/></label>
           <div class="review-count-fields" data-continuous={selected.cumulative?'true':undefined}><label>{selected.cumulative?'累计阅读量（点击量）':'阅读量'}<input type="number" min="0" max="2147483647" step="1" name="readCount" value={selected.metric?.readCount??''} required/></label><label>{selected.cumulative?'累计总曝光量':'曝光量'}<input type="number" min="0" max="2147483647" step="1" name="exposureCount" value={selected.metric?.exposureCount??''} required/></label></div>
           <div class="review-rate-fields" data-paired={selected.formId && !selected.cumulative ? 'true' : undefined}>

@@ -8,12 +8,16 @@ type Batch={rows:Array<JuguangMetricPreview|{key:string;metricId:string|null;mes
 const inflight=new Map<string,Promise<Batch>>();
 // 各日期共用同一应用授权锁；页面内顺序读取，避免不同日期互相报“正在读取”。
 let readQueue:Promise<unknown>=Promise.resolve();
+export function queueJuguangRead<T>(read:()=>Promise<T>){
+ const pending=readQueue.catch(()=>{}).then(read);
+ readQueue=pending;
+ return pending;
+}
 function readBatch(date:string){
  const campaigns=[...new Set([...document.querySelectorAll<HTMLElement>('form[data-juguang-date]')].filter(f=>f.dataset.juguangDate===date).map(f=>f.dataset.juguangCampaign!))].sort();
  const query=new URLSearchParams({date});for(const campaign of campaigns)query.append('campaignId',campaign);
- for(const form of document.querySelectorAll<HTMLFormElement>('form[data-juguang-date]')){const draft=form.querySelector<HTMLInputElement>('[name=platformNoteId]')?.value;if(form.dataset.juguangDate===date&&!form.dataset.noteId&&draft&&form.dataset.juguangCampaign)query.set('noteId:'+form.dataset.juguangCampaign,draft);}
  const key=query.toString();let pending=inflight.get(key);
- if(!pending){pending=readQueue.catch(()=>{}).then(()=>fetch('/api/promotion-daily/juguang-preview?'+query,{cache:'no-store',headers:{Accept:'application/json','X-Business-Feedback':'local'}})).then(async response=>{const value=await response.json();if(!response.ok)throw new Error(value.message??'聚光读取失败，原数据已保留。');return value as Batch;}).finally(()=>inflight.delete(key));inflight.set(key,pending);readQueue=pending;}
+ if(!pending){pending=queueJuguangRead(()=>fetch('/api/promotion-daily/juguang-preview?'+query,{cache:'no-store',headers:{Accept:'application/json','X-Business-Feedback':'local'}})).then(async response=>{const value=await response.json();if(!response.ok)throw new Error(value.message??'聚光读取失败，原数据已保留。');return value as Batch;}).finally(()=>inflight.delete(key));inflight.set(key,pending);readQueue=pending;}
  return pending;
 }
 function initialize() {
@@ -56,12 +60,12 @@ function initialize() {
       message.dataset.error=String(!!readError&&!waiting);
       const summary=form.querySelector<HTMLElement>('[data-juguang-summary]');if(summary){summary.textContent=readError?(waiting?'暂无报表':'读取失败'):source?(form.dataset.juguangPending==='true'?'待保存':'已保存'):'待读取';summary.hidden=summary.textContent==='已保存';summary.dataset.error=String(!!readError&&!waiting);summary.title=message.textContent;}
     };
-    const read=async()=>{
+    const read=async(initial?:Batch)=>{
       if(busy || form.dataset.juguangSaving==='true')return;
       const noteAtStart=field('platformNoteId')?.value??'';
       busy=true;readError='';waiting=false;render();
       try {
-        const result=await readBusiness(feedback,()=>readBatch(form.dataset.juguangDate!),{label:form.classList.contains('review-pilot-grid')?'读取':'读取中…'});
+        const result=initial??await readBusiness(feedback,()=>readBatch(form.dataset.juguangDate!),{label:form.classList.contains('review-pilot-grid')?'读取':'读取中…'});
         if(!result || !form.isConnected || form.dataset.juguangSaving==='true'||(field('platformNoteId')?.value??'')!==noteAtStart)return;
         const row=result.rows.find(row=>row.key===form.dataset.juguangPilot);
         if(!row || !('source' in row)){
@@ -72,7 +76,7 @@ function initialize() {
               field(name).value='0';clearNativeValidation(field(name));filled.push(name);
             }
             if(filled.length){
-              readError='聚光暂无这一天的报表，空白投放指标已填 0，请核对后保存。';
+              readError=row?.message?.includes('其他版本')?row.message:'聚光暂无这一天的报表，空白投放指标已填 0，请核对后保存。';
               form.dispatchEvent(new CustomEvent('business:juguang-preview',{detail:{fields:filled}}));
             }
           }
@@ -88,7 +92,6 @@ function initialize() {
       } catch(error) {readError=readableOperationError(error,'聚光读取失败，原数据已保留。');}
       finally{busy=false;if(form.isConnected){render();if((field('platformNoteId')?.value??'')!==noteAtStart)void read();}}
     };
-    form.addEventListener('business:note-id-draft',()=>void read());
     form.addEventListener('business:juguang-retry',()=>void read());
     form.addEventListener('input',event=>{const input=event.target as HTMLInputElement;if(juguangMetricFields.includes(input.name as typeof juguangMetricFields[number]))touched.add(input.name);render();});
     form.addEventListener('business:juguang-render',()=>render());
@@ -101,7 +104,11 @@ function initialize() {
     render();
     const dialog=form.closest<HTMLDialogElement>('dialog');
     if(dialog){const observer=new MutationObserver(()=>{if(dialog.open)void read();});observer.observe(dialog,{attributes:true,attributeFilter:['open']});if(dialog.open)void read();document.addEventListener('astro:before-swap',()=>observer.disconnect(),{once:true});}
-    else void read();
+    else {
+      const initial=form.dataset.initialPreview;
+      delete form.dataset.initialPreview;
+      void read(initial?{rows:[JSON.parse(initial)]}:undefined);
+    }
   }
 }
 document.addEventListener('astro:page-load',initialize);

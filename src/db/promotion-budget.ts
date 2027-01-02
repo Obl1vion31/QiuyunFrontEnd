@@ -1,6 +1,5 @@
 import {and,eq,inArray,lte,sql} from 'drizzle-orm';
 import type {OperationsUser} from '../auth/permissions';
-import {requireAdmin} from '../auth/permissions';
 import type {Database} from './client';
 import {operationsPromotionBudget} from './promotion-budget-schema';
 import {
@@ -192,7 +191,6 @@ export async function savePromotionBudget(db: Transaction,contentId:string,edit:
     h.stageBudget.startedOn===stageBudget.startedOn&&h.stageBudget.stage===stageBudget.stage);
   if(stageBudget.planFen===priorStage&&latest?.stageBudget?.planFen===priorStage)return;
   if(priorStage!=null||latest) {
-    requireAdmin(actor);
     if(!reason.trim() || expectedRevision===undefined) throw new WorkflowError('请核对原预算并填写更正依据。',422);
   }
   const updated={

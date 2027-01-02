@@ -3,7 +3,7 @@ import {readScheduleBusinessHistory} from '../../db/schedule-business-history-re
 import {contentNoteMatch,contentPosts as posts,contentTitleMatch} from '../../db/content-posts';
 import type {APIRoute} from 'astro';
 import {readVersionNotes} from '../../db/note-identities';
-import {noteIdOn} from '../../db/note-identity-rules';
+import {noteIdOn,noteLinkOn} from '../../db/note-identity-rules';
 import {shanghaiDateKey} from '../../db/promotion-rules.mjs';
 import {and,desc,eq,inArray,isNull,or,sql} from 'drizzle-orm';
 import {z} from 'zod';
@@ -21,13 +21,13 @@ export const GET:APIRoute=async({url,locals})=>{
   if(!id){const query=(url.searchParams.get('q')??'').trim().slice(0,120),offset=z.coerce.number().int().min(0).max(100000).parse(url.searchParams.get('offset')??0);if(!query)return Response.json({rows:[],next:null});
    const rows=await posts().where(or(contentTitleMatch(query),contentNoteMatch(query.toLowerCase())))
     .orderBy(desc(s.operationsContentSchedule.plannedPublishAt),s.operationsContentSchedule.id).limit(21).offset(offset);
-   const notes=await readVersionNotes(getDb(),rows.map(r=>r.versionId));for(const row of rows)row.noteId=noteIdOn(notes.get(row.versionId)!.periods,shanghaiDateKey(new Date()));
+   const notes=await readVersionNotes(getDb(),rows.map(r=>r.versionId));for(const row of rows){const periods=notes.get(row.versionId)!.periods,date=shanghaiDateKey(new Date());row.noteId=noteIdOn(periods,date);row.publication=noteLinkOn(periods,date,row.publication);}
    return Response.json({rows:rows.slice(0,20),next:rows.length>20?offset+20:null});
   }
   z.uuid().parse(id);const [post]=await posts().where(eq(s.operationsContentSchedule.id,id));if(!post)throw new WorkflowError('没有找到这篇帖子。',404);
   const versions=await posts().where(eq(s.operationsContent.id,post.contentId)).orderBy(s.operationsContentVersion.versionNumber);
   const notes=await readVersionNotes(getDb(),versions.map(r=>r.versionId));
-  for(const row of [post,...versions])row.noteId=noteIdOn(notes.get(row.versionId)!.periods,shanghaiDateKey(new Date()));
+  for(const row of [post,...versions]){const periods=notes.get(row.versionId)!.periods,date=shanghaiDateKey(new Date());row.noteId=noteIdOn(periods,date);row.publication=noteLinkOn(periods,date,row.publication);}
   const campaigns=await getDb().select().from(s.operationsPromotionCampaign).where(eq(s.operationsPromotionCampaign.scheduleId,id));const campaignIds=campaigns.map(row=>row.id);
   const [metrics,stages,non,checkpointEvents,audits,meetingVersions,workflow]=await Promise.all([
    campaignIds.length?getDb().select().from(s.operationsPromotionDailyMetric).where(inArray(s.operationsPromotionDailyMetric.campaignId,campaignIds)).orderBy(s.operationsPromotionDailyMetric.metricDate):[],

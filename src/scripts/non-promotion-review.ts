@@ -26,25 +26,7 @@ function initialize() {
   document.dispatchEvent(new Event('business:inspector-refresh'));
   const controller = getInspector(inspector);
   const formChanges=new WeakMap<HTMLFormElement,ReturnType<typeof trackFormChanges>>();
-  const savedIdentities=new WeakSet<HTMLFormElement>();
   const savedReviews=new WeakSet<HTMLFormElement>();
-  const refreshIdentity=async(form:HTMLFormElement)=>{
-    const selected=controller.selected,read=beginBusinessRead(form,{isCurrent:()=>form.isConnected&&controller.selected===selected&&!inspector.hidden});
-    try{
-    const response=await fetch(location.href,{headers:{Accept:'text/html'},signal:read.signal});
-    if(!response.ok)throw new Error('保存已成功，详情读取失败，请重新读取。');
-    const html=new DOMParser().parseFromString(await response.text(),'text/html');
-    if(!read.isCurrent())return;
-    for(const incoming of html.querySelectorAll<HTMLTemplateElement>('template[data-inspector-template]')){
-      const current=[...document.querySelectorAll<HTMLTemplateElement>('template[data-inspector-template]')].find(node=>node.dataset.inspectorTemplate===incoming.dataset.inspectorTemplate);
-      if(current)current.content.replaceChildren(incoming.content.cloneNode(true));
-    }
-    controller.refresh();
-    const identity=inspector.querySelector<HTMLElement>('[data-note-identity]');identity?.closest('details')?.setAttribute('open','');
-    const feedback=document.createElement('output');feedback.setAttribute('role','status');feedback.textContent='笔记 ID 已更正。';identity?.append(feedback);
-    identity?.querySelector<HTMLElement>('[data-note-edit]')?.focus({preventScroll:true});
-    }finally{read.finish();}
-  };
   const prepareForms=()=>{
     for(const form of inspector.querySelectorAll<HTMLFormElement>('[data-review-form],[data-checkpoint-form]')){
       if(formChanges.has(form))continue;
@@ -74,8 +56,6 @@ function initialize() {
       return;
     }
     if(target.closest('[data-review-edit]')&&form&&summary){
-      const identity=inspector.querySelector<HTMLFormElement>('[data-id-correction]:not([hidden])');
-      if(identity){identity.querySelector<HTMLElement>('input[name=platformNoteId]')?.focus({preventScroll:true});return;}
       summary.hidden=true;form.hidden=false;form.querySelector<HTMLElement>('input:not([type=hidden])')?.focus({preventScroll:true});
     }
     if(target.closest('[data-review-cancel]')&&form&&summary){
@@ -258,7 +238,7 @@ function initialize() {
   inspector.addEventListener('business:edit-reclaimed' ,event=>{const target=event.target as HTMLFormElement;if(target.matches('[data-review-form]'))(event as CustomEvent).detail.waitUntil(refresh(target));});
   inspector.addEventListener('submit', async event => {
     const form = event.target as HTMLFormElement;
-    if (!form.matches('[data-review-form],[data-checkpoint-form],[data-id-correction]')) return;
+    if (!form.matches('[data-review-form],[data-checkpoint-form]')) return;
     event.preventDefault();
     const controls=Array.from(form.elements);
     const output=controls.find((control):control is HTMLOutputElement=>control instanceof HTMLOutputElement);
@@ -268,14 +248,6 @@ function initialize() {
     if(savedReviews.has(form)){
        button.disabled=true;try{await refresh();controller.refresh();document.dispatchEvent(new Event('business:promotion-fragment-updated'));}catch{output.textContent='复盘已保存，详情读取失败。请点击重新读取。';}finally{button.disabled=false;}return;
      }
-if(savedIdentities.has(form)){
-      button.disabled=true;try{await refreshIdentity(form);}catch{output.textContent='已保存，详情读取失败。请重新读取。';}finally{button.disabled=false;}return;
-    }
-    if (form.matches('[data-id-correction]')) {
-      const oldValue = (form.elements.namedItem('expectedPlatformNoteId') as HTMLInputElement).value;
-      const newValue = (form.elements.namedItem('platformNoteId') as HTMLInputElement).value.trim().toLowerCase();
-      if (!await businessConfirm(`旧值：${oldValue}\n新值：${newValue}\n\n该帖子的全部版本与复盘都会同步。`,{title:'更正笔记 ID',confirmLabel:'确认更正',cancelLabel:'继续编辑'})) return;
-    }
     const payload=new FormData(form),writingFields=form.matches('[data-review-form]')?form.querySelector<HTMLFieldSetElement>('fieldset'):null,wasDisabled=writingFields?.disabled??false;
      if(writingFields)writingFields.disabled=true;
      pendingActions?.setAttribute('aria-busy','true');
@@ -287,7 +259,7 @@ if(savedIdentities.has(form)){
      output.setAttribute('role','status');
      output.textContent='';
     try {
-      const endpoint = form.matches('[data-id-correction]') ? form.action : form.matches('[data-checkpoint-form]') ? '/api/non-promotion-checkpoints' : '/api/non-promotion-reviews';
+      const endpoint = form.matches('[data-checkpoint-form]') ? '/api/non-promotion-checkpoints' : '/api/non-promotion-reviews';
       const response = await fetch(endpoint, { method:'POST',body:payload,headers:{Accept:'application/json'} });
       const result = await response.json();
       if (!response.ok) {if(writingFields)writingFields.disabled=wasDisabled;output.setAttribute('role','alert');output.textContent=result.message||'暂时无法保存，请保留输入后重试。';if(result.fields)for(const[name,messages]of Object.entries(result.fields)){const field=form.elements.namedItem(name);if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement){field.setCustomValidity(String((messages as string[])[0]??''));field.reportValidity();break;}}return;}
@@ -309,10 +281,6 @@ if(savedIdentities.has(form)){
       if (new URL(location.href).searchParams.get('view') === 'history' && form.matches('[data-review-form]')) {
         savedReviews.add(form);button.textContent='重新读取';await refresh();controller.refresh();document.dispatchEvent(new Event('business:promotion-fragment-updated'));
         const saved=document.createElement('output');saved.setAttribute('role','status');saved.className='review-saved-feedback';saved.textContent='复盘已保存。';inspector.querySelector('[data-review-result]')?.append(saved);
-      } else if(form.matches('[data-id-correction]')){
-        savedIdentities.add(form);button.textContent='重新读取';
-        for(const input of form.querySelectorAll<HTMLInputElement|HTMLButtonElement>('input:not([type=hidden]),[data-note-cancel]'))input.disabled=true;
-        await refreshIdentity(form);
       } else {
         const href=form.dataset.successHref || location.href;
         const receipt=checkpoint?(restore?'已恢复为待复盘':'已标记本次不复盘'):'复盘已保存';

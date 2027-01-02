@@ -16,7 +16,6 @@ const f=await startPostgresFixture({clockFile,entry:process.env.NOTE_ID_ENTRY}),
 async function login(actor:any){const r=await fetch(baseURL+'/api/auth/sign-in/username',{method:'POST',headers:{Origin:baseURL,'Content-Type':'application/json'},body:JSON.stringify(actor)});assert.equal(r.status,200);return r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');}
 try{
  const boss=await login(admin),staff=await login(employee);
- const [actor]=await db.select().from(s.authUser).where(eq(s.authUser.username,admin.username));
  const post=await notePost(db),contentId=post.post.content.id,versionId=post.post.version.id;
  await db.update(s.operationsContentSchedule).set({publicationUrl:null}).where(eq(s.operationsContentSchedule.id,post.post.schedule.id));
  const original=(await readVersionNotes(db,[versionId])).get(versionId)!;
@@ -26,26 +25,16 @@ try{
  const api=async(path:string,cookie=boss,body?:Record<string,unknown>,method=body?'POST':'GET')=>{
   const form=new FormData();for(const[k,v]of Object.entries(body??{}))form.set(k,String(v));return fetch(baseURL+path,{method,headers:{Cookie:cookie,...(body?{Origin:baseURL}:{}),Accept:'application/json'},...(body?{body:form}:{})});
  };
- const preview=async(date='2026-10-31')=>{const r=await api(endpoint+'?versionId='+versionId+'&effectiveOn='+date);assert.equal(r.status,200);return r.json();};
- const correction=async(date:string,value:string,scope='from_date',cookie=staff,key=randomUUID(),fingerprint?:string)=>{
-  const p=await preview(date),body={versionId,effectiveOn:date,scope,platformNoteId:value,expectedFingerprint:fingerprint??p.fingerprint,requestKey:key,confirmed:'true'};
-  return {response:await api(endpoint,cookie,body),body};
- };
- let r=await correction('2026-11-03',ids.b);assert.equal(r.response.status,200,await r.response.clone().text());
- assert.equal((await preview('2026-10-31')).platformNoteId,original.legacyId);assert.equal((await preview('2026-11-03')).platformNoteId,ids.b);
- r=await correction('2026-10-31',ids.c);assert.equal(r.response.status,200);assert.equal((await preview('2026-11-03')).platformNoteId,ids.c);assert.equal((await preview('2026-10-30')).platformNoteId,original.legacyId);
- const noteState=(await readVersionNotes(db,[versionId])).get(versionId)!;assert.equal(noteState.periods.length,2);
- checks.push('员工按选中日更正；后一次C覆盖后续B，之前保留，不重写指标或推广状态');
- r=await correction('2026-10-31',ids.d,'version',boss);assert.equal(r.response.status,200);
- assert.equal((await preview('2026-10-29')).platformNoteId,ids.d);assert.equal((await preview()).periods.length,1);
- const repeated=await api(endpoint,boss,r.body);assert.equal(repeated.status,200);assert.equal((await repeated.json()).repeated,true);
- const stale=await correction('2026-10-31',ids.a,'from_date',staff,randomUUID(),original.fingerprint);assert.equal(stale.response.status,409);
- const binding=await preview(),payload=(value:string)=>({versionId,effectiveOn:'2026-10-31',scope:'from_date',platformNoteId:value,expectedFingerprint:binding.fingerprint,requestKey:randomUUID(),confirmed:'true'});
- const parallel=await Promise.all([api(endpoint,boss,payload('e'.repeat(24))),api(endpoint,staff,payload('f'.repeat(24)))]);assert.deepEqual(parallel.map(r=>r.status).sort(),[200,409]);
+ assert.equal(noteIdOn(original.periods,'2026-10-31'),null);
+ for(const cookie of [staff,boss])for(const scope of ['version','from_date']){
+   const response=await api(endpoint,cookie,{versionId,scope,effectiveOn:'2026-10-31',platformNoteId:ids.a,expectedFingerprint:original.fingerprint,requestKey:randomUUID(),confirmed:'true'});
+   assert.equal(response.status,410);assert.match((await response.json()).message,/发布链接/);
+ }
+ assert.deepEqual((await readVersionNotes(db,[versionId])).get(versionId),original);
  assert.deepEqual(await db.select().from(s.operationsPromotionDailyMetric),factsBefore);
  assert.deepEqual(await db.select().from(s.operationsPromotionStage),stagesBefore);
  assert.deepEqual((await db.select().from(s.operationsContentSchedule).where(eq(s.operationsContentSchedule.id,post.post.schedule.id)))[0],scheduleBefore);
  assert.deepEqual((await db.select().from(s.operationsReviewMeetingVersion).where(eq(s.operationsReviewMeetingVersion.id,frozen.version.id)))[0],beforeFrozen);
- checks.push('历史缺链接继续支持全版本／按日期手填，重试幂等、过期及真实并发拒绝覆盖；原事实、阶段、排期和冻结材料保持');
+ checks.push('两种角色都不能手填历史 ID，原数据和已定稿材料不变');
  await writeFile(dir+'/integration.json',JSON.stringify({passed:true,checks},null,2));console.log(checks.join('\n'));
 }catch(error){console.error(f.logs().slice(-2500));throw error;}finally{await f.stop();}

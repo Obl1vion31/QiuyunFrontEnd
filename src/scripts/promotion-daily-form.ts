@@ -3,7 +3,6 @@ import { beginWrite, readAgain } from './business-write';
 import {saveResultUnknownMessage} from '../db/business-messages';
 import {promotionHistoryImpactMessage} from './promotion-history-impact';
 import {guardInitialArrangementSubmission} from './promotion-initial-arrangement';
-import {openNoteId} from './promotion-note-id';
 import {guardMeetingDecisionSubmission} from './meeting-decision';
 import {preparePromotionEditor,registerPromotionEditor} from './promotion-editor-lifecycle';
 import {readBusiness} from './business-read';
@@ -117,11 +116,6 @@ function initialize(){
   if(!output.querySelector('button'))output.textContent=draft.message;
   for(const field of fields(form))if(field.type!=='hidden')field.disabled=draft.busy||!!draft.success||field.hasAttribute('data-lock-disabled');for(const trigger of form.querySelectorAll<HTMLButtonElement>('[data-note-id-trigger]'))trigger.disabled=draft.busy||trigger.hasAttribute('data-lock-disabled');const stateTrigger=form.querySelector<HTMLButtonElement>('[data-toggle-day-state]');if(stateTrigger)stateTrigger.disabled=draft.busy||stateTrigger.hasAttribute('data-lock-disabled')||!statusOptions(form).length;
   syncPromotionBudgetChoice(form,draft.busy);
-  const note=draft.values.platformNoteId??'',stored=!!form.dataset.noteId;
-  const reference=form.querySelector<HTMLElement>('[data-reference-note-id]');if(reference)reference.textContent=note||'未填写';
-  const copy=form.querySelector<HTMLButtonElement>('[data-copy-note-id]');if(copy)copy.hidden=!note;
-  const edit=form.querySelector<HTMLButtonElement>('[data-note-id-trigger]');if(edit)edit.textContent=note?'修改':'补填 ID';
-  const status=form.querySelector<HTMLElement>('[data-reference-note-status]');if(status)status.textContent=note&&!stored?'待保存':'';
   form.dataset.juguangSaving=String(draft.busy);form.dispatchEvent(new CustomEvent('business:juguang-render'));
   form.dataset.dirty=String(draft.dirty);
  };
@@ -134,8 +128,6 @@ function initialize(){
    const decision=form.querySelector<HTMLSelectElement>('[data-review-decision]');if(decision&&!Array.from(decision.options).some(option=>option.value===draft!.values.reviewDecision))draft.values.reviewDecision='';
   }
   const state=draft;state.views.add(form);render(form,state);
-  form.querySelector<HTMLButtonElement>('[data-note-id-trigger]')?.addEventListener('click',()=>openNoteId(form));
-  form.addEventListener('business:note-id-draft',event=>{const {versionId,value}=(event as CustomEvent).detail;for(const d of drafts.values())if([...d.views].some(v=>v.dataset.versionId===versionId&&!v.dataset.noteId)){d.values.platformNoteId=value;d.dirty=true;d.message='';sync(d);}setUnsaved();});
   form.querySelector<HTMLButtonElement>('[data-toggle-day-state]')?.addEventListener('click',()=>openStateBubble(form));
   const changed=()=>{
    const next=values(form);
@@ -157,7 +149,7 @@ function initialize(){
    const pending=stateDrafts.get(key);if(pending&&!pending.saved&&(pending.target||pending.reason)){state.message='请先保存或取消当日状态变更。';sync(state);pending.form.hidden=false;positionBubble(pending);return;}
    const note=form.querySelector<HTMLInputElement>('[data-note-id-required]');
    if(note&&!/^[0-9a-fA-F]{24}$/.test(note.value.trim())){
-    state.message='请先补填笔记 ID，数值已保留。';sync(state);openNoteId(form);return;
+    state.message='请先到排期管理补充发布链接，数值已保留。';sync(state);return;
    }
    if(!form.reportValidity())return;
    const submitted=promotionBudgetSubmission(form,state.values);
@@ -196,7 +188,7 @@ function initialize(){
   for(const form of forms){const draft=drafts.get(formKey(form))!;const state=stateDrafts.get(formKey(form));
    if(state&&!state.saved&&(state.target||state.reason)){draft.message='请先保存或取消当日状态变更。';sync(draft);if(!invalid){state.form.hidden=false;positionBubble(state);}invalid=true;continue;}
    const note=draft.values.platformNoteId??'';
-   if(!/^[0-9a-f]{24}$/i.test(note.trim())){draft.message='请补填笔记 ID。';sync(draft);if(!invalid){form.scrollIntoView({block:'nearest'});openNoteId(form);}invalid=true;continue;}
+   if(!/^[0-9a-f]{24}$/i.test(note.trim())){draft.message='请先到排期管理补充发布链接。';sync(draft);if(!invalid){form.scrollIntoView({block:'nearest'});}invalid=true;continue;}
    const budget=form.querySelector<HTMLInputElement>('[data-daily-budget] input:enabled:required');
    if(budget&&!budget.validity.valid){
     if(!invalid)openDailyBudget(form,batch);
@@ -219,7 +211,7 @@ function initialize(){
    batch.disabled=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.busy=true;draft.message='';sync(draft);}
   let saved=false;
   try{const response=await fetch('/api/promotion-daily/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})});const result=await response.json();
-   if(!response.ok){for(const form of forms){const draft=drafts.get(formKey(form))!;draft.message=result.key&&result.key!==formKey(form)?'整批未保存，输入已保留。':result.message??'整批未保存，输入已保留。';sync(draft);}const invalid=forms.find(form=>formKey(form)===result.key)??forms[0];invalid.scrollIntoView({block:'nearest'});if(String(result.message).includes('ID'))openNoteId(invalid,result.message);else invalid.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});return;}
+   if(!response.ok){for(const form of forms){const draft=drafts.get(formKey(form))!;draft.message=result.key&&result.key!==formKey(form)?'整批未保存，输入已保留。':result.message??'整批未保存，输入已保留。';sync(draft);}const invalid=forms.find(form=>formKey(form)===result.key)??forms[0];invalid.scrollIntoView({block:'nearest'});invalid.querySelector<HTMLInputElement>('[name=spend]')?.focus({preventScroll:true});return;}
    saved=true;for(const form of forms){const draft=drafts.get(formKey(form))!;draft.dirty=false;draft.success=true;draft.message='复盘已完成';sync(draft);}
    write.saved();
    await new Promise(resolve=>setTimeout(resolve,matchMedia('(prefers-reduced-motion:reduce)').matches?0:320));

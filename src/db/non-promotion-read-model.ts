@@ -1,7 +1,7 @@
 import {isCurrentContinuousMetric,reviewStatisticsScope,versionCumulativeScope} from './review-statistics';
 import {subjectLabel, effectiveCategoryName} from './content-config';
 import {readVersionNotes} from './note-identities';
-import {noteIdOn} from './note-identity-rules';
+import {noteIdOn,noteLinkOn} from './note-identity-rules';
 import {sameNonPromotionCohort,rolesForCategory} from './content-roles';
 import {nonPromotionGroups} from './non-promotion-groups';
 import {nonPromotionFingerprint} from './non-promotion-record';
@@ -83,7 +83,7 @@ export async function readNonPromotionReview(url:URL,_options:{includeAllModes?:
    const storedMetric=metric&&Object.fromEntries(Object.entries(metric).filter(([name])=>!['subjectId','categoryId','contentRole'].includes(name)));
    const statisticsScope=metric?reviewStatisticsScope(metric,row.operationType==='promotion_then_continuous'):row.operationType==='promotion_then_continuous'?versionCumulativeScope:'post_cumulative';
    const storedContinuous=statisticsScope!=='post_cumulative';
-   const noteRow={...row,...(storedContinuous?{mode:'continuous' as const}:{}),platformNoteId:noteIdOn(noteStates.get(row.versionId)!.periods,metric?.recordedThrough??checkpoint.dueOn)};
+   const noteRow={...row,...(storedContinuous?{mode:'continuous' as const}:{}),publicationUrl:noteLinkOn(noteStates.get(row.versionId)!.periods,metric?.recordedThrough??checkpoint.dueOn,row.publicationUrl),platformNoteId:noteIdOn(noteStates.get(row.versionId)!.periods,metric?.recordedThrough??checkpoint.dueOn)};
    return {key,row:noteRow,checkpoint,window,statisticsScope,cohortEligible:cohortAnchorIds.has(row.id)&&checkpoint.kind==='standard'&&!!reviewMap.get(key)&&checkpointEvents.get(key)?.action!=='skip',historical:row.legacy||!!metric&&(row.operationType==='promotion_then_continuous'?!isCurrentContinuousMetric(metric,row.statisticsFrom):storedContinuous)||!!row.activatedOn&&checkpoint.dueOn<row.activatedOn||checkpoint.type==='day_7'&&!row.enabledPlan.day7||checkpoint.type==='day_15'&&!row.enabledPlan.day15||!!metric&&(metric.recordedThrough<window.min||metric.recordedThrough>window.max),fingerprint:nonPromotionFingerprint(storedMetric,reviewMap.get(key),checkpointEvents.get(key)),dueOn:checkpoint.dueOn,metric,review:reviewMap.get(key),event:checkpointEvents.get(key),click:summarizeRates(peers.flatMap(m=>m.clickRate==null?[]:[Number(m.clickRate)])),read:summarizeRates(peers.flatMap(m=>m.threeSecondReadRate==null?[]:[Number(m.threeSecondReadRate)]))};
   });
  });

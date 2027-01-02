@@ -26,7 +26,7 @@ export const POST:APIRoute=async ({request,url,locals})=>{
     const result=input.safeParse(await request.json().catch(()=>null));
     if (!result.success) return Response.json({message:result.error.issues[0]?.message || '请检查预算金额。'},{status:422});
     const data=result.data;
-    if(data.action!=='set_missing') requireAdmin(actor);
+    if(data.action==='reference') requireAdmin(actor);
     if(data.action!=='set_missing'&&!data.reason) throw new WorkflowError('请填写预算依据。',422);
     const budget=await getDb().transaction(async tx=>{
       await lockPromotionWorkflow(tx);

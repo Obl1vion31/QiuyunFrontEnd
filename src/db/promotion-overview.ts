@@ -20,11 +20,26 @@ export interface OverviewCampaign {
 }
 export interface OverviewStage {campaignId:string;stageType:string;startedOn:string;endedOn:string|null}
 export function promotionTotals(metrics:PromotionFact[]){
- const facts=metrics;
- const sum=(key:'spend'|'platformOpenCount'|'actualOpenCount'|'platformLeadCount'|'actualLeadCount')=>facts.length?Math.round(facts.reduce((n,row)=>n+Number(row[key]),0)*100)/100:null;
+ // 同一笔记同日由多个在投版本预览。平台数据在跨版汇总只计一次，人工核对的人数仍取各行。
+ const seen=new Set<string>();
+ const facts=metrics.flatMap(m=>{
+  const source=m.juguangSource;
+  if(!source)return [m];
+  const key=(id:number)=>[m.metricDate,source.noteId,id].join(':');
+  const fresh=source.advertiserIds.filter(id=>!seen.has(key(id)));
+  for(const id of fresh)seen.add(key(id));
+  if(fresh.length===source.advertiserIds.length)return [m];
+  if(!fresh.length||!source.accounts)return [];
+  // 两次读取之间有账户新增数据时，仅加入此前没有算过的账户。
+  return source.accounts.filter(a=>fresh.includes(a.advertiserId)).map(a=>({...m,...a}));
+ });
+ const sum=(key:'spend'|'platformOpenCount'|'actualOpenCount'|'platformLeadCount'|'actualLeadCount')=>{
+  const rows=key==='actualOpenCount'||key==='actualLeadCount'?metrics:facts;
+  return metrics.length?Math.round(rows.reduce((n,row)=>n+Number(row[key]),0)*100)/100:null;
+ };
  const spend=sum('spend'),actualOpenCount=sum('actualOpenCount'),actualLeadCount=sum('actualLeadCount');
  const costs=spend==null?{actualOpenCost:null,actualLeadCost:null}:calculateActualPromotionCosts({spend,actualOpenCount:actualOpenCount??0,actualLeadCount:actualLeadCount??0});
- return {spend,platformOpenCount:sum('platformOpenCount'),actualOpenCount,platformLeadCount:sum('platformLeadCount'),actualLeadCount,...costs,recordedDays:new Set(facts.filter(row=>row.dailyStatus==='active'&&row.recordKind!=='test_residual').map(row=>row.metricDate)).size,from:facts.map(row=>row.metricDate).sort()[0]??null,through:facts.map(row=>row.metricDate).sort().at(-1)??null};
+ return {spend,platformOpenCount:sum('platformOpenCount'),actualOpenCount,platformLeadCount:sum('platformLeadCount'),actualLeadCount,...costs,recordedDays:new Set(metrics.filter(row=>row.dailyStatus==='active'&&row.recordKind!=='test_residual').map(row=>row.metricDate)).size,from:metrics.map(row=>row.metricDate).sort()[0]??null,through:metrics.map(row=>row.metricDate).sort().at(-1)??null};
 }
 export type PromotionTotals=ReturnType<typeof promotionTotals>;
 /** 排期详情和推广页共用实际阶段事件与当前天数。调用方按同一排期传入开始日有序的活动。 */
@@ -101,9 +116,19 @@ export function promotionOverview(input:{posts:PromotionTimelineRow[];campaigns:
   const testCycles=campaigns.flatMap(c=>testingCycles(c,input.context,input.today).map(cycle=>{const facts=metrics.filter(m=>m.campaignId===c.id&&m.stageTypeSnapshot==='testing'&&(m.sourceStageStartedOn??testingCycleOn(c,input.context,m.metricDate)?.startedOn)===cycle.startedOn);return {...cycle,campaignId:c.id,totals:promotionTotals(facts)};}));
   const currentRange=(post.ranges??[]).filter(range=>range.startedOn<=input.today&&range.endedOn>=input.today&&(!range.nextEffectiveOn||range.nextEffectiveOn>input.today)).at(-1);
   const {events,paused,currentLabel,currentSince}=promotionProgress(input,campaigns,metrics,status,closed,currentRange?.startedOn,currentNode?.startedOn);
+  const endings=events.filter(e=>['test_discarded','formal_discarded','ended'].includes(e.kind)).map(event=>{
+    const date=event.effectiveOn,previous=previousDateKey(date);
+    const same=(m:PromotionFact)=>m.campaignId===event.campaignId&&m.recordKind!=='test_residual';
+    const onDay=metrics.find(m=>same(m)&&m.metricDate===date&&m.effectiveActualStatus===event.kind);
+    const prior=metrics.find(m=>same(m)&&m.metricDate===previous&&m.reviewDecision===event.kind);
+    const change=input.context.stateChanges?.filter(c=>c.campaignId===event.campaignId&&c.businessDate===date&&c.actualStatus===event.kind).at(-1);
+    const md=(d:string)=>d.slice(5).replace('-','/');
+    const reason=change?.meetingDecision?'来自周会决定':change?'来自当日安排':prior?'来自 '+md(previous)+' 复盘的次日安排':'';
+    return {date,title:md(date)+(onDay?' 当日':' 起')+event.label,reason,onDay:onDay?.id,kind:event.kind,campaignId:event.campaignId};
+  });
   const currentKey=latest?`${latest.id}:${status}:${currentSince??latest.startedOn}`:`unstarted:${post.scheduleId}`;
   const key=campaigns.some(c=>c.id===input.selected)?input.selected!:latest?.id??`unstarted:${post.scheduleId}`;
-  return {key,testCycles,events,nodes,trace,currentLabel,currentKey,currentSince,currentStage:paused?'paused':currentStage,scheduleId:post.scheduleId,post,campaigns,latest,status,statusLabel:status==='none'?'已转非推广':status==='scaling'?'放量中':promotionActualLabels[normalizePromotionActualStatus(status,currentStage)]??promotionLabels[status]??status,closed,stages,timeline:timeline.map((stage,index)=>({...stage,share:shares[index]})),cutoff,metrics,totals:promotionTotals(metrics),startedOn:campaigns[0]?.startedOn??post.publishedOn,endedOn:closed?latest?.endedOn??metrics.at(-1)?.metricDate??post.publishedOn:null};
+  return {key,testCycles,events,endings,nodes,trace,currentLabel,currentKey,currentSince,currentStage:paused?'paused':currentStage,scheduleId:post.scheduleId,post,campaigns,latest,status,statusLabel:status==='none'?'已转非推广':status==='scaling'?'放量中':promotionActualLabels[normalizePromotionActualStatus(status,currentStage)]??promotionLabels[status]??status,closed,stages,timeline:timeline.map((stage,index)=>({...stage,share:shares[index]})),cutoff,metrics,totals:promotionTotals(metrics),startedOn:campaigns[0]?.startedOn??post.publishedOn,endedOn:closed?latest?.endedOn??metrics.at(-1)?.metricDate??post.publishedOn:null};
  }).sort((a,b)=>Number(a.closed)-Number(b.closed)||b.startedOn.localeCompare(a.startedOn)||a.post.contentName.localeCompare(b.post.contentName,'zh-CN'));
 }
 export type PromotionOverview=ReturnType<typeof promotionOverview>[number];

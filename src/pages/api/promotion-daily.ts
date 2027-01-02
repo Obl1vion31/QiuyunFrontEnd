@@ -1,17 +1,15 @@
+import {readOwnership} from '../../db/promotion-ownership';
 import {validationMessage} from '../../db/validation-messages';
 import {permissionErrorResponse} from '../../auth/permissions';
 import {unsafeSubmissionMessage} from '../../db/business-messages';
 import {subjectLabel, effectiveCategoryName} from '../../db/content-config';
 import {writePromotionDaily} from '../../db/promotion-daily-write';
 import {platformNoteIdSchema} from '../../db/platform-note-id';
-import {readVersionNotes} from '../../db/note-identities';
-import {noteIdOn} from '../../db/note-identity-rules';
 import type { APIRoute } from 'astro';
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { getDb } from '../../db/client';
 import {
   operationsCategory,
-  operationsContent,
   operationsContentSchedule,
   operationsContentVersion,
   operationsPromotionCampaign,
@@ -47,14 +45,14 @@ export const GET: APIRoute = async ({ url }) => {
  if(url.searchParams.has('noteId')){
   const parsed=platformNoteIdSchema.safeParse(url.searchParams.get('noteId'));
   if(!parsed.success)return Response.json({message:'请输入有效的 24 位笔记 ID。'},{status:422});
-  try{const candidates=await getDb().select({versionId:operationsContentVersion.id,campaignId:operationsPromotionCampaign.id,scheduleId:operationsContentSchedule.id,contentName:operationsContentVersion.contentName,versionNumber:operationsContentVersion.versionNumber,platformNoteId:operationsContent.platformNoteId,startedOn:operationsPromotionCampaign.startedOn,endedOn:operationsPromotionCampaign.endedOn,sourceStageStartedOn:operationsPromotionCampaign.startedOn}).from(operationsPromotionCampaign).innerJoin(operationsContentSchedule,eq(operationsPromotionCampaign.scheduleId,operationsContentSchedule.id)).innerJoin(operationsContentVersion,eq(operationsContentSchedule.contentVersionId,operationsContentVersion.id)).innerJoin(operationsContent,eq(operationsContentVersion.contentId,operationsContent.id)).where(eq(operationsPromotionCampaign.currentStatus,'test_discarded'));
-   const states=await readVersionNotes(getDb(),candidates.map(c=>c.versionId));
-   const matched=candidates.filter(c=>states.get(c.versionId)!.periods.some(p=>p.platformNoteId===parsed.data));
-   const date=url.searchParams.get('metricDate');
-   const selected=url.searchParams.get('campaignId'),candidate=selected?matched.find(c=>c.campaignId===selected&&(!date||noteIdOn(states.get(c.versionId)!.periods,date)===parsed.data)):null;
+  try{
+   const owners=await readOwnership(getDb());
+   const date=url.searchParams.get('metricDate')||previousDateKey(shanghaiDateKey(new Date()));
+   const matched=owners(date).filter(o=>o.kind==='discarded'&&o.periods.some(p=>p.platformNoteId===parsed.data));
+   const selected=url.searchParams.get('campaignId'),candidate=selected?matched.find(c=>c.campaignId===selected&&c.eligible&&!c.saved&&c.noteId===parsed.data):null;
    if(selected&&!candidate)return Response.json({message:'该活动已不适合补录，请重新查询并选择。'},{status:409});
    const fingerprint=candidate?timelineFingerprint(await promotionSnapshot(getDb(),candidate.scheduleId)):undefined;
-   return Response.json({residualCandidates:matched.map(c=>({...c,platformNoteId:parsed.data,earliestDate:c.endedOn?nextDateKey(c.endedOn):null,latestDate:previousDateKey(shanghaiDateKey(new Date()))})),...(fingerprint?{fingerprint}:{})},{headers:{'Cache-Control':'no-store'}});
+   return Response.json({residualCandidates:matched.map(({campaignId,scheduleId,startedOn,endedOn,contentName,versionNumber,sourceStageStartedOn})=>({campaignId,scheduleId,startedOn,endedOn,contentName,versionNumber,sourceStageStartedOn,platformNoteId:parsed.data,earliestDate:endedOn?nextDateKey(endedOn):null,latestDate:previousDateKey(shanghaiDateKey(new Date()))})),...(fingerprint?{fingerprint}:{})},{headers:{'Cache-Control':'no-store'}});
   }catch{return Response.json({message:'笔记查询失败，请重试。'},{status:503});}
  }
   const metricDate = requestedDate(url);
@@ -151,7 +149,7 @@ export const POST: APIRoute = async ({ request, url,locals }) => {
     if(saved.kind==='duplicate')return Response.json({message:'这一天已经完成复盘，请核对后更正原记录。'},{status:409});
     if (saved.kind === 'missing') return Response.json({ message: '没有找到推广活动。' }, { status: 404 });
     if (saved.kind === 'closed') return Response.json({ message: '该推广活动已经结束。' }, { status: 409 });
-    if (saved.kind === 'note-id-required') return Response.json({ message: '保存日度复盘前，请补填这篇帖子的小红书笔记 ID。' }, { status: 422 });
+    if (saved.kind === 'note-id-required') return Response.json({ message: '请先在排期管理补充当天有效的小红书发布链接。' }, { status: 422 });
     if (saved.kind === 'out-of-order') {
       return Response.json({ message: `请先完成 ${saved.expectedDate} 的日度复盘。`, expectedDate: saved.expectedDate }, { status: 409 });
     }

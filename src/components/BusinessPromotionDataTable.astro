@@ -6,20 +6,36 @@ const {rows,showPost=false}=Astro.props;
 const fields=['spend','platformOpenCount','actualOpenCount','platformLeadCount','actualLeadCount','actualOpenCost','actualLeadCost'] as const;
 const totals=promotionTotals(rows.map(row=>row.metric));
 const stages=['testing','scaling'].filter(stage=>rows.some(({metric})=>metric.dailyStatus==='active'&&metric.stageTypeSnapshot===stage)).map(stage=>stage==='testing'?'测试':'放量');
+const markers=showPost?[]:(rows[0]?.entry.endings??[]).filter(e=>!e.onDay);
+const records=rows.map(({entry,metric})=>({entry,metric,date:metric.metricDate}));
+const lines=[...records,...markers].sort((a,b)=>a.date.localeCompare(b.date)||Number('metric' in a)-Number('metric' in b));
 const labels=['消耗','平台开口','实际开口','平台留资','实际留资','实际开口成本','实际留资成本'];
 ---
 <div class="promotion-table-scroll" tabindex="0" aria-label="每日复盘数据表格">
 <table class:list={['promotion-data-table',{'has-post':showPost}]}>
  <colgroup><col class="record-identity"/><col class="record-stage"/>{fields.map(key=><col class={key==='spend'?'record-spend':key.endsWith('Cost')?'record-cost':'record-number'}/>)}</colgroup>
  <thead><tr><th scope="col">{showPost?'帖子':'数据日期'}</th><th scope="col">阶段</th>{labels.map(label=><th scope="col">{label}</th>)}</tr></thead>
- <tbody>{rows.map(({entry,metric})=>{
+ <tbody>{lines.map(line=>{
+  if(!('metric' in line))return <tr class="promotion-ending"><td colspan="9"><div><b>{line.title}</b>{line.reason&&<span>{line.reason}</span>}</div></td></tr>;
+  const {entry,metric}=line;
+  const ending=entry.endings.find(e=>e.onDay===metric.id);
   const totals=promotionTotals([metric]);
   return <tr tabindex="0" data-daily-record={metric.id} data-metric-id={metric.id} data-inspector-key={metric.id} data-history-row={showPost||undefined} data-history-schedule={entry.scheduleId} data-history-date={metric.metricDate} aria-label={`${entry.post.contentName} ${metric.metricDate} 复盘详情`}>
    <th scope="row">{showPost?<><strong>{entry.post.contentName}</strong><small>V{entry.post.versionNumber} · {entry.post.subjectName}</small></>:<time datetime={metric.metricDate}>{metric.metricDate}</time>}</th>
-   <td><span class:list={['promotion-phase',metric.dailyStatus==='active'?metric.stageTypeSnapshot:'paused']}>{metric.recordKind==='test_residual'?'淘汰后残留':promotionActualLabels[metric.effectiveActualStatus??metric.actualStatusSnapshot??normalizePromotionActualStatus(metric.dailyStatus==='waiting_action'?'waiting_action':metric.stageTypeSnapshot,metric.stageTypeSnapshot)]}</span>{metric.stageTypeSnapshot==='testing'&&entry.testCycles.length>1&&<small>测试第{entry.testCycles.find(c=>c.campaignId===metric.campaignId&&c.startedOn===(metric.sourceStageStartedOn??entry.testCycles.filter(c=>c.campaignId===metric.campaignId&&c.startedOn<=metric.metricDate).at(-1)?.startedOn))?.number??1}轮</small>}</td>
+   <td><span class:list={['promotion-phase',metric.dailyStatus==='active'?metric.stageTypeSnapshot:'paused']}>{metric.recordKind==='test_residual'?'淘汰后残留':promotionActualLabels[metric.effectiveActualStatus??metric.actualStatusSnapshot??normalizePromotionActualStatus(metric.dailyStatus==='waiting_action'?'waiting_action':metric.stageTypeSnapshot,metric.stageTypeSnapshot)]}</span>{ending?.reason&&<small>{ending.reason}</small>}{metric.stageTypeSnapshot==='testing'&&entry.testCycles.length>1&&<small>测试第{entry.testCycles.find(c=>c.campaignId===metric.campaignId&&c.startedOn===(metric.sourceStageStartedOn??entry.testCycles.filter(c=>c.campaignId===metric.campaignId&&c.startedOn<=metric.metricDate).at(-1)?.startedOn))?.number??1}轮</small>}</td>
    {fields.map(key=><td data-total={key}>{totals[key]==null?'—':key==='spend'||key.endsWith('Cost')?`¥${totals[key]!.toFixed(2)}`:totals[key]}</td>)}
   </tr>;
  })}</tbody>
 {rows.length>0&&<tfoot data-promotion-table-totals><tr><th scope="row">汇总</th><td>{stages.join('＋')||'—'}</td>{fields.map(key=><td data-total={key}>{totals[key]==null?'—':key==='spend'||key.endsWith('Cost')?`¥${totals[key]!.toFixed(2)}`:totals[key]}</td>)}</tr></tfoot>}
 </table>
 </div>
+
+<style>
+.promotion-data-table .promotion-ending td{border-bottom:1px solid var(--console-line);text-align:left;background:#f5f8fb;padding:0 12px;height:39px;color:var(--console-ink)}
+.promotion-ending div{font-size:13px;line-height:21px;display:flex;align-items:center;gap:9px;white-space:nowrap}
+.promotion-ending div:before{content:"";width:7px;height:7px;border-radius:50%;background:#667e96}
+.promotion-ending b{font-weight:600}
+.promotion-ending span{font-weight:400;color:var(--console-muted);margin-left:5px;font-size:12px;display:flex;gap:12px;align-items:center}
+.promotion-ending span:before{content:"";width:1px;height:13px;background:#bfcddd}
+.promotion-ending div:after{content:"";height:1px;flex-grow:1;background:#dae5ee;margin-left:8px}
+</style>

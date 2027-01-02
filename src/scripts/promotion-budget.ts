@@ -134,8 +134,7 @@ function applyBudget(form:HTMLFormElement,budget:PromotionBudget){
     line.querySelector('[data-over]')!.textContent=showMoney(item.spentFen);
     const input=line.querySelector('input');
     if(input&&item.planFen!==null){
-      if(form.dataset.admin==='no')input.remove();
-      else input.defaultValue=input.value=(item.planFen/100).toFixed(2);
+      input.defaultValue=input.value=(item.planFen/100).toFixed(2);
     }
   }
   const opener=form.querySelector<HTMLButtonElement>('[data-budget-open]');
@@ -189,7 +188,9 @@ function initializeBudgetEditors() {
       });
       form.dataset.error='true';
       if(!changes.length||changes.some(c=>!(Number(c.amount)>0))){output.textContent='请填写要修改的预算，金额须大于 0。';return;}
-      const action=form.dataset.admin==='no'?'set_missing':scope?.value??'correct';
+      const missing=changes.length===1&&inputs().some(i=>i.value!==i.defaultValue&&!i.disabled&&i.closest('[data-current=yes][data-amount=""]'));
+      const action=missing?'set_missing':scope?.value??'correct';
+      if(!missing&&!reason?.value.trim()){output.textContent='请填写更正原因。';reason?.focus();return;}
       const payload={scheduleId:form.dataset.schedule,revision:Number(form.dataset.revision),action,reason:reason?.value,
         ...(action==='correct'?{changes}:{[changes[0].stage==='testing'?'testBudget':'totalBudget']:changes[0].amount})};
       const submit=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
