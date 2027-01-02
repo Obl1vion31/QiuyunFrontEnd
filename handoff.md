@@ -4,6 +4,12 @@
 
 [首页与公司管理](docs/modules/README.md#首页与公司管理) · [规划与执行](docs/modules/README.md#规划与执行) · [复盘与经营](docs/modules/README.md#复盘与经营) · [系统设置与平台接入](docs/modules/README.md#系统设置与平台接入) · [销售与客户来源](docs/modules/README.md#销售与客户来源)
 
+## 推广复盘的淘汰记录、聚光取数和预算（2027-01-02）
+
+应用 `dbc24c1`，测试同步 `0c0de3b`，部署 `dpl_G5MSSmw58vzdXW5weeBaFiJ65wNw`。[推广帖复盘](docs/modules/promotion-review.md)展开明细可看淘汰日期和来源。员工与主管可更正及调整已填预算。所有帖子按当日生效的发布链接识别笔记。[聚光](docs/modules/juguang.md)按实际安排分配和汇总，符合条件的残留自动列入每日复盘。
+
+正式运行包通过构建。133 项相关检查通过。隔离数据库验证并发改链、版本交接、同时投放、纯曝光过滤、员工保存残留、预算和审批。只读核对正式历史明细，正式域名与预算、每日复盘页面文件一致，未登录访问业务接口返回 401。正式库结构与上版归档的 76 条迁移、79 张表和 700 列相符。
+
 ## 周会次日定稿与缺项核对（2026-12-27）
 
 应用 `63f7711`，合并发布 `c32223a`，部署 `dpl_2pcvTVhPXNt5YQADAmYXPvV23MJU`。[例会总览](https://qiuyun-frontend.vercel.app/business/meeting-review)和[每日推广复盘](https://qiuyun-frontend.vercel.app/business/daily-promotion-review)共用[缺项和冲突规则](docs/modules/weekly-meeting.md#次日自动会后定稿)。从 12 月 28 日起检查，原定稿版本保留。只要 PDF 已生成，手动、自动和补齐后定稿都用原归档操作。
